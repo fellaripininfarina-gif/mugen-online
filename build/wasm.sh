@@ -53,6 +53,20 @@ fi
 
 # 3. content.zip from engine content dirs overlaid with content/
 #    (content/ wins on path conflicts: zip updates entries added twice)
+# MUGEN-ONLINE: archivos de personajes mayores al límite de GitHub (100 MB) se
+# guardan partidos como <archivo>.part-NN junto a <archivo>.sha256; acá se
+# reensamblan y se verifica el hash antes de empaquetar.
+if [[ -d "$ROOT/content/chars" ]]; then
+	while IFS= read -r first; do
+		base="${first%.part-00}"
+		cat "$base".part-* > "$base"
+		if [[ -f "$base.sha256" ]]; then
+			echo "$(cat "$base.sha256")  $base" | sha256sum -c --quiet - || { echo "error: hash distinto en $base" >&2; exit 1; }
+		fi
+		echo "==> reensamblado $(basename "$base") ($(du -h "$base" | cut -f1))"
+	done < <(find "$ROOT/content/chars" -name '*.part-00')
+fi
+
 echo "==> packaging web/content.zip"
 rm -f "$ROOT/web/content.zip"
 # exclusions: Vulkan-only shader binaries (no Vulkan on WebGL2), Windows .ico
@@ -60,12 +74,26 @@ rm -f "$ROOT/web/content.zip"
 (cd "$ROOT/engine" && zip -q -r "$ROOT/web/content.zip" data external font \
 	-x '*.git*' -x '*.spv' -x 'external/icons/*.ico' -x 'external/icons/icon-src/*')
 if [[ -d "$ROOT/content" ]]; then
+	# MUGEN-ONLINE: copia de trabajo (enlaces duros) donde build/optimize_char.py
+	# achica cada personaje para la descarga web; content/ no se modifica.
+	STAGE="$ROOT/build/.stage"
+	rm -rf "$STAGE"; mkdir -p "$STAGE"
+	cp -al "$ROOT/content/." "$STAGE/"
+	if [[ "${MUGEN_NO_OPTIMIZE:-0}" != "1" ]]; then
+		command -v ffmpeg >/dev/null || echo "aviso: sin ffmpeg los sonidos quedan en WAV"
+		for cdir in "$STAGE"/chars/*/; do
+			if compgen -G "$cdir*.def" >/dev/null; then
+				echo "==> optimizando $(basename "$cdir")"
+				python3 "$ROOT/build/optimize_char.py" "${cdir%/}"
+			fi
+		done
+	fi
 	overlay_dirs=()
-	for d in "$ROOT/content"/*/; do
+	for d in "$STAGE"/*/; do
 		[[ -d "$d" ]] && overlay_dirs+=("$(basename "$d")")
 	done
 	if [[ ${#overlay_dirs[@]} -gt 0 ]]; then
-		(cd "$ROOT/content" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md')
+		(cd "$STAGE" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md' -x '*.part-[0-9][0-9]' -x '*.sha256' -x '*.optimizacion.txt')
 	fi
 fi
 echo "==> done: $(du -h "$ROOT/web/content.zip" | cut -f1) content.zip"

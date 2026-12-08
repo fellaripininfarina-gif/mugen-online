@@ -72,7 +72,7 @@ try {
 	for (const c of [a, b]) await c.id("ready").click();
 	await a.page.waitForFunction(() => !document.querySelector('[data-testid="start"]').disabled, null, { timeout: T });
 	await a.id("start").click();
-	for (const c of [a, b]) { await c.id("char-kfm").click({ timeout: T }); }
+	for (const c of [a, b]) { await c.id("char-GojoShinjuku").click({ timeout: T }); }
 	await a.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	await a.id("fight").click();
 	log("selección hecha, iniciando");

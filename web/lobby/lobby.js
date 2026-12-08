@@ -67,7 +67,7 @@ const fail = (msg) => { const e = new Error(msg); e.userMsg = msg; throw e; };
 async function init() {
 	render();
 	try { S.version = (await (await fetch("version.txt", { cache: "no-store" })).text()).trim() || "dev"; } catch { /* local */ }
-	try { S.roster = await (await fetch("roster.json", { cache: "no-store" })).json(); } catch { S.roster = { chars: [{ id: "kfm", name: "Kung Fu Man" }], stages: ["stages/stage0-720.def"] }; }
+	try { S.roster = await (await fetch("roster.json", { cache: "no-store" })).json(); } catch { S.roster = { chars: [{ id: "GojoShinjuku", name: "Gojo (Shinjuku)" }], stages: ["stages/stage0-720.def"] }; }
 	onValue(ref(db, ".info/serverTimeOffset"), (s) => { S.serverOffset = s.val() || 0; });
 	if (!TEMP_SESSION) await setPersistence(auth, browserLocalPersistence).catch(() => {});
 	onAuthStateChanged(auth, async (user) => {

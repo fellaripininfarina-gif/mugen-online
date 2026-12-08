@@ -65,7 +65,7 @@ Si un personaje usa el controlador propio de Ikemen `ModifyPlayer` con `attack`/
 - `tests/e2e/netplay.e2e.mjs`: tabla y atributos iguales en los dos navegadores.
 - `tests/e2e/lobby.e2e.mjs`: ficha del selector.
 
-En partidas **locales** de prueba se puede forzar el tier de cada jugador con `?partida=kfm,kfm&tiers=S,5`. El motor ignora ese parámetro en el online.
+En partidas **locales** de prueba se puede forzar el tier de cada jugador con `?partida=GojoShinjuku,GojoShinjuku&tiers=S,5`. El motor ignora ese parámetro en el online.
 
 ## Transformaciones
 
@@ -126,7 +126,7 @@ Para que solo cuente el tier, se pone `"sinBonusPropio": true` en esa forma. Mie
 En partidas locales:
 
 ```
-?partida=kfm,kfm&tiers=4,5&formas1=<condición1>|<condición2>
+?partida=GojoShinjuku,GojoShinjuku&tiers=4,5&formas1=<condición1>|<condición2>
 ```
 
 Fuerza tiers y formas; `vida1=40` empieza con poca vida.

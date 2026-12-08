@@ -157,13 +157,13 @@ window.__ikemenBootLog = [];
 		});
 		return true;
 	};
-	// MUGEN-ONLINE: ?directo arranca el motor en su menú; ?partida=kfm,kfm[,kfm,kfm] arranca
+	// MUGEN-ONLINE: ?directo arranca el motor en su menú; ?partida=GojoShinjuku,GojoShinjuku[,…] arranca
 	// una pelea local contra la IA (2 nombres = 1vs1, 4 = 2vs2 simul). Útil para diagnóstico.
 	const qs = new URLSearchParams(location.search);
 	if (qs.has("partida")) {
 		const c = qs.get("partida").split(",").filter(Boolean);
 		const ai = qs.get("ai") || "4";
-		const argv = ["-p1", c[0] || "kfm", "-p2", c[1] || "kfm", "-p2.ai", ai];
+		const argv = ["-p1", c[0] || "GojoShinjuku", "-p2", c[1] || "GojoShinjuku", "-p2.ai", ai];
 		if (c.length >= 4) argv.push("-p3", c[2], "-p4", c[3], "-p3.ai", ai, "-p4.ai", ai, "-tmode1", "1", "-tmode2", "1");
 		if (qs.get("s")) argv.push("-s", qs.get("s"));
 		if (qs.get("ai1")) argv.push("-p1.ai", qs.get("ai1"));

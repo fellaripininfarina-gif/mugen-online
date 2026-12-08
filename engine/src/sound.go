@@ -708,8 +708,18 @@ func readSound(f io.ReadSeekCloser, size uint32) (*Sound, error) {
 		return nil, fmt.Errorf("wav size is too small")
 	}
 	wavData := make([]byte, size)
-	if _, err := f.Read(wavData); err != nil {
+	if _, err := io.ReadFull(f, wavData); err != nil {
 		return nil, err
+	}
+	// MUGEN-ONLINE: el build web puede guardar los sonidos del .snd como Ogg Vorbis
+	// (build/optimize_char.py) para que la descarga pese menos; se decodifican una
+	// vez al cargar a WAV PCM y el resto del motor sigue igual.
+	if len(wavData) >= 4 && string(wavData[:4]) == "OggS" {
+		pcm, err := oggToWav(wavData)
+		if err != nil {
+			return nil, err
+		}
+		wavData = pcm
 	}
 	// Decode the sound at least once, so that we know the format is OK
 	s, wavfmt, err := wav.Decode(bytes.NewReader(wavData))
@@ -1379,4 +1389,57 @@ func newPlaySndParams() *PlaySndParams {
 		freqMul:    1.0,
 		localScale: 1.0,
 	}
+}
+
+// oggToWav decodifica un Ogg Vorbis completo a un WAV PCM de 16 bits en memoria.
+func oggToWav(data []byte) ([]byte, error) {
+	st, format, err := vorbis.Decode(io.NopCloser(bytes.NewReader(data)))
+	if err != nil {
+		return nil, err
+	}
+	defer st.Close()
+	ch := format.NumChannels
+	if ch < 1 || ch > 2 {
+		ch = 2
+	}
+	pcm := make([]byte, 0, 44+st.Len()*ch*2)
+	pcm = append(pcm, make([]byte, 44)...)
+	var buf [1024][2]float64
+	for {
+		n, ok := st.Stream(buf[:])
+		for i := 0; i < n; i++ {
+			for c := 0; c < ch; c++ {
+				v := buf[i][c]
+				if v > 1 {
+					v = 1
+				} else if v < -1 {
+					v = -1
+				}
+				s := int16(math.Round(v * 32767))
+				pcm = append(pcm, byte(s), byte(s>>8))
+			}
+		}
+		if !ok || n == 0 {
+			break
+		}
+	}
+	if err := st.Err(); err != nil {
+		return nil, err
+	}
+	dataLen := uint32(len(pcm) - 44)
+	rate := uint32(format.SampleRate)
+	h := pcm[:44]
+	copy(h[0:], "RIFF")
+	binary.LittleEndian.PutUint32(h[4:], 36+dataLen)
+	copy(h[8:], "WAVEfmt ")
+	binary.LittleEndian.PutUint32(h[16:], 16)
+	binary.LittleEndian.PutUint16(h[20:], 1)
+	binary.LittleEndian.PutUint16(h[22:], uint16(ch))
+	binary.LittleEndian.PutUint32(h[24:], rate)
+	binary.LittleEndian.PutUint32(h[28:], rate*uint32(ch)*2)
+	binary.LittleEndian.PutUint16(h[32:], uint16(ch*2))
+	binary.LittleEndian.PutUint16(h[34:], 16)
+	copy(h[36:], "data")
+	binary.LittleEndian.PutUint32(h[40:], dataLen)
+	return pcm, nil
 }

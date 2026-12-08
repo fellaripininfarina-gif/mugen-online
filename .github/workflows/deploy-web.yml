@@ -53,6 +53,8 @@ jobs:
 
       - name: Instalar Pillow (retratos del selector)
         run: python3 -m pip install --quiet pillow || pip3 install --quiet --break-system-packages pillow
+      - name: Instalar ffmpeg (sonidos a Ogg Vorbis)
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: Compilar wasm + contenido
         run: bash build/wasm.sh
 
@@ -114,7 +116,7 @@ jobs:
       - name: Esperar a que el sitio sirva este build
         run: |
           for i in $(seq 1 30); do
-            v=$(curl -s "https://${{ vars.FIREBASE_PROJECT_ID }}.web.app/version.txt?$(date +%s)")
+            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
             case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
             sleep 10
           done
@@ -122,7 +124,7 @@ jobs:
       - name: Ejecutar E2E
         working-directory: tests/e2e
         env:
-          BASE_URL: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
+          BASE_URL: https://mugen-online.pages.dev
         run: node lobby.e2e.mjs
       - name: Capturas
         if: always()
@@ -151,7 +153,7 @@ jobs:
       - name: Esperar a que el sitio sirva este build
         run: |
           for i in $(seq 1 30); do
-            v=$(curl -s "https://${{ vars.FIREBASE_PROJECT_ID }}.web.app/version.txt?$(date +%s)")
+            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
             case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
             sleep 10
           done
@@ -159,7 +161,7 @@ jobs:
       - name: Ejecutar E2E del combate online 1vs1
         working-directory: tests/e2e
         env:
-          BASE_URL: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
+          BASE_URL: https://mugen-online.pages.dev
         run: node netplay.e2e.mjs
         timeout-minutes: 15
       - name: Capturas
@@ -189,7 +191,7 @@ jobs:
       - name: Esperar a que el sitio sirva este build
         run: |
           for i in $(seq 1 30); do
-            v=$(curl -s "https://${{ vars.FIREBASE_PROJECT_ID }}.web.app/version.txt?$(date +%s)")
+            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
             case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
             sleep 10
           done
@@ -197,7 +199,8 @@ jobs:
       - name: Ejecutar E2E de tiers
         working-directory: tests/e2e
         env:
-          BASE_URL: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
+          BASE_URL: https://mugen-online.pages.dev
+          FIGHT_MS: "300000"
         run: node tiers.e2e.mjs
         timeout-minutes: 15
       - name: Capturas
@@ -208,44 +211,3 @@ jobs:
           path: tests/e2e/shots
           retention-days: 14
 
-  e2e-cloudflare:
-    name: E2E en Cloudflare Pages (lobby y online 1vs1)
-    needs: build-and-deploy
-    if: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Instalar Playwright
-        working-directory: tests/e2e
-        run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium firefox
-      - name: Esperar a que Cloudflare sirva este build
-        run: |
-          for i in $(seq 1 30); do
-            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
-            case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
-            sleep 10
-          done
-          exit 1
-      - name: E2E lobby
-        working-directory: tests/e2e
-        env:
-          BASE_URL: https://mugen-online.pages.dev
-        run: node lobby.e2e.mjs
-      - name: E2E online 1vs1
-        working-directory: tests/e2e
-        env:
-          BASE_URL: https://mugen-online.pages.dev
-        run: node netplay.e2e.mjs
-      - name: Capturas
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-cloudflare-capturas-${{ github.run_number }}
-          path: tests/e2e/shots
-          retention-days: 14
