@@ -111,7 +111,9 @@ try {
 	const ha = await perfOf(a), hb = await perfOf(b);
 	log(`invitado oculto → host lógica ${ha.ticksPerSec}/s, invitado lógica ${hb.ticksPerSec}/s`);
 	await b.page.evaluate(() => delete document.hidden);
-	if (ha.ticksPerSec < 45) throw new Error(`con el rival oculto el host cae a ${ha.ticksPerSec} pasos/s`);
+	// Los runners de CI dibujan por software (sin GPU): los FPS absolutos no sirven para juzgar
+	// rendimiento. Sólo se exige que ocultar al rival no frene al host respecto de antes.
+	if (ha.ticksPerSec < pa.ticksPerSec * 0.6) throw new Error(`con el rival oculto el host cae de ${pa.ticksPerSec} a ${ha.ticksPerSec} pasos/s`);
 	const rtt = await a.page.evaluate(() => window.__mugenNetState.np?.stats.rtt);
 	log(`RTT del canal: ${rtt} ms`);
 	console.log("NETPLAY E2E OK");
