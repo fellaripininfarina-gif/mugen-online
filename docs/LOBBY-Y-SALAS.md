@@ -79,5 +79,8 @@ rooms/{roomId}
   selección de personaje sincronizada, rechazo de unirse a sala en partida, vuelta al lobby conservando la sala,
   solicitud de amistad + aceptación, invitación, desconexión del anfitrión → traspaso automático,
   remoción del inactivo a los 60 s, salida de todos.
-- **No implementado todavía:** el combate online entre navegadores (WebRTC + rollback). La pantalla
-  "Partida preparada" lo dice explícitamente. La pelea sólo funciona en local ("Jugar").
+- **Combate online 1vs1 (actualizado):** el netcode original de Ikemen (por retardo, con ajuste
+  automático del retardo) corre sobre un RTCDataChannel confiable (engine/src/netplay_js.go,
+  web/lobby/netplay.js). Señalización por rooms/{id}/rtc. E2E en CI: dos Chromium independientes
+  conectan, sincronizan la misma semilla y juegan con teclas; las pantallas difieren < 4 %.
+  Pendiente: prueba entre dos redes reales, servidor TURN para NAT estrictos, rollback (GGPO) y 2vs2.

@@ -37,7 +37,7 @@ Local: `bash build/wasm.sh` y luego `node web/dev-server.mjs 8080`.
 | Hosting con link público | ✅ https://mugen-online.web.app (Firebase Hosting) |
 | Menú, perfil, salas con código (MGN-XXXX), lobby 1vs1/2vs2, listos, anfitrión, amigos e invitaciones | 🧪 Implementado; reglas probadas en emulador; E2E con 4 navegadores en CI (docs/LOBBY-Y-SALAS.md) |
 | Primer personaje MUGEN | ⏳ Esperando paquete |
-| Combate online 1vs1 (WebRTC + rollback) | ⏳ Diseñado, **todavía no se puede pelear online** (docs/ARQUITECTURA-ONLINE-WEB.md) |
+| Combate online 1vs1 (WebRTC, netcode por retardo del motor) | 🧪 Funciona en prueba automática con 2 navegadores independientes; falta prueba real entre dos redes distintas; rollback pendiente (docs/ARQUITECTURA-ONLINE-WEB.md) |
 | Online 2vs2 con 4 navegadores | ⏳ Diseñado |
 | Menú propio y estética de `data.zip` | ⏳ |
 
