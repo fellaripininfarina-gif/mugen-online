@@ -600,13 +600,32 @@ function vSelect() {
 	const list = occupied(r).sort();
 	const all = list.every(([, u]) => picks[u]);
 	return `<section class="mo-lobby"><h2>SELECCIÓN DE PERSONAJE</h2>
-	<div class="mo-roster">${S.roster.chars.map((c) => `<button class="mo-char ${picks[S.uid] === c.id ? "on" : ""}" data-act="pick" data-id="${esc(c.id)}" data-testid="char-${esc(c.id)}"><b>${esc(c.name)}</b></button>`).join("")}</div>
-	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="pick-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${picks[u] ? esc(charName(picks[u])) : "eligiendo…"}</b></div>`).join("")}</div>
+	<div class="mo-selwrap"><div class="mo-roster">${S.roster.chars.map((c) => `<button class="mo-char ${picks[S.uid] === c.id ? "on" : ""}" data-act="pick" data-id="${esc(c.id)}" data-testid="char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
+	${charCard(charInfo(picks[S.uid]) || S.roster.chars[0])}</div>
+	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="pick-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${picks[u] ? esc(charName(picks[u])) : "eligiendo…"}</b>${picks[u] ? " " + tierBadge(charInfo(picks[u]), true) : ""}</div>`).join("")}</div>
 	<p class="mo-dim">Escenario: ${esc(stageName(r.match?.stage))}</p>
 	${isHost() ? `<button class="mo-btn primary big" data-act="fight" data-testid="fight" ${all ? "" : "disabled"}>${all ? "COMENZAR" : "Esperando elecciones…"}</button>` : ""}
 	${isHost() ? `<button class="mo-btn ghost" data-act="back-lobby">Cancelar y volver al lobby</button>` : ""}</section>`;
 }
 const charName = (id) => (S.roster.chars.find((c) => c.id === id) || { name: id }).name;
+const charInfo = (id) => S.roster.chars.find((c) => c.id === id);
+// Tiers: los valores vienen de roster.json, que se genera desde content/data/tiers.json
+// (la misma tabla que aplica el motor). Acá no hay ninguna copia de la tabla.
+const tierBadge = (c, small) => !c ? "" : c.tier
+	? `<span class="mo-tier t-${esc(c.tier)} ${small ? "sm" : ""}" data-testid="tier-${esc(c.id)}">${c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>`
+	: `<span class="mo-tier pend ${small ? "sm" : ""}" data-testid="tier-${esc(c.id)}" title="Tier pendiente de configuración">?</span>`;
+function charCard(c) {
+	if (!c) return "";
+	const bar = (v, max) => `<i style="width:${Math.min(100, Math.round(100 * v / max))}%"></i>`;
+	return `<aside class="mo-charcard" data-testid="char-card">
+	<div class="mo-cc-img">${c.retrato ? `<img src="${esc(c.retrato)}" alt="${esc(c.name)}">` : ""}</div>
+	<div class="mo-cc-body"><h3>${esc(c.name)}</h3>
+	<div class="mo-cc-tier">${tierBadge(c)} <span>${c.tier ? (c.tier === "S" ? "Tier S" : "Tier " + esc(c.tier)) : "Tier pendiente de configuración"}</span></div>
+	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 2500)}</span></dd>
+	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 150)}</span></dd>
+	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 150)}</span></dd></dl>
+	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div></aside>`;
+}
 const stageName = (s) => String(s || "").replace(/^stages\//, "").replace(/\.def$/, "");
 
 function vMatch() {

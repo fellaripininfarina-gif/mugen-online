@@ -29,7 +29,46 @@ for raw in sel.splitlines():
         chars.append({"id": name, "name": display})
     elif section == "extrastages":
         stages.append(parts[0])
-out = {"chars": chars, "stages": stages or ["stages/stage0-720.def"]}
+# MUGEN-ONLINE: tiers. La tabla y las asignaciones están SOLO en content/data/tiers.json;
+# acá se copian a roster.json para que el selector muestre lo mismo que aplica el motor.
+tiers = json.loads((root / "content/data/tiers.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(root / "build"))
+import portraits  # noqa: E402
+
+
+def data_value(cid, key, default):
+    """Valor original [Data] del personaje (para los que tienen el tier pendiente)."""
+    d = root / "content/chars" / cid / (cid + ".def")
+    if not d.exists():
+        return default
+    m = re.search(r"^\s*cns\s*=\s*([^;\r\n]+)", d.read_text(errors="replace"), re.M | re.I)
+    if not m:
+        return default
+    cns = d.parent / m.group(1).strip().strip('"')
+    if not cns.exists():
+        return default
+    txt = cns.read_text(errors="replace")
+    sec = re.search(r"^\s*\[\s*data\s*\](.*?)(?=^\s*\[)", txt, re.M | re.I | re.S)
+    mm = re.search(r"^\s*" + key + r"\s*=\s*(-?\d+)", sec.group(1) if sec else "", re.M | re.I)
+    return int(mm.group(1)) if mm else default
+
+
+for c in chars:
+    cid = c["id"].split("/")[0].removesuffix(".zip").lower()
+    t = (tiers.get("personajes") or {}).get(cid)
+    if t is not None and str(t).upper() in tiers["tiers"]:
+        t = str(t).upper()
+        st = tiers["tiers"][t]
+        c.update(tier=t, vida=st["vida"], ataque=st["ataque"], defensa=st["defensa"])
+    else:
+        c.update(tier=None, vida=data_value(cid, "life", 1000), ataque=data_value(cid, "attack", 100), defensa=data_value(cid, "defence", 100))
+    d = root / "content/chars" / cid / (cid + ".def")
+    if d.exists():
+        portraits.main([cid, str(d)])
+    if (root / "web/portraits" / (cid + ".png")).exists():
+        c["retrato"] = "portraits/" + cid + ".png"
+
+out = {"chars": chars, "stages": stages or ["stages/stage0-720.def"], "tierOrden": tiers["orden"]}
 dest = root / "web/roster.json"
 dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
 print("==> roster.json:", len(chars), "personajes,", len(stages), "escenarios")

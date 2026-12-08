@@ -93,6 +93,34 @@ func perfReport(now uint64) {
 	o.Set("maxRoundTime", sys.maxRoundTime) // MUGEN-ONLINE: -1 = sin límite de tiempo
 	o.Set("curRoundTime", sys.curRoundTime)
 	o.Set("matchTime", sys.matchTime)
+	o.Set("tiersHash", tiersHash())
+	// MUGEN-ONLINE: estadísticas aplicadas y daño recibido por jugador (solo lectura).
+	pl := js.Global().Get("Array").New()
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		d := tierDmg[i]
+		e := js.Global().Get("Object").New()
+		e.Set("p", i+1)
+		e.Set("id", charTierID(c.gi().def))
+		e.Set("tier", c.gi().tier)
+		e.Set("life", c.life)
+		e.Set("lifeMax", c.lifeMax)
+		e.Set("attack", c.attackTrigger())
+		e.Set("defence", c.defenceTrigger())
+		e.Set("attackBase", c.gi().attackBase)
+		e.Set("defenceBase", c.gi().defenceBase)
+		e.Set("hits", d.hits)
+		e.Set("dmgBase", d.base)
+		e.Set("dmgFinal", d.final)
+		e.Set("cleanHits", d.cleanHits)
+		e.Set("cleanBase", d.cleanBase)
+		e.Set("cleanFinal", d.cleanFinal)
+		pl.Call("push", e)
+	}
+	o.Set("players", pl)
 	perf.netWaits = 0
 	js.Global().Set("__mugenPerfGo", o)
 	perf.lastGC, perf.lastPauseNs = ms.NumGC, ms.PauseTotalNs

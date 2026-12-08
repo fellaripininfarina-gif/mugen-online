@@ -130,6 +130,14 @@ try {
 		log(`${c.name}: maxRoundTime=${g.maxRoundTime} curRoundTime=${g.curRoundTime} matchTime=${g.matchTime}`);
 		if (g.maxRoundTime !== -1 || g.curRoundTime !== -1) throw new Error(`${c.name}: la ronda tiene límite de tiempo (${g.maxRoundTime}/${g.curRoundTime})`);
 	}
+	// Tiers: misma tabla y mismos atributos aplicados en los dos navegadores.
+	{
+		const [ga, gb] = [await goOf(a), await goOf(b)];
+		const sig = (g) => JSON.stringify((g.players || []).map((p) => [p.p, p.id, p.tier, p.lifeMax, p.attackBase, p.defenceBase]));
+		log(`tiers host ${ga.tiersHash} ${sig(ga)} | invitado ${gb.tiersHash} ${sig(gb)}`);
+		if (ga.tiersHash !== gb.tiersHash) throw new Error("la tabla de tiers difiere entre los dos navegadores");
+		if (sig(ga) !== sig(gb) || !(ga.players || []).length) throw new Error("los atributos de los personajes no coinciden entre los dos navegadores");
+	}
 	// Cambio de tamaño en plena pelea (16:10): sin reiniciar, sin deformar y sin franjas negras.
 	await b.page.setViewportSize({ width: 1280, height: 800 });
 	await b.page.waitForTimeout(2500);

@@ -3092,6 +3092,9 @@ type CharGlobalInfo struct {
 	music                   Music
 	attackBase              int32
 	defenceBase             int32
+	tier                    string    // MUGEN-ONLINE: tier aplicado ("" = pendiente), ver tiers.go
+	tierOrig                tierStats // MUGEN-ONLINE: vida/ataque/defensa originales del archivo MUGEN
+	tierOrigSet             bool
 	canMutateStage          bool // Determines if the stage should be included in save states
 	customShaders           []string
 }
@@ -11170,7 +11173,9 @@ func (c *Char) hitResultCheck(getter *Char, proj *Projectile) (hitResult int32) 
 		if hitResult == 1 {
 			// Life
 			if !getter.asf(ASF_nohitdamage) {
-				getter.ghv.damage += getter.computeDamage(float64(hd.hitdamage), getter.ghv.kill, false, attackMul[0]*(float32(c.gi().attackBase)/100), c, bnd)
+				dmg := getter.computeDamage(float64(hd.hitdamage), getter.ghv.kill, false, attackMul[0]*(float32(c.gi().attackBase)/100), c, bnd)
+				getter.ghv.damage += dmg
+				tierDamageLog(c, getter, hd.hitdamage, dmg, attackMul[0]) // MUGEN-ONLINE: medición (tiers.go)
 			}
 			// Red life
 			if !getter.asf(ASF_noredlifedamage) {

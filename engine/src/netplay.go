@@ -1329,6 +1329,11 @@ func collectSyncSettings(cfg *Config, scope SyncScope) ([]SyncSetting, error) {
 		return nil, err
 	}
 
+	// MUGEN-ONLINE: la tabla de tiers y sus asignaciones deben ser idénticas en los dos
+	// peers; si no, la conexión se rechaza antes de pelear (validateStrictCompatibility).
+	if scope == syncStrict {
+		out = append(out, SyncSetting{Path: "MugenOnline.TiersHash", Value: tiersHash()})
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
 }

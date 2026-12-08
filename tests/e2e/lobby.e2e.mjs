@@ -103,6 +103,21 @@ try {
 	log("unirse a sala en partida: rechazado");
 
 	for (const p of [p1, p2, p3, p4]) await p.id("char-kfm").click();
+	// Selector: ficha con nombre, tier, vida, ataque, defensa e imagen (valores de roster.json ← tiers.json)
+	{
+		await p1.page.waitForFunction(() => { const i = document.querySelector('[data-testid="char-card"] img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: T }).catch(() => {});
+		const card = await p1.page.evaluate(async () => {
+			const r = await (await fetch("roster.json", { cache: "no-store" })).json();
+			const c = r.chars.find((x) => x.id === "kfm");
+			const q = (s) => document.querySelector(`[data-testid="${s}"]`);
+			const img = document.querySelector('[data-testid="char-card"] img');
+			return { c, vida: q("stat-vida")?.innerText, ataque: q("stat-ataque")?.innerText, defensa: q("stat-defensa")?.innerText, tier: q("tier-kfm")?.innerText, img: img ? img.naturalWidth : 0, txt: q("char-card")?.innerText };
+		});
+		log(`ficha del selector: ${JSON.stringify(card.txt)} (imagen ${card.img}px)`);
+		if (!card.c || !card.vida?.includes(String(card.c.vida)) || !card.ataque?.includes(String(card.c.ataque)) || !card.defensa?.includes(String(card.c.defensa))) throw new Error("la ficha del selector no muestra las estadísticas del personaje");
+		if (!card.img) throw new Error("la ficha del selector no muestra la imagen del personaje");
+		if (!card.tier) throw new Error("la ficha del selector no muestra el indicador de tier");
+	}
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Kung Fu Man/);
 	await p1.id("fight").click();

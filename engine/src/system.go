@@ -5931,6 +5931,11 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 		}
 	}
 
+	// MUGEN-ONLINE: vida, ataque y defensa según el tier del personaje (tiers.go).
+	if !attached {
+		applyTierStats(p)
+	}
+
 	// Setup selected palette
 	selectPalno := 1
 	if pal, ok := sys.sel.palOverwrite[pn]; ok && pal > 0 {
