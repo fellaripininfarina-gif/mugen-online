@@ -2303,6 +2303,7 @@ func (s *System) updateMusicMaps() {
 
 // TODO: This function is still a bit overloaded because it's handling some selections instead of doing a pure reset
 func (s *System) resetRound() {
+	gcRoundStart() // MUGEN-ONLINE: recolector de memoria al empezar el round (gc_web.go)
 	if s.sel.gameParams.PersistRounds && !s.roundResetFlg {
 		s.persistRoundCount++
 	}
@@ -3720,6 +3721,7 @@ func (s *System) drawDebugText() {
 // Called to start each match, on hard reset with shift+F4,
 // and at the start of any round where a new character tags in for turns mode
 func (s *System) runMatch() (reload bool) {
+	defer gcMatchEnd() // MUGEN-ONLINE: gc_web.go
 	// Reset variables
 	s.matchTime = 0
 	s.fightLoopEnd = false
