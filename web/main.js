@@ -99,7 +99,7 @@ window.__ikemenBootLog = [];
 
 		setStatus("Loading engine… (" + (mode === "lazy" ? "streaming content on demand" : "full bundle downloaded") + ")");
 		const go = new Go();
-		go.argv = ["ikemen"].concat(argv || []); // MUGEN-ONLINE: argumentos desde el lobby
+		go.argv = ["ikemen"].concat(argv || [], globalThis.__mugenTeclas ? globalThis.__mugenTeclas.argv() : []); // + teclas del jugador (teclas.js) // MUGEN-ONLINE: argumentos desde el lobby
 		let result;
 		try {
 			result = await WebAssembly.instantiateStreaming((globalThis.__mugenFetch || fetch)("ikemen.wasm"), go.importObject);

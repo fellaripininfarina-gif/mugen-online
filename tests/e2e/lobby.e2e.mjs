@@ -132,6 +132,45 @@ try {
 
 	// Amigos: solicitud, aceptar, invitar
 	await p5.page.getByText("Volver").first().click();
+	// Controles: reasignar una tecla, que quede guardada tras recargar, intercambio y restaurar
+	{
+		const pg = p5.page;
+		await p5.id("menu-settings").click();
+		await p5.id("settings-controls").click();
+		await expectText(p5, "key-a", /^Z$/);
+		await p5.id("key-a").click();
+		await expectText(p5, "key-a", /Apretá/);
+		await pg.keyboard.press("m");
+		await expectText(p5, "key-a", /^M$/);
+		await p5.id("key-b").click();
+		await pg.keyboard.press("m"); // M ya era de A → se intercambian
+		await expectText(p5, "key-b", /^M$/);
+		await expectText(p5, "key-a", /^X$/);
+		await p5.id("key-c").click();
+		await pg.keyboard.press("Escape"); // cancelar
+		await expectText(p5, "key-c", /^C$/);
+		await pg.reload();
+		await p5.id("menu-settings").click({ timeout: T });
+		await p5.id("settings-controls").click();
+		await expectText(p5, "key-b", /^M$/);
+		const argv = await pg.evaluate(() => window.__mugenTeclas.argv().join(" "));
+		if (!/-teclas1 .*b=KeyM/.test(argv) || !/a=KeyX/.test(argv)) throw new Error("argumentos del motor sin las teclas elegidas: " + argv);
+		await p5.id("ctl-p2").click();
+		await expectText(p5, "key-up", /^I$/);
+		await p5.id("key-up").click();
+		await pg.keyboard.press("ArrowUp"); // misma tecla que el Jugador 1 → aviso
+		await p5.id("ctl-conflict").waitFor({ timeout: T });
+		await p5.id("ctl-reset").click();
+		await expectText(p5, "key-up", /^I$/);
+		await p5.id("ctl-p1").click();
+		await p5.id("ctl-reset").click();
+		await expectText(p5, "key-b", /^X$/);
+		await shot(p5, "controles");
+		await p5.id("ctl-done").click();
+		await p5.page.getByText("Volver").first().click();
+		await p5.id("menu-friends").waitFor({ timeout: T });
+		log("controles: reasignar, intercambiar, cancelar, persistir tras recargar, aviso y restaurar");
+	}
 	await p1.id("nav-friends").click();
 	const fc1 = (await textOf(p1, "my-friend-code")).trim();
 	await p5.id("menu-friends").click();

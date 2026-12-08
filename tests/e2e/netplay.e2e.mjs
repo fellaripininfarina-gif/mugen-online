@@ -20,9 +20,11 @@ setTimeout(async () => {
 	process.exit(1);
 }, 12 * 60 * 1000).unref();
 
-async function client(name) {
+async function client(name, teclas) {
 	const browser = await chromium.launch({ args: ARGS }); // navegador propio = máquina independiente
 	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	// Teclas personalizadas guardadas desde el menú (web/teclas.js)
+	if (teclas) await page.addInitScript((t) => localStorage.setItem("mugen.teclas.p1", JSON.stringify(t)), teclas);
 	const c = { name, browser, page, id: (s) => page.getByTestId(s), logs: [] };
 	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
 	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
@@ -59,7 +61,7 @@ async function shotDiff(a, b, label) {
 }
 
 try {
-	const [a, b] = await Promise.all([client("Host"), client("Guest")]);
+	const [a, b] = await Promise.all([client("Host"), client("Guest", { x: "KeyM" })]); // el invitado cambió Puño débil a la M
 	log("2 navegadores independientes con sesión propia");
 	await a.id("menu-create").click();
 	await a.id("create-1v1").click();
@@ -94,7 +96,15 @@ try {
 	await a.page.keyboard.down("ArrowRight"); await b.page.keyboard.down("ArrowRight");
 	await a.page.waitForTimeout(1500);
 	await a.page.keyboard.up("ArrowRight"); await b.page.keyboard.up("ArrowRight");
-	for (let i = 0; i < 12; i++) { await a.page.keyboard.press("z"); await b.page.keyboard.press("a"); await a.page.waitForTimeout(250); }
+	for (let i = 0; i < 12; i++) { await a.page.keyboard.press("z"); await b.page.keyboard.press("m"); await a.page.waitForTimeout(250); }
+	// Las teclas del jugador llegan al motor (13 acciones del Jugador 1 en cada navegador)
+	for (const c of [a, b]) {
+		const bl = await bootLog(c);
+		if (!/Teclas P1: 13 acciones/.test(bl + "\n" + c.logs.join("\n"))) throw new Error(`${c.name}: el motor no aplicó las teclas del jugador`);
+	}
+	const xb = await b.page.evaluate(() => window.__mugenTeclas.get(1).x);
+	if (xb !== "KeyM") throw new Error("el invitado no conserva su tecla personalizada");
+	log("teclas personalizadas aplicadas por el motor (invitado: Puño débil = M)");
 	await a.page.waitForTimeout(3000); // dejar que se asiente
 	// En CI (sin GPU, pocos FPS) cada navegador puede estar en un fotograma distinto al
 	// capturar; se toman hasta 3 pares y se usa el más parecido. Una desincronización

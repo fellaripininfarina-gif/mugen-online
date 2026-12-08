@@ -450,6 +450,8 @@ func (c *Config) sysSet() {
 			}
 		}
 	}
+	// MUGEN-ONLINE: teclas elegidas por el jugador en el menú web (-teclas1/-teclas2)
+	applyWebKeyOverrides()
 }
 
 // GetValue retrieves the value based on the query string.

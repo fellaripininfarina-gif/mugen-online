@@ -470,7 +470,7 @@ function playLocal() {
 // ---------- vistas ----------
 function render() {
 	if ($root.classList.contains("gone")) return;
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -555,7 +555,7 @@ function vSettings() {
 	<div class="mo-row"><span>Perfil: <b>${esc(S.profile.avatar)} ${esc(S.profile.name)}</b></span><button class="mo-btn small" data-go="profile">Editar</button></div>
 	<div class="mo-row"><span>Cuenta: ${google ? "vinculada con Google" : "invitado (se guarda en este navegador)"}</span>${google ? "" : `<button class="mo-btn small" data-act="link-google">Vincular Google</button>`}</div>
 	<p class="mo-dim">Vinculá Google para conservar tu perfil y amigos en otros dispositivos.</p>
-	<h3>Controles (teclado)</h3><p class="mo-dim">Flechas: mover · Z X C / A S D: ataques · Enter: start · Esc: volver</p>
+	<div class="mo-row"><span>Controles: teclas de cada jugador</span><button class="mo-btn small" data-go="controls" data-testid="settings-controls">Cambiar teclas</button></div>
 	<p class="mo-dim">Versión: ${esc(S.version)}</p>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
@@ -643,9 +643,28 @@ function vMatch() {
 	return `<section class="mo-panel"><h2>PARTIDA PREPARADA</h2>
 	<div class="mo-teams small"><div class="mo-team blue">${side(0)}</div><div class="mo-vs">VS</div><div class="mo-team red">${side(1)}</div></div>
 	${online1v1 ? `<div class="mo-wip ok" data-testid="netplay-status">${NET.error ? `<b>${esc(NET.error)}</b>` : `<div class="mo-spin small"></div> ${esc(st)}`}</div>
-	<p class="mo-dim">Controles: flechas para moverte, Z X C / A S D para atacar. Los dos usan las teclas del Jugador 1.</p>`
+	<p class="mo-dim">Cada uno juega con sus teclas del Jugador 1 (Configuración → Cambiar teclas).</p>`
 	: `<div class="mo-wip" data-testid="netplay-wip"><b>Combate online 2vs2 en desarrollo.</b> La sala, los equipos y las elecciones ya están sincronizados, pero el combate con 4 navegadores es la próxima etapa. Por ahora el online funciona en 1vs1.</div>`}
 	${isHost() ? `<button class="mo-btn ${online1v1 && !NET.error ? "ghost" : "primary"}" data-act="back-lobby" data-testid="back-lobby">Volver al lobby</button>` : `<p class="mo-dim">El anfitrión puede volver al lobby y la sala se mantiene.</p>`}</section>`;
+}
+
+// ---------- controles (teclas configurables, web/teclas.js) ----------
+function vControls() {
+	const T = globalThis.__mugenTeclas;
+	if (!T) return `<section class="mo-panel narrow"><p>No disponible.</p><button class="mo-btn ghost" data-go="settings">Volver</button></section>`;
+	const p = S.ctlPlayer || 1, keys = T.get(p), conf = T.conflictos();
+	const rows = T.ACCIONES.map(([k, label]) => {
+		const wait = S.ctlWait === k;
+		return `<div class="mo-row mo-keyrow"><span>${esc(label)}</span><button class="mo-key ${wait ? "wait" : ""}" data-act="ctl-pick" data-id="${k}" data-testid="key-${k}">${wait ? "Apretá una tecla…" : esc(T.nombre(keys[k]))}</button></div>`;
+	}).join("");
+	return `<section class="mo-panel narrow"><h2>Controles</h2>
+	<div class="mo-modes small"><button class="mo-mode ${p === 1 ? "on" : ""}" data-act="ctl-player" data-id="1" data-testid="ctl-p1"><b>JUGADOR 1</b><span>Online, vs CPU y local</span></button>
+	<button class="mo-mode ${p === 2 ? "on" : ""}" data-act="ctl-player" data-id="2" data-testid="ctl-p2"><b>JUGADOR 2</b><span>Solo local (mismo teclado)</span></button></div>
+	<p class="mo-dim">Hacé clic en una acción y apretá la tecla nueva. Se guarda en este navegador. Esc cancela; Esc, Tab y F1–F12 están reservadas.</p>
+	${rows}
+	${conf.length ? `<p class="mo-warn" data-testid="ctl-conflict">Ojo: ${conf.map(([a, b, c]) => esc(T.nombre(c))).join(", ")} ${conf.length > 1 ? "están" : "está"} asignada${conf.length > 1 ? "s" : ""} a los dos jugadores; en local se mueven los dos a la vez.</p>` : ""}
+	<div class="mo-inline"><button class="mo-btn ghost" data-act="ctl-reset" data-testid="ctl-reset">Restaurar teclas del Jugador ${p}</button>
+	<button class="mo-btn primary" data-go="settings" data-testid="ctl-done">Listo</button></div></section>`;
 }
 
 // ---------- eventos ----------
@@ -679,11 +698,24 @@ $root.addEventListener("click", (e) => {
 		"inv-accept": () => guard(() => acceptInvite(id)),
 		"inv-reject": () => guard(() => rejectInvite(id)),
 		"link-google": () => guard(linkGoogle),
+		"ctl-player": () => { S.ctlPlayer = +id; S.ctlWait = null; render(); },
+		"ctl-pick": () => { S.ctlWait = S.ctlWait === id ? null : id; render(); },
+		"ctl-reset": () => { globalThis.__mugenTeclas.reset(S.ctlPlayer || 1); S.ctlWait = null; toast("Teclas restauradas."); render(); },
 		copy: () => navigator.clipboard.writeText(b.dataset.text).then(() => toast("Copiado."), () => toast(b.dataset.text)),
 		share: () => navigator.share({ title: "MUGEN Online", text: `Unite a mi sala ${R().code}`, url: shareLink(R().code) }).catch(() => {}),
 	};
 	if (acts[b.dataset.act]) acts[b.dataset.act]();
 });
+// Captura de la tecla nueva (fase de captura: que no la use nadie más)
+window.addEventListener("keydown", (e) => {
+	if (S.screen !== "controls" || !S.ctlWait) return;
+	e.preventDefault(); e.stopPropagation();
+	const T = globalThis.__mugenTeclas;
+	if (e.code === "Escape") { S.ctlWait = null; render(); return; }
+	if (T.RESERVADAS.test(e.code)) { toast("Esa tecla está reservada."); return; }
+	T.set(S.ctlPlayer || 1, S.ctlWait, e.code);
+	S.ctlWait = null; render();
+}, true);
 $root.addEventListener("keydown", (e) => {
 	if (e.key !== "Enter") return;
 	if (e.target.id === "join-code") $root.querySelector('[data-act="join"]').click();
