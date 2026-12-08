@@ -75,3 +75,6 @@ echo "==> done: $(du -h "$ROOT/web/content.zip" | cut -f1) content.zip"
 STAMP="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo local)-$(date -u +%Y%m%d%H%M)"
 printf '%s\n' "$STAMP" > "$ROOT/web/version.txt"
 echo "==> stamped web/version.txt: $STAMP"
+
+# 5. roster.json para el lobby (selección de personaje sincronizada)
+python3 "$ROOT/build/roster.py"

@@ -79,3 +79,39 @@ jobs:
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
           npx --yes firebase-tools@14 deploy --only database --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
+
+  e2e:
+    name: E2E lobby (4 navegadores independientes)
+    needs: build-and-deploy
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox
+      - name: Esperar a que el sitio sirva este build
+        run: |
+          for i in $(seq 1 30); do
+            v=$(curl -s "https://${{ vars.FIREBASE_PROJECT_ID }}.web.app/version.txt?$(date +%s)")
+            case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
+            sleep 10
+          done
+          echo "el sitio no sirve todavía este build"; exit 1
+      - name: Ejecutar E2E
+        working-directory: tests/e2e
+        env:
+          BASE_URL: https://${{ vars.FIREBASE_PROJECT_ID }}.web.app
+        run: node lobby.e2e.mjs
+      - name: Capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-capturas-${{ github.run_number }}
+          path: tests/e2e/shots
+          retention-days: 14

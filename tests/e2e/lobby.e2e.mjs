@@ -1,0 +1,154 @@
+// Prueba de extremo a extremo del lobby con clientes independientes (Chromium y Firefox)
+// contra el sitio publicado. Uso: BASE_URL=https://mugen-online.web.app node lobby.e2e.mjs
+import { chromium, firefox } from "playwright";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+mkdirSync("shots", { recursive: true });
+const shot = (c, n) => c.page.screenshot({ path: `shots/${n}.png` }).catch(() => {});
+
+const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
+const T = 20000;
+const browsers = { chromium: await chromium.launch(), firefox: await firefox.launch() };
+const errors = [];
+let step = 0;
+const log = (m) => console.log(`[${++step}] ${m}`);
+
+async function client(name, engine) {
+	const ctx = await browsers[engine].newContext(); // contexto aislado = jugador/sesión independiente
+	const page = await ctx.newPage();
+	page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
+	page.on("console", (m) => { if (m.type() === "error" && !/favicon|ikemen/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
+	await page.goto(BASE);
+	await page.getByTestId("profile-name").fill(name, { timeout: T });
+	await page.getByTestId("profile-save").click();
+	await page.getByTestId("menu-create").waitFor({ timeout: T });
+	const c = { name, ctx, page, id: (s) => page.getByTestId(s) };
+	return c;
+}
+const textOf = (c, id) => c.id(id).innerText({ timeout: T });
+async function expectText(c, id, re) {
+	await c.page.waitForFunction(([id, src]) => { const el = document.querySelector(`[data-testid="${id}"]`); return el && new RegExp(src).test(el.innerText); }, [id, re.source], { timeout: T + 60000 });
+}
+async function join(c, code) {
+	await c.id("menu-join").click();
+	await c.id("join-code").fill(code);
+	await c.id("join-submit").click();
+}
+async function errorIs(c, re) { await expectText(c, "error", re); }
+
+try {
+	const [p1, p2] = await Promise.all([client("Ana", "chromium"), client("Beto", "chromium")]);
+	const [p3, p4] = await Promise.all([client("Caro", "firefox"), client("Dani", "firefox")]);
+	log("4 clientes con sesión propia (2 Chromium, 2 Firefox)");
+
+	// Código inválido / inexistente
+	await join(p4, "hola");
+	await errorIs(p4, /inválido/);
+	await p4.id("join-code").fill("MGN-1111");
+	await p4.id("join-submit").click();
+	await errorIs(p4, /no existe/);
+	await p4.page.getByText("Volver").first().click();
+	log("errores de código inválido e inexistente");
+
+	// Crear sala 2v2 y unirse por código
+	await p1.id("menu-create").click();
+	await p1.id("create-2v2").click();
+	const code = (await textOf(p1, "room-code")).trim();
+	assert.match(code, /^MGN-[0-9A-Z]{4}$/);
+	log(`sala creada ${code}`);
+	for (const p of [p2, p3, p4]) { await join(p, code); await expectText(p, "room-code", new RegExp(code)); }
+	for (const p of [p1, p2, p3, p4]) await p.page.waitForFunction((names) => names.every((n) => [...document.querySelectorAll('[data-testid$="-name"]')].some((e) => e.innerText === n)), ["Ana", "Beto", "Caro", "Dani"], { timeout: T });
+	const slots = {};
+	for (const s of ["0", "1", "2", "3"]) slots[s] = await textOf(p1, `slot-${s}-name`);
+	assert.equal(new Set(Object.values(slots)).size, 4, "puestos únicos");
+	assert.equal(slots["0"], "Ana");
+	await expectText(p3, "slot-0-host", /ANFITRIÓN/);
+	await shot(p3, "lobby-2v2-firefox");
+	log(`los 4 ven el mismo lobby: azul=${slots[0]},${slots[1]} rojo=${slots[2]},${slots[3]}`);
+
+	// Un 5º jugador no entra (sala llena)
+	const p5 = await client("Eli", "chromium");
+	await join(p5, code);
+	await errorIs(p5, /llena/);
+	log("5º jugador rechazado: sala llena");
+
+	// Sin anfitrión no se cambia el modo; 1v1 imposible con 4
+	assert.equal(await p2.id("mode-1v1").isDisabled(), true);
+	await p1.id("mode-1v1").click();
+	await errorIs(p1, /máximo 2/);
+	log("cambio de modo validado");
+
+	// Listos
+	assert.equal(await p1.id("start").isDisabled(), true);
+	for (const p of [p1, p2, p3, p4]) await p.id("ready").click();
+	for (const s of ["0", "1", "2", "3"]) await expectText(p4, `slot-${s}-ready`, /^LISTO/);
+	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="start"]').disabled, null, { timeout: T });
+	log("todos listos → INICIAR habilitado");
+
+	await p1.id("start").click();
+	for (const p of [p1, p2, p3, p4]) await p.id("char-kfm").waitFor({ timeout: T });
+	await shot(p2, "seleccion");
+	log("selección de personaje sincronizada en los 4");
+
+	// Sala en partida: no se puede entrar
+	await p5.id("join-code").fill(code);
+	await p5.id("join-submit").click();
+	await errorIs(p5, /en partida/);
+	log("unirse a sala en partida: rechazado");
+
+	for (const p of [p1, p2, p3, p4]) await p.id("char-kfm").click();
+	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
+	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Kung Fu Man/);
+	await p1.id("fight").click();
+	for (const p of [p1, p2, p3, p4]) await expectText(p, "netplay-wip", /en desarrollo/);
+	await shot(p4, "partida-preparada");
+	log("partida preparada; los 4 ven el aviso de combate online en desarrollo");
+
+	await p1.id("back-lobby").click();
+	for (const p of [p1, p2, p3, p4]) await expectText(p, "room-code", new RegExp(code));
+	for (const s of ["0", "1", "2", "3"]) await expectText(p3, `slot-${s}-ready`, /NO LISTO/);
+	log("vuelta al lobby conservando la sala, listos reiniciados");
+
+	// Amigos: solicitud, aceptar, invitar
+	await p5.page.getByText("Volver").first().click();
+	await p1.id("nav-friends").click();
+	const fc1 = (await textOf(p1, "my-friend-code")).trim();
+	await p5.id("menu-friends").click();
+	await p5.id("friend-code").fill(fc1);
+	await p5.id("friend-add").click();
+	await p1.id("request-accept").click({ timeout: T });
+	await p1.id("friend-row").waitFor({ timeout: T });
+	await p5.id("friend-row").waitFor({ timeout: T });
+	await expectText(p5, "friend-row", /Ana/);
+	log("solicitud de amistad enviada y aceptada");
+	await p1.id("friend-invite").click();
+	await p5.id("invite-accept").click({ timeout: T });
+	await errorIs(p5, /llena/); // la invitación lleva al lobby, pero la sala 2v2 está completa
+	log("invitación recibida (sala llena → error claro)");
+
+	// Desconexión del anfitrión → traspaso; luego remoción por inactividad
+	await shot(p5, "amigos");
+	await p1.ctx.close();
+	await p2.page.waitForFunction(() => /desconectado/.test(document.querySelector('[data-testid="slot-0"]').innerText), null, { timeout: T + 30000 });
+	log("los demás ven al anfitrión desconectado");
+	await p2.page.waitForFunction(() => document.querySelector('[data-testid$="-host"]') && !document.querySelector('[data-testid="slot-0-host"]'), null, { timeout: 60000 });
+	await shot(p2, "host-traspasado");
+	log("anfitrión traspasado automáticamente");
+	await p2.page.waitForFunction(() => /Libre/.test(document.querySelector('[data-testid="slot-0"]').innerText), null, { timeout: 120000 });
+	log("jugador inactivo removido de la sala");
+
+	for (const p of [p2, p3, p4]) await p.id("leave").click();
+	await p5.id("friend-row").waitFor();
+	log("salida de todos los jugadores");
+
+	const relevant = errors.filter((e) => !/PERMISSION_DENIED.*presence|net::ERR/i.test(e));
+	if (relevant.length) console.log("Errores de consola:\n" + relevant.join("\n"));
+	console.log("E2E OK");
+} catch (e) {
+	console.error("E2E FALLÓ en el paso", step + 1, e);
+	for (const b of Object.values(browsers)) for (const c of b.contexts()) for (const [i, pg] of c.pages().entries()) await pg.screenshot({ path: `shots/fallo-${b.browserType().name()}-${i}.png` }).catch(() => {});
+	console.error(errors.join("\n"));
+	process.exitCode = 1;
+} finally {
+	for (const b of Object.values(browsers)) await b.close();
+}

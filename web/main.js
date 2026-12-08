@@ -25,7 +25,7 @@ window.__ikemenBootLog = [];
 
 	function fmtMB(n) { return (n / (1024 * 1024)).toFixed(1) + " MB"; }
 
-	async function boot() {
+	async function boot(argv) {
 		const dlProgress = (loaded, total) => {
 			if (total > 0) {
 				setProgress(loaded / total);
@@ -81,7 +81,7 @@ window.__ikemenBootLog = [];
 
 		setStatus("Loading engine… (" + (mode === "lazy" ? "streaming content on demand" : "full bundle downloaded") + ")");
 		const go = new Go();
-		go.argv = ["ikemen"];
+		go.argv = ["ikemen"].concat(argv || []); // MUGEN-ONLINE: argumentos desde el lobby
 		let result;
 		try {
 			result = await WebAssembly.instantiateStreaming(fetch("ikemen.wasm"), go.importObject);
@@ -118,12 +118,23 @@ window.__ikemenBootLog = [];
 		if (credit) credit.append(" · build " + window.__ikemenBuild);
 	}).catch(() => { /* stamp is optional (absent on bare static hosts) */ });
 
-	boot().catch((err) => {
-		const detail = (err && err.stack) ? err.stack : String(err);
-		window.__ikemenBootLog.push("BOOT-ERROR: " + detail);
-		console.error(err);
-		showError(detail + "\n\nLast output:\n" + window.__ikemenBootLog.slice(-20).join("\n"));
-	});
+	// MUGEN-ONLINE: el motor ya no arranca solo; el lobby (lobby/lobby.js) llama a
+	// window.__mugenStartEngine(argv) cuando el jugador elige jugar. Sólo una vez por
+	// página: el runtime de Go no se puede reiniciar sin recargar.
+	let started = false;
+	window.__mugenStartEngine = (argv) => {
+		if (started) return false;
+		started = true;
+		overlay.classList.remove("hidden");
+		boot(argv).catch((err) => {
+			const detail = (err && err.stack) ? err.stack : String(err);
+			window.__ikemenBootLog.push("BOOT-ERROR: " + detail);
+			console.error(err);
+			showError(detail + "\n\nLast output:\n" + window.__ikemenBootLog.slice(-20).join("\n"));
+		});
+		return true;
+	};
+	if (new URLSearchParams(location.search).has("directo")) window.__mugenStartEngine([]);
 })();
 
 // Transient controls hint shown once the engine takes over; any keypress or

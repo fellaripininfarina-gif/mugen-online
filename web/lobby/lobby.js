@@ -1,0 +1,601 @@
+// MUGEN Online — menú, perfil, salas con código, lobby en tiempo real, amigos e invitaciones.
+// Todo lo que importa se valida además en el servidor (database.rules.json); el cliente
+// sólo muestra errores claros antes de intentar escrituras que las reglas rechazarían.
+import { firebaseConfig, SDK } from "./firebase-config.js";
+
+const [{ initializeApp }, A, D] = await Promise.all([
+	import(`${SDK}/firebase-app.js`),
+	import(`${SDK}/firebase-auth.js`),
+	import(`${SDK}/firebase-database.js`),
+]);
+const { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, setPersistence, browserLocalPersistence } = A;
+const { getDatabase, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp, push, child } = D;
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+const $root = document.getElementById("lobby-root");
+
+const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙", "💀", "🛡️", "🎯", "🌪️"];
+const ALPHA = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const SLOT_LABEL = ["J1", "J2", "J3", "J4"];
+const HOST_TIMEOUT = 15000, INACTIVE_TIMEOUT = 60000;
+
+const S = {
+	uid: null, user: null, profile: null, version: "dev", roster: { chars: [], stages: [] },
+	screen: "loading", roomId: null, room: null, offRoom: null, serverOffset: 0,
+	friends: {}, friendInfo: {}, requests: {}, invites: {}, toast: null, busy: false, error: "",
+	pendingCode: new URLSearchParams(location.search).get("sala"),
+};
+window.__mugenLobby = S; // para pruebas E2E
+
+// ---------- utilidades ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const rand = (n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => ALPHA[x % ALPHA.length]).join("");
+const now = () => Date.now() + S.serverOffset;
+const normCode = (c) => {
+	c = String(c || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+	if (c.startsWith("MGN")) c = c.slice(3);
+	return c.length === 4 ? "MGN-" + c : null;
+};
+const slotsFor = (mode) => (mode === "2v2" ? ["0", "2", "1", "3"] : ["0", "2"]);
+const shareLink = (code) => `${location.origin}${location.pathname}?sala=${code}`;
+
+function toast(msg, kind = "info") {
+	S.toast = { msg, kind, t: Date.now() };
+	render();
+	setTimeout(() => { if (S.toast && Date.now() - S.toast.t >= 3500) { S.toast = null; render(); } }, 3600);
+}
+async function guard(fn) {
+	if (S.busy) return;
+	S.busy = true; S.error = ""; render();
+	try { await fn(); } catch (e) { console.error(e); S.error = humanError(e); }
+	S.busy = false; render();
+}
+function humanError(e) {
+	const m = String(e && (e.code || e.message) || e);
+	if (/PERMISSION_DENIED|permission/i.test(m)) return "El servidor rechazó la acción (la sala cambió o no tenés permiso). Probá de nuevo.";
+	if (/network|offline|disconnected/i.test(m)) return "Sin conexión con el servidor.";
+	return e && e.userMsg ? e.userMsg : m;
+}
+const fail = (msg) => { const e = new Error(msg); e.userMsg = msg; throw e; };
+
+// ---------- arranque ----------
+async function init() {
+	render();
+	try { S.version = (await (await fetch("version.txt", { cache: "no-store" })).text()).trim() || "dev"; } catch { /* local */ }
+	try { S.roster = await (await fetch("roster.json", { cache: "no-store" })).json(); } catch { S.roster = { chars: [{ id: "kfm", name: "Kung Fu Man" }], stages: ["stages/stage0-720.def"] }; }
+	onValue(ref(db, ".info/serverTimeOffset"), (s) => { S.serverOffset = s.val() || 0; });
+	await setPersistence(auth, browserLocalPersistence).catch(() => {});
+	onAuthStateChanged(auth, async (user) => {
+		if (!user) { await signInAnonymously(auth).catch((e) => { S.error = humanError(e); render(); }); return; }
+		S.uid = user.uid; S.user = user;
+		const snap = await get(ref(db, `users/${user.uid}`));
+		S.profile = snap.val();
+		startPresence();
+		listenSocial();
+		if (!S.profile) { S.screen = "profile"; render(); return; }
+		S.screen = "menu";
+		const lastRoom = sessionStorage.getItem("mugen-room");
+		if (lastRoom && await rejoinRoom(lastRoom)) return;
+		if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await guard(() => joinByCode(c)); }
+		render();
+	});
+}
+
+function startPresence() {
+	const me = ref(db, `presence/${S.uid}`);
+	onValue(ref(db, ".info/connected"), async (s) => {
+		if (s.val() !== true) return;
+		await onDisconnect(me).set({ online: false, lastSeen: serverTimestamp() });
+		await set(me, { online: true, lastSeen: serverTimestamp(), ...(S.roomId ? { room: S.roomId } : {}) });
+		if (S.roomId) await roomPresence(S.roomId);
+	});
+}
+
+// ---------- perfil ----------
+async function saveProfile(name, avatar) {
+	name = name.trim().slice(0, 20);
+	if (!name) fail("Elegí un nombre visible.");
+	if (S.profile) {
+		await update(ref(db, `users/${S.uid}`), { name, avatar });
+		S.profile = { ...S.profile, name, avatar };
+		if (S.roomId) await update(ref(db, `rooms/${S.roomId}/players/${S.uid}`), { name, avatar }).catch(() => {});
+		return;
+	}
+	for (let i = 0; i < 8; i++) {
+		const fc = rand(4) + "-" + rand(4);
+		const profile = { name, avatar, friendCode: fc, createdAt: serverTimestamp() };
+		try {
+			await update(ref(db), { [`friendCodes/${fc}`]: S.uid, [`users/${S.uid}`]: profile });
+			S.profile = { ...profile, createdAt: Date.now() };
+			return;
+		} catch (e) { if (!/PERMISSION/i.test(String(e))) throw e; } // código de amigo repetido → otro
+	}
+	fail("No se pudo generar un código de amigo. Probá de nuevo.");
+}
+
+// ---------- salas ----------
+function playerRecord(slot) {
+	return { name: S.profile.name, avatar: S.profile.avatar || AVATARS[0], slot, ready: false, online: true, lastSeen: serverTimestamp(), version: S.version, joinedAt: serverTimestamp() };
+}
+
+async function createRoom(mode) {
+	const roomId = push(child(ref(db), "rooms")).key;
+	for (let i = 0; i < 10; i++) {
+		const code = "MGN-" + rand(4);
+		const existing = (await get(ref(db, `codes/${code}`))).val();
+		if (existing && (await get(ref(db, `rooms/${existing.room}/host`))).exists()) continue; // colisión con una sala activa
+		try {
+			await update(ref(db), {
+				[`rooms/${roomId}/host`]: S.uid, [`rooms/${roomId}/code`]: code, [`rooms/${roomId}/mode`]: mode,
+				[`rooms/${roomId}/status`]: "lobby", [`rooms/${roomId}/version`]: S.version, [`rooms/${roomId}/createdAt`]: serverTimestamp(),
+				[`rooms/${roomId}/stage`]: S.roster.stages[0] || "stages/stage0-720.def",
+				[`rooms/${roomId}/slots/0`]: S.uid, [`rooms/${roomId}/players/${S.uid}`]: playerRecord("0"),
+				[`codes/${code}`]: { room: roomId, at: serverTimestamp() },
+			});
+			await enterRoom(roomId);
+			return;
+		} catch (e) { if (!/PERMISSION/i.test(String(e))) throw e; } // otro creó el mismo código a la vez
+	}
+	fail("No se pudo reservar un código de sala. Probá de nuevo.");
+}
+
+async function joinByCode(input) {
+	const code = normCode(input);
+	if (!code) fail("Código inválido. Tiene la forma MGN-1234.");
+	const c = (await get(ref(db, `codes/${code}`))).val();
+	if (!c) fail(`La sala ${code} no existe.`);
+	if (c.room === S.roomId) return;
+	const base = `rooms/${c.room}`;
+	const [host, status, mode, version, slots] = await Promise.all(["host", "status", "mode", "version", "slots"].map((k) => get(ref(db, `${base}/${k}`)).then((s) => s.val())));
+	if (!host) fail(`La sala ${code} ya no existe.`);
+	if (status !== "lobby") fail("Esa sala está en partida. Esperá a que vuelvan al lobby.");
+	if (version !== S.version) fail("Esa sala usa otra versión del juego. Recargá la página (Ctrl+F5) y probá de nuevo.");
+	if (S.roomId) await leaveRoom();
+	const taken = slots || {};
+	for (const s of slotsFor(mode)) {
+		if (taken[s]) continue;
+		try {
+			await update(ref(db), { [`${base}/slots/${s}`]: S.uid, [`${base}/players/${S.uid}`]: playerRecord(s) });
+			await enterRoom(c.room);
+			return;
+		} catch (e) { if (!/PERMISSION/i.test(String(e))) throw e; } // alguien ocupó el puesto justo antes
+	}
+	fail(`La sala ${code} está llena.`);
+}
+
+async function rejoinRoom(roomId) {
+	try {
+		const p = (await get(ref(db, `rooms/${roomId}/players/${S.uid}`))).val();
+		if (!p) { sessionStorage.removeItem("mugen-room"); return false; }
+		await enterRoom(roomId);
+		return true;
+	} catch { sessionStorage.removeItem("mugen-room"); return false; }
+}
+
+async function roomPresence(roomId) {
+	const p = ref(db, `rooms/${roomId}/players/${S.uid}`);
+	await onDisconnect(child(p, "online")).set(false);
+	await onDisconnect(child(p, "lastSeen")).set(serverTimestamp());
+	await update(p, { online: true, lastSeen: serverTimestamp() });
+	await update(ref(db, `presence/${S.uid}`), { room: roomId });
+}
+
+async function enterRoom(roomId) {
+	S.roomId = roomId;
+	sessionStorage.setItem("mugen-room", roomId);
+	await roomPresence(roomId);
+	if (S.offRoom) S.offRoom();
+	S.offRoom = onValue(ref(db, `rooms/${roomId}`), (snap) => {
+		const r = snap.val();
+		if (!r || !r.players || !r.players[S.uid]) { kicked("Ya no estás en la sala."); return; }
+		S.room = r;
+		S.screen = r.status === "lobby" ? "lobby" : r.status === "select" ? "select" : "match";
+		render();
+	}, () => kicked("Saliste de la sala."));
+	S.screen = "lobby";
+	render();
+}
+
+function kicked(msg) {
+	if (!S.roomId) return;
+	const id = S.roomId;
+	if (S.offRoom) S.offRoom();
+	S.offRoom = null; S.roomId = null; S.room = null; S.screen = "menu";
+	sessionStorage.removeItem("mugen-room");
+	onDisconnect(ref(db, `rooms/${id}/players/${S.uid}/online`)).cancel().catch(() => {});
+	onDisconnect(ref(db, `rooms/${id}/players/${S.uid}/lastSeen`)).cancel().catch(() => {});
+	set(ref(db, `presence/${S.uid}/room`), null).catch(() => {});
+	toast(msg);
+}
+
+const R = () => S.room;
+const isHost = () => R() && R().host === S.uid;
+const me = () => R() && R().players[S.uid];
+const occupied = (r = R()) => Object.entries(r.slots || {});
+
+async function leaveRoom() {
+	const r = R(), id = S.roomId;
+	if (!r || !id) return;
+	const others = occupied(r).filter(([, u]) => u !== S.uid);
+	await onDisconnect(ref(db, `rooms/${id}/players/${S.uid}/online`)).cancel();
+	await onDisconnect(ref(db, `rooms/${id}/players/${S.uid}/lastSeen`)).cancel();
+	if (others.length === 0) {
+		if (S.offRoom) S.offRoom();
+		S.offRoom = null;
+		await update(ref(db), { [`rooms/${id}`]: null, [`codes/${r.code}`]: null });
+	} else {
+		if (r.host === S.uid) {
+			const next = others.map(([, u]) => u).sort((a, b) => (r.players[b]?.online ? 1 : 0) - (r.players[a]?.online ? 1 : 0))[0];
+			await set(ref(db, `rooms/${id}/host`), next);
+		}
+		if (S.offRoom) S.offRoom();
+		S.offRoom = null;
+		await update(ref(db, `rooms/${id}`), { [`slots/${me().slot}`]: null, [`players/${S.uid}`]: null });
+	}
+	S.roomId = null; S.room = null; S.screen = "menu";
+	sessionStorage.removeItem("mugen-room");
+	await set(ref(db, `presence/${S.uid}/room`), null).catch(() => {});
+}
+
+async function setReady(v) { await set(ref(db, `rooms/${S.roomId}/players/${S.uid}/ready`), v); }
+
+async function setMode(mode) {
+	const r = R();
+	if (!isHost() || r.mode === mode) return;
+	const u = { mode };
+	for (const [, uid] of occupied(r)) u[`players/${uid}/ready`] = false;
+	if (mode === "1v1") {
+		const list = occupied(r);
+		if (list.length > 2) fail("Para pasar a 1vs1 la sala tiene que tener como máximo 2 jugadores.");
+		const free = ["0", "2"].filter((s) => !(r.slots || {})[s]);
+		for (const [s, uid] of list) {
+			if (s === "0" || s === "2") continue;
+			const to = free.shift();
+			u[`slots/${s}`] = null; u[`slots/${to}`] = uid; u[`players/${uid}/slot`] = to;
+		}
+	}
+	await update(ref(db, `rooms/${S.roomId}`), u);
+}
+
+async function moveTo(slot, uid = S.uid) {
+	const r = R();
+	if ((r.slots || {})[slot]) return;
+	if (!slotsFor(r.mode).includes(slot)) return;
+	const from = r.players[uid].slot;
+	await update(ref(db, `rooms/${S.roomId}`), { [`slots/${from}`]: null, [`slots/${slot}`]: uid, [`players/${uid}/slot`]: slot, [`players/${uid}/ready`]: false });
+}
+
+async function kick(uid) {
+	const r = R();
+	await update(ref(db, `rooms/${S.roomId}`), { [`slots/${r.players[uid].slot}`]: null, [`players/${uid}`]: null });
+}
+
+function startProblems(r = R()) {
+	const need = r.mode === "2v2" ? 4 : 2;
+	const list = occupied(r);
+	const out = [];
+	if (list.length < need) out.push(`Faltan jugadores (${list.length}/${need}).`);
+	for (const [, uid] of list) {
+		const p = r.players[uid];
+		if (!p) continue;
+		if (!p.online) out.push(`${p.name} está desconectado.`);
+		else if (!p.ready) out.push(`${p.name} no está listo.`);
+		if (p.version !== r.version) out.push(`${p.name} tiene otra versión del juego.`);
+	}
+	return out;
+}
+
+async function startMatch() {
+	const probs = startProblems();
+	if (probs.length) fail(probs[0]);
+	const r = R();
+	const stage = r.stage || S.roster.stages[0];
+	await update(ref(db, `rooms/${S.roomId}`), { status: "select", match: { id: push(child(ref(db), "m")).key, stage, startedAt: serverTimestamp() } });
+}
+
+async function pick(charId) { await set(ref(db, `rooms/${S.roomId}/match/picks/${S.uid}`), charId); }
+
+async function toFight() { await set(ref(db, `rooms/${S.roomId}/status`), "fighting"); }
+
+async function backToLobby() {
+	const u = { status: "lobby", match: null };
+	for (const [, uid] of occupied()) u[`players/${uid}/ready`] = false;
+	await update(ref(db, `rooms/${S.roomId}`), u);
+}
+
+// Mantenimiento: toma del anfitrión ausente y limpieza de jugadores inactivos.
+setInterval(async () => {
+	const r = R();
+	if (!r || !S.roomId) return;
+	const t = now();
+	const hp = r.players[r.host];
+	const absent = !hp || (hp.online === false && hp.lastSeen < t - HOST_TIMEOUT);
+	if (absent && r.host !== S.uid) {
+		// el primer jugador conectado (por puesto) toma el rol
+		const first = occupied(r).map(([s, u]) => [s, u]).sort().map(([, u]) => u).find((u) => u !== r.host && r.players[u]?.online);
+		if (first === S.uid) await set(ref(db, `rooms/${S.roomId}/host`), S.uid).then(() => toast("Ahora sos el anfitrión de la sala.")).catch(() => {});
+		return;
+	}
+	if (r.host === S.uid) {
+		for (const [s, uid] of occupied(r)) {
+			const p = r.players[uid];
+			if (uid !== S.uid && p && p.online === false && p.lastSeen < t - INACTIVE_TIMEOUT) {
+				await update(ref(db, `rooms/${S.roomId}`), { [`slots/${s}`]: null, [`players/${uid}`]: null }).catch(() => {});
+			}
+		}
+	}
+}, 5000);
+
+// ---------- amigos e invitaciones ----------
+const friendUnsubs = {};
+function listenSocial() {
+	onValue(ref(db, `friendRequests/${S.uid}`), (s) => { S.requests = s.val() || {}; render(); });
+	onValue(ref(db, `invites/${S.uid}`), (s) => {
+		const prev = S.invites;
+		S.invites = s.val() || {};
+		for (const [rid, inv] of Object.entries(S.invites)) if (!prev[rid] && S.screen !== "loading") toast(`${inv.fromName} te invitó a la sala ${inv.code}`);
+		render();
+	});
+	onValue(ref(db, `friends/${S.uid}`), (s) => {
+		S.friends = s.val() || {};
+		for (const f of Object.keys(S.friends)) {
+			if (friendUnsubs[f]) continue;
+			S.friendInfo[f] = S.friendInfo[f] || {};
+			friendUnsubs[f] = [
+				onValue(ref(db, `users/${f}`), (x) => { S.friendInfo[f] = { ...S.friendInfo[f], ...(x.val() || {}) }; render(); }),
+				onValue(ref(db, `presence/${f}`), (x) => { S.friendInfo[f] = { ...S.friendInfo[f], presence: x.val() || {} }; render(); }),
+			];
+		}
+		for (const f of Object.keys(friendUnsubs)) if (!S.friends[f]) { friendUnsubs[f].forEach((u) => u()); delete friendUnsubs[f]; delete S.friendInfo[f]; }
+		render();
+	});
+}
+
+async function sendRequest(input) {
+	const fc = String(input || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+	if (fc.length !== 8) fail("El código de amigo tiene la forma ABCD-1234.");
+	const code = fc.slice(0, 4) + "-" + fc.slice(4);
+	if (code === S.profile.friendCode) fail("Ese es tu propio código.");
+	const uid = (await get(ref(db, `friendCodes/${code}`))).val();
+	if (!uid) fail("No existe ningún jugador con ese código.");
+	if (S.friends[uid]) fail("Ya son amigos.");
+	if (S.requests[uid]) { await acceptRequest(uid); return; }
+	await set(ref(db, `friendRequests/${uid}/${S.uid}`), { name: S.profile.name, friendCode: S.profile.friendCode, at: serverTimestamp() })
+		.catch((e) => { if (/PERMISSION/i.test(String(e))) fail("Ya le enviaste una solicitud a ese jugador."); throw e; });
+	toast("Solicitud enviada.");
+}
+async function acceptRequest(uid) {
+	await update(ref(db), { [`friends/${S.uid}/${uid}`]: true, [`friends/${uid}/${S.uid}`]: true, [`friendRequests/${S.uid}/${uid}`]: null });
+}
+async function rejectRequest(uid) { await remove(ref(db, `friendRequests/${S.uid}/${uid}`)); }
+async function removeFriend(uid) { await update(ref(db), { [`friends/${S.uid}/${uid}`]: null, [`friends/${uid}/${S.uid}`]: null }); }
+async function invite(uid) {
+	if (!S.roomId) fail("Primero creá o unite a una sala.");
+	await set(ref(db, `invites/${uid}/${S.roomId}`), { fromUid: S.uid, fromName: S.profile.name, code: R().code, at: serverTimestamp() });
+	toast(`Invitación enviada a ${S.friendInfo[uid]?.name || "tu amigo"}.`);
+}
+async function acceptInvite(rid) {
+	const inv = S.invites[rid];
+	await remove(ref(db, `invites/${S.uid}/${rid}`));
+	await joinByCode(inv.code);
+}
+async function rejectInvite(rid) { await remove(ref(db, `invites/${S.uid}/${rid}`)); }
+
+async function linkGoogle() {
+	const provider = new GoogleAuthProvider();
+	try { await linkWithPopup(auth.currentUser, provider); toast("Cuenta vinculada con Google."); render(); }
+	catch (e) {
+		if (e.code === "auth/credential-already-in-use") {
+			if (confirmBox("Esa cuenta de Google ya tiene un perfil. ¿Entrar con ella? (perderás el perfil invitado actual)")) await signInWithPopup(auth, provider);
+		} else throw e;
+	}
+}
+const confirmBox = (msg) => window.confirm(msg);
+
+// ---------- juego local ----------
+function playLocal() {
+	$root.innerHTML = "";
+	$root.classList.add("gone");
+	document.getElementById("credit").style.display = "none";
+	window.__mugenStartEngine([]);
+}
+
+// ---------- vistas ----------
+function render() {
+	if ($root.classList.contains("gone")) return;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
+	const focus = document.activeElement && document.activeElement.id;
+	const val = focus && document.activeElement.value;
+	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${v()}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
+	if (focus) { const el = document.getElementById(focus); if (el) { el.focus(); if (val != null && "value" in el) el.value = val; } }
+}
+
+function topbar() {
+	if (!S.profile) return `<header class="mo-top"><div class="mo-logo">MUGEN<b>ONLINE</b></div></header>`;
+	const nReq = Object.keys(S.requests).length, nInv = Object.keys(S.invites).length;
+	return `<header class="mo-top"><div class="mo-logo" data-go="menu">MUGEN<b>ONLINE</b></div>
+	<nav>${S.roomId ? `<button class="mo-pill live" data-go="lobby">SALA ${esc(R()?.code || "")}</button>` : ""}
+	<button class="mo-pill" data-go="friends" data-testid="nav-friends">AMIGOS${nReq + nInv ? `<i>${nReq + nInv}</i>` : ""}</button></nav>
+	<div class="mo-me"><span class="mo-av">${esc(S.profile.avatar || "")}</span><span>${esc(S.profile.name)}</span><small>${esc(S.profile.friendCode)}</small></div></header>`;
+}
+
+const vLoading = () => `<div class="mo-center"><div class="mo-spin"></div><p>Conectando…</p></div>`;
+
+function vProfile() {
+	const p = S.profile || {};
+	return `<section class="mo-panel narrow"><h2>${S.profile ? "Perfil" : "Creá tu perfil"}</h2>
+	<p class="mo-dim">Tu nombre visible puede repetirse; tu código de amigo es único.</p>
+	<label>Nombre visible<input id="pf-name" maxlength="20" value="${esc(p.name || "")}" data-testid="profile-name" placeholder="Tu nombre"></label>
+	<div class="mo-avatars">${AVATARS.map((a) => `<button class="mo-avpick ${a === (p.avatar || S._av || AVATARS[0]) ? "on" : ""}" data-av="${a}">${a}</button>`).join("")}</div>
+	<button class="mo-btn primary" data-act="save-profile" data-testid="profile-save">${S.profile ? "Guardar" : "Continuar"}</button>
+	${S.profile ? `<button class="mo-btn ghost" data-go="settings">Volver</button>` : ""}</section>`;
+}
+
+function vMenu() {
+	const inv = Object.entries(S.invites);
+	return `<section class="mo-menu">
+	<div class="mo-hero"><h1>PELEÁ<br><span>EN LÍNEA</span></h1><p class="mo-dim">Salas privadas 1vs1 y 2vs2 con código de invitación.</p></div>
+	<div class="mo-cards">
+	${S.roomId ? `<button class="mo-card hot" data-go="lobby"><b>VOLVER A LA SALA</b><span>${esc(R()?.code || "")}</span></button>` : ""}
+	<button class="mo-card" data-act="play-local" data-testid="menu-play"><b>JUGAR</b><span>Local en este navegador (vs CPU / 2 jugadores en un teclado)</span></button>
+	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
+	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
+	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
+	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil, cuenta y controles</span></button>
+	</div>
+	${inv.length ? `<div class="mo-panel"><h3>Invitaciones</h3>${inv.map(([rid, i]) => inviteRow(rid, i)).join("")}</div>` : ""}
+	</section>`;
+}
+const inviteRow = (rid, i) => `<div class="mo-row" data-testid="invite-row"><span><b>${esc(i.fromName)}</b> te invita a <b>${esc(i.code)}</b></span>
+	<span><button class="mo-btn small primary" data-act="inv-accept" data-id="${esc(rid)}" data-testid="invite-accept">Aceptar</button>
+	<button class="mo-btn small ghost" data-act="inv-reject" data-id="${esc(rid)}">Rechazar</button></span></div>`;
+
+const vCreate = () => `<section class="mo-panel narrow"><h2>Crear sala</h2><p class="mo-dim">Vas a ser el anfitrión. Podés cambiar el modo después desde el lobby.</p>
+	<div class="mo-modes"><button class="mo-mode" data-act="create" data-mode="1v1" data-testid="create-1v1"><b>1 VS 1</b><span>2 jugadores</span></button>
+	<button class="mo-mode" data-act="create" data-mode="2v2" data-testid="create-2v2"><b>2 VS 2</b><span>4 jugadores · equipos</span></button></div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+
+const vJoin = () => `<section class="mo-panel narrow"><h2>Unirse a sala</h2>
+	<label>Código de sala<input id="join-code" maxlength="8" placeholder="MGN-4821" data-testid="join-code" autocomplete="off"></label>
+	<button class="mo-btn primary" data-act="join" data-testid="join-submit">Unirse</button>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+
+function vFriends() {
+	const reqs = Object.entries(S.requests), inv = Object.entries(S.invites);
+	const fr = Object.keys(S.friends).map((f) => [f, S.friendInfo[f] || {}]).sort((a, b) => (b[1].presence?.online ? 1 : 0) - (a[1].presence?.online ? 1 : 0));
+	return `<section class="mo-panel"><h2>Amigos</h2>
+	<p>Tu código de amigo: <b class="mo-code" data-testid="my-friend-code">${esc(S.profile.friendCode)}</b> <button class="mo-btn small ghost" data-act="copy" data-text="${esc(S.profile.friendCode)}">Copiar</button></p>
+	<div class="mo-inline"><input id="friend-code" placeholder="Código de amigo (ABCD-1234)" maxlength="9" data-testid="friend-code"><button class="mo-btn primary" data-act="friend-add" data-testid="friend-add">Enviar solicitud</button></div>
+	${reqs.length ? `<h3>Solicitudes recibidas</h3>${reqs.map(([u, r]) => `<div class="mo-row" data-testid="request-row"><span><b>${esc(r.name)}</b> <small>${esc(r.friendCode)}</small></span><span>
+		<button class="mo-btn small primary" data-act="req-accept" data-id="${esc(u)}" data-testid="request-accept">Aceptar</button>
+		<button class="mo-btn small ghost" data-act="req-reject" data-id="${esc(u)}">Rechazar</button></span></div>`).join("")}` : ""}
+	${inv.length ? `<h3>Invitaciones</h3>${inv.map(([rid, i]) => inviteRow(rid, i)).join("")}` : ""}
+	<h3>Lista (${fr.length})</h3>
+	${fr.length ? fr.map(([u, i]) => `<div class="mo-row" data-testid="friend-row"><span><span class="mo-dot ${i.presence?.online ? "on" : ""}"></span>${esc(i.avatar || "")} <b>${esc(i.name || "…")}</b> <small>${esc(i.friendCode || "")} · ${i.presence?.online ? (i.presence.room ? "en una sala" : "en línea") : "desconectado"}</small></span><span>
+		${S.roomId ? `<button class="mo-btn small primary" data-act="invite" data-id="${esc(u)}" data-testid="friend-invite">Invitar</button>` : ""}
+		<button class="mo-btn small ghost" data-act="friend-remove" data-id="${esc(u)}">Eliminar</button></span></div>`).join("") : `<p class="mo-dim">Todavía no tenés amigos agregados. Compartí tu código.</p>`}
+	<button class="mo-btn ghost" data-go="${S.roomId ? "lobby" : "menu"}">Volver</button></section>`;
+}
+
+function vSettings() {
+	const u = auth.currentUser;
+	const google = u && u.providerData.some((p) => p.providerId === "google.com");
+	return `<section class="mo-panel narrow"><h2>Configuración</h2>
+	<div class="mo-row"><span>Perfil: <b>${esc(S.profile.avatar)} ${esc(S.profile.name)}</b></span><button class="mo-btn small" data-go="profile">Editar</button></div>
+	<div class="mo-row"><span>Cuenta: ${google ? "vinculada con Google" : "invitado (se guarda en este navegador)"}</span>${google ? "" : `<button class="mo-btn small" data-act="link-google">Vincular Google</button>`}</div>
+	<p class="mo-dim">Vinculá Google para conservar tu perfil y amigos en otros dispositivos.</p>
+	<h3>Controles (teclado)</h3><p class="mo-dim">Flechas: mover · Z X C / A S D: ataques · Enter: start · Esc: volver</p>
+	<p class="mo-dim">Versión: ${esc(S.version)}</p>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+}
+
+function slotCard(r, s) {
+	const uid = (r.slots || {})[s];
+	const usable = slotsFor(r.mode).includes(s);
+	if (!usable) return `<div class="mo-slot off"><span class="mo-tag">${SLOT_LABEL[s]}</span><em>No se usa en 1vs1</em></div>`;
+	if (!uid) {
+		const canMove = r.status === "lobby";
+		return `<div class="mo-slot empty" data-testid="slot-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span><em>Libre</em>${canMove ? `<button class="mo-btn small ghost" data-act="move" data-slot="${s}" data-testid="move-${s}">Mover acá</button>` : ""}</div>`;
+	}
+	const p = r.players[uid] || { name: "…" };
+	const mine = uid === S.uid;
+	return `<div class="mo-slot ${p.ready ? "ready" : ""} ${p.online ? "" : "offline"} ${mine ? "mine" : ""}" data-testid="slot-${s}" data-uid="${esc(uid)}">
+	<span class="mo-tag">${SLOT_LABEL[s]}</span><span class="mo-av big">${esc(p.avatar || "")}</span>
+	<div class="mo-pname"><b data-testid="slot-${s}-name">${esc(p.name)}</b>${r.host === uid ? `<i class="mo-crown" title="Anfitrión" data-testid="slot-${s}-host">ANFITRIÓN</i>` : ""}
+	<small><span class="mo-dot ${p.online ? "on" : ""}"></span>${p.online ? "conectado" : "desconectado"}${p.version !== r.version ? " · otra versión" : ""}</small></div>
+	<span class="mo-state" data-testid="slot-${s}-ready">${p.ready ? "LISTO" : "NO LISTO"}</span>
+	${isHost() && !mine && r.status === "lobby" ? `<span class="mo-hostops"><button class="mo-btn tiny ghost" data-act="make-host" data-id="${esc(uid)}">Hacer anfitrión</button><button class="mo-btn tiny ghost" data-act="kick" data-id="${esc(uid)}">Expulsar</button></span>` : ""}</div>`;
+}
+
+function vLobby() {
+	const r = R();
+	if (!r) return vLoading();
+	const m = me();
+	const probs = startProblems(r);
+	return `<section class="mo-lobby">
+	<div class="mo-lobbyhead"><div><small>SALA</small><h2 class="mo-code" data-testid="room-code">${esc(r.code)}</h2></div>
+	<div class="mo-share"><button class="mo-btn small" data-act="copy" data-text="${esc(r.code)}">Copiar código</button><button class="mo-btn small" data-act="copy" data-text="${esc(shareLink(r.code))}">Copiar link</button>
+	${navigator.share ? `<button class="mo-btn small" data-act="share">Compartir</button>` : ""}<button class="mo-btn small" data-go="friends">Invitar amigos</button></div>
+	<div class="mo-modesw">${["1v1", "2v2"].map((x) => `<button class="mo-seg ${r.mode === x ? "on" : ""}" ${isHost() ? `data-act="mode" data-mode="${x}"` : "disabled"} data-testid="mode-${x}">${x === "1v1" ? "1 VS 1" : "2 VS 2"}</button>`).join("")}</div></div>
+	<div class="mo-teams"><div class="mo-team blue"><h3>EQUIPO AZUL</h3>${slotCard(r, "0")}${slotCard(r, "1")}</div>
+	<div class="mo-vs">VS</div><div class="mo-team red"><h3>EQUIPO ROJO</h3>${slotCard(r, "2")}${slotCard(r, "3")}</div></div>
+	<div class="mo-lobbyfoot">
+	<button class="mo-btn ghost" data-act="leave" data-testid="leave">Salir de la sala</button>
+	<button class="mo-btn ${m.ready ? "" : "primary"} big" data-act="ready" data-testid="ready">${m.ready ? "CANCELAR LISTO" : "LISTO"}</button>
+	${isHost() ? `<button class="mo-btn primary big" data-act="start" data-testid="start" ${probs.length ? "disabled" : ""}>INICIAR</button>` : `<span class="mo-dim">Esperando al anfitrión…</span>`}
+	</div>${isHost() && probs.length ? `<p class="mo-dim center" data-testid="start-blockers">${esc(probs[0])}</p>` : ""}
+	<p class="mo-note">El lobby, los equipos y la selección de personaje están sincronizados en línea. <b>El combate online entre navegadores todavía está en desarrollo</b>; por ahora la pelea se juega en modo local.</p>
+	</section>`;
+}
+
+function vSelect() {
+	const r = R();
+	const picks = (r.match && r.match.picks) || {};
+	const list = occupied(r).sort();
+	const all = list.every(([, u]) => picks[u]);
+	return `<section class="mo-lobby"><h2>SELECCIÓN DE PERSONAJE</h2>
+	<div class="mo-roster">${S.roster.chars.map((c) => `<button class="mo-char ${picks[S.uid] === c.id ? "on" : ""}" data-act="pick" data-id="${esc(c.id)}" data-testid="char-${esc(c.id)}"><b>${esc(c.name)}</b></button>`).join("")}</div>
+	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="pick-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${picks[u] ? esc(charName(picks[u])) : "eligiendo…"}</b></div>`).join("")}</div>
+	<p class="mo-dim">Escenario: ${esc(stageName(r.match?.stage))}</p>
+	${isHost() ? `<button class="mo-btn primary big" data-act="fight" data-testid="fight" ${all ? "" : "disabled"}>${all ? "COMENZAR" : "Esperando elecciones…"}</button>` : ""}
+	${isHost() ? `<button class="mo-btn ghost" data-act="back-lobby">Cancelar y volver al lobby</button>` : ""}</section>`;
+}
+const charName = (id) => (S.roster.chars.find((c) => c.id === id) || { name: id }).name;
+const stageName = (s) => String(s || "").replace(/^stages\//, "").replace(/\.def$/, "");
+
+function vMatch() {
+	const r = R();
+	const picks = (r.match && r.match.picks) || {};
+	const side = (team) => occupied(r).filter(([s]) => (team === 0 ? +s < 2 : +s >= 2)).map(([s, u]) => `<div>${esc(r.players[u]?.avatar)} ${esc(r.players[u]?.name)} <b>${esc(charName(picks[u]))}</b></div>`).join("");
+	return `<section class="mo-panel"><h2>PARTIDA PREPARADA</h2>
+	<div class="mo-teams small"><div class="mo-team blue">${side(0)}</div><div class="mo-vs">VS</div><div class="mo-team red">${side(1)}</div></div>
+	<div class="mo-wip" data-testid="netplay-wip"><b>Combate online en desarrollo.</b> La sala, los equipos y las elecciones ya están sincronizados entre todos, pero el netcode que transmite la pelea entre navegadores (WebRTC + rollback) es la próxima etapa. Todavía no se puede pelear online.</div>
+	${isHost() ? `<button class="mo-btn primary" data-act="back-lobby" data-testid="back-lobby">Volver al lobby</button>` : `<p class="mo-dim">El anfitrión puede volver al lobby y la sala se mantiene.</p>`}</section>`;
+}
+
+// ---------- eventos ----------
+$root.addEventListener("click", (e) => {
+	const go = e.target.closest("[data-go]");
+	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? ({ lobby: "lobby", select: "select" }[S.room.status] || "match") : go.dataset.go; render(); return; }
+	const b = e.target.closest("[data-act], [data-av]");
+	if (!b || b.disabled) return;
+	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
+	const id = b.dataset.id;
+	const acts = {
+		"save-profile": () => guard(async () => { const name = document.getElementById("pf-name").value; await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = S.roomId ? "lobby" : "menu"; if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await joinByCode(c); } }),
+		"play-local": playLocal,
+		create: () => guard(() => createRoom(b.dataset.mode)),
+		join: () => guard(() => joinByCode(document.getElementById("join-code").value)),
+		leave: () => guard(leaveRoom),
+		ready: () => guard(() => setReady(!me().ready)),
+		mode: () => guard(() => setMode(b.dataset.mode)),
+		move: () => guard(() => moveTo(b.dataset.slot)),
+		kick: () => guard(() => kick(id)),
+		"make-host": () => guard(() => set(ref(db, `rooms/${S.roomId}/host`), id)),
+		start: () => guard(startMatch),
+		pick: () => guard(() => pick(id)),
+		fight: () => guard(toFight),
+		"back-lobby": () => guard(backToLobby),
+		"friend-add": () => guard(async () => { await sendRequest(document.getElementById("friend-code").value); document.getElementById("friend-code").value = ""; }),
+		"req-accept": () => guard(() => acceptRequest(id)),
+		"req-reject": () => guard(() => rejectRequest(id)),
+		"friend-remove": () => guard(() => removeFriend(id)),
+		invite: () => guard(() => invite(id)),
+		"inv-accept": () => guard(() => acceptInvite(id)),
+		"inv-reject": () => guard(() => rejectInvite(id)),
+		"link-google": () => guard(linkGoogle),
+		copy: () => navigator.clipboard.writeText(b.dataset.text).then(() => toast("Copiado."), () => toast(b.dataset.text)),
+		share: () => navigator.share({ title: "MUGEN Online", text: `Unite a mi sala ${R().code}`, url: shareLink(R().code) }).catch(() => {}),
+	};
+	if (acts[b.dataset.act]) acts[b.dataset.act]();
+});
+$root.addEventListener("keydown", (e) => {
+	if (e.key !== "Enter") return;
+	if (e.target.id === "join-code") $root.querySelector('[data-act="join"]').click();
+	if (e.target.id === "friend-code") $root.querySelector('[data-act="friend-add"]').click();
+	if (e.target.id === "pf-name") $root.querySelector('[data-act="save-profile"]').click();
+});
+
+init().catch((e) => { S.error = humanError(e); render(); });
