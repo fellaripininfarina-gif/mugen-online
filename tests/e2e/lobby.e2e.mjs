@@ -16,7 +16,7 @@ const log = (m) => console.log(`[${++step}] ${m}`);
 async function client(name, engine) {
 	const ctx = await browsers[engine].newContext(); // contexto aislado = jugador/sesión independiente
 	const page = await ctx.newPage();
-	page.on("pageerror", (e) => errors.push(`${name}: ${e.message}`));
+	page.on("pageerror", (e) => errors.push(`${name}: ${e.stack || e.message}`));
 	page.on("console", (m) => { if (m.type() === "error" && !/favicon|ikemen/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
 	await page.goto(BASE);
 	await page.getByTestId("profile-name").fill(name, { timeout: T });
@@ -42,7 +42,7 @@ try {
 	log("4 clientes con sesión propia (2 Chromium, 2 Firefox)");
 
 	// Código inválido / inexistente
-	await join(p4, "hola");
+	await join(p4, "12");
 	await errorIs(p4, /inválido/);
 	await p4.id("join-code").fill("MGN-1111");
 	await p4.id("join-submit").click();
