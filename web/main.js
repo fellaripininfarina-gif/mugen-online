@@ -89,7 +89,8 @@ window.__ikemenBootLog = [];
 			const hit = await c.match(key).catch(() => null);
 			if (hit) { console.log("motor: desde la caché del navegador"); return hit; }
 		}
-		const resp = await (globalThis.__mugenFetch || fetch)("ikemen.wasm");
+		// con Range, split-fetch baja las piezas en paralelo
+		const resp = await (globalThis.__mugenFetch || fetch)("ikemen.wasm", m ? { headers: { Range: "bytes=0-" } } : undefined);
 		if (!resp.ok) throw new Error("ikemen.wasm: HTTP " + resp.status);
 		const buf = await resp.arrayBuffer();
 		if (c) {

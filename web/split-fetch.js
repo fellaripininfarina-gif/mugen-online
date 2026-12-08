@@ -22,15 +22,39 @@
 		}));
 	}
 
+	// Pedidos simultáneos limitados: Chrome encola los pedidos al mismo archivo detrás
+	// de su caché HTTP (cache lock, ~20 s cada uno), así que además se piden con
+	// cache: "no-store"; la persistencia la hace fs-shim/main.js con la Cache API.
+	const MAX_ACTIVOS = 6;
+	let activos = 0;
+	const cola = [];
+	async function turno(fn) {
+		if (activos >= MAX_ACTIVOS) await new Promise((r) => cola.push(r));
+		activos++;
+		try { return await fn(); } finally { activos--; const n = cola.shift(); if (n) n(); }
+	}
+
 	async function fetchPart(p, a, b, init) {
 		// a..b relativos a la pieza (inclusive)
 		const whole = a === 0 && b === p.size - 1;
 		const headers = whole ? {} : { Range: "bytes=" + a + "-" + b };
-		const resp = await fetch(p.name, { headers, cache: init && init.cache });
-		if (!resp.ok) throw new Error("fetch " + p.name + ": HTTP " + resp.status);
-		const buf = new Uint8Array(await resp.arrayBuffer());
-		if (whole || resp.status === 206) return buf;
-		return buf.subarray(a, b + 1); // el host ignoró Range
+		for (let intento = 0; ; intento++) {
+			try {
+				return await turno(async () => {
+					const ctl = new AbortController();
+					const t = setTimeout(() => ctl.abort(), 120000); // un pedido colgado no traba la carga
+					try {
+						const resp = await fetch(p.name, { headers, cache: "no-store", signal: ctl.signal });
+						if (!resp.ok) throw new Error("fetch " + p.name + ": HTTP " + resp.status);
+						const buf = new Uint8Array(await resp.arrayBuffer());
+						if (whole || resp.status === 206) return buf;
+						return buf.subarray(a, b + 1); // el host ignoró Range
+					} finally { clearTimeout(t); }
+				});
+			} catch (e) {
+				if (intento >= 2) throw e;
+			}
+		}
 	}
 
 	async function rangeOf(m, start, end, init) {
@@ -75,7 +99,7 @@
 			async pull(ctrl) {
 				if (i >= m.parts.length) { ctrl.close(); return; }
 				const p = m.parts[i++];
-				const r = await fetch(p.name, { cache: init && init.cache });
+				const r = await fetch(p.name, { cache: "no-store" });
 				if (!r.ok) { ctrl.error(new Error("fetch " + p.name + ": HTTP " + r.status)); return; }
 				const reader = r.body.getReader();
 				for (;;) { const { done, value } = await reader.read(); if (done) break; ctrl.enqueue(value); }
