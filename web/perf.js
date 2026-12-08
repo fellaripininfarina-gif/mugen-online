@@ -52,6 +52,7 @@
 			longTasksPerSec: +(C.longTasks / sec).toFixed(1), longTaskMs: Math.round(C.longTaskMs),
 			goHeapMB: +(g.goHeapMB || 0).toFixed(1), gcPerSec: +(g.gcPerSec || 0).toFixed(2), gcPauseMs: +(g.gcPauseMs || 0).toFixed(2),
 			jsHeapMB: mem != null ? +mem.toFixed(1) : null, rttMs: net ? net.rtt : null,
+			netWaitsPerSec: g.netWaitsPerSec ?? null, netDelayFrames: g.netDelay ?? null, netAhead: g.netAhead ?? null,
 		};
 		for (const k in C) C[k] = 0;
 		window.__mugenPerf = s;
@@ -61,6 +62,6 @@
 trabajo ${s.workMs} ms/fotograma (máx ${s.maxFrameMs})  espera rAF ${s.rafWaitMs} ms  dormido ${s.sleepMs} ms
 rAF navegador ${s.browserRafHz} Hz (máx ${s.rafMaxMs} ms)  WebGL ${s.glCallsPerFrame} llamadas, ${s.drawsPerFrame} draws/fotograma
 texturas ${s.texUploadsPerSec}/s (${s.texKBPerSec} KB/s)  tareas largas ${s.longTasksPerSec}/s
-Go ${s.goHeapMB} MB, GC ${s.gcPerSec}/s (${s.gcPauseMs} ms)  JS ${s.jsHeapMB ?? "?"} MB${s.rttMs != null ? `  RTT ${s.rttMs} ms` : ""}`;
+Go ${s.goHeapMB} MB, GC ${s.gcPerSec}/s (${s.gcPauseMs} ms)  JS ${s.jsHeapMB ?? "?"} MB${s.rttMs != null ? `  RTT ${s.rttMs} ms` : ""}${s.netWaitsPerSec ? `\nonline: esperas ${s.netWaitsPerSec}/s  retardo ${s.netDelayFrames} fot.  adelanto rival ${s.netAhead}` : ""}`;
 	}, 1000);
 })();

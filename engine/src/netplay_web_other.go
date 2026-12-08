@@ -15,6 +15,8 @@ func webNetDial() (net.Conn, error) { return nil, errors.New("web netplay no dis
 
 func loadingYield() {}
 
-func perfSleep(time.Duration) {}
-func perfSkip()               {}
-func perfTick()               {}
+func perfSleep(time.Duration)       {}
+func perfSkip()                     {}
+func perfTick()                     {}
+func perfNetWait()                  {}
+func perfNetDelay(d int32, a int32) {}

@@ -127,6 +127,9 @@ window.__ikemenBootLog = [];
 	window.__mugenStartEngine = (argv) => {
 		if (started) return false;
 		started = true;
+		// nada de la página por encima del canvas mientras se juega (el compositor lo paga)
+		const lr = document.getElementById("lobby-root");
+		if (lr) { lr.innerHTML = ""; lr.classList.add("gone"); lr.style.display = "none"; }
 		overlay.classList.remove("hidden");
 		boot(argv).catch((err) => {
 			const detail = (err && err.stack) ? err.stack : String(err);

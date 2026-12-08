@@ -23,7 +23,12 @@ var perf struct {
 	last                uint64
 	lastGC              uint32
 	lastPauseNs         uint64
+	netWaits            int
+	netDelay, netAhead  int32
 }
+
+func perfNetWait()                  { perf.netWaits++ }
+func perfNetDelay(d int32, a int32) { perf.netDelay, perf.netAhead = d, a }
 
 func perfWork(t0 time.Time) {
 	if !perf.lastReturn.IsZero() {
@@ -82,6 +87,10 @@ func perfReport(now uint64) {
 	o.Set("goSysMB", float64(ms.Sys)/1048576)
 	o.Set("gcPerSec", float64(ms.NumGC-perf.lastGC)/sec)
 	o.Set("gcPauseMs", float64(ms.PauseTotalNs-perf.lastPauseNs)/1e6)
+	o.Set("netWaitsPerSec", float64(perf.netWaits)/sec)
+	o.Set("netDelay", float64(perf.netDelay)/8) // fotogramas de retardo de entrada
+	o.Set("netAhead", perf.netAhead)
+	perf.netWaits = 0
 	js.Global().Set("__mugenPerfGo", o)
 	perf.lastGC, perf.lastPauseNs = ms.NumGC, ms.PauseTotalNs
 	perf.draws, perf.ticks, perf.skips = 0, 0, 0

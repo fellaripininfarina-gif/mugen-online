@@ -887,6 +887,7 @@ func (nc *NetConnection) Update() bool {
 
 				// Break loop if we have reached the frame that both buffers have sent
 				if nc.time >= foo {
+					perfNetWait() // MUGEN-ONLINE: diagnóstico (esperando entradas del rival)
 					if sys.esc || !sys.await(sys.gameRenderSpeed()) || nc.st != NS_Playing {
 						break
 					}
@@ -910,6 +911,7 @@ func (nc *NetConnection) Update() bool {
 				}
 
 				nc.time++
+				perfNetDelay(nc.delay, nc.buf[nc.remIn].inpT-nc.time)
 
 				// Ensure local buffer writes any remaining frames
 				if nc.time >= foo {
