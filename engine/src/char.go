@@ -6364,6 +6364,14 @@ func (c *Char) playSound(params *PlaySndParams) {
 	// Play the sound in it
 	if ch != nil {
 		ch.Play(s, params.group, params.number, params.loopCount, params.freqMul, params.loopStart, params.loopEnd, params.startPosition)
+		if ch.sfx != nil {
+			// MUGEN-ONLINE: por convención MUGEN el canal 0 es la voz del personaje.
+			if current_ffx == "" && params.channel == 0 {
+				ch.sfx.bus = busVoice
+			} else {
+				ch.sfx.bus = busSfx
+			}
+		}
 		vol := Clamp(params.volume, -25600, 25600)
 
 		//ch.channelNo = chNo // Handled by Request()

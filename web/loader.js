@@ -442,7 +442,7 @@
 			? "Update found (" + local + " → " + remote + ") — re-downloading…"
 			: "Re-downloading game files…", true);
 		const assets = ["index.html", "main.js", "loader.js", "fs-shim.js", "touch.js",
-			"wasm_exec.js", "split-fetch.js", "teclas.js", "ikemen.wasm.parts.json", "content.zip.parts.json"];
+			"wasm_exec.js", "split-fetch.js", "teclas.js", "audio.js", "ikemen.wasm.parts.json", "content.zip.parts.json"];
 		// MUGEN-ONLINE: las piezas (<nombre>.p-<hash>) de los archivos partidos
 		for (const f of ["ikemen.wasm", "content.zip"]) {
 			try { const m = await (await fetch(f + ".parts.json", { cache: "reload" })).json(); for (const p of m.parts) assets.push(p.name); } catch (e) { assets.push(f); }

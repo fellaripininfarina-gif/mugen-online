@@ -459,14 +459,6 @@ async function linkGoogle() {
 }
 const confirmBox = (msg) => window.confirm(msg);
 
-// ---------- juego local ----------
-function playLocal() {
-	$root.innerHTML = "";
-	$root.classList.add("gone");
-	document.getElementById("credit").style.display = "none";
-	window.__mugenStartEngine([]);
-}
-
 // ---------- vistas ----------
 // En la sala se adelanta la descarga y compilación del motor y de los personajes
 // elegidos (main.js: __mugenPreload), para que al empezar la pelea ya estén listos.
@@ -521,11 +513,10 @@ function vMenu() {
 	<div class="mo-hero"><h1>PELEÁ<br><span>EN LÍNEA</span></h1><p class="mo-dim">Salas privadas 1vs1 y 2vs2 con código de invitación.</p></div>
 	<div class="mo-cards">
 	${S.roomId ? `<button class="mo-card hot" data-go="lobby"><b>VOLVER A LA SALA</b><span>${esc(R()?.code || "")}</span></button>` : ""}
-	<button class="mo-card" data-act="play-local" data-testid="menu-play"><b>JUGAR</b><span>Local en este navegador (vs CPU / 2 jugadores en un teclado)</span></button>
 	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
 	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
 	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
-	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil, cuenta y controles</span></button>
+	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil, cuenta, controles y sonido</span></button>
 	</div>
 	${inv.length ? `<div class="mo-panel"><h3>Invitaciones</h3>${inv.map(([rid, i]) => inviteRow(rid, i)).join("")}</div>` : ""}
 	</section>`;
@@ -568,7 +559,9 @@ function vSettings() {
 	<div class="mo-row"><span>Perfil: <b>${esc(S.profile.avatar)} ${esc(S.profile.name)}</b></span><button class="mo-btn small" data-go="profile">Editar</button></div>
 	<div class="mo-row"><span>Cuenta: ${google ? "vinculada con Google" : "invitado (se guarda en este navegador)"}</span>${google ? "" : `<button class="mo-btn small" data-act="link-google">Vincular Google</button>`}</div>
 	<p class="mo-dim">Vinculá Google para conservar tu perfil y amigos en otros dispositivos.</p>
-	<div class="mo-row"><span>Controles: teclas de cada jugador</span><button class="mo-btn small" data-go="controls" data-testid="settings-controls">Cambiar teclas</button></div>
+	<h3>Sonido</h3>
+	${globalThis.__mugenAudio ? globalThis.__mugenAudio.panelHTML() : ""}
+	<div class="mo-row"><span>Controles: teclas del teclado</span><button class="mo-btn small" data-go="controls" data-testid="settings-controls">Cambiar teclas</button></div>
 	<p class="mo-dim">Versión: ${esc(S.version)}</p>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
@@ -639,7 +632,7 @@ function charCard(c) {
 	<div class="mo-cc-img">${c.retrato ? `<img src="${esc(c.retrato)}" alt="${esc(c.name)}">` : ""}</div>
 	<div class="mo-cc-body"><h3>${esc(c.name)}</h3>
 	<div class="mo-cc-tier">${tierBadge(c)} <span>${c.tier ? (c.tier === "S" ? "Tier S" : "Tier " + esc(c.tier)) : "Tier pendiente de configuración"}</span></div>
-	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 2500)}</span></dd>
+	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 1500)}</span></dd>
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 150)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 150)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
@@ -665,18 +658,15 @@ function vMatch() {
 function vControls() {
 	const T = globalThis.__mugenTeclas;
 	if (!T) return `<section class="mo-panel narrow"><p>No disponible.</p><button class="mo-btn ghost" data-go="settings">Volver</button></section>`;
-	const p = S.ctlPlayer || 1, keys = T.get(p), conf = T.conflictos();
+	const p = 1, keys = T.get(p);
 	const rows = T.ACCIONES.map(([k, label]) => {
 		const wait = S.ctlWait === k;
 		return `<div class="mo-row mo-keyrow"><span>${esc(label)}</span><button class="mo-key ${wait ? "wait" : ""}" data-act="ctl-pick" data-id="${k}" data-testid="key-${k}">${wait ? "Apretá una tecla…" : esc(T.nombre(keys[k]))}</button></div>`;
 	}).join("");
 	return `<section class="mo-panel narrow"><h2>Controles</h2>
-	<div class="mo-modes small"><button class="mo-mode ${p === 1 ? "on" : ""}" data-act="ctl-player" data-id="1" data-testid="ctl-p1"><b>JUGADOR 1</b><span>Online, vs CPU y local</span></button>
-	<button class="mo-mode ${p === 2 ? "on" : ""}" data-act="ctl-player" data-id="2" data-testid="ctl-p2"><b>JUGADOR 2</b><span>Solo local (mismo teclado)</span></button></div>
 	<p class="mo-dim">Hacé clic en una acción y apretá la tecla nueva. Se guarda en este navegador. Esc cancela; Esc, Tab y F1–F12 están reservadas.</p>
 	${rows}
-	${conf.length ? `<p class="mo-warn" data-testid="ctl-conflict">Ojo: ${conf.map(([a, b, c]) => esc(T.nombre(c))).join(", ")} ${conf.length > 1 ? "están" : "está"} asignada${conf.length > 1 ? "s" : ""} a los dos jugadores; en local se mueven los dos a la vez.</p>` : ""}
-	<div class="mo-inline"><button class="mo-btn ghost" data-act="ctl-reset" data-testid="ctl-reset">Restaurar teclas del Jugador ${p}</button>
+	<div class="mo-inline"><button class="mo-btn ghost" data-act="ctl-reset" data-testid="ctl-reset">Restaurar teclas</button>
 	<button class="mo-btn primary" data-go="settings" data-testid="ctl-done">Listo</button></div></section>`;
 }
 
@@ -690,7 +680,6 @@ $root.addEventListener("click", (e) => {
 	const id = b.dataset.id;
 	const acts = {
 		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = S.roomId ? "lobby" : "menu"; if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await joinByCode(c); } }); },
-		"play-local": playLocal,
 		create: () => guard(() => createRoom(b.dataset.mode)),
 		join: () => { const v = document.getElementById("join-code").value; guard(() => joinByCode(v)); },
 		leave: () => guard(leaveRoom),
@@ -711,9 +700,8 @@ $root.addEventListener("click", (e) => {
 		"inv-accept": () => guard(() => acceptInvite(id)),
 		"inv-reject": () => guard(() => rejectInvite(id)),
 		"link-google": () => guard(linkGoogle),
-		"ctl-player": () => { S.ctlPlayer = +id; S.ctlWait = null; render(); },
 		"ctl-pick": () => { S.ctlWait = S.ctlWait === id ? null : id; render(); },
-		"ctl-reset": () => { globalThis.__mugenTeclas.reset(S.ctlPlayer || 1); S.ctlWait = null; toast("Teclas restauradas."); render(); },
+		"ctl-reset": () => { globalThis.__mugenTeclas.reset(1); S.ctlWait = null; toast("Teclas restauradas."); render(); },
 		copy: () => navigator.clipboard.writeText(b.dataset.text).then(() => toast("Copiado."), () => toast(b.dataset.text)),
 		share: () => navigator.share({ title: "MUGEN Online", text: `Unite a mi sala ${R().code}`, url: shareLink(R().code) }).catch(() => {}),
 	};
@@ -726,7 +714,7 @@ window.addEventListener("keydown", (e) => {
 	const T = globalThis.__mugenTeclas;
 	if (e.code === "Escape") { S.ctlWait = null; render(); return; }
 	if (T.RESERVADAS.test(e.code)) { toast("Esa tecla está reservada."); return; }
-	T.set(S.ctlPlayer || 1, S.ctlWait, e.code);
+	T.set(1, S.ctlWait, e.code);
 	S.ctlWait = null; render();
 }, true);
 $root.addEventListener("keydown", (e) => {

@@ -53,6 +53,9 @@ try {
 	let ps = await m.players();
 	expectStats(ps[0], "S");
 	expectStats(ps[1], "5");
+	// volumen en vivo durante la pelea: el motor expone el control y el botón 🔊 aparece
+	const au = await m.page.evaluate(() => { try { window.__mugenAudio.set("music", 40); window.__mugenAudio.mute(true); window.__mugenAudio.mute(false); return { fn: typeof window.__mugenSetAudio, btn: !!document.querySelector('[data-testid="fight-audio"]'), music: window.__mugenAudio.get().music }; } catch (e) { return { err: String(e) }; } });
+	check(au.fn === "function" && au.btn && au.music === 40, `volumen ajustable durante la pelea (${JSON.stringify(au)})`);
 	check(ps[0].life === ps[0].lifeMax && ps[1].life === ps[1].lifeMax, `barras llenas al empezar (${ps[0].life}/${ps[0].lifeMax}, ${ps[1].life}/${ps[1].lifeMax})`);
 	log(`dejando pelear a la IA ${FIGHT_MS / 1000} s (en CI el motor va lento: sin GPU)`);
 	const end = Date.now() + FIGHT_MS;
@@ -156,7 +159,7 @@ try {
 	check(has(1, "4", "3") && has(1, "3", "2"), "transformaciones consecutivas (5→4→3→2)");
 	check(has(3, "1", "S"), "Tier 1 → Tier S");
 	const p4 = evs.filter((e) => e.P === 4);
-	check(p4.length > 0 && p4.every((e) => e.TierHasta === "S" && e.MaxDespues === TIERS.S.vida && e.Ataque === TIERS.S.ataque), `un Tier S que se transforma sigue en S, 2500/150/150 (${p4.length} cambios)`);
+	check(p4.length > 0 && p4.every((e) => e.TierHasta === "S" && e.MaxDespues === TIERS.S.vida && e.Ataque === TIERS.S.ataque), `un Tier S que se transforma sigue en S, ${TIERS.S.vida}/${TIERS.S.ataque}/${TIERS.S.defensa} (${p4.length} cambios)`);
 	const backs = evs.filter((e) => e.Hasta === 0);
 	check(backs.length > 0 && backs.every((e) => e.TierHasta === bases[e.P - 1]), `regreso a la forma base devuelve el tier base (${backs.length} regresos)`);
 	const ups = (p) => evs.filter((e) => e.P === p && e.Desde === 0 && e.Hasta === 1);

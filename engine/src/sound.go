@@ -603,7 +603,7 @@ func (bgm *Bgm) UpdateVolume() {
 
 	// NOTE: This is what we're going to do, no matter the complaints, because BGMVolume is handled differently
 	// than WAV volume anyway.  We've had problems changing this in the past so it's best to keep it as-is.
-	volume := -5 + float64(sys.cfg.Sound.BGMVolume)*0.06*(float64(sys.cfg.Sound.MasterVolume)/100)*(float64(bgm.bgmVolume)/100)
+	volume := -5 + float64(sys.cfg.Sound.BGMVolume)*0.06*(float64(sys.cfg.Sound.MasterVolume)/100)*(float64(bgm.bgmVolume)/100)*audioMusicGain()
 
 	// clamp to 1
 	if volume >= 1 {
@@ -965,6 +965,7 @@ type SoundEffect struct {
 	loop     int32
 	freqmul  float32
 	startPos int
+	bus      uint8 // MUGEN-ONLINE: categoría de volumen (audio_bus.go)
 }
 
 func (s *SoundEffect) Stream(samples [][2]float64) (n int, ok bool) {
@@ -995,6 +996,12 @@ func (s *SoundEffect) Stream(samples [][2]float64) (n int, ok bool) {
 		rv = Clamp(s.volume*2*((1-r)*sc+of), 0, 512)
 	}
 
+	// MUGEN-ONLINE: ganancia del canal × categoría × maestro, leída en vivo
+	// (también afecta a los sonidos que ya están sonando).
+	if g := audioBusGain(s.bus); g != 1 {
+		lv *= g
+		rv *= g
+	}
 	n, ok = s.streamer.Stream(samples)
 	for i := range samples[:n] {
 		samples[i][0] *= float64(lv / 256)
@@ -1339,6 +1346,9 @@ func (s *SoundChannels) Play(sound *Sound, group, number, volumescale int32, pan
 		return false
 	}
 	c.Play(sound, group, number, 0, 1.0, loopStart, loopEnd, startPosition)
+	if c.sfx != nil {
+		c.sfx.bus = busUI // sonidos del menú y de la interfaz de pelea
+	}
 	c.SetVolume(float32(volumescale * 64 / 25))
 	c.SetPan(pan, 0, nil)
 	return true

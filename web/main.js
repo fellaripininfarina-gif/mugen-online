@@ -34,6 +34,7 @@ window.__ikemenBootLog = [];
 	function setProgress(frac) { bar.style.width = Math.round(frac * 100) + "%"; }
 	function showError(text) {
 		overlay.classList.remove("hidden");
+		if (window.__mugenAudio) window.__mugenAudio.enFight();
 		errorBox.style.display = "block";
 		errorBox.textContent = text;
 		setStatus("Failed to start");
@@ -189,10 +190,11 @@ window.__ikemenBootLog = [];
 		});
 		return true;
 	};
-	// MUGEN-ONLINE: ?directo arranca el motor en su menú; ?partida=GojoShinjuku,GojoShinjuku[,…] arranca
-	// una pelea local contra la IA (2 nombres = 1vs1, 4 = 2vs2 simul). Útil para diagnóstico.
+	// MUGEN-ONLINE: el modo local (JUGAR) ya no existe para los jugadores. Solo para
+	// diagnóstico y pruebas automáticas: ?perf=1&partida=GojoShinjuku,GojoShinjuku[,…]
+	// arranca una pelea IA contra IA (2 nombres = 1vs1, 4 = 2vs2 simul).
 	const qs = new URLSearchParams(location.search);
-	if (qs.has("partida")) {
+	if (qs.has("partida") && qs.has("perf")) {
 		const c = qs.get("partida").split(",").filter(Boolean);
 		const ai = qs.get("ai") || "4";
 		const argv = ["-p1", c[0] || "GojoShinjuku", "-p2", c[1] || "GojoShinjuku", "-p2.ai", ai];
@@ -205,7 +207,7 @@ window.__ikemenBootLog = [];
 		for (let i = 1; i <= 4; i++) if (qs.get("formas" + i)) argv.push("-formas" + i, qs.get("formas" + i));
 		for (let i = 1; i <= 4; i++) if (qs.get("vida" + i)) argv.push("-p" + i + ".life", qs.get("vida" + i));
 		window.__mugenStartEngine(argv);
-	} else if (qs.has("directo")) window.__mugenStartEngine([]);
+	}
 })();
 
 // Transient controls hint shown once the engine takes over; any keypress or

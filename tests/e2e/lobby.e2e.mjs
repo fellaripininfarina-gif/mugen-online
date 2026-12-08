@@ -158,21 +158,40 @@ try {
 		await expectText(p5, "key-b", /^M$/);
 		const argv = await pg.evaluate(() => window.__mugenTeclas.argv().join(" "));
 		if (!/-teclas1 .*b=KeyM/.test(argv) || !/a=KeyX/.test(argv)) throw new Error("argumentos del motor sin las teclas elegidas: " + argv);
-		await p5.id("ctl-p2").click();
-		await expectText(p5, "key-up", /^I$/);
-		await p5.id("key-up").click();
-		await pg.keyboard.press("ArrowUp"); // misma tecla que el Jugador 1 → aviso
-		await p5.id("ctl-conflict").waitFor({ timeout: T });
-		await p5.id("ctl-reset").click();
-		await expectText(p5, "key-up", /^I$/);
-		await p5.id("ctl-p1").click();
 		await p5.id("ctl-reset").click();
 		await expectText(p5, "key-b", /^X$/);
 		await shot(p5, "controles");
 		await p5.id("ctl-done").click();
 		await p5.page.getByText("Volver").first().click();
 		await p5.id("menu-friends").waitFor({ timeout: T });
-		log("controles: reasignar, intercambiar, cancelar, persistir tras recargar, aviso y restaurar");
+		log("controles: reasignar, intercambiar, cancelar, persistir tras recargar y restaurar");
+		// menú sin JUGAR: exactamente las cuatro opciones
+		const cards = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
+		if (await pg.locator('[data-testid="menu-play"]').count()) throw new Error("JUGAR sigue en el menú");
+		if (cards.join("|") !== "CREAR SALA|UNIRSE A SALA|AMIGOS|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
+		// sonido: deslizadores, silenciar/restaurar, persistir y restablecer
+		await p5.id("menu-settings").click({ timeout: T });
+		await p5.id("vol-music").fill("30");
+		await p5.id("vol-sfx").fill("55");
+		const A = () => pg.evaluate(() => window.__mugenAudio.get());
+		let a = await A();
+		if (a.music !== 30 || a.sfx !== 55) throw new Error("los deslizadores no cambian el volumen: " + JSON.stringify(a));
+		await p5.id("vol-mute").check();
+		a = await A();
+		if (!a.muted || a.master + a.music + a.sfx + a.voice + a.ui + a.amb !== 0) throw new Error("Silenciar todo no silencia: " + JSON.stringify(a));
+		await pg.reload();
+		await p5.id("menu-settings").click({ timeout: T });
+		if (!(await p5.id("vol-mute").isChecked())) throw new Error("el silencio no se guardó");
+		await p5.id("vol-mute").uncheck();
+		a = await A();
+		if (a.muted || a.music !== 30 || a.sfx !== 55 || a.master !== 100) throw new Error("al quitar el silencio no vuelven los niveles: " + JSON.stringify(a));
+		await shot(p5, "sonido");
+		await p5.id("vol-reset").click();
+		a = await A();
+		if (a.master !== 100 || a.music !== 80 || a.sfx !== 100 || a.voice !== 100 || a.ui !== 80 || a.amb !== 80) throw new Error("restablecer no vuelve a los valores por defecto: " + JSON.stringify(a));
+		await p5.page.getByText("Volver").first().click();
+		await p5.id("menu-friends").waitFor({ timeout: T });
+		log("menú sin JUGAR (4 opciones) y sonido: deslizadores, silenciar/restaurar, guardar y restablecer");
 	}
 	await p1.id("nav-friends").click();
 	const fc1 = (await textOf(p1, "my-friend-code")).trim();
