@@ -64,7 +64,13 @@ func lazyDecodeTimed(s *Sprite) time.Duration {
 }
 
 // lazyWaiting dice si quedan sprites por preparar en segundo plano.
-func lazyWaiting() bool { return len(lazyPending) > 0 || len(lazyBig) > 0 }
+func lazyWaiting() bool { return len(lazyPending) > 0 || len(lazyBig) > 0 || lazyInc.s != nil }
+
+// Sprite grande (PNG) que se está decodificando por partes, unas filas por hueco libre.
+var lazyInc struct {
+	d png8Dec
+	s *Sprite
+}
 
 func (s *Sprite) hasLazy() bool {
 	if s == nil || s.Tex != nil {
@@ -140,14 +146,14 @@ func (s *Sprite) decodeLazy() {
 }
 
 // warmLazySprites prepara sprites pendientes sin pasarse del presupuesto: antes de
-// cada uno estima cuánto va a tardar; si no entra en lo que queda, se detiene, y si no
-// entra ni en un presupuesto completo lo deja para un hueco más largo (lazyBig).
+// cada uno estima cuánto va a tardar y, si no entra en lo que queda, se detiene. Los
+// que no entran ni en un presupuesto completo (sprites enormes de súper ataques) van a
+// lazyBig y, si son PNG, se decodifican por partes: unas filas en cada hueco libre.
 func warmLazySprites(budget time.Duration) {
 	if budget <= 0 || !lazyWaiting() {
 		return
 	}
-	start := time.Now()
-	deadline := start.Add(budget)
+	deadline := time.Now().Add(budget)
 	pop := func(l *[]*Sprite) *Sprite {
 		q := *l
 		s := q[len(q)-1]
@@ -155,34 +161,72 @@ func warmLazySprites(budget time.Duration) {
 		*l = q[:len(q)-1]
 		return s
 	}
-	for _, big := range []bool{true, false} {
-		l := &lazyPending
-		if big {
-			l = &lazyBig
+	for len(lazyPending) > 0 {
+		s := lazyPending[len(lazyPending)-1]
+		if s.Tex != nil || s.lazyData == nil {
+			pop(&lazyPending)
+			continue
 		}
-		for len(*l) > 0 {
-			s := (*l)[len(*l)-1]
-			if s.Tex != nil || s.lazyData == nil {
-				pop(l)
+		est := lazyEstimate(s)
+		if est > budget {
+			lazyBig = append(lazyBig, pop(&lazyPending))
+			continue
+		}
+		if time.Now().Add(est).After(deadline) {
+			return
+		}
+		pop(&lazyPending)
+		lazyStats.warmNs += lazyDecodeTimed(s).Nanoseconds()
+		lazyStats.warmN++
+	}
+	lazyPending = nil
+	// Sprites grandes, por partes.
+	for {
+		now := time.Now()
+		left := deadline.Sub(now)
+		if left <= 0 {
+			return
+		}
+		if lazyInc.s == nil {
+			if len(lazyBig) == 0 {
+				lazyBig = nil
+				return
+			}
+			s := pop(&lazyBig)
+			// no PNG o ya preparado: queda para cuando se use (getTex)
+			if s.Tex != nil || s.lazyData == nil || s.lazyFmt != 10 {
 				continue
 			}
-			est := lazyEstimate(s)
-			if !big && est > budget {
-				lazyBig = append(lazyBig, pop(l))
+			if !lazyInc.d.start(s.lazyData) || lazyInc.d.w != int(s.Size[0]) || lazyInc.d.h != int(s.Size[1]) {
 				continue
 			}
-			if time.Now().Add(est).After(deadline) {
-				break
-			}
-			pop(l)
-			lazyStats.warmNs += lazyDecodeTimed(s).Nanoseconds()
+			lazyInc.s = s
+		}
+		s := lazyInc.s
+		if s.Tex != nil || s.lazyData == nil { // se decodificó entero al usarse
+			lazyInc.s = nil
+			continue
+		}
+		perRow := time.Duration(lazyNsPerPx[0] * float64(lazyInc.d.w))
+		n := 1
+		if perRow > 0 {
+			n = int(left / perRow)
+		}
+		if n < 1 {
+			n = 1
+		}
+		done, ok := lazyInc.d.rows(n)
+		lazyStats.warmNs += time.Since(now).Nanoseconds()
+		if !ok {
+			lazyInc.s = nil // getTex lo intentará con image/png
+			continue
+		}
+		if done {
+			s.lazyData = nil
+			s.Tex = gfx.newTexture(int32(s.Size[0]), int32(s.Size[1]), 8, false)
+			s.Tex.SetData(lazyInc.d.out)
+			lazyInc.s = nil
 			lazyStats.warmN++
 		}
-	}
-	if len(lazyPending) == 0 {
-		lazyPending = nil
-	}
-	if len(lazyBig) == 0 {
-		lazyBig = nil
 	}
 }

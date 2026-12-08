@@ -17,48 +17,56 @@ import (
 	"io"
 )
 
-var png8 struct {
-	fr   io.ReadCloser
-	br   bytes.Reader
-	idat []byte
-	row  []byte
-	out  []byte
+// png8Dec decodifica un PNG8 fila por fila; puede detenerse y seguir después
+// (decodificación por partes de los sprites grandes en el tiempo libre).
+type png8Dec struct {
+	fr        io.ReadCloser
+	br        bytes.Reader
+	idatBuf   []byte
+	row       []byte
+	out       []byte
+	w, h, y   int
+	cur, prev []byte
 }
 
-// decodePNG8 devuelve los índices (w*h bytes). El slice es válido hasta la próxima llamada.
-func decodePNG8(data []byte) (pix []byte, w, h int, ok bool) {
+// png8 es el decodificador compartido para decodificar de una sola vez.
+var png8 png8Dec
+
+// start analiza los chunks y prepara el inflado. out se reutiliza si alcanza.
+func (d *png8Dec) start(data []byte) bool {
 	if len(data) < 33 || string(data[:8]) != "\x89PNG\r\n\x1a\n" {
-		return nil, 0, 0, false
+		return false
 	}
 	p := 8
 	var idat []byte
 	nIdat := 0
-	png8.idat = png8.idat[:0]
+	w, h := 0, 0
+	d.idatBuf = d.idatBuf[:0]
 	for p+12 <= len(data) {
 		n := int(binary.BigEndian.Uint32(data[p:]))
 		typ := string(data[p+4 : p+8])
 		if n < 0 || p+12+n > len(data) {
-			return nil, 0, 0, false
+			return false
 		}
 		c := data[p+8 : p+8+n]
 		switch typ {
 		case "IHDR":
 			if n < 13 {
-				return nil, 0, 0, false
+				return false
 			}
 			w, h = int(binary.BigEndian.Uint32(c)), int(binary.BigEndian.Uint32(c[4:]))
 			if c[8] != 8 || c[9] != 3 || c[10] != 0 || c[11] != 0 || c[12] != 0 {
-				return nil, 0, 0, false
+				return false
 			}
 		case "IDAT":
 			if nIdat == 0 {
 				idat = c
 			} else {
 				if nIdat == 1 {
-					png8.idat = append(png8.idat, idat...)
+					d.idatBuf = append(d.idatBuf, idat...)
 				}
-				png8.idat = append(png8.idat, c...)
-				idat = png8.idat
+				d.idatBuf = append(d.idatBuf, c...)
+				idat = d.idatBuf
 			}
 			nIdat++
 		case "IEND":
@@ -68,33 +76,41 @@ func decodePNG8(data []byte) (pix []byte, w, h int, ok bool) {
 		p += 12 + n
 	}
 	if w <= 0 || h <= 0 || w > 16384 || h > 16384 || len(idat) < 2 {
-		return nil, 0, 0, false
+		return false
 	}
 	// encabezado zlib: método deflate, sin diccionario
 	if idat[0]&0x0f != 8 || idat[1]&0x20 != 0 || (uint(idat[0])<<8|uint(idat[1]))%31 != 0 {
-		return nil, 0, 0, false
+		return false
 	}
-	png8.br.Reset(idat[2:])
-	if png8.fr == nil {
-		png8.fr = flate.NewReader(&png8.br)
-	} else if err := png8.fr.(flate.Resetter).Reset(&png8.br, nil); err != nil {
-		return nil, 0, 0, false
+	d.br.Reset(idat[2:])
+	if d.fr == nil {
+		d.fr = flate.NewReader(&d.br)
+	} else if err := d.fr.(flate.Resetter).Reset(&d.br, nil); err != nil {
+		return false
 	}
 	stride := w + 1
-	if cap(png8.row) < 2*stride {
-		png8.row = make([]byte, 2*stride)
+	if cap(d.row) < 2*stride {
+		d.row = make([]byte, 2*stride)
 	}
-	if cap(png8.out) < w*h {
-		png8.out = make([]byte, w*h)
+	if cap(d.out) < w*h {
+		d.out = make([]byte, w*h)
 	}
-	out := png8.out[:w*h]
-	cur, prev := png8.row[:stride], png8.row[stride:2*stride]
-	for i := range prev {
-		prev[i] = 0
+	d.out = d.out[:w*h]
+	d.cur, d.prev = d.row[:stride], d.row[stride:2*stride]
+	for i := range d.prev {
+		d.prev[i] = 0
 	}
-	for y := 0; y < h; y++ {
-		if _, err := io.ReadFull(png8.fr, cur); err != nil {
-			return nil, 0, 0, false
+	d.w, d.h, d.y = w, h, 0
+	return true
+}
+
+// rows decodifica hasta n filas más. Devuelve done=true al terminar la imagen.
+func (d *png8Dec) rows(n int) (done, ok bool) {
+	w := d.w
+	for ; n > 0 && d.y < d.h; n-- {
+		cur, prev := d.cur, d.prev
+		if _, err := io.ReadFull(d.fr, cur); err != nil {
+			return false, false
 		}
 		f, r, u := cur[0], cur[1:], prev[1:]
 		switch f {
@@ -135,10 +151,22 @@ func decodePNG8(data []byte) (pix []byte, w, h int, ok bool) {
 				}
 			}
 		default:
-			return nil, 0, 0, false
+			return false, false
 		}
-		copy(out[y*w:], r)
-		cur, prev = prev, cur
+		copy(d.out[d.y*w:], r)
+		d.cur, d.prev = prev, cur
+		d.y++
 	}
-	return out, w, h, true
+	return d.y >= d.h, true
+}
+
+// decodePNG8 devuelve los índices (w*h bytes). El slice es válido hasta la próxima llamada.
+func decodePNG8(data []byte) (pix []byte, w, h int, ok bool) {
+	if !png8.start(data) {
+		return nil, 0, 0, false
+	}
+	if done, ok := png8.rows(png8.h); !done || !ok {
+		return nil, 0, 0, false
+	}
+	return png8.out, png8.w, png8.h, true
 }

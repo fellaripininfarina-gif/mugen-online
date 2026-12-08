@@ -176,6 +176,7 @@ func perfReport(now uint64) {
 	o.Set("spritesUsoPerSec", float64(lazyStats.demandN)/sec)
 	o.Set("spritesUsoMaxMs", float64(lazyStats.maxDemandNs)/1e6)
 	o.Set("spritesPendientes", len(lazyPending)+len(lazyBig))
+	o.Set("spritesGrandes", len(lazyBig))
 	lazyStats.warmN, lazyStats.demandN, lazyStats.warmNs, lazyStats.demandNs, lazyStats.maxDemandNs = 0, 0, 0, 0, 0
 	o.Set("netWaitsPerSec", float64(perf.netWaits)/sec)
 	o.Set("netDelay", float64(perf.netDelay)/8) // fotogramas de retardo de entrada
