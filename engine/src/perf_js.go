@@ -1,0 +1,90 @@
+//go:build js
+
+package main
+
+// MUGEN-ONLINE: medición de rendimiento en el navegador. Cada segundo publica
+// window.__mugenPerfGo con: fotogramas dibujados, pasos de lógica (60 = velocidad
+// correcta), tiempo de trabajo por fotograma (lógica + dibujo), espera a
+// requestAnimationFrame, tiempo dormido por el limitador, fotogramas salteados,
+// memoria del runtime de Go y pausas del recolector.
+
+import (
+	"runtime"
+	"syscall/js"
+	"time"
+)
+
+var perf struct {
+	lastReturn          time.Time
+	draws, ticks, skips int
+	workNs, waitNs      int64
+	maxWorkNs           int64
+	sleepNs             int64
+	last                uint64
+	lastGC              uint32
+	lastPauseNs         uint64
+}
+
+func perfWork(t0 time.Time) {
+	if !perf.lastReturn.IsZero() {
+		w := t0.Sub(perf.lastReturn).Nanoseconds()
+		perf.workNs += w
+		if w > perf.maxWorkNs {
+			perf.maxWorkNs = w
+		}
+	}
+	perf.draws++
+}
+
+func perfWaited(t0 time.Time) {
+	now := time.Now()
+	perf.waitNs += now.Sub(t0).Nanoseconds()
+	perf.lastReturn = now
+}
+
+func perfSleep(d time.Duration) { perf.sleepNs += d.Nanoseconds() }
+func perfSkip()                 { perf.skips++ }
+func perfTick()                 { perf.ticks++ }
+
+// La espera dormida ocurre después de SwapBuffers y antes del próximo trabajo:
+// se descuenta del trabajo medido en el siguiente fotograma.
+func perfReport(now uint64) {
+	if perf.last == 0 {
+		perf.last = now
+		return
+	}
+	el := now - perf.last
+	if el < 1e9 {
+		return
+	}
+	if !js.Global().Get("__mugenPerfOn").Truthy() { // sólo con ?perf=1
+		perf.draws, perf.ticks, perf.skips = 0, 0, 0
+		perf.workNs, perf.waitNs, perf.sleepNs, perf.maxWorkNs = 0, 0, 0, 0
+		perf.last = now
+		return
+	}
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	d := perf.draws
+	if d == 0 {
+		d = 1
+	}
+	sec := float64(el) / 1e9
+	o := js.Global().Get("Object").New()
+	o.Set("fps", float64(perf.draws)/sec)
+	o.Set("ticksPerSec", float64(perf.ticks)/sec)
+	o.Set("skipsPerSec", float64(perf.skips)/sec)
+	o.Set("workMs", float64(perf.workNs-perf.sleepNs)/float64(d)/1e6)
+	o.Set("maxFrameMs", float64(perf.maxWorkNs)/1e6)
+	o.Set("rafWaitMs", float64(perf.waitNs)/float64(d)/1e6)
+	o.Set("sleepMs", float64(perf.sleepNs)/float64(d)/1e6)
+	o.Set("goHeapMB", float64(ms.HeapAlloc)/1048576)
+	o.Set("goSysMB", float64(ms.Sys)/1048576)
+	o.Set("gcPerSec", float64(ms.NumGC-perf.lastGC)/sec)
+	o.Set("gcPauseMs", float64(ms.PauseTotalNs-perf.lastPauseNs)/1e6)
+	js.Global().Set("__mugenPerfGo", o)
+	perf.lastGC, perf.lastPauseNs = ms.NumGC, ms.PauseTotalNs
+	perf.draws, perf.ticks, perf.skips = 0, 0, 0
+	perf.workNs, perf.waitNs, perf.sleepNs, perf.maxWorkNs = 0, 0, 0, 0
+	perf.last = now
+}

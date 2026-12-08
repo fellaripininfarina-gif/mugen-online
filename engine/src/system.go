@@ -822,6 +822,7 @@ func (s *System) await(fps int) bool {
 
 	switch {
 	case diff >= 0 && diff < waitDuration+2*time.Millisecond:
+		perfSleep(diff) // MUGEN-ONLINE: diagnóstico
 		time.Sleep(diff)
 		fallthrough
 	case now.Sub(s.redrawWait.lastDraw) > 250*time.Millisecond:
@@ -834,6 +835,7 @@ func (s *System) await(fps int) bool {
 		if diff < -150*time.Millisecond {
 			s.redrawWait.nextTime = now.Add(waitDuration)
 		}
+		perfSkip() // MUGEN-ONLINE: diagnóstico
 		s.frameSkip = true
 	}
 
@@ -875,6 +877,7 @@ func (s *System) renderFrame() {
 
 func (s *System) update() bool {
 	s.frameCounter++
+	perfTick() // MUGEN-ONLINE: diagnóstico
 
 	if s.matchTime == 0 {
 		s.preMatchTime = s.frameCounter

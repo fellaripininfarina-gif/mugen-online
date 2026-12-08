@@ -160,6 +160,8 @@ func (w *Window) registerEventListeners() {
 // presents implicitly when control returns to the browser, so the critical
 // part is the yield: without it the wasm main loop would starve the tab.
 func (w *Window) SwapBuffers() {
+	t0 := time.Now()
+	perfWork(t0) // MUGEN-ONLINE: diagnóstico de rendimiento (perf_js.go)
 	// Drain any stale tick left by a late rAF/watchdog pair last frame.
 	select {
 	case <-w.rafCh:
@@ -170,6 +172,7 @@ func (w *Window) SwapBuffers() {
 	<-w.rafCh
 	js.Global().Call("cancelAnimationFrame", rafID)
 	js.Global().Call("clearTimeout", timerID)
+	perfWaited(t0)
 }
 
 func (w *Window) SetIcon(icon []image.Image) {
@@ -251,6 +254,7 @@ func (w *Window) UpdateDebugFPS() {
 
 	sys.gameFPSprevcount = now
 
+	perfReport(now) // MUGEN-ONLINE
 	// Mirror the smoothed FPS to JS once a second for test harnesses/debugging.
 	if now-w.fpsLastReport >= 1e9 {
 		w.fpsLastReport = now
