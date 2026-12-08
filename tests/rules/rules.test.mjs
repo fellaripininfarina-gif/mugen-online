@@ -1,0 +1,169 @@
+// Pruebas de las reglas de Realtime Database contra el emulador (se ejecutan en CI).
+import { test, before, after, beforeEach } from "node:test";
+import { readFileSync } from "node:fs";
+import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
+import { ref, set, update, get, remove } from "firebase/database";
+
+let env;
+const V = "v1";
+const db = (uid) => env.authenticatedContext(uid).database();
+const anon = () => env.unauthenticatedContext().database();
+const P = (name, slot, extra = {}) => ({ name, avatar: "a1", slot, ready: false, online: true, lastSeen: Date.now() - 1000, version: V, joinedAt: Date.now() - 1000, ...extra });
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: "demo-mugen",
+    database: { rules: readFileSync(new URL("../../database.rules.json", import.meta.url), "utf8"), host: "127.0.0.1", port: 9000 },
+  });
+});
+after(async () => env.cleanup());
+beforeEach(async () => env.clearDatabase());
+
+// Crea la sala R1 (código MGN-AB12) como lo hace el cliente: una sola escritura multi-ruta.
+async function createRoom(uid = "u1", mode = "1v1") {
+  await assertSucceeds(update(ref(db(uid)), {
+    "rooms/R1/host": uid, "rooms/R1/code": "MGN-AB12", "rooms/R1/mode": mode, "rooms/R1/status": "lobby",
+    "rooms/R1/version": V, "rooms/R1/createdAt": Date.now() - 1000,
+    "rooms/R1/slots/0": uid, [`rooms/R1/players/${uid}`]: P(uid, "0"),
+    "codes/MGN-AB12": { room: "R1", at: Date.now() - 1000 },
+  }));
+}
+const join = (uid, slot) => update(ref(db(uid)), { [`rooms/R1/slots/${slot}`]: uid, [`rooms/R1/players/${uid}`]: P(uid, slot) });
+const seed = (path, val) => env.withSecurityRulesDisabled((c) => set(ref(c.database(), path), val));
+
+test("sin sesión no se puede leer ni escribir", async () => {
+  await createRoom();
+  await assertFails(get(ref(anon(), "rooms/R1/host")));
+  await assertFails(set(ref(anon(), "codes/MGN-ZZ99"), { room: "X", at: 1 }));
+});
+
+test("crear sala y unirse por código", async () => {
+  await createRoom();
+  await assertSucceeds(get(ref(db("u2"), "codes/MGN-AB12")));
+  await assertSucceeds(get(ref(db("u2"), "rooms/R1/status")));
+  await assertFails(get(ref(db("u2"), "rooms/R1/players")));   // no es miembro aún
+  await assertSucceeds(join("u2", "2"));
+  await assertSucceeds(get(ref(db("u2"), "rooms/R1")));
+});
+
+test("el código no se puede pisar si la sala existe; formato validado", async () => {
+  await createRoom();
+  await assertFails(update(ref(db("u9")), {
+    "rooms/R9/host": "u9", "rooms/R9/code": "MGN-AB12", "rooms/R9/mode": "1v1", "rooms/R9/status": "lobby",
+    "rooms/R9/version": V, "rooms/R9/slots/0": "u9", "rooms/R9/players/u9": P("u9", "0"),
+    "codes/MGN-AB12": { room: "R9", at: Date.now() - 1000 },
+  }));
+  await assertFails(set(ref(db("u9"), "codes/mgn-1"), { room: "R9", at: 1 }));
+});
+
+test("no se puede ocupar un puesto ocupado ni uno inválido en 1v1", async () => {
+  await createRoom();
+  await assertFails(join("u2", "0"));
+  await assertFails(join("u2", "1"));        // 1v1 sólo usa 0 y 2
+  await assertSucceeds(join("u2", "2"));
+  await assertFails(join("u3", "2"));        // sala 1v1 llena
+});
+
+test("2v2: máximo 4 y puestos únicos", async () => {
+  await createRoom("u1", "2v2");
+  await assertSucceeds(join("u2", "1"));
+  await assertSucceeds(join("u3", "2"));
+  await assertSucceeds(join("u4", "3"));
+  await assertFails(join("u5", "3"));
+  await assertFails(join("u5", "4"));
+});
+
+test("sólo el anfitrión cambia el modo y eso exige readies en falso", async () => {
+  await createRoom();
+  await join("u2", "2");
+  await assertFails(set(ref(db("u2"), "rooms/R1/mode"), "2v2"));
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/players/u2/ready"), true));
+  await assertFails(set(ref(db("u1"), "rooms/R1/mode"), "2v2"));
+  await assertSucceeds(update(ref(db("u1")), { "rooms/R1/mode": "2v2", "rooms/R1/players/u2/ready": false }));
+});
+
+test("no se vuelve a 1v1 con más de 2 jugadores", async () => {
+  await createRoom("u1", "2v2");
+  await join("u2", "1"); await join("u3", "2");
+  await assertFails(set(ref(db("u1"), "rooms/R1/mode"), "1v1"));
+});
+
+test("un jugador no puede marcar listo a otro", async () => {
+  await createRoom();
+  await join("u2", "2");
+  await assertFails(set(ref(db("u1"), "rooms/R1/players/u2/ready"), true));
+  await assertFails(set(ref(db("u2"), "rooms/R1/players/u1/ready"), true));
+});
+
+test("iniciar: sólo anfitrión, todos listos, misma versión", async () => {
+  await createRoom();
+  await join("u2", "2");
+  const start = (uid) => update(ref(db(uid)), { "rooms/R1/status": "select", "rooms/R1/match": { id: "m1", startedAt: Date.now() - 1 } });
+  await assertFails(start("u1"));                                   // nadie listo
+  await set(ref(db("u1"), "rooms/R1/players/u1/ready"), true);
+  await set(ref(db("u2"), "rooms/R1/players/u2/ready"), true);
+  await assertFails(start("u2"));                                   // no es anfitrión
+  await seed("rooms/R1/players/u2/version", "v0");
+  await assertFails(start("u1"));                                   // versión distinta
+  await seed("rooms/R1/players/u2/version", V);
+  await assertSucceeds(start("u1"));
+  // sala bloqueada fuera del lobby
+  await assertFails(join("u3", "1"));
+  await assertFails(set(ref(db("u1"), "rooms/R1/mode"), "2v2"));
+  // elecciones de personaje sincronizadas
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/match/picks/u2"), "kfm"));
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/picks/u1"), "kfm"));
+  await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));     // falta una elección
+  await set(ref(db("u1"), "rooms/R1/match/picks/u1"), "kfm");
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/status"), "fighting"));
+  // volver al lobby conservando la sala
+  await assertFails(set(ref(db("u1"), "rooms/R1/status"), "lobby"));      // hay listos en true
+  await assertSucceeds(update(ref(db("u1")), { "rooms/R1/status": "lobby", "rooms/R1/players/u1/ready": false, "rooms/R1/players/u2/ready": false, "rooms/R1/match": null }));
+});
+
+test("traspaso de anfitrión sólo si el anfitrión está ausente", async () => {
+  await createRoom();
+  await join("u2", "2");
+  await assertFails(set(ref(db("u2"), "rooms/R1/host"), "u2"));
+  await seed("rooms/R1/players/u1/online", false);
+  await seed("rooms/R1/players/u1/lastSeen", Date.now() - 20000);
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/host"), "u2"));
+});
+
+test("el anfitrión puede ceder el rol", async () => {
+  await createRoom();
+  await join("u2", "2");
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/host"), "u2"));
+});
+
+test("salir libera el puesto; inactivo de más de 60 s puede ser removido", async () => {
+  await createRoom("u1", "2v2");
+  await join("u2", "1"); await join("u3", "2");
+  await assertSucceeds(update(ref(db("u3")), { "rooms/R1/slots/2": null, "rooms/R1/players/u3": null }));
+  await seed("rooms/R1/players/u2/online", false);
+  await seed("rooms/R1/players/u2/lastSeen", Date.now() - 70000);
+  await assertSucceeds(update(ref(db("u1")), { "rooms/R1/slots/1": null, "rooms/R1/players/u2": null }));
+});
+
+test("amigos: solicitud, aceptar, invitar", async () => {
+  await seed("users/u1", { name: "Uno", friendCode: "AAAA-1111" });
+  await seed("users/u2", { name: "Dos", friendCode: "BBBB-2222" });
+  await seed("friendCodes", { "AAAA-1111": "u1", "BBBB-2222": "u2" });
+  await assertFails(set(ref(db("u1"), "friends/u1/u2"), true));             // sin solicitud
+  await assertFails(set(ref(db("u1"), "friendRequests/u2/u1"), { name: "Uno", friendCode: "BBBB-2222", at: Date.now() - 1 }));  // código ajeno
+  await assertSucceeds(set(ref(db("u1"), "friendRequests/u2/u1"), { name: "Uno", friendCode: "AAAA-1111", at: Date.now() - 1 }));
+  await assertFails(get(ref(db("u3"), "friendRequests/u2")));
+  await assertSucceeds(update(ref(db("u2")), { "friends/u2/u1": true, "friends/u1/u2": true, "friendRequests/u2/u1": null }));
+  await createRoom("u1");
+  await assertSucceeds(set(ref(db("u1"), "invites/u2/R1"), { fromUid: "u1", fromName: "Uno", code: "MGN-AB12", at: Date.now() - 1 }));
+  await assertFails(set(ref(db("u1"), "invites/u3/R1"), { fromUid: "u1", fromName: "Uno", code: "MGN-AB12", at: Date.now() - 1 }));  // no es amigo
+  await assertSucceeds(remove(ref(db("u2"), "friends/u2/u1")));
+});
+
+test("perfil: sólo el dueño y con código propio", async () => {
+  await assertSucceeds(set(ref(db("u1"), "friendCodes/AAAA-1111"), "u1"));
+  await assertFails(set(ref(db("u2"), "friendCodes/AAAA-1111"), "u2"));
+  await assertSucceeds(set(ref(db("u1"), "users/u1"), { name: "Uno", friendCode: "AAAA-1111" }));
+  await assertFails(set(ref(db("u2"), "users/u1"), { name: "X", friendCode: "AAAA-1111" }));
+  await assertFails(set(ref(db("u2"), "users/u2"), { name: "Dos", friendCode: "AAAA-1111" }));
+});

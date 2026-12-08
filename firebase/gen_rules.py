@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Genera database.rules.json (reglas de Realtime Database) para MUGEN Online.
+
+Las reglas de RTDB no tienen funciones, así que las expresiones repetidas se arman acá.
+Uso: python3 firebase/gen_rules.py > database.rules.json
+"""
+import json
+
+AUTH = "auth != null"
+ME = "auth.uid"
+
+
+def up(expr, n):
+    return expr + ".parent()" * n
+
+
+# ---------- helpers sobre una sala (r = expresión que apunta a rooms/$room) ----------
+def host(r):
+    return f"{r}.child('host').val()"
+
+
+def status(r):
+    return f"{r}.child('status').val()"
+
+
+def mode(r):
+    return f"{r}.child('mode').val()"
+
+
+def slot_uid(r, s):
+    return f"{r}.child('slots').child('{s}').val()"
+
+
+def player(r, uid_expr):
+    return f"{r}.child('players').child({uid_expr})"
+
+
+def is_member(r):
+    return f"{r}.child('players').child({ME}).exists()"
+
+
+def all_not_ready(r):
+    parts = []
+    for s in range(4):
+        parts.append(
+            f"(!{r}.child('slots').child('{s}').exists() || "
+            f"{player(r, slot_uid(r, s))}.child('ready').val() !== true)"
+        )
+    return " && ".join(parts)
+
+
+def slot_ok_for_start(r, s):
+    p = player(r, slot_uid(r, s))
+    return (
+        f"({r}.child('slots').child('{s}').exists() && "
+        f"{p}.child('ready').val() === true && "
+        f"{p}.child('online').val() === true && "
+        f"{p}.child('version').val() === {r}.child('version').val())"
+    )
+
+
+def start_valid(r):
+    one = (
+        f"({mode(r)} === '1v1' && {slot_ok_for_start(r, 0)} && {slot_ok_for_start(r, 2)} && "
+        f"!{r}.child('slots').child('1').exists() && !{r}.child('slots').child('3').exists())"
+    )
+    two = f"({mode(r)} === '2v2' && " + " && ".join(slot_ok_for_start(r, s) for s in range(4)) + ")"
+    return f"({one} || {two})"
+
+
+def all_picked(r):
+    parts = []
+    for s in range(4):
+        parts.append(
+            f"(!{r}.child('slots').child('{s}').exists() || "
+            f"{r}.child('match').child('picks').child({slot_uid(r, s)}).exists())"
+        )
+    return " && ".join(parts)
+
+
+def offline_for(p, ms):
+    return f"({p}.child('online').val() === false && {p}.child('lastSeen').val() < now - {ms})"
+
+
+# Rutas de referencia según profundidad respecto de rooms/$room
+OLD = "root.child('rooms').child($room)"
+
+
+def new_room(depth):
+    return up("newData", depth)
+
+
+def new_root(depth):
+    return up("newData", depth)
+
+
+def rooms_rules():
+    # profundidad 1 = rooms/$room/<campo>
+    nr1 = new_room(1)
+    nr2 = new_room(2)
+    nr3 = new_room(3)
+    nr4 = new_room(4)
+
+    host_rule = " || ".join([
+        # creación de la sala: el creador ocupa el puesto 0
+        f"(!data.exists() && newData.val() === {ME} && {nr1}.child('slots').child('0').val() === {ME})",
+        # el anfitrión cede el rol a otro miembro
+        f"(data.val() === {ME} && {nr1}.child('players').child(newData.val()).exists())",
+        # un miembro toma el rol si el anfitrión ya no está o lleva 15 s desconectado
+        f"(newData.val() === {ME} && {is_member(OLD)} && (!{player(OLD, 'data.val()')}.exists() || "
+        f"{offline_for(player(OLD, 'data.val()'), 15000)}))",
+    ])
+
+    lobby_old = f"{status(OLD)} === 'lobby'"
+
+    mode_rule = (
+        f"{host(nr1)} === {ME} && {status(nr1)} === 'lobby' && "
+        f"(!data.exists() || {lobby_old}) && {all_not_ready(nr1)} && "
+        f"(newData.val() === '2v2' || (!{nr1}.child('slots').child('1').exists() && "
+        f"!{nr1}.child('slots').child('3').exists()))"
+    )
+
+    status_rule = " || ".join([
+        f"(!data.exists() && newData.val() === 'lobby' && {host(nr1)} === {ME})",
+        f"({host(OLD)} === {ME} && data.val() === 'lobby' && newData.val() === 'select' && {start_valid(OLD)} "
+        f"&& {nr1}.child('match').child('id').exists())",
+        f"({host(OLD)} === {ME} && data.val() === 'select' && newData.val() === 'fighting' && {all_picked(nr1)})",
+        f"({host(OLD)} === {ME} && (data.val() === 'select' || data.val() === 'fighting') && newData.val() === 'results')",
+        f"({host(OLD)} === {ME} && data.val() !== 'lobby' && newData.val() === 'lobby' && {all_not_ready(nr1)})",
+    ])
+
+    # ---- puestos ----
+    slot_write = " || ".join([
+        # ocupar un puesto vacío para uno mismo (unirse o moverse) en el lobby
+        f"(!data.exists() && newData.val() === {ME} && {status(nr2)} === 'lobby' && "
+        f"{player(nr2, ME)}.child('slot').val() === $slot)",
+        # liberar el propio puesto (salir o moverse)
+        f"(data.val() === {ME} && !newData.exists())",
+        # el anfitrión ordena los equipos en el lobby
+        f"({host(OLD)} === {ME} && {lobby_old} && (!newData.exists() || "
+        f"{player(nr2, 'newData.val()')}.child('slot').val() === $slot))",
+        # quitar a un jugador inactivo (más de 60 s desconectado)
+        f"(!newData.exists() && {is_member(OLD)} && {offline_for(player(OLD, 'data.val()'), 60000)})",
+    ])
+    slot_validate = (
+        f"newData.isString() && $slot.matches(/^[0-3]$/) && "
+        f"({mode(nr2)} === '2v2' || $slot === '0' || $slot === '2') && "
+        f"{player(nr2, 'newData.val()')}.child('slot').val() === $slot"
+    )
+
+    # ---- jugadores ----
+    p_new_slot = "newData.child('slot').val()"
+    player_write = " || ".join([
+        # entrar: crear la propia ficha ocupando un puesto en la misma escritura
+        f"($uid === {ME} && !data.exists() && newData.exists() && {status(nr2)} === 'lobby' && "
+        f"{nr2}.child('host').exists() && {nr2}.child('slots').child({p_new_slot}).val() === {ME})",
+        # salir: borrar la propia ficha liberando el puesto
+        f"($uid === {ME} && !newData.exists() && {nr2}.child('slots').child(data.child('slot').val()).val() !== {ME})",
+        # el anfitrión expulsa en el lobby / cualquiera quita a un inactivo
+        f"(!newData.exists() && ({host(OLD)} === {ME} && {lobby_old} || "
+        f"{is_member(OLD)} && {offline_for('data', 60000)}) && "
+        f"{nr2}.child('slots').child(data.child('slot').val()).val() !== $uid)",
+    ])
+    own = f"$uid === {ME}"
+    player_children = {
+        "name": {".write": own, ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"},
+        "avatar": {".write": own, ".validate": "newData.isString() && newData.val().length <= 16"},
+        "slot": {
+            ".write": f"({own} || {host(OLD)} === {ME}) && {lobby_old}",
+            ".validate": f"newData.isString() && newData.val().matches(/^[0-3]$/) && "
+                         f"{nr3}.child('slots').child(newData.val()).val() === $uid",
+        },
+        "ready": {
+            ".write": f"({own} && {lobby_old}) || ({host(OLD)} === {ME} && newData.val() === false)",
+            ".validate": "newData.isBoolean()",
+        },
+        "online": {".write": own, ".validate": "newData.isBoolean()"},
+        "lastSeen": {".write": own, ".validate": "newData.isNumber() && newData.val() <= now"},
+        "version": {".write": own, ".validate": "newData.isString() && newData.val().length <= 64"},
+        "joinedAt": {".write": own, ".validate": "newData.isNumber() && newData.val() <= now"},
+        "$other": {".validate": False},
+    }
+
+    match_rules = {
+        ".write": f"{host(OLD)} === {ME} || (!data.exists() && {host(nr2)} === {ME})",
+        "id": {".validate": "newData.isString() && newData.val().length <= 40"},
+        "stage": {".validate": "newData.isString() && newData.val().length <= 80"},
+        "startedAt": {".validate": "newData.isNumber() && newData.val() <= now"},
+        "picks": {
+            "$uid": {
+                ".write": f"$uid === {ME} && {is_member(OLD)} && {status(OLD)} === 'select'",
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_. -]{1,40}$/)",
+            }
+        },
+        "result": {
+            ".validate": "newData.hasChildren(['reason'])",
+            "reason": {".validate": "newData.isString() && newData.val().length <= 120"},
+            "winner": {".validate": "newData.isString() && newData.val().length <= 20"},
+            "$other": {".validate": False},
+        },
+        "$other": {".validate": False},
+    }
+
+    public_read = {".read": AUTH}
+    room = {
+        ".read": f"{AUTH} && data.child('players').child({ME}).exists()",
+        # borrar la sala entera: el anfitrión cuando queda solo, o cualquiera si quedó vacía/abandonada
+        ".write": f"{AUTH} && !newData.exists() && ("
+                  f"(data.child('host').val() === {ME} && "
+                  + " && ".join(f"(!data.child('slots').child('{s}').exists() || data.child('slots').child('{s}').val() === {ME})" for s in range(4))
+                  + ") || (!data.child('slots').exists()))",
+        "host": {**public_read, ".write": f"{AUTH} && ({host_rule})", ".validate": "newData.isString()"},
+        "code": {
+            **public_read,
+            ".write": f"{AUTH} && !data.exists() && {host(nr1)} === {ME}",
+            ".validate": f"newData.isString() && newData.val().matches(/^MGN-[0-9A-Z]{{4}}$/) && "
+                         f"{up('newData', 3)}.child('codes').child(newData.val()).child('room').val() === $room",
+        },
+        "mode": {**public_read, ".write": f"{AUTH} && {mode_rule}",
+                 ".validate": "newData.val() === '1v1' || newData.val() === '2v2'"},
+        "status": {**public_read, ".write": f"{AUTH} && ({status_rule})",
+                   ".validate": "newData.val() === 'lobby' || newData.val() === 'select' || "
+                                "newData.val() === 'fighting' || newData.val() === 'results'"},
+        "version": {**public_read, ".write": f"{AUTH} && !data.exists() && {host(nr1)} === {ME}",
+                    ".validate": "newData.isString() && newData.val().length <= 64"},
+        "createdAt": {".write": f"{AUTH} && !data.exists() && {host(nr1)} === {ME}",
+                      ".validate": "newData.isNumber() && newData.val() <= now"},
+        "stage": {".write": f"{AUTH} && {host(nr1)} === {ME} && {status(nr1)} === 'lobby'",
+                  ".validate": "newData.isString() && newData.val().length <= 80"},
+        "slots": {**public_read, "$slot": {".write": f"{AUTH} && ({slot_write})", ".validate": slot_validate}},
+        "players": {
+            "$uid": {
+                ".write": f"{AUTH} && ({player_write})",
+                ".validate": "newData.hasChildren(['name', 'slot', 'ready', 'online'])",
+                **player_children,
+            }
+        },
+        "match": match_rules,
+        "$other": {".validate": False},
+    }
+    return {"$room": room}
+
+
+def rules():
+    new_root2 = up("newData", 2)
+    return {
+        "rules": {
+            ".read": False,
+            ".write": False,
+            "users": {
+                "$uid": {
+                    ".read": AUTH,
+                    ".write": f"$uid === {ME}",
+                    ".validate": "newData.hasChildren(['name', 'friendCode'])",
+                    "name": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"},
+                    "avatar": {".validate": "newData.isString() && newData.val().length <= 16"},
+                    "friendCode": {".validate": f"newData.isString() && "
+                                                f"{up('newData', 3)}.child('friendCodes').child(newData.val()).val() === $uid"},
+                    "createdAt": {".validate": "newData.isNumber() && newData.val() <= now"},
+                    "$other": {".validate": False},
+                }
+            },
+            "friendCodes": {
+                "$code": {
+                    ".read": AUTH,
+                    ".write": f"{AUTH} && !data.exists() && newData.val() === {ME}",
+                    ".validate": "$code.matches(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/) && newData.isString()",
+                }
+            },
+            "presence": {
+                "$uid": {
+                    ".read": AUTH,
+                    ".write": f"$uid === {ME}",
+                    "online": {".validate": "newData.isBoolean()"},
+                    "lastSeen": {".validate": "newData.isNumber() && newData.val() <= now"},
+                    "room": {".validate": "newData.isString() && newData.val().length <= 40"},
+                    "$other": {".validate": False},
+                }
+            },
+            "friendRequests": {
+                "$to": {
+                    ".read": f"$to === {ME}",
+                    "$from": {
+                        ".read": f"$from === {ME}",
+                        ".write": f"{AUTH} && ("
+                                  f"($from === {ME} && $from !== $to && !data.exists() && newData.exists() && "
+                                  f"!root.child('friends').child($to).child($from).exists() && "
+                                  f"root.child('users').child($to).exists()) || "
+                                  f"(!newData.exists() && ($to === {ME} || $from === {ME})))",
+                        ".validate": "newData.hasChildren(['name', 'friendCode', 'at'])",
+                        "name": {".validate": "newData.isString() && newData.val().length <= 20"},
+                        "friendCode": {".validate": f"newData.isString() && root.child('users').child($from).child('friendCode').val() === newData.val()"},
+                        "at": {".validate": "newData.isNumber() && newData.val() <= now"},
+                        "$other": {".validate": False},
+                    },
+                }
+            },
+            "friends": {
+                "$uid": {
+                    ".read": f"$uid === {ME}",
+                    "$f": {
+                        ".write": f"{AUTH} && ("
+                                  f"(newData.exists() && ("
+                                  f"($uid === {ME} && root.child('friendRequests').child($uid).child($f).exists()) || "
+                                  f"($f === {ME} && root.child('friendRequests').child($f).child($uid).exists()))) || "
+                                  f"(!newData.exists() && ($uid === {ME} || $f === {ME})))",
+                        ".validate": "newData.val() === true",
+                    },
+                }
+            },
+            "invites": {
+                "$to": {
+                    ".read": f"$to === {ME}",
+                    "$room": {
+                        ".write": f"{AUTH} && ("
+                                  f"(newData.exists() && root.child('friends').child($to).child({ME}).exists() && "
+                                  f"root.child('rooms').child($room).child('players').child({ME}).exists()) || "
+                                  f"(!newData.exists() && ($to === {ME} || data.child('fromUid').val() === {ME})))",
+                        ".validate": f"newData.hasChildren(['fromUid', 'fromName', 'code', 'at']) && "
+                                     f"newData.child('fromUid').val() === {ME}",
+                        "fromUid": {".validate": "newData.isString()"},
+                        "fromName": {".validate": "newData.isString() && newData.val().length <= 20"},
+                        "code": {".validate": "newData.isString() && newData.val().matches(/^MGN-[0-9A-Z]{4}$/)"},
+                        "at": {".validate": "newData.isNumber() && newData.val() <= now"},
+                        "$other": {".validate": False},
+                    },
+                }
+            },
+            "codes": {
+                "$code": {
+                    ".read": AUTH,
+                    ".write": f"{AUTH} && ("
+                              # crear o reemplazar un código vencido (sala inexistente)
+                              f"(newData.exists() && (!data.exists() || !root.child('rooms').child(data.child('room').val()).exists()) && "
+                              f"{new_root2}.child('rooms').child(newData.child('room').val()).child('host').val() === {ME} && "
+                              f"{new_root2}.child('rooms').child(newData.child('room').val()).child('code').val() === $code) || "
+                              # borrar: el anfitrión de la sala, o cualquiera si la sala ya no existe
+                              f"(!newData.exists() && (!root.child('rooms').child(data.child('room').val()).exists() || "
+                              f"root.child('rooms').child(data.child('room').val()).child('host').val() === {ME})))",
+                    ".validate": "$code.matches(/^MGN-[0-9A-Z]{4}$/) && newData.hasChildren(['room', 'at'])",
+                    "room": {".validate": "newData.isString() && newData.val().length <= 40"},
+                    "at": {".validate": "newData.isNumber() && newData.val() <= now"},
+                    "$other": {".validate": False},
+                }
+            },
+            "rooms": rooms_rules(),
+        }
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(rules(), indent=2, ensure_ascii=False))
