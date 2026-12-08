@@ -10,13 +10,21 @@ mkdirSync("shots", { recursive: true });
 const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"];
 const all = [];
 let step = 0;
-const log = (m) => console.log(`[${++step}] ${m}`);
+const t0 = Date.now();
+const log = (m) => console.log(`[${++step}] +${((Date.now() - t0) / 1000).toFixed(0)}s ${m}`);
+// Vigía: si algo se cuelga, volcar estado y salir (que el CI no quede esperando)
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("tiempo agotado: " + what)), ms))]);
+setTimeout(async () => {
+	console.error("VIGÍA: la prueba superó 12 minutos; volcando estado");
+	for (const c of all) console.error(`--- ${c.name} ---\n` + c.logs.filter((l) => !/already exited/.test(l)).slice(-40).join("\n"));
+	process.exit(1);
+}, 12 * 60 * 1000).unref();
 
 async function client(name) {
 	const browser = await chromium.launch({ args: ARGS }); // navegador propio = máquina independiente
 	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 	const c = { name, browser, page, id: (s) => page.getByTestId(s), logs: [] };
-	page.on("console", (m) => c.logs.push(m.text()));
+	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
 	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
 	all.push(c);
 	await page.goto(BASE);
@@ -25,14 +33,14 @@ async function client(name) {
 	await c.id("menu-create").waitFor({ timeout: T });
 	return c;
 }
-const bootLog = (c) => c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")).catch(() => "");
+const bootLog = (c) => withTimeout(c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")), 10000, "log").catch(() => "");
 async function waitLog(c, re, ms) {
 	await c.page.waitForFunction((src) => new RegExp(src).test((window.__ikemenBootLog || []).join("\n")), re.source, { timeout: ms, polling: 500 });
 }
 async function shotDiff(a, b, label) {
-	const [pa, pb] = await Promise.all([a.page.screenshot({ path: `shots/${label}-${a.name}.png` }), b.page.screenshot({ path: `shots/${label}-${b.name}.png` })]);
+	const [pa, pb] = await withTimeout(Promise.all([a.page.screenshot({ path: `shots/${label}-${a.name}.png`, timeout: 60000 }), b.page.screenshot({ path: `shots/${label}-${b.name}.png`, timeout: 60000 })]), 90000, "capturas");
 	// comparar en el navegador: % de píxeles distintos (umbral por canal 40)
-	return a.page.evaluate(async ([x, y]) => {
+	return withTimeout(a.page.evaluate(async ([x, y]) => {
 		const load = (b64) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = "data:image/png;base64," + b64; });
 		const [ia, ib] = await Promise.all([load(x), load(y)]);
 		const cv = new OffscreenCanvas(ia.width, ia.height), g = cv.getContext("2d");
@@ -44,7 +52,7 @@ async function shotDiff(a, b, label) {
 			if (da[i] + da[i + 1] + da[i + 2] > 30) nonBlack++;
 		}
 		return { diffPct: +(100 * diff / (da.length / 4)).toFixed(2), contentPct: +(100 * nonBlack / (da.length / 4)).toFixed(1) };
-	}, [pa.toString("base64"), pb.toString("base64")]);
+	}, [pa.toString("base64"), pb.toString("base64")]), 60000, "comparación");
 }
 
 try {
@@ -72,10 +80,12 @@ try {
 	for (const c of [a, b]) await waitLog(c, /Network synchronized/, 180000);
 	log("partida sincronizada (semilla y tiempo comunes)");
 
+	log("esperando intro del round");
 	await a.page.waitForTimeout(8000); // intro del round
 	let d = await shotDiff(a, b, "inicio");
 	log(`captura inicio: diferencia ${d.diffPct}% (contenido ${d.contentPct}%)`);
 
+	log("enviando teclas");
 	// El host camina y ataca; el invitado camina hacia atrás y salta
 	await a.page.bringToFront();
 	await a.page.keyboard.down("ArrowRight"); await b.page.keyboard.down("ArrowRight");
@@ -104,7 +114,9 @@ try {
 		console.log((await bootLog(c)).split("\n").slice(-25).join("\n"));
 		console.log(`--- ${c.name} (consola, filtrado) ---`);
 		console.log(c.logs.filter((l) => /netplay|motor|Network|PAGEERROR|error/i.test(l)).slice(-25).join("\n"));
-		await c.page.screenshot({ path: `shots/final-${c.name}.png` }).catch(() => {});
-		await c.browser.close();
+		await c.page.screenshot({ path: `shots/final-${c.name}.png`, timeout: 20000 }).catch(() => {});
+		await withTimeout(c.browser.close(), 20000, "cerrar").catch(() => {});
 	}
 }
+
+process.exit(process.exitCode || 0);
