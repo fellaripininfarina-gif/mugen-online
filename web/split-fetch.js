@@ -54,20 +54,58 @@
 		try { return await fn(); } finally { activos--; const n = cola.shift(); if (n) n(); }
 	}
 
+	// Dos servidores con los mismos archivos: Cloudflare Pages (sin límite de
+	// transferencia) primero y Firebase Hosting (rápido pero con cuota diaria) si
+	// Cloudflare no empieza a responder en ESPERA_MS. En algunas zonas el nodo de
+	// Cloudflare deja pedidos colgados; así no traban la carga.
+	const ESPERA_MS = 4000;
+	const ESPEJOS = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? [""]
+		: ["https://mugen-online.pages.dev/", "https://mugen-online.web.app/"];
+	stats.porServidor = {};
+
+	function pedir(base, p, ctl) {
+		const url = base ? base + p.name : p.name;
+		const mismo = !base || url.startsWith(location.origin + "/");
+		return fetch(url, { cache: "no-store", signal: ctl.signal, mode: mismo ? "same-origin" : "cors", credentials: "omit" })
+			.then((resp) => { if (!resp.ok) throw new Error("fetch " + url + ": HTTP " + resp.status); return { resp, base }; });
+	}
+
+	async function verificar(p, buf) {
+		if (buf.length !== p.size) throw new Error("pieza " + p.name + ": tamaño " + buf.length + " ≠ " + p.size);
+		if (p.sha256 && globalThis.crypto && crypto.subtle && (await sha256hex(buf)) !== p.sha256) throw new Error("pieza " + p.name + ": hash distinto");
+		return buf;
+	}
+
 	async function download(p) {
 		for (let intento = 0; ; intento++) {
 			try {
+				// en un reintento, primero el otro servidor
+				const esp = intento % 2 ? ESPEJOS.slice().reverse() : ESPEJOS;
 				return await turno(async () => {
-					const ctl = new AbortController();
-					const t = setTimeout(() => ctl.abort(), 60000); // pieza colgada: se reintenta
+					// pedido "con cobertura": el segundo servidor arranca solo si el primero tarda
+					const ctls = esp.map(() => new AbortController());
+					const total = setTimeout(() => ctls.forEach((c) => c.abort()), 60000);
 					try {
-						const resp = await fetch(p.name, { cache: "no-store", signal: ctl.signal });
-						if (!resp.ok) throw new Error("fetch " + p.name + ": HTTP " + resp.status);
-						const buf = new Uint8Array(await resp.arrayBuffer());
-						if (buf.length !== p.size) throw new Error("pieza " + p.name + ": tamaño " + buf.length + " ≠ " + p.size);
-						if (p.sha256 && globalThis.crypto && crypto.subtle && (await sha256hex(buf)) !== p.sha256) throw new Error("pieza " + p.name + ": hash distinto");
+						const intentos = [];
+						const ganador = await new Promise((resolve, reject) => {
+							let fallos = 0, lanzados = 0, timer = null;
+							const lanzar = (i) => {
+								lanzados++;
+								intentos[i] = pedir(esp[i], p, ctls[i]).then(resolve, () => {
+									fallos++;
+									if (i + 1 < esp.length && lanzados === i + 1) { clearTimeout(timer); lanzar(i + 1); }
+									else if (fallos >= lanzados && lanzados === esp.length) reject(new Error("pieza " + p.name + ": ningún servidor respondió"));
+								});
+							};
+							lanzar(0);
+							if (esp.length > 1) timer = setTimeout(() => { if (lanzados === 1) lanzar(1); }, ESPERA_MS);
+						});
+						esp.forEach((b, i) => { if (b !== ganador.base) ctls[i].abort(); });
+						const buf = await verificar(p, new Uint8Array(await ganador.resp.arrayBuffer()));
+						const k = ganador.base ? new URL(ganador.base).hostname : location.hostname;
+						stats.porServidor[k] = (stats.porServidor[k] || 0) + 1;
 						return buf;
-					} finally { clearTimeout(t); }
+					} finally { clearTimeout(total); }
 				});
 			} catch (e) {
 				if (intento >= 3) throw e;
