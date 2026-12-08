@@ -115,6 +115,11 @@ func (s *Sprite) decodeLazy() {
 	case 4:
 		px = s.Lz5Decode(data)
 	case 10:
+		// decodificador propio, sin basura (png8_fast.go); image/png si no aplica
+		if pix, w, h, ok := decodePNG8(data); ok && w == int(s.Size[0]) && h == int(s.Size[1]) {
+			px = pix
+			break
+		}
 		img, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
 			LogMessage("WARNING: sprite %v,%v: %v", s.Group, s.Number, err)
