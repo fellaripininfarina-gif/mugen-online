@@ -498,6 +498,11 @@ type Renderer_WebGL2 struct {
 	// Shader and vertex data for primitive rendering
 	spriteShader *ShaderProgram_WebGL2
 	vertexBuffer uint32
+	// MUGEN-ONLINE: buffer circular de vértices de sprites (ver SetVertexData)
+	spriteRing      uint32
+	spriteRingOff   int
+	spriteRingFirst int32
+	spriteVtx       []byte
 	// Shader and index data for 3D model rendering
 	modelShader             *ShaderProgram_WebGL2
 	panoramaToCubeMapShader *ShaderProgram_WebGL2
@@ -674,9 +679,15 @@ func (r *Renderer_WebGL2) Init() {
 		"alpha", "tint", "mask", "neg", "gray", "add", "mult", "isFlat", "isRgba", "isTrapez", "hue")
 	r.spriteShader.RegisterTextures("pal", "tex")
 
+	// MUGEN-ONLINE: los sprites leen sus vértices de un buffer circular (SetVertexData).
+	r.spriteRing = glGenBuffer()
+	glBindBuffer(gl_ARRAY_BUFFER, r.spriteRing)
+	glBufferDataSize(gl_ARRAY_BUFFER, spriteRingSize, gl_DYNAMIC_DRAW)
+	glBindBuffer(gl_ARRAY_BUFFER, 0)
+
 	// Configure spriteVAO
 	glBindVertexArray(r.spriteVAO)
-	glBindBuffer(gl_ARRAY_BUFFER, r.vertexBuffer)
+	glBindBuffer(gl_ARRAY_BUFFER, r.spriteRing)
 
 	locPos := r.spriteShader.attributes["position"]
 	glEnableVertexAttribArray(uint32(locPos))
@@ -1649,10 +1660,33 @@ func (r *Renderer_WebGL2) SetModelTexture(name string, tex Texture) {
 	r.SetTextureSub(r.modelShader.uniforms, r.modelShader.textures, name, tex)
 }
 
+// MUGEN-ONLINE: antes cada sprite volvía a crear el buffer de vértices completo
+// (bufferData STATIC_DRAW sobre el mismo buffer, ~100-180 veces por fotograma). En
+// Chrome (ANGLE) eso obliga a la GPU a reasignar memoria o a esperar en cada dibujo, y
+// en las escenas con muchos efectos el navegador caía a 20-40 fotogramas/s con el hilo
+// principal ocioso. Ahora los vértices se escriben uno detrás de otro en un buffer
+// circular de 1 MiB (bufferSubData) y el dibujo usa el índice del primer vértice;
+// cuando se llena se descarta entero (bufferData sin datos) y se vuelve al principio.
+// Mismos vértices, mismos dibujos: sólo cambia dónde viven en la GPU.
+const spriteRingSize = 1 << 20
+
 func (r *Renderer_WebGL2) SetVertexData(values ...float32) {
-	data := f32.Bytes(binary.LittleEndian, values...)
-	glBindBuffer(gl_ARRAY_BUFFER, r.vertexBuffer)
-	glBufferData(gl_ARRAY_BUFFER, data, gl_STATIC_DRAW)
+	n := len(values) * 4
+	if cap(r.spriteVtx) < n {
+		r.spriteVtx = make([]byte, n)
+	}
+	data := r.spriteVtx[:n]
+	for i, v := range values {
+		binary.LittleEndian.PutUint32(data[i*4:], math.Float32bits(v))
+	}
+	glBindBuffer(gl_ARRAY_BUFFER, r.spriteRing)
+	if r.spriteRingOff+n > spriteRingSize {
+		glBufferDataSize(gl_ARRAY_BUFFER, spriteRingSize, gl_DYNAMIC_DRAW)
+		r.spriteRingOff = 0
+	}
+	glBufferSubData(gl_ARRAY_BUFFER, r.spriteRingOff, data)
+	r.spriteRingFirst = int32(r.spriteRingOff / 16) // 16 bytes por vértice (posición + uv)
+	r.spriteRingOff += (n + 63) &^ 63
 }
 
 func (r *Renderer_WebGL2) SetModelVertexData(bufferIndex uint32, values []byte) {
@@ -1669,7 +1703,7 @@ func (r *Renderer_WebGL2) SetModelIndexData(bufferIndex uint32, values ...uint32
 }
 
 func (r *Renderer_WebGL2) RenderQuad() {
-	glDrawArrays(gl_TRIANGLE_STRIP, 0, 4)
+	glDrawArrays(gl_TRIANGLE_STRIP, r.spriteRingFirst, 4)
 }
 
 func (r *Renderer_WebGL2) RenderElements(mode PrimitiveMode, count, offset int) {
