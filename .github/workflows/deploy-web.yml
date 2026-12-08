@@ -207,3 +207,45 @@ jobs:
           name: e2e-tiers-capturas-${{ github.run_number }}
           path: tests/e2e/shots
           retention-days: 14
+
+  e2e-cloudflare:
+    name: E2E en Cloudflare Pages (lobby y online 1vs1)
+    needs: build-and-deploy
+    if: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox
+      - name: Esperar a que Cloudflare sirva este build
+        run: |
+          for i in $(seq 1 30); do
+            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
+            case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
+            sleep 10
+          done
+          exit 1
+      - name: E2E lobby
+        working-directory: tests/e2e
+        env:
+          BASE_URL: https://mugen-online.pages.dev
+        run: node lobby.e2e.mjs
+      - name: E2E online 1vs1
+        working-directory: tests/e2e
+        env:
+          BASE_URL: https://mugen-online.pages.dev
+        run: node netplay.e2e.mjs
+      - name: Capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-cloudflare-capturas-${{ github.run_number }}
+          path: tests/e2e/shots
+          retention-days: 14
