@@ -82,7 +82,11 @@ try {
 
 	// Listos
 	assert.equal(await p1.id("start").isDisabled(), true);
-	for (const p of [p1, p2, p3, p4]) await p.id("ready").click();
+	for (const p of [p1, p2, p3, p4]) {
+		await p.id("ready").click();
+		const s = await p.page.locator(".mo-slot.mine").getAttribute("data-testid");
+		await expectText(p, `${s}-ready`, /^LISTO/);
+	}
 	for (const s of ["0", "1", "2", "3"]) await expectText(p4, `slot-${s}-ready`, /^LISTO/);
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="start"]').disabled, null, { timeout: T });
 	log("todos listos → INICIAR habilitado");

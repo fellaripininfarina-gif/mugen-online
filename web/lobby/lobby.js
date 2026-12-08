@@ -49,7 +49,7 @@ function toast(msg, kind = "info") {
 async function guard(fn) {
 	if (S.busy) return;
 	S.busy = true; S.error = ""; render();
-	try { await fn(); } catch (e) { console.error(e); S.error = humanError(e); }
+	try { await fn(); } catch (e) { if (!e.userMsg) console.error(e); S.error = humanError(e); }
 	S.busy = false; render();
 }
 function humanError(e) {
