@@ -158,6 +158,7 @@ func glInit() error {
 	glNextLoc = 1
 	glHasColorBufferFloat = ctx.Call("getExtension", "EXT_color_buffer_float").Truthy()
 	glEnsureScratch(1 << 16)
+	glQInit(ctx)
 	return nil
 }
 
@@ -213,6 +214,7 @@ func glRegister(v js.Value) uint32 {
 	h := glNextObj
 	glNextObj++
 	glObjs[h] = v
+	glQObjs.SetIndex(int(h), v)
 	return h
 }
 
@@ -229,6 +231,7 @@ func glObj(h uint32) js.Value {
 func glUnregister(h uint32) js.Value {
 	v := glObj(h)
 	delete(glObjs, h)
+	glQObjs.SetIndex(int(h), js.Null())
 	return v
 }
 
@@ -244,6 +247,7 @@ func glCheckError(tag string) {
 	if !glDebug {
 		return
 	}
+	glFlush()
 	if e := glCtx.Call("getError").Int(); e != 0 {
 		Logcat(fmt.Sprintf("WebGL2 ERROR 0x%x at %s", e, tag))
 	}
@@ -252,22 +256,27 @@ func glCheckError(tag string) {
 // ---- shaders / programs ----
 
 func glCreateShader(shaderType uint32) uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createShader", int(shaderType)))
 }
 
 func glShaderSource(shader uint32, src string) {
+	glFlush()
 	glCtx.Call("shaderSource", glObj(shader), src)
 }
 
 func glCompileShader(shader uint32) {
+	glFlush()
 	glCtx.Call("compileShader", glObj(shader))
 }
 
 func glGetShaderCompileStatus(shader uint32) bool {
+	glFlush()
 	return glCtx.Call("getShaderParameter", glObj(shader), gl_COMPILE_STATUS).Bool()
 }
 
 func glGetShaderInfoLog(shader uint32) string {
+	glFlush()
 	if v := glCtx.Call("getShaderInfoLog", glObj(shader)); v.Truthy() {
 		return v.String()
 	}
@@ -275,30 +284,37 @@ func glGetShaderInfoLog(shader uint32) string {
 }
 
 func glDeleteShader(shader uint32) {
+	glFlush()
 	glCtx.Call("deleteShader", glUnregister(shader))
 }
 
 func glCreateProgram() uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createProgram"))
 }
 
 func glAttachShader(program, shader uint32) {
+	glFlush()
 	glCtx.Call("attachShader", glObj(program), glObj(shader))
 }
 
 func glDetachShader(program, shader uint32) {
+	glFlush()
 	glCtx.Call("detachShader", glObj(program), glObj(shader))
 }
 
 func glLinkProgram(program uint32) {
+	glFlush()
 	glCtx.Call("linkProgram", glObj(program))
 }
 
 func glGetProgramLinkStatus(program uint32) bool {
+	glFlush()
 	return glCtx.Call("getProgramParameter", glObj(program), gl_LINK_STATUS).Bool()
 }
 
 func glGetProgramInfoLog(program uint32) string {
+	glFlush()
 	if v := glCtx.Call("getProgramInfoLog", glObj(program)); v.Truthy() {
 		return v.String()
 	}
@@ -306,18 +322,21 @@ func glGetProgramInfoLog(program uint32) string {
 }
 
 func glDeleteProgram(program uint32) {
+	glFlush()
 	glCtx.Call("deleteProgram", glUnregister(program))
 }
 
 func glUseProgram(program uint32) {
-	glCtx.Call("useProgram", glObj(program))
+	glQ1(13, program)
 }
 
 func glGetAttribLocation(program uint32, name string) int32 {
+	glFlush()
 	return int32(glCtx.Call("getAttribLocation", glObj(program), name).Int())
 }
 
 func glGetUniformLocation(program uint32, name string) int32 {
+	glFlush()
 	v := glCtx.Call("getUniformLocation", glObj(program), name)
 	if !v.Truthy() {
 		return -1
@@ -325,70 +344,76 @@ func glGetUniformLocation(program uint32, name string) int32 {
 	l := glNextLoc
 	glNextLoc++
 	glLocs[l] = v
+	glQLocs.SetIndex(int(l), v)
 	return l
 }
 
 // ---- buffers / vertex arrays ----
 
 func glGenBuffer() uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createBuffer"))
 }
 
 func glBindBuffer(target, buffer uint32) {
-	glCtx.Call("bindBuffer", int(target), glObj(buffer))
+	glQ2(1, target, buffer)
 }
 
 func glBufferData(target uint32, data []byte, usage uint32) {
-	glCtx.Call("bufferData", int(target), glBytes(data), int(usage))
+	glQData(2, target, usage, data)
 }
 
 func glBufferDataSize(target uint32, size int, usage uint32) {
+	glFlush()
 	glCtx.Call("bufferData", int(target), size, int(usage))
 }
 
 func glBufferSubData(target uint32, offset int, data []byte) {
-	glCtx.Call("bufferSubData", int(target), offset, glBytes(data))
+	glQData(3, target, uint32(offset), data)
 }
 
 func glGenVertexArray() uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createVertexArray"))
 }
 
 func glBindVertexArray(vao uint32) {
-	glCtx.Call("bindVertexArray", glObj(vao))
+	glQ1(4, vao)
 }
 
 func glEnableVertexAttribArray(loc uint32) {
-	glCtx.Call("enableVertexAttribArray", int(loc))
+	glQ1(5, loc)
 }
 
 func glDisableVertexAttribArray(loc uint32) {
-	glCtx.Call("disableVertexAttribArray", int(loc))
+	glQ1(6, loc)
 }
 
 func glVertexAttribPointer(loc uint32, size int, xtype uint32, normalized bool, stride, offset int) {
-	glCtx.Call("vertexAttribPointer", int(loc), size, int(xtype), normalized, stride, offset)
+	glQ = append(glQ, 7, loc, uint32(size), xtype, glB(normalized), uint32(stride), uint32(offset))
 }
 
 func glVertexAttrib2f(loc uint32, x, y float32) {
-	glCtx.Call("vertexAttrib2f", int(loc), x, y)
+	glQ = append(glQ, 8, loc, 2, glF(x), glF(y))
 }
 
 func glVertexAttrib3f(loc uint32, x, y, z float32) {
-	glCtx.Call("vertexAttrib3f", int(loc), x, y, z)
+	glQ = append(glQ, 8, loc, 3, glF(x), glF(y), glF(z))
 }
 
 func glVertexAttrib4f(loc uint32, x, y, z, w float32) {
-	glCtx.Call("vertexAttrib4f", int(loc), x, y, z, w)
+	glQ = append(glQ, 8, loc, 4, glF(x), glF(y), glF(z), glF(w))
 }
 
 // ---- textures ----
 
 func glGenTexture() uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createTexture"))
 }
 
 func glDeleteTexture(tex uint32) {
+	glFlush()
 	if tex == 0 {
 		return
 	}
@@ -396,24 +421,25 @@ func glDeleteTexture(tex uint32) {
 }
 
 func glActiveTexture(unit uint32) {
-	glCtx.Call("activeTexture", int(unit))
+	glQ1(9, unit)
 }
 
 func glBindTexture(target, tex uint32) {
-	glCtx.Call("bindTexture", int(target), glObj(tex))
+	glQ2(10, target, tex)
 }
 
 func glTexParameteri(target, pname uint32, param int32) {
-	glCtx.Call("texParameteri", int(target), int(pname), param)
+	glQ = append(glQ, 11, target, pname, uint32(param))
 }
 
 func glPixelStorei(pname uint32, param int32) {
-	glCtx.Call("pixelStorei", int(pname), param)
+	glQ2(12, pname, uint32(param))
 }
 
 // glTexImage2D uploads byte data (or allocates storage when data is nil).
 // When xtype is FLOAT the view handed to WebGL must be a Float32Array.
 func glTexImage2D(target uint32, level, internalFormat, width, height int32, format, xtype uint32, data []byte) {
+	glFlush()
 	var view js.Value = js.Null()
 	if data != nil {
 		if xtype == gl_FLOAT {
@@ -426,6 +452,7 @@ func glTexImage2D(target uint32, level, internalFormat, width, height int32, for
 }
 
 func glTexImage2Df(target uint32, level, internalFormat, width, height int32, format uint32, data []float32) {
+	glFlush()
 	var view js.Value = js.Null()
 	if data != nil {
 		view = glFloats(data)
@@ -437,10 +464,12 @@ func glTexImage2Df(target uint32, level, internalFormat, width, height int32, fo
 // HTMLCanvasElement, ImageBitmap, ...) into the bound texture. WebGL2
 // accepts the element directly, so no per-frame CPU pixel copy is needed.
 func glTexImage2DSource(target uint32, level, internalFormat, width, height int32, format, xtype uint32, source js.Value) {
+	glFlush()
 	glCtx.Call("texImage2D", int(target), level, int(internalFormat), width, height, 0, int(format), int(xtype), source)
 }
 
 func glTexSubImage2D(target uint32, level, x, y, width, height int32, format, xtype uint32, data []byte) {
+	glFlush()
 	if data == nil {
 		return
 	}
@@ -454,20 +483,24 @@ func glTexSubImage2D(target uint32, level, x, y, width, height int32, format, xt
 }
 
 func glCopyTexSubImage2D(target uint32, level, xoffset, yoffset, x, y, width, height int32) {
+	glFlush()
 	glCtx.Call("copyTexSubImage2D", int(target), level, xoffset, yoffset, x, y, width, height)
 }
 
 func glGenerateMipmap(target uint32) {
+	glFlush()
 	glCtx.Call("generateMipmap", int(target))
 }
 
 // ---- framebuffers / renderbuffers ----
 
 func glGenFramebuffer() uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createFramebuffer"))
 }
 
 func glDeleteFramebuffer(fbo uint32) {
+	glFlush()
 	if fbo == 0 {
 		return
 	}
@@ -475,46 +508,54 @@ func glDeleteFramebuffer(fbo uint32) {
 }
 
 func glBindFramebuffer(target, fbo uint32) {
-	glCtx.Call("bindFramebuffer", int(target), glObj(fbo))
+	glQ2(36, target, fbo)
 }
 
 func glFramebufferTexture2D(target, attachment, textarget, texture uint32, level int32) {
+	glFlush()
 	glCtx.Call("framebufferTexture2D", int(target), int(attachment), int(textarget), glObj(texture), level)
 }
 
 func glFramebufferRenderbuffer(target, attachment, rbtarget, rb uint32) {
+	glFlush()
 	glCtx.Call("framebufferRenderbuffer", int(target), int(attachment), int(rbtarget), glObj(rb))
 }
 
 func glCheckFramebufferStatus(target uint32) uint32 {
+	glFlush()
 	return uint32(glCtx.Call("checkFramebufferStatus", int(target)).Int())
 }
 
 func glGenRenderbuffer() uint32 {
+	glFlush()
 	return glRegister(glCtx.Call("createRenderbuffer"))
 }
 
 func glBindRenderbuffer(target, rb uint32) {
-	glCtx.Call("bindRenderbuffer", int(target), glObj(rb))
+	glQ2(38, target, rb)
 }
 
 func glRenderbufferStorage(target, internalFormat uint32, width, height int32) {
+	glFlush()
 	glCtx.Call("renderbufferStorage", int(target), int(internalFormat), width, height)
 }
 
 func glRenderbufferStorageMultisample(target uint32, samples int32, internalFormat uint32, width, height int32) {
+	glFlush()
 	glCtx.Call("renderbufferStorageMultisample", int(target), samples, int(internalFormat), width, height)
 }
 
 func glBlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1 int32, mask uint32, filter uint32) {
-	glCtx.Call("blitFramebuffer", srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, int(mask), int(filter))
+	glQ = append(glQ, 37, uint32(srcX0), uint32(srcY0), uint32(srcX1), uint32(srcY1), uint32(dstX0), uint32(dstY0), uint32(dstX1), uint32(dstY1), mask, filter)
 }
 
 func glReadBuffer(mode uint32) {
+	glFlush()
 	glCtx.Call("readBuffer", int(mode))
 }
 
 func glReadPixels(x, y, width, height int32, format, xtype uint32, dst []byte) {
+	glFlush()
 	glEnsureScratch(len(dst))
 	view := glU8.Call("subarray", 0, len(dst))
 	glCtx.Call("readPixels", x, y, width, height, int(format), int(xtype), view)
@@ -524,54 +565,56 @@ func glReadPixels(x, y, width, height int32, format, xtype uint32, dst []byte) {
 // ---- global state ----
 
 func glEnable(cap uint32) {
-	glCtx.Call("enable", int(cap))
+	glQ1(25, cap)
 }
 
 func glDisable(cap uint32) {
-	glCtx.Call("disable", int(cap))
+	glQ1(26, cap)
 }
 
 func glDepthFunc(fn uint32) {
-	glCtx.Call("depthFunc", int(fn))
+	glQ1(27, fn)
 }
 
 func glDepthMask(flag bool) {
-	glCtx.Call("depthMask", flag)
+	glQ1(28, glB(flag))
 }
 
 func glFrontFace(mode uint32) {
-	glCtx.Call("frontFace", int(mode))
+	glQ1(29, mode)
 }
 
 func glCullFace(mode uint32) {
-	glCtx.Call("cullFace", int(mode))
+	glQ1(30, mode)
 }
 
 func glBlendEquation(mode uint32) {
-	glCtx.Call("blendEquation", int(mode))
+	glQ1(31, mode)
 }
 
 func glBlendFunc(sfactor, dfactor uint32) {
-	glCtx.Call("blendFunc", int(sfactor), int(dfactor))
+	glQ2(32, sfactor, dfactor)
 }
 
 func glScissor(x, y, width, height int32) {
-	glCtx.Call("scissor", x, y, width, height)
+	glQ = append(glQ, 33, uint32(x), uint32(y), uint32(width), uint32(height))
 }
 
 func glViewport(x, y, width, height int32) {
-	glCtx.Call("viewport", x, y, width, height)
+	glQ = append(glQ, 34, uint32(x), uint32(y), uint32(width), uint32(height))
 }
 
 func glClear(mask uint32) {
-	glCtx.Call("clear", int(mask))
+	glQ1(35, mask)
 }
 
 func glGetParameterInt(pname uint32) int {
+	glFlush()
 	return glCtx.Call("getParameter", int(pname)).Int()
 }
 
 func glGetParameterString(pname uint32) string {
+	glFlush()
 	if v := glCtx.Call("getParameter", int(pname)); v.Truthy() {
 		return v.String()
 	}
@@ -581,74 +624,65 @@ func glGetParameterString(pname uint32) string {
 // ---- uniforms ----
 
 func glUniform1i(loc int32, v int32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQ2(14, uint32(loc), uint32(v))
 	}
-	glCtx.Call("uniform1i", glLoc(loc), v)
 }
 
 func glUniform1f(loc int32, x float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQ2(15, uint32(loc), glF(x))
 	}
-	glCtx.Call("uniform1f", glLoc(loc), x)
 }
 
 func glUniform2f(loc int32, x, y float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQ = append(glQ, 16, uint32(loc), glF(x), glF(y))
 	}
-	glCtx.Call("uniform2f", glLoc(loc), x, y)
 }
 
 func glUniform3f(loc int32, x, y, z float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQ = append(glQ, 17, uint32(loc), glF(x), glF(y), glF(z))
 	}
-	glCtx.Call("uniform3f", glLoc(loc), x, y, z)
 }
 
 func glUniform4f(loc int32, x, y, z, w float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQ = append(glQ, 18, uint32(loc), glF(x), glF(y), glF(z), glF(w))
 	}
-	glCtx.Call("uniform4f", glLoc(loc), x, y, z, w)
 }
 
 func glUniform1fv(loc int32, values []float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQFloats(19, loc, values)
 	}
-	glCtx.Call("uniform1fv", glLoc(loc), glFloats(values))
 }
 
 func glUniform4fv(loc int32, values []float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQFloats(20, loc, values)
 	}
-	glCtx.Call("uniform4fv", glLoc(loc), glFloats(values))
 }
 
 func glUniformMatrix3fv(loc int32, values []float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQFloats(21, loc, values)
 	}
-	glCtx.Call("uniformMatrix3fv", glLoc(loc), false, glFloats(values))
 }
 
 func glUniformMatrix4fv(loc int32, values []float32) {
-	if loc < 0 {
-		return
+	if loc >= 0 {
+		glQFloats(22, loc, values)
 	}
-	glCtx.Call("uniformMatrix4fv", glLoc(loc), false, glFloats(values))
 }
 
 // ---- draws ----
 
 func glDrawArrays(mode uint32, first, count int32) {
-	glCtx.Call("drawArrays", int(mode), first, count)
+	glQ = append(glQ, 23, mode, uint32(first), uint32(count))
 }
 
 func glDrawElements(mode uint32, count int32, xtype uint32, offset int) {
-	glCtx.Call("drawElements", int(mode), count, int(xtype), offset)
+	glQ = append(glQ, 24, mode, uint32(count), xtype, uint32(offset))
 }

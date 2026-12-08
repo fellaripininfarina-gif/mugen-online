@@ -35,6 +35,22 @@
 	box.style.cssText = "position:fixed;left:6px;top:6px;z-index:99;margin:0;padding:6px 8px;background:rgba(0,0,0,.72);color:#9f9;font:11px/1.35 ui-monospace,monospace;pointer-events:none;white-space:pre";
 	document.addEventListener("DOMContentLoaded", () => document.body.appendChild(box));
 	window.__mugenPerfHistory = [];
+	// Perfil de CPU en el navegador real (requiere el encabezado Document-Policy:
+	// js-profiling, ver web/_headers): __mugenPerfil(segundos) devuelve las funciones con
+	// más tiempo propio (motor WebAssembly y JavaScript).
+	window.__mugenPerfil = async (seg = 10) => {
+		if (typeof Profiler === "undefined") return "Perfil no disponible (falta Document-Policy: js-profiling)";
+		const pr = new Profiler({ sampleInterval: 1, maxBufferSize: 200000 });
+		await new Promise((r) => setTimeout(r, seg * 1000));
+		const tr = await pr.stop();
+		const cuenta = new Map();
+		for (const s of tr.samples) {
+			const k = s.stackId == null ? "(ocioso)" : (() => { const f = tr.frames[tr.stacks[s.stackId].frameId]; return f.name || ("(anónima) " + (tr.resources[f.resourceId] || "").split("/").pop() + ":" + f.line); })();
+			cuenta.set(k, (cuenta.get(k) || 0) + 1);
+		}
+		const tot = tr.samples.length;
+		return { muestras: tot, top: [...cuenta].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([k, c]) => `${(100 * c / tot).toFixed(1)}% ${k}`) };
+	};
 	let lastT = performance.now();
 	setInterval(() => {
 		const now = performance.now(), sec = (now - lastT) / 1000; lastT = now;

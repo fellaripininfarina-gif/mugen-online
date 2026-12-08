@@ -162,6 +162,9 @@ func (w *Window) registerEventListeners() {
 // presents implicitly when control returns to the browser, so the critical
 // part is the yield: without it the wasm main loop would starve the tab.
 func (w *Window) SwapBuffers() {
+	// MUGEN-ONLINE: ejecutar los comandos WebGL anotados en este fotograma (gl_queue_js.go)
+	// antes de copiar el lienzo (ambient) y de devolverle el control al navegador.
+	glFlush()
 	t0 := time.Now()
 	perfWork(t0) // MUGEN-ONLINE: diagnóstico de rendimiento (perf_js.go)
 	// MUGEN-ONLINE: relleno ambiental de los márgenes (web/ambient.js). Se invoca aquí,

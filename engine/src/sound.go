@@ -80,24 +80,54 @@ type NormalizerLR struct {
 }
 
 func (n *NormalizerLR) process(mul float64, sam *float64) float64 {
-	n.bias += (*sam - n.bias) / (float64(sys.cfg.Sound.SampleRate)/110.0 + 1)
-	n.bias2 += (*sam - n.bias2) / (float64(sys.cfg.Sound.SampleRate)/112640.0 + 1)
-	s := (n.bias2 - n.bias) * mul
-	if math.Abs(s) > 1 {
-		mul *= math.Pow(math.Abs(s), -n.edge)
-		n.edgeDelta += 32 * (1 - n.edge) / float64(sys.cfg.Sound.SampleRate+32)
-		s = math.Copysign(1.0, s)
-	} else {
-		tmp := (1 - math.Pow(1-math.Abs(s), 64)) * math.Pow(0.5-math.Abs(s), 3)
-		mul += mul * (n.edge*(1/32.0-n.average)/n.gain + tmp*n.gain*(1-n.edge)/32) /
-			(float64(sys.cfg.Sound.SampleRate)*2/8.0 + 1)
-		n.edgeDelta -= (0.5 - n.average) * n.edge / (float64(sys.cfg.Sound.SampleRate) * 2)
+	// MUGEN-ONLINE: misma fórmula que el original, pero sin math.Pow en el caso común
+	// (se ejecuta por cada muestra de audio, ~88.000 veces por segundo). En WebAssembly
+	// math.Pow genérico costaba ~10 % de la CPU con la máquina ralentizada:
+	//   (1-|s|)^64 = seis cuadrados sucesivos; (0.5-|s|)^3 = producto directo.
+	// Las divisiones por la frecuencia de muestreo se precalculan una vez.
+	sr := float64(sys.cfg.Sound.SampleRate)
+	if sr != normSR {
+		normSetRate(sr)
 	}
-	n.gain += (1.0 - n.gain*(math.Abs(s)+1/32.0)) / (float64(sys.cfg.Sound.SampleRate) * 2)
-	n.average += (math.Abs(s) - n.average) / (float64(sys.cfg.Sound.SampleRate) * 2)
+	n.bias += (*sam - n.bias) * normK1
+	n.bias2 += (*sam - n.bias2) * normK2
+	s := (n.bias2 - n.bias) * mul
+	as := math.Abs(s)
+	if as > 1 {
+		mul *= math.Pow(as, -n.edge)
+		n.edgeDelta += (1 - n.edge) * normK3
+		s = math.Copysign(1.0, s)
+		as = 1
+	} else {
+		a := 1 - as
+		a *= a // ^2
+		a *= a // ^4
+		a *= a // ^8
+		a *= a // ^16
+		a *= a // ^32
+		a *= a // ^64
+		b := 0.5 - as
+		tmp := (1 - a) * (b * b * b)
+		mul += mul * (n.edge*(1/32.0-n.average)/n.gain + tmp*n.gain*(1-n.edge)/32) * normK4
+		n.edgeDelta -= (0.5 - n.average) * n.edge * normK5
+	}
+	n.gain += (1.0 - n.gain*(as+1/32.0)) * normK5
+	n.average += (as - n.average) * normK5
 	n.edge = float64(Clamp(float32(n.edge+n.edgeDelta), 0, 1))
 	*sam = s
 	return mul
+}
+
+// Constantes del normalizador que dependen sólo de la frecuencia de muestreo.
+var normSR, normK1, normK2, normK3, normK4, normK5 float64
+
+func normSetRate(sr float64) {
+	normSR = sr
+	normK1 = 1 / (sr/110.0 + 1)
+	normK2 = 1 / (sr/112640.0 + 1)
+	normK3 = 32 / (sr + 32)
+	normK4 = 1 / (sr*2/8.0 + 1)
+	normK5 = 1 / (sr * 2)
 }
 
 // Safe wrapper for streamer operations
