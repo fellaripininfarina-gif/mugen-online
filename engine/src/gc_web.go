@@ -8,9 +8,10 @@ package main
 // (~50 ms en una PC rápida, bastante más en una lenta), cada ~15 s en plena pelea.
 // Para que no pase en medio del combate:
 //   - al empezar cada round (pantalla de transición) se hace una pasada completa;
-//   - durante la pelea se le da más margen (GOGC 300: con ~125 MB vivos la próxima
-//     pasada llega después de ~370 MB de basura nueva, más de lo que suele durar un
-//     round), con un tope de memoria total (800 MiB, lo que ya usaba antes como pico);
+//   - durante la pelea se le da más margen: la próxima pasada llega después de
+//     ~384 MB de basura nueva (más de lo que suele durar un round), calculado sobre la
+//     memoria viva real (GOGC entre 100 y 300). Sin tope fijo de memoria: con un tope,
+//     si la memoria viva queda cerca, el recolector corre sin parar y todo se frena;
 //   - al terminar la partida se vuelve al valor normal (menús y cargas).
 // Fuera de la web no cambia nada.
 
@@ -19,18 +20,26 @@ import (
 	"runtime/debug"
 )
 
-const (
-	gcFightPercent = 300
-	gcMemLimit     = 800 << 20 // 800 MiB: si se acerca, el recolector pasa igual (no más que antes)
-)
+const gcFightHeadroom = 384 << 20
 
 func gcRoundStart() {
 	if runtime.GOOS != "js" {
 		return
 	}
 	runtime.GC()
-	debug.SetMemoryLimit(gcMemLimit)
-	debug.SetGCPercent(gcFightPercent)
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	pct := 100
+	if ms.HeapAlloc > 0 {
+		pct = int(uint64(gcFightHeadroom) * 100 / ms.HeapAlloc)
+	}
+	if pct < 100 {
+		pct = 100
+	}
+	if pct > 300 {
+		pct = 300
+	}
+	debug.SetGCPercent(pct)
 }
 
 func gcMatchEnd() {
