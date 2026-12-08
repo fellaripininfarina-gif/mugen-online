@@ -848,7 +848,9 @@ func (s *System) renderFrame() {
 	if !s.frameSkip {
 		x, y, scl := s.cam.Pos[0], s.cam.Pos[1], s.cam.Scale/s.cam.BaseScale()
 		dx, dy, dscl := s.zoom.apply(x, y, scl)
+		tDraw := perfNow() // MUGEN-ONLINE: diagnóstico (tiempo de dibujo)
 		s.draw(dx, dy, dscl)
+		perfSeg(1, tDraw)
 	}
 
 	// Lua
@@ -3830,7 +3832,9 @@ func (s *System) runMatch() (reload bool) {
 		}
 
 		// Update game state
+		tAct := perfNow() // MUGEN-ONLINE: diagnóstico (tiempo de lógica)
 		s.action()
+		perfSeg(0, tAct)
 
 		debugInput()
 

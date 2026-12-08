@@ -68,6 +68,8 @@
 			longTasksPerSec: +(C.longTasks / sec).toFixed(1), longTaskMs: Math.round(C.longTaskMs),
 			goHeapMB: +(g.goHeapMB || 0).toFixed(1), gcPerSec: +(g.gcPerSec || 0).toFixed(2), gcPauseMs: +(g.gcPauseMs || 0).toFixed(2),
 			jsHeapMB: mem != null ? +mem.toFixed(1) : null, rttMs: net ? net.rtt : null,
+			logicaMs: +(g.logicaMs || 0).toFixed(2), dibujoMs: +(g.dibujoMs || 0).toFixed(2), glMs: +(g.glMs || 0).toFixed(2), maxDesglose: g.maxFrameDesglose || "",
+			spritesPendientes: g.spritesPendientes ?? null, spritesUsoMaxMs: g.spritesUsoMaxMs ?? null,
 			netWaitsPerSec: g.netWaitsPerSec ?? null, netDelayFrames: g.netDelay ?? null, netAhead: g.netAhead ?? null,
 		};
 		for (const k in C) C[k] = 0;
@@ -78,6 +80,7 @@
 trabajo ${s.workMs} ms/fotograma (máx ${s.maxFrameMs})  espera rAF ${s.rafWaitMs} ms  dormido ${s.sleepMs} ms
 rAF navegador ${s.browserRafHz} Hz (máx ${s.rafMaxMs} ms)  WebGL ${s.glCallsPerFrame} llamadas, ${s.drawsPerFrame} draws/fotograma
 texturas ${s.texUploadsPerSec}/s (${s.texKBPerSec} KB/s)  tareas largas ${s.longTasksPerSec}/s
+lógica ${s.logicaMs} ms  dibujo ${s.dibujoMs} ms  WebGL ${s.glMs} ms  (peor: ${s.maxDesglose})
 Go ${s.goHeapMB} MB, GC ${s.gcPerSec}/s (${s.gcPauseMs} ms)  JS ${s.jsHeapMB ?? "?"} MB${s.rttMs != null ? `  RTT ${s.rttMs} ms` : ""}${s.netWaitsPerSec ? `\nonline: esperas ${s.netWaitsPerSec}/s  retardo ${s.netDelayFrames} fot.  adelanto rival ${s.netAhead}` : ""}`;
 	}, 1000);
 })();

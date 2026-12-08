@@ -10,7 +10,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"runtime"
+	"sort"
+	"strconv"
+	"strings"
 	"syscall/js"
 	"time"
 )
@@ -28,7 +32,79 @@ var perf struct {
 	netDelay, netAhead  int32
 }
 
-func perfNetWait()                  { perf.netWaits++ }
+func perfNetWait() { perf.netWaits++ }
+
+// Tiempo por segmento del fotograma: 0 lógica (action), 1 dibujo (draw), 2 envío de
+// comandos WebGL (glFlush). Se guarda el desglose del fotograma más lento de cada segundo.
+var perfSegs, perfMaxSegs [3]int64
+var perfSegSum [3]int64
+
+func perfNow() time.Time { return time.Now() }
+func perfSeg(k int, t time.Time) {
+	d := time.Since(t).Nanoseconds()
+	perfSegs[k] += d
+	perfSegSum[k] += d
+}
+
+// Perfil de asignaciones de memoria (?perf=1): __mugenAllocs() devuelve los lugares
+// del motor que más memoria pidieron desde la llamada anterior (los datos del runtime
+// se actualizan en cada ciclo del recolector, así que conviene medir 30 s o más).
+var allocBase map[string]int64
+
+func allocSnapshot() map[string]int64 {
+	n, _ := runtime.MemProfile(nil, true)
+	recs := make([]runtime.MemProfileRecord, n+64)
+	n, _ = runtime.MemProfile(recs, true)
+	m := make(map[string]int64, n)
+	for _, r := range recs[:n] {
+		fr := runtime.CallersFrames(r.Stack())
+		var parts []string
+		for {
+			f, more := fr.Next()
+			if f.Function != "" && !strings.HasPrefix(f.Function, "runtime.") && !strings.HasPrefix(f.Function, "syscall/js.") {
+				fn := f.Function
+				if i := strings.LastIndex(fn, "/"); i >= 0 {
+					fn = fn[i+1:]
+				}
+				parts = append(parts, fn+":"+strconv.Itoa(f.Line))
+				if len(parts) == 3 {
+					break
+				}
+			}
+			if !more {
+				break
+			}
+		}
+		m[strings.Join(parts, " < ")] += r.AllocBytes
+	}
+	return m
+}
+
+func init() {
+	js.Global().Set("__mugenAllocs", js.FuncOf(func(this js.Value, args []js.Value) interface{} {
+		cur := allocSnapshot()
+		type kv struct {
+			k string
+			v int64
+		}
+		var l []kv
+		var tot int64
+		for k, v := range cur {
+			d := v - allocBase[k]
+			if d > 0 {
+				l = append(l, kv{k, d})
+				tot += d
+			}
+		}
+		allocBase = cur
+		sort.Slice(l, func(i, j int) bool { return l[i].v > l[j].v })
+		out := []interface{}{fmt.Sprintf("total %.1f MB", float64(tot)/1048576)}
+		for i := 0; i < len(l) && i < 30; i++ {
+			out = append(out, fmt.Sprintf("%.1f MB %s", float64(l[i].v)/1048576, l[i].k))
+		}
+		return out
+	}))
+}
 func perfNetDelay(d int32, a int32) { perf.netDelay, perf.netAhead = d, a }
 
 func perfWork(t0 time.Time) {
@@ -37,9 +113,11 @@ func perfWork(t0 time.Time) {
 		perf.workNs += w
 		if w > perf.maxWorkNs {
 			perf.maxWorkNs = w
+			perfMaxSegs = perfSegs
 		}
 	}
 	perf.draws++
+	perfSegs = [3]int64{}
 }
 
 func perfWaited(t0 time.Time) {
@@ -88,6 +166,11 @@ func perfReport(now uint64) {
 	o.Set("goSysMB", float64(ms.Sys)/1048576)
 	o.Set("gcPerSec", float64(ms.NumGC-perf.lastGC)/sec)
 	o.Set("gcPauseMs", float64(ms.PauseTotalNs-perf.lastPauseNs)/1e6)
+	o.Set("logicaMs", float64(perfSegSum[0])/float64(d)/1e6)
+	o.Set("dibujoMs", float64(perfSegSum[1])/float64(d)/1e6)
+	o.Set("glMs", float64(perfSegSum[2])/float64(d)/1e6)
+	o.Set("maxFrameDesglose", fmt.Sprintf("lógica %.1f, dibujo %.1f, WebGL %.1f ms", float64(perfMaxSegs[0])/1e6, float64(perfMaxSegs[1])/1e6, float64(perfMaxSegs[2])/1e6))
+	perfSegSum = [3]int64{}
 	o.Set("spritesIdlePerSec", float64(lazyStats.warmN)/sec)
 	o.Set("spritesIdleMs", float64(lazyStats.warmNs)/1e6/sec)
 	o.Set("spritesUsoPerSec", float64(lazyStats.demandN)/sec)

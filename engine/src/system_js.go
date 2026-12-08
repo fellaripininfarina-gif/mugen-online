@@ -190,7 +190,9 @@ func (w *Window) registerEventListeners() {
 func (w *Window) SwapBuffers() {
 	// MUGEN-ONLINE: ejecutar los comandos WebGL anotados en este fotograma (gl_queue_js.go)
 	// antes de copiar el lienzo (ambient) y de devolverle el control al navegador.
+	tGL := time.Now()
 	glFlush()
+	perfSeg(2, tGL)
 	t0 := time.Now()
 	perfWork(t0) // MUGEN-ONLINE: diagnóstico de rendimiento (perf_js.go)
 	// MUGEN-ONLINE: relleno ambiental de los márgenes (web/ambient.js). Se invoca aquí,
