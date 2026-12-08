@@ -41,52 +41,104 @@ window.__ikemenBootLog = [];
 
 	function fmtMB(n) { return (n / (1024 * 1024)).toFixed(1) + " MB"; }
 
-	async function boot(argv) {
-		const dlProgress = (loaded, total) => {
-			if (total > 0) {
-				setProgress(loaded / total);
-				setStatus("Downloading content… " + fmtMB(loaded) + " / " + fmtMB(total));
-			} else {
-				setStatus("Downloading content… " + fmtMB(loaded));
+	// MUGEN-ONLINE: preparación reutilizable. El lobby llama a __mugenPreload mientras
+	// los jugadores están en la sala, así que al arrancar la pelea el índice, los datos
+	// base, el motor compilado y los personajes elegidos ya suelen estar listos.
+	let progressSink = null; // boot() muestra el progreso de lo que falte
+	const report = (label) => (done, total) => { if (progressSink) progressSink(label, done, total); };
+	let pIndex = null, pCore = null, pWasm = null, lazyMode = false;
+	const pChars = new Map();
+	function ensureIndex() {
+		if (!pIndex) pIndex = (async () => {
+			if (globalThis.__mugenSplit) await globalThis.__mugenSplit.load(["content.zip", "ikemen.wasm"]);
+			if (new URLSearchParams(location.search).get("eager") === "1") {
+				await mountZip("content.zip", "/ikemen", report("Downloading content…"));
+				console.log("fs: eager mode forced (?eager=1)");
+				return;
 			}
-		};
-		// Lazy mode (default): mount only content.zip's central directory and
-		// stream file bodies on demand, so chars/stages/sound download when
-		// first played. ?eager=1 forces the old full download (debug/escape
-		// hatch); hosts without HTTP Range support fall back to it anyway.
-		// MUGEN-ONLINE: content.zip e ikemen.wasm pueden venir partidos (split-fetch.js)
-		if (globalThis.__mugenSplit) await globalThis.__mugenSplit.load(["content.zip", "ikemen.wasm"]);
-		let mode = "eager";
-		if (new URLSearchParams(location.search).get("eager") === "1") {
-			setStatus("Downloading content…");
-			await mountZip("content.zip", "/ikemen", dlProgress);
-			console.log("fs: eager mode forced (?eager=1)");
-		} else {
-			setStatus("Fetching content index…");
-			const res = await mountZipIndex("content.zip", "/ikemen", { onProgress: dlProgress });
-			if (res.lazy) {
-				mode = "lazy";
-				console.log("fs: lazy index mounted, " + res.files + " files");
-				// Boot-critical prefixes, prefetched in parallel so boot is
-				// not a waterfall of tiny Range requests: data/ and font/
-				// (motif, lifebar, fonts), external/ (the engine runs
-				// external/script/*.lua at startup), video/ (logo.def plays
-				// video/ik_logo.webm as the boot storyboard, see
-				// content/data/ikemen1/system.def). chars/, stages/ and
-				// sound/ (the 5.7 MB soundfont) stay lazy.
-				setStatus("Downloading core data…");
-				await prefetchLazy("/ikemen", ["data/", "font/", "external/", "video/"], (done, total) => {
-					if (total > 0) {
-						setProgress(done / total);
-						setStatus("Downloading core data… " + fmtMB(done) + " / " + fmtMB(total));
-					}
-				});
-				const st = globalThis.__fsLazyStats;
-				console.log("fs: boot prefetch done, " + st.hydrated + "/" + st.files + " files hydrated (" + fmtMB(st.hydratedBytes) + " of " + fmtMB(st.bytes) + ")");
-			} else {
-				console.log("fs: host lacks Range support, downloaded full bundle");
-			}
+			const res = await mountZipIndex("content.zip", "/ikemen", { onProgress: report("Downloading content…") });
+			lazyMode = !!res.lazy;
+			console.log(res.lazy ? "fs: lazy index mounted, " + res.files + " files" : "fs: host lacks Range support, downloaded full bundle");
+		})();
+		return pIndex;
+	}
+	// data/ y font/ (motif, lifebar, fuentes), external/ (scripts lua del arranque),
+	// video/ (logo). chars/, stages/ y sound/ quedan a demanda o se precargan aparte.
+	function ensureCore() {
+		if (!pCore) pCore = ensureIndex().then(() => lazyMode ? prefetchLazy("/ikemen", ["data/", "font/", "external/", "video/"], report("Downloading core data…")) : null);
+		return pCore;
+	}
+	// Archivos de un personaje (y del escenario), en paralelo y guardados en caché.
+	function ensurePaths(prefixes) {
+		return ensureIndex().then(() => Promise.all(prefixes.filter(Boolean).map((p) => {
+			const k = p.toLowerCase();
+			if (!pChars.has(k)) pChars.set(k, (lazyMode ? prefetchLazy("/ikemen", [k], report("Downloading fighters…")) : Promise.resolve()).catch((e) => { pChars.delete(k); throw e; }));
+			return pChars.get(k);
+		})));
+	}
+	// Motor: bytes guardados en la caché del navegador (clave = sha256 del build) y
+	// compilados una sola vez, mientras se descarga el resto.
+	const WCACHE = "mugen-motor-v1";
+	async function wasmBytesResponse() {
+		await ensureIndex();
+		const m = globalThis.__mugenSplit && globalThis.__mugenSplit.manifests.get("ikemen.wasm");
+		const key = m && m.sha256 ? "/__mugen/motor/" + m.sha256 : null;
+		let c = null;
+		try { if (key && globalThis.caches) c = await caches.open(WCACHE); } catch (e) { c = null; }
+		if (c) {
+			const hit = await c.match(key).catch(() => null);
+			if (hit) { console.log("motor: desde la caché del navegador"); return hit; }
 		}
+		const resp = await (globalThis.__mugenFetch || fetch)("ikemen.wasm");
+		if (!resp.ok) throw new Error("ikemen.wasm: HTTP " + resp.status);
+		const buf = await resp.arrayBuffer();
+		if (c) {
+			c.put(key, new Response(buf.slice(0), { headers: { "Content-Type": "application/wasm" } }))
+				.then(async () => { for (const r of await c.keys()) if (new URL(r.url).pathname !== key) await c.delete(r); })
+				.catch(() => {});
+		}
+		return new Response(buf, { headers: { "Content-Type": "application/wasm" } });
+	}
+	function ensureWasm() {
+		if (!pWasm) pWasm = (async () => {
+			const resp = await wasmBytesResponse();
+			try { return await WebAssembly.compileStreaming(resp.clone()); }
+			catch (e) { return await WebAssembly.compile(await resp.arrayBuffer()); }
+		})();
+		pWasm.catch(() => { pWasm = null; });
+		return pWasm;
+	}
+	const charPrefixes = (chars, stage) => (chars || []).filter(Boolean).map((c) => "chars/" + String(c).replace(/^chars\//i, "").replace(/\/.*$/, "") + "/")
+		.concat(stage ? [String(stage).replace(/\.def$/i, "")] : []);
+	window.__mugenPreload = (opts) => {
+		opts = opts || {};
+		const swallow = (p) => p.catch((e) => console.warn("precarga:", e));
+		swallow(ensureCore());
+		swallow(ensureWasm());
+		if ((opts.chars && opts.chars.length) || opts.stage) swallow(ensurePaths(charPrefixes(opts.chars, opts.stage)));
+	};
+
+	async function boot(argv) {
+		progressSink = (label, done, total) => {
+			if (total > 0) { setProgress(done / total); setStatus(label + " " + fmtMB(done) + " / " + fmtMB(total)); }
+			else setStatus(label + " " + fmtMB(done));
+		};
+		// Personajes y escenario de la pelea, tomados de los argumentos del motor.
+		const a = argv || [], chars = [];
+		let stage = null;
+		for (let i = 0; i < a.length - 1; i++) {
+			if (/^-p[1-8]$/.test(a[i])) chars.push(a[i + 1]);
+			if (a[i] === "-s") stage = a[i + 1];
+		}
+		setStatus("Fetching content index…");
+		const wasmP = ensureWasm(); // compila mientras se descargan los datos
+		await ensureIndex();
+		setStatus("Downloading core data…");
+		await Promise.all([ensureCore(), ensurePaths(charPrefixes(chars, stage))]);
+		const st = globalThis.__fsLazyStats;
+		if (st) console.log("fs: boot prefetch done, " + st.hydrated + "/" + st.files + " files hydrated (" + fmtMB(st.hydratedBytes) + " of " + fmtMB(st.bytes) + "), desde la caché del navegador: " + st.fromCache + " (" + fmtMB(st.fromCacheBytes || 0) + ")");
+		const mode = lazyMode ? "lazy" : "eager";
+		setTimeout(() => { if (globalThis.__mugenPruneCache) globalThis.__mugenPruneCache(); }, 120000);
 		setProgress(1);
 
 		// User-supplied game overlay (loader.js): mounts a zip stored in
@@ -100,15 +152,8 @@ window.__ikemenBootLog = [];
 		setStatus("Loading engine… (" + (mode === "lazy" ? "streaming content on demand" : "full bundle downloaded") + ")");
 		const go = new Go();
 		go.argv = ["ikemen"].concat(argv || [], globalThis.__mugenTeclas ? globalThis.__mugenTeclas.argv() : []); // + teclas del jugador (teclas.js) // MUGEN-ONLINE: argumentos desde el lobby
-		let result;
-		try {
-			result = await WebAssembly.instantiateStreaming((globalThis.__mugenFetch || fetch)("ikemen.wasm"), go.importObject);
-		} catch (e) {
-			// Fallback for servers without application/wasm MIME.
-			const resp = await (globalThis.__mugenFetch || fetch)("ikemen.wasm");
-			if (!resp.ok) throw new Error("ikemen.wasm: HTTP " + resp.status);
-			result = await WebAssembly.instantiate(await resp.arrayBuffer(), go.importObject);
-		}
+		const result = { instance: await WebAssembly.instantiate(await wasmP, go.importObject) };
+		progressSink = null;
 
 		overlay.classList.add("hidden");
 		showControlsHint();

@@ -803,6 +803,7 @@ func (s *System) await(fps int) bool {
 	}
 
 	s.runMainThreadTask()
+	warmLazySprites() // MUGEN-ONLINE: decodifica de a poco los sprites diferidos
 
 	now := time.Now()
 	diff := s.redrawWait.nextTime.Sub(now)

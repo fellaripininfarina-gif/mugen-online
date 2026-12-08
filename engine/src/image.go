@@ -576,10 +576,15 @@ type Sprite struct {
 	coldepth byte
 	paltemp  []uint32
 	PalTex   Texture
+	// MUGEN-ONLINE: sprites diferidos (sprites_lazy.go). Datos comprimidos que se
+	// decodifican y suben a la GPU la primera vez que se dibujan.
+	lazyData []byte
+	lazyFmt  int
+	lazyLink *Sprite
 }
 
 func (s *Sprite) isBlank() bool {
-	return s.Tex == nil || s.Size[0] == 0 || s.Size[1] == 0
+	return (s.Tex == nil && !s.hasLazy()) || s.Size[0] == 0 || s.Size[1] == 0
 }
 
 func newSprite() *Sprite {
@@ -723,6 +728,11 @@ func (s *Sprite) shareCopy(src *Sprite) {
 	}
 	s.coldepth = src.coldepth
 
+	// MUGEN-ONLINE: si el original todavía no se decodificó, compartirlo al primer uso
+	if src.hasLazy() {
+		s.lazyLink = src
+		return
+	}
 	// We must defer copying the texture during the main thread
 	// Otherwise we can end up copying a nil texture over the good one or other race condition bugs
 	sys.mainThreadTask <- func() {
@@ -1197,6 +1207,17 @@ func (s *Sprite) readV2(f io.ReadSeeker, offset int64, datasize uint32) error {
 		f.Seek(offset+4, 0)
 		format := -s.rle
 
+		// MUGEN-ONLINE: en la web, PNG8 y RLE/LZ5 se guardan comprimidos y se
+		// decodifican al primer uso (carga de personajes mucho más rápida).
+		if lazySpritesEnabled && (format == 10 || (2 <= format && format <= 4)) && datasize > 4 {
+			data := make([]byte, datasize-4)
+			if _, err := io.ReadFull(f, data); err != nil {
+				return err
+			}
+			s.setLazy(data, format)
+			return nil
+		}
+
 		var rgba *image.RGBA
 		var rect image.Rectangle
 
@@ -1304,7 +1325,7 @@ func (s *Sprite) Draw(x, y, xscale, yscale float32, rxadd float32, rot Rotation,
 	}
 
 	rp := RenderParams{
-		tex:            s.Tex,
+		tex:            s.getTex(),
 		paltex:         s.PalTex,
 		size:           s.Size,
 		x:              -x * sys.widthScale,

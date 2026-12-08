@@ -468,8 +468,21 @@ function playLocal() {
 }
 
 // ---------- vistas ----------
+// En la sala se adelanta la descarga y compilación del motor y de los personajes
+// elegidos (main.js: __mugenPreload), para que al empezar la pelea ya estén listos.
+function preloadForRoom() {
+	const r = R();
+	if (!window.__mugenPreload || !r || !["lobby", "select", "match"].includes(S.screen)) return;
+	const picks = Object.values((r.match && r.match.picks) || {}).filter(Boolean);
+	const sig = picks.sort().join(",") + "|" + ((r.match && r.match.stage) || "");
+	if (S._preloadSig === sig) return;
+	S._preloadSig = sig;
+	window.__mugenPreload({ chars: picks, stage: (r.match && r.match.stage) || (picks.length ? "stages/stage0-720.def" : null) });
+}
+
 function render() {
 	if ($root.classList.contains("gone")) return;
+	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
 	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar

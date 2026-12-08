@@ -723,6 +723,47 @@
 		}
 	}
 
+	// MUGEN-ONLINE: caché persistente de archivos ya descargados (Cache API).
+	// Clave = CRC32 + tamaño del archivo descomprimido: si un build nuevo trae el
+	// mismo archivo, se reutiliza; si cambió, la clave es otra. Se verifica el CRC
+	// al leer, así que una entrada dañada se descarta y se vuelve a bajar.
+	const PCACHE = "mugen-archivos-v1";
+	const pkey = (l) => "/__mugen/archivo/" + (l.crc >>> 0).toString(16) + "-" + l.size;
+	let pcacheP = null;
+	function pcache() {
+		if (!pcacheP) pcacheP = (globalThis.caches && globalThis.isSecureContext !== false)
+			? caches.open(PCACHE).catch(() => null) : Promise.resolve(null);
+		return pcacheP;
+	}
+	async function pcacheGet(l) {
+		try {
+			const c = await pcache();
+			const r = c && await c.match(pkey(l));
+			if (!r) return null;
+			const b = new Uint8Array(await r.arrayBuffer());
+			if (b.length === l.size && crc32(b) === l.crc) return b;
+			c.delete(pkey(l)).catch(() => {});
+		} catch (e) { /* sin caché: se descarga */ }
+		return null;
+	}
+	function pcachePut(l, data) {
+		pcache().then((c) => c && c.put(pkey(l), new Response(data, { headers: { "Content-Type": "application/octet-stream" } }))).catch(() => {});
+	}
+	// Borra de la caché los archivos que ya no están en ningún build actual.
+	async function pcachePrune(validKeys) {
+		try {
+			const c = await pcache();
+			if (!c) return;
+			for (const req of await c.keys()) {
+				const u = new URL(req.url).pathname;
+				if (u.startsWith("/__mugen/archivo/") && !validKeys.has(u)) await c.delete(req);
+			}
+		} catch (e) { /* no crítico */ }
+	}
+	const lazyKeys = new Set();
+	globalThis.__mugenPruneCache = () => pcachePrune(lazyKeys);
+	lazyState.fromCache = 0; lazyState.fromCacheBytes = 0;
+
 	// One in-flight hydration promise per node; concurrent opens share it.
 	function hydrate(node, path) {
 		if (!node.lazy) return Promise.resolve();
@@ -730,7 +771,11 @@
 		const l = node.lazy;
 		node.lazyFetch = (async () => {
 			let data;
-			if (l.compSize === 0 && l.size === 0) {
+			const cached = l.size >= 4096 ? await pcacheGet(l) : null;
+			if (cached) {
+				data = cached;
+				lazyState.fromCache++; lazyState.fromCacheBytes += l.compSize;
+			} else if (l.compSize === 0 && l.size === 0) {
 				data = new Uint8Array(0); // empty entry: no request needed
 			} else {
 				// One Range request with slack for the local header's
@@ -766,6 +811,7 @@
 				if (data.length !== l.size || crc32(data) !== l.crc) {
 					throw new Error("zip: checksum mismatch for " + path + " (stale cache or changed archive?)");
 				}
+				if (data.length >= 4096) pcachePut(l, data);
 			}
 			if (node.lazy === l) { // node not truncated/replaced meanwhile
 				node.buf = data;
@@ -853,6 +899,7 @@
 				mkdirAt(target);
 				continue;
 			}
+			lazyKeys.add(pkey({ crc: e.crc, size: e.size }));
 			setFileAt(target, makeLazyFile({
 				url, hdrOffset: e.localOff, compSize: e.compSize, size: e.size,
 				method: e.method, crc: e.crc, ifRange: idx.ifRange,

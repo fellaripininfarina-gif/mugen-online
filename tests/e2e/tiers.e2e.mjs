@@ -5,7 +5,9 @@
 // Los valores esperados se leen de content/data/tiers.json (la misma tabla que usa el juego).
 // Uso: BASE_URL=https://mugen-online.web.app node tiers.e2e.mjs
 import { chromium } from "playwright";
-import { mkdirSync, readFileSync } from "node:fs";
+import fs, { mkdirSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
 const TIERS = JSON.parse(readFileSync(new URL("../../content/data/tiers.json", import.meta.url))).tiers;
@@ -19,16 +21,21 @@ setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 26 minutos"
 const fails = [];
 const check = (ok, msg) => { log((ok ? "OK   " : "FALLA ") + msg); if (!ok) fails.push(msg); };
 
+// Un mismo perfil de navegador para todas las peleas, como un jugador que vuelve a
+// jugar: la segunda carga debe salir de la caché del navegador (fs-shim/main.js).
+const PERFIL = fs.mkdtempSync(path.join(os.tmpdir(), "tiers-perfil-"));
 async function match(query, label) {
-	const browser = await chromium.launch({ args: ARGS });
-	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	const browser = await chromium.launchPersistentContext(PERFIL, { args: ARGS, viewport: { width: 1280, height: 720 } });
+	const page = browser.pages()[0] || await browser.newPage();
 	const logs = [];
 	page.on("console", (m) => logs.push(m.text()));
 	page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
+	const t0 = Date.now();
 	await page.goto(`${BASE}/?perf=1&invitado=1&${query}`);
 	const players = async () => page.evaluate(() => window.__mugenPerfGo?.players || []);
 	await page.waitForFunction(() => (window.__mugenPerfGo?.players || []).length >= 2 && window.__mugenPerfGo.matchTime > 0, null, { timeout: 240000, polling: 1000 });
-	log(`${label}: pelea en curso`);
+	const pre = logs.find((l) => l.startsWith("fs: boot prefetch done")) || "";
+	log(`${label}: pelea en curso a los ${Math.round((Date.now() - t0) / 1000)} s (${pre.replace("fs: boot prefetch done, ", "")})`);
 	return { browser, page, logs, players, close: async () => { await page.screenshot({ path: `shots/tiers-${label}.png` }).catch(() => {}); await browser.close().catch(() => {}); } };
 }
 
@@ -83,6 +90,10 @@ try {
 	// ---------- Roger (tier de tiers.json: 3) contra Gojo (S), sin forzar tiers ----------
 	{
 		const r = await match("partida=Roger,GojoShinjuku&ai=8&ai1=8", "Roger-vs-Gojo");
+		const pre = r.logs.find((l) => l.startsWith("fs: boot prefetch done")) || "";
+		const desdeCache = Number((/desde la caché del navegador: (\d+)/.exec(pre) || [])[1] || 0);
+		check(desdeCache > 0, `la segunda carga usa la caché del navegador (${desdeCache} archivos)`);
+		check(r.logs.some((l) => /motor: desde la caché del navegador/.test(l)), "el motor sale de la caché del navegador");
 		let rp = await r.players();
 		expectStats(rp[0], "3");
 		expectStats(rp[1], "S");
