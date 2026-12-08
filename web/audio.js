@@ -103,10 +103,10 @@
 	function overlay() {
 		if (btn) return;
 		const st = document.createElement("style");
-		st.textContent = `.mo-audio-btn{position:fixed;top:8px;right:8px;z-index:60;width:34px;height:34px;border-radius:50%;
+		st.textContent = `.mo-audio-btn{position:fixed;top:15px;right:60px;z-index:60;width:34px;height:34px;border-radius:50%;
 			border:1px solid #c62828;background:rgba(10,10,12,.72);color:#eee;font:16px/1 sans-serif;cursor:pointer;opacity:.55}
 			.mo-audio-btn:hover{opacity:1}
-			.mo-audio-pop{position:fixed;top:48px;right:8px;z-index:60;width:min(320px,90vw);padding:10px 12px;border-radius:10px;
+			.mo-audio-pop{position:fixed;top:56px;right:12px;z-index:60;width:min(320px,90vw);padding:10px 12px;border-radius:10px;
 			background:rgba(14,14,18,.94);border:1px solid #c62828;color:#eee;font:13px system-ui,sans-serif}
 			.mo-audio-pop .mo-row{display:flex;align-items:center;gap:8px;margin:4px 0}
 			.mo-audio-pop .mo-row span{width:70px}.mo-audio-pop input[type=range]{flex:1;accent-color:#e53935}
