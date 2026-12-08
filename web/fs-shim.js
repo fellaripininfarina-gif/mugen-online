@@ -549,7 +549,7 @@
 
 	// ---- zip mounting -------------------------------------------------------
 	async function fetchWithProgress(url, onProgress) {
-		const resp = await fetch(url);
+		const resp = await (globalThis.__mugenFetch || fetch)(url);
 		if (!resp.ok) throw new Error("fetch " + url + ": HTTP " + resp.status);
 		const total = Number(resp.headers.get("Content-Length")) || 0;
 		if (!resp.body) {
@@ -712,7 +712,7 @@
 		if (ifRange) headers["If-Range"] = ifRange;
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const resp = await fetch(url, { headers });
+				const resp = await (globalThis.__mugenFetch || fetch)(url, { headers });
 				if (!resp.ok) throw new Error("fetch " + url + ": HTTP " + resp.status);
 				return { buf: new Uint8Array(await resp.arrayBuffer()), partial: resp.status === 206 };
 			} catch (err) {
@@ -803,7 +803,7 @@
 	// without it answers 200 + full body, which we abandon), then locate the
 	// EOCD and fetch/parse the central directory.
 	async function fetchZipIndex(url) {
-		const resp = await fetch(url, { headers: { "Range": "bytes=-" + INDEX_TAIL } });
+		const resp = await (globalThis.__mugenFetch || fetch)(url, { headers: { "Range": "bytes=-" + INDEX_TAIL } });
 		if (!resp.ok) throw new Error("fetch " + url + ": HTTP " + resp.status);
 		if (resp.status !== 206) {
 			try { if (resp.body) await resp.body.cancel(); } catch (e) { /* ignore */ }

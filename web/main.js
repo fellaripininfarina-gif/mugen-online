@@ -54,6 +54,8 @@ window.__ikemenBootLog = [];
 		// stream file bodies on demand, so chars/stages/sound download when
 		// first played. ?eager=1 forces the old full download (debug/escape
 		// hatch); hosts without HTTP Range support fall back to it anyway.
+		// MUGEN-ONLINE: content.zip e ikemen.wasm pueden venir partidos (split-fetch.js)
+		if (globalThis.__mugenSplit) await globalThis.__mugenSplit.load(["content.zip", "ikemen.wasm"]);
 		let mode = "eager";
 		if (new URLSearchParams(location.search).get("eager") === "1") {
 			setStatus("Downloading content…");
@@ -100,10 +102,10 @@ window.__ikemenBootLog = [];
 		go.argv = ["ikemen"].concat(argv || []); // MUGEN-ONLINE: argumentos desde el lobby
 		let result;
 		try {
-			result = await WebAssembly.instantiateStreaming(fetch("ikemen.wasm"), go.importObject);
+			result = await WebAssembly.instantiateStreaming((globalThis.__mugenFetch || fetch)("ikemen.wasm"), go.importObject);
 		} catch (e) {
 			// Fallback for servers without application/wasm MIME.
-			const resp = await fetch("ikemen.wasm");
+			const resp = await (globalThis.__mugenFetch || fetch)("ikemen.wasm");
 			if (!resp.ok) throw new Error("ikemen.wasm: HTTP " + resp.status);
 			result = await WebAssembly.instantiate(await resp.arrayBuffer(), go.importObject);
 		}

@@ -78,3 +78,27 @@ echo "==> stamped web/version.txt: $STAMP"
 
 # 5. roster.json para el lobby (selección de personaje sincronizada)
 python3 "$ROOT/build/roster.py"
+
+# 6. MUGEN-ONLINE: Cloudflare Pages acepta archivos de hasta 25 MiB. content.zip e
+#    ikemen.wasm se cortan en piezas de 20 MiB (<nombre>.000, .001…) con un
+#    <nombre>.parts.json; web/split-fetch.js las une en el navegador.
+python3 - "$ROOT/web" <<'PY'
+import hashlib, json, pathlib, sys
+web = pathlib.Path(sys.argv[1]); PART = 20 * 1024 * 1024
+for name, typ in (("content.zip", "application/zip"), ("ikemen.wasm", "application/wasm")):
+    f = web / name
+    if not f.exists():
+        continue
+    for old in web.glob(name + ".[0-9][0-9][0-9]"):
+        old.unlink()
+    data, parts = f.read_bytes(), []
+    for i in range(0, len(data), PART):
+        pn = f"{name}.{i // PART:03d}"
+        (web / pn).write_bytes(data[i:i + PART]); parts.append({"name": pn, "size": len(data[i:i + PART])})
+    (web / (name + ".parts.json")).write_text(json.dumps({"type": typ, "sha256": hashlib.sha256(data).hexdigest(), "parts": parts}))
+    f.unlink()
+    print(f"==> {name}: {len(data) / 1e6:.1f} MB en {len(parts)} piezas")
+big = [p.name for p in web.rglob("*") if p.is_file() and p.stat().st_size > 25 * 1024 * 1024]
+if big:
+    sys.exit(f"error: archivos de más de 25 MiB en web/: {big}")
+PY
