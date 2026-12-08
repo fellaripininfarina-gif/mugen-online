@@ -238,6 +238,25 @@
             ".validate": false
           }
         },
+        "rtc": {
+          ".write": "auth != null && !newData.exists() && root.child('rooms').child($room).child('host').val() === auth.uid",
+          "$match": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid && root.child('rooms').child($room).child('players').child(auth.uid).exists() && (root.child('rooms').child($room).child('status').val() === 'select' || root.child('rooms').child($room).child('status').val() === 'fighting' || !newData.exists()) && (root.child('rooms').child($room).child('match').child('id').val() === $match || !newData.exists())",
+              "sdp": {
+                ".validate": "newData.isString() && newData.val().length <= 20000"
+              },
+              "ice": {
+                "$k": {
+                  ".validate": "newData.isString() && newData.val().length <= 2000"
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
         "$other": {
           ".validate": false
         }

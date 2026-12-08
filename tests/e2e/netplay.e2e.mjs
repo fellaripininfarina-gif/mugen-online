@@ -1,0 +1,110 @@
+// E2E del combate online 1vs1: dos navegadores independientes crean/unen sala, eligen,
+// se conectan por WebRTC y el motor corre el netcode sobre ese canal.
+// Uso: BASE_URL=https://mugen-online.web.app node netplay.e2e.mjs
+import { chromium } from "playwright";
+import { mkdirSync, readFileSync } from "node:fs";
+
+const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
+const T = 30000;
+mkdirSync("shots", { recursive: true });
+const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"];
+const all = [];
+let step = 0;
+const log = (m) => console.log(`[${++step}] ${m}`);
+
+async function client(name) {
+	const browser = await chromium.launch({ args: ARGS }); // navegador propio = máquina independiente
+	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	const c = { name, browser, page, id: (s) => page.getByTestId(s), logs: [] };
+	page.on("console", (m) => c.logs.push(m.text()));
+	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
+	all.push(c);
+	await page.goto(BASE);
+	await c.id("profile-name").fill(name, { timeout: T });
+	await c.id("profile-save").click();
+	await c.id("menu-create").waitFor({ timeout: T });
+	return c;
+}
+const bootLog = (c) => c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")).catch(() => "");
+async function waitLog(c, re, ms) {
+	await c.page.waitForFunction((src) => new RegExp(src).test((window.__ikemenBootLog || []).join("\n")), re.source, { timeout: ms, polling: 500 });
+}
+async function shotDiff(a, b, label) {
+	const [pa, pb] = await Promise.all([a.page.screenshot({ path: `shots/${label}-${a.name}.png` }), b.page.screenshot({ path: `shots/${label}-${b.name}.png` })]);
+	// comparar en el navegador: % de píxeles distintos (umbral por canal 40)
+	return a.page.evaluate(async ([x, y]) => {
+		const load = (b64) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = "data:image/png;base64," + b64; });
+		const [ia, ib] = await Promise.all([load(x), load(y)]);
+		const cv = new OffscreenCanvas(ia.width, ia.height), g = cv.getContext("2d");
+		g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, ia.width, ia.height).data;
+		g.clearRect(0, 0, ia.width, ia.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, ia.width, ia.height).data;
+		let diff = 0, nonBlack = 0;
+		for (let i = 0; i < da.length; i += 4) {
+			if (Math.abs(da[i] - db[i]) > 40 || Math.abs(da[i + 1] - db[i + 1]) > 40 || Math.abs(da[i + 2] - db[i + 2]) > 40) diff++;
+			if (da[i] + da[i + 1] + da[i + 2] > 30) nonBlack++;
+		}
+		return { diffPct: +(100 * diff / (da.length / 4)).toFixed(2), contentPct: +(100 * nonBlack / (da.length / 4)).toFixed(1) };
+	}, [pa.toString("base64"), pb.toString("base64")]);
+}
+
+try {
+	const [a, b] = await Promise.all([client("Host"), client("Guest")]);
+	log("2 navegadores independientes con sesión propia");
+	await a.id("menu-create").click();
+	await a.id("create-1v1").click();
+	const code = (await a.id("room-code").innerText({ timeout: T })).trim();
+	await b.id("menu-join").click();
+	await b.id("join-code").fill(code);
+	await b.id("join-submit").click();
+	await b.id("room-code").waitFor({ timeout: T });
+	log(`sala 1vs1 ${code}`);
+	for (const c of [a, b]) await c.id("ready").click();
+	await a.page.waitForFunction(() => !document.querySelector('[data-testid="start"]').disabled, null, { timeout: T });
+	await a.id("start").click();
+	for (const c of [a, b]) { await c.id("char-kfm").click({ timeout: T }); }
+	await a.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
+	await a.id("fight").click();
+	log("selección hecha, iniciando");
+	for (const c of [a, b]) await c.page.waitForFunction(() => window.__mugenNetState && window.__mugenNetState.started, null, { timeout: 60000 });
+	log("canal WebRTC abierto en ambos y motores arrancados");
+	for (const c of [a, b]) await waitLog(c, /netplay web: conectado/, 180000);
+	log("apretón de manos del netcode completo");
+	for (const c of [a, b]) await waitLog(c, /Network synchronized/, 180000);
+	log("partida sincronizada (semilla y tiempo comunes)");
+
+	await a.page.waitForTimeout(8000); // intro del round
+	let d = await shotDiff(a, b, "inicio");
+	log(`captura inicio: diferencia ${d.diffPct}% (contenido ${d.contentPct}%)`);
+
+	// El host camina y ataca; el invitado camina hacia atrás y salta
+	await a.page.bringToFront();
+	await a.page.keyboard.down("ArrowRight"); await b.page.keyboard.down("ArrowRight");
+	await a.page.waitForTimeout(1500);
+	await a.page.keyboard.up("ArrowRight"); await b.page.keyboard.up("ArrowRight");
+	for (let i = 0; i < 12; i++) { await a.page.keyboard.press("z"); await b.page.keyboard.press("a"); await a.page.waitForTimeout(250); }
+	await a.page.waitForTimeout(3000); // dejar que se asiente
+	d = await shotDiff(a, b, "tras-golpes");
+	log(`captura tras golpes: diferencia ${d.diffPct}% (contenido ${d.contentPct}%)`);
+	const fatal = (l) => /PAGEERROR|Synchronization error|Cannot connect|BOOT-ERROR/.test(l);
+	for (const c of [a, b]) {
+		const bad = c.logs.filter(fatal);
+		if (bad.length) throw new Error(`${c.name}: ${bad.join(" | ")}`);
+	}
+	if (d.contentPct < 5) throw new Error("las capturas están vacías: el motor no está dibujando");
+	if (d.diffPct > 12) throw new Error(`las dos pantallas difieren ${d.diffPct}%: posible desincronización`);
+	const rtt = await a.page.evaluate(() => window.__mugenNetState.np?.stats.rtt);
+	log(`RTT del canal: ${rtt} ms`);
+	console.log("NETPLAY E2E OK");
+} catch (e) {
+	console.error("NETPLAY E2E FALLÓ en el paso", step + 1, e.message);
+	process.exitCode = 1;
+} finally {
+	for (const c of all) {
+		console.log(`--- ${c.name} (log del motor, últimas líneas) ---`);
+		console.log((await bootLog(c)).split("\n").slice(-25).join("\n"));
+		console.log(`--- ${c.name} (consola, filtrado) ---`);
+		console.log(c.logs.filter((l) => /netplay|motor|Network|PAGEERROR|error/i.test(l)).slice(-25).join("\n"));
+		await c.page.screenshot({ path: `shots/final-${c.name}.png` }).catch(() => {});
+		await c.browser.close();
+	}
+}

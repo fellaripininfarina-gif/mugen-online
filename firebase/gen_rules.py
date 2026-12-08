@@ -236,6 +236,20 @@ def rooms_rules():
             }
         },
         "match": match_rules,
+        # señalización WebRTC del combate online (oferta/respuesta y candidatos ICE)
+        "rtc": {
+            ".write": f"{AUTH} && !newData.exists() && {host(OLD)} === {ME}",
+            "$match": {
+                "$uid": {
+                    ".write": f"{AUTH} && $uid === {ME} && {is_member(OLD)} && "
+                              f"({status(OLD)} === 'select' || {status(OLD)} === 'fighting' || !newData.exists()) && "
+                              f"({OLD}.child('match').child('id').val() === $match || !newData.exists())",
+                    "sdp": {".validate": "newData.isString() && newData.val().length <= 20000"},
+                    "ice": {"$k": {".validate": "newData.isString() && newData.val().length <= 2000"}},
+                    "$other": {".validate": False},
+                }
+            },
+        },
         "$other": {".validate": False},
     }
     return {"$room": room}

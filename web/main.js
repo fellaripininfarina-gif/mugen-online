@@ -99,6 +99,8 @@ window.__ikemenBootLog = [];
 		await go.run(result.instance); // resolves on normal exit, throws on panic/trap
 		const msg = "Engine exited with code " + exitCode;
 		window.__ikemenBootLog.push(msg);
+		// MUGEN-ONLINE: el lobby decide qué hacer al terminar (volver a la sala)
+		if (window.__mugenOnEngineExit) { window.__mugenOnEngineExit(exitCode); return; }
 		if (exitCode !== 0) showError(msg + "\n\nLast output:\n" + window.__ikemenBootLog.slice(-20).join("\n"));
 		else setStatus(msg);
 	}

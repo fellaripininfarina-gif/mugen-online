@@ -118,7 +118,7 @@ test("iniciar: sólo anfitrión, todos listos, misma versión", async () => {
   await assertSucceeds(set(ref(db("u1"), "rooms/R1/status"), "fighting"));
   // volver al lobby conservando la sala
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "lobby"));      // hay listos en true
-  await assertSucceeds(update(ref(db("u1")), { "rooms/R1/status": "lobby", "rooms/R1/players/u1/ready": false, "rooms/R1/players/u2/ready": false, "rooms/R1/match": null }));
+  await assertSucceeds(update(ref(db("u1")), { "rooms/R1/status": "lobby", "rooms/R1/players/u1/ready": false, "rooms/R1/players/u2/ready": false, "rooms/R1/match": null, "rooms/R1/rtc": null }));
 });
 
 test("traspaso de anfitrión sólo si el anfitrión está ausente", async () => {

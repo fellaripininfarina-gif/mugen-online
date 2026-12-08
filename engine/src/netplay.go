@@ -172,8 +172,8 @@ func (nb *NetBuffer) readNetBufferAnalog() [6]int8 {
 
 // NetConnection manages the communication between players
 type NetConnection struct {
-	ln               *net.TCPListener
-	conn             *net.TCPConn
+	ln               io.Closer // MUGEN-ONLINE: TCP o canal web
+	conn             net.Conn  // MUGEN-ONLINE: *net.TCPConn o conexión WebRTC (netplay_js.go)
 	st               NetState
 	sendEnd          chan bool
 	recvEnd          chan bool
@@ -301,6 +301,14 @@ func (nc *NetConnection) GetHostGuestRemap() (host, guest int) {
 }
 
 func (nc *NetConnection) Accept(port string) error {
+	// MUGEN-ONLINE: en el navegador no hay sockets; se usa el canal WebRTC que abrió la página.
+	if webNetAvailable() {
+		nc.host = true
+		nc.conn = nil
+		nc.locIn, nc.remIn = nc.GetHostGuestRemap()
+		SafeGo(func() { nc.webHandshake(true) })
+		return nil
+	}
 	ln, err := net.Listen("tcp", ":"+port)
 	if err != nil {
 		return err
@@ -317,7 +325,7 @@ func (nc *NetConnection) Accept(port string) error {
 	nc.conn = nil // Make sure this is a new connection
 	nc.locIn, nc.remIn = nc.GetHostGuestRemap()
 
-	lnLocal := nc.ln
+	lnLocal := tcpLn
 	SafeGo(func() {
 		defer lnLocal.Close()
 
@@ -370,6 +378,12 @@ func (nc *NetConnection) Connect(server, port string) {
 	nc.host = false
 	nc.conn = nil // Make sure this is a new connection
 	nc.remIn, nc.locIn = nc.GetHostGuestRemap()
+
+	// MUGEN-ONLINE: ver Accept.
+	if webNetAvailable() {
+		SafeGo(func() { nc.webHandshake(false) })
+		return
+	}
 
 	SafeGo(func() {
 		d := net.Dialer{Timeout: 1 * time.Second}
@@ -1707,4 +1721,43 @@ func (s *System) beginReplaySession(rf *ReplayFile) error {
 	}
 	log.Printf("Replay strict compatibility check: OK")
 	return s.beginSessionOverride("replay", rf.strictSettings, rf.hostSettings, rf.contentFingerprint)
+}
+
+// MUGEN-ONLINE: mismo apretón de manos "IKEMENGO" que en TCP, sobre el canal web.
+func (nc *NetConnection) webHandshake(host bool) {
+	for !nc.isClosing() {
+		c, err := webNetDial()
+		if err != nil {
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+		ok := true
+		buf := make([]byte, 8)
+		if host {
+			if _, err := c.Write([]byte("IKEMENGO")); err != nil {
+				ok = false
+			} else if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "IKEMENGO" {
+				ok = false
+			}
+		} else {
+			if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "IKEMENGO" {
+				ok = false
+			} else if _, err := c.Write([]byte("IKEMENGO")); err != nil {
+				ok = false
+			}
+		}
+		_ = c.SetDeadline(time.Time{})
+		if !ok {
+			log.Printf("netplay web: handshake fallido, reintentando")
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+		if nc.isClosing() {
+			return
+		}
+		log.Printf("netplay web: conectado (host=%v)", host)
+		nc.conn = c
+		return
+	}
 }
