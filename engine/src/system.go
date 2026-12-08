@@ -2787,7 +2787,7 @@ func (s *System) action() {
 	// Needs to happens after motif update or motif inputs will lag 1 frame
 	for _, key := range SortedKeys(sys.cfg.Common.Lua) {
 		for _, v := range sys.cfg.Common.Lua[key] {
-			if err := sys.luaLState.DoString(v); err != nil {
+			if err := luaDoStringCached(sys.luaLState, v); err != nil {
 				sys.luaLState.RaiseError("Error executing Lua code: %s\n%v", v, err.Error())
 			}
 		}
