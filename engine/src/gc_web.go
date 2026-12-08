@@ -10,7 +10,7 @@ package main
 //   - al empezar cada round (pantalla de transición) se hace una pasada completa;
 //   - durante la pelea se le da más margen (GOGC 300: con ~125 MB vivos la próxima
 //     pasada llega después de ~370 MB de basura nueva, más de lo que suele durar un
-//     round), con un tope de memoria total por seguridad;
+//     round), con un tope de memoria total (800 MiB, lo que ya usaba antes como pico);
 //   - al terminar la partida se vuelve al valor normal (menús y cargas).
 // Fuera de la web no cambia nada.
 
@@ -21,7 +21,7 @@ import (
 
 const (
 	gcFightPercent = 300
-	gcMemLimit     = 1 << 30 // 1 GiB: si se acerca, el recolector pasa igual
+	gcMemLimit     = 800 << 20 // 800 MiB: si se acerca, el recolector pasa igual (no más que antes)
 )
 
 func gcRoundStart() {

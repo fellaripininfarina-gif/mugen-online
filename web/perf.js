@@ -70,6 +70,7 @@
 			jsHeapMB: mem != null ? +mem.toFixed(1) : null, rttMs: net ? net.rtt : null,
 			logicaMs: +(g.logicaMs || 0).toFixed(2), dibujoMs: +(g.dibujoMs || 0).toFixed(2), glMs: +(g.glMs || 0).toFixed(2), maxDesglose: g.maxFrameDesglose || "",
 			spritesPendientes: g.spritesPendientes ?? null, spritesUsoMaxMs: g.spritesUsoMaxMs ?? null,
+			mt: g.matchTime ?? null, rt: g.curRoundTime ?? null,
 			netWaitsPerSec: g.netWaitsPerSec ?? null, netDelayFrames: g.netDelay ?? null, netAhead: g.netAhead ?? null,
 		};
 		for (const k in C) C[k] = 0;
