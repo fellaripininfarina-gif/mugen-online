@@ -69,3 +69,15 @@ rooms/{roomId}
 - `tests/e2e/`: 4 navegadores independientes (contextos de Chromium separados, cada uno
   con su propia cuenta) contra el sitio publicado y la base real.
 - Pendiente de prueba manual: navegadores en computadoras y redes distintas.
+
+## Estado verificado (2026-12-08)
+
+- Reglas: 14 pruebas en el emulador de Firebase, en verde en cada push; publicadas automáticamente.
+- E2E en CI contra https://mugen-online.web.app con 5 sesiones independientes (3 Chromium, 2 Firefox), 3 corridas seguidas en verde:
+  código inválido/inexistente, crear sala 2vs2, 4 jugadores unidos por código con puestos únicos,
+  5º rechazado por sala llena, cambio de modo validado, listos sincronizados, inicio sólo con todos listos,
+  selección de personaje sincronizada, rechazo de unirse a sala en partida, vuelta al lobby conservando la sala,
+  solicitud de amistad + aceptación, invitación, desconexión del anfitrión → traspaso automático,
+  remoción del inactivo a los 60 s, salida de todos.
+- **No implementado todavía:** el combate online entre navegadores (WebRTC + rollback). La pantalla
+  "Partida preparada" lo dice explícitamente. La pelea sólo funciona en local ("Jugar").
