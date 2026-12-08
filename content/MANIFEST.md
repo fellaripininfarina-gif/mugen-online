@@ -308,4 +308,14 @@ original hand-drawn characters self-published on GitHub by their author
   y `DefenceMulSet .7` en simul (2vs2), que hace que reciba ~1,43× daño en 2vs2.
 - Descarga web optimizada por `build/optimize_char.py` al empaquetar (los originales no cambian):
   quita 1455 sprites de 110 animaciones que nada del personaje usa (181 → 71,5 MB; los sprites
-  que quedan son idénticos byte a byte) y pasa los 534 sonidos a Ogg Vorbis q6 (40 → 8,5 MB).
+  que quedan se recomprimen sin pérdida: píxeles y paletas idénticos) y pasa los 534 sonidos a Ogg
+  Vorbis q6 (40 → 8,5 MB).
+
+### chars/Roger/ — Gol D. Roger, Stardust Style (adaptado por ronixxx; original de Kaiser Leon) — 118 MB
+- Enviado por el dueño del proyecto (Roger.rar, 2026-12-08). Tier base 3 (content/data/tiers.json).
+- Licencia: el paquete no trae readme ni permiso de redistribución. El dueño del proyecto decidió
+  publicarlo igual (2026-12-08).
+- Del paquete se omiten `animreformater.bat` y `reformat.ps1` (scripts de Windows del autor, no los usa el juego).
+- Descarga web optimizada por `build/optimize_char.py`: quita 897 sprites de 36 animaciones que nada del
+  personaje usa y recomprime sin pérdida los PNG que quedan (57,8 → 38,4 MB; verificados los 2641 sprites:
+  píxeles, paleta y transparencia idénticos) y pasa 499 sonidos a Ogg Vorbis q6 (59,9 → 10,3 MB).

@@ -15,7 +15,7 @@ mkdirSync("shots", { recursive: true });
 const t0 = Date.now();
 let step = 0;
 const log = (m) => console.log(`[${++step}] +${((Date.now() - t0) / 1000).toFixed(0)}s ${m}`);
-setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 14 minutos"); process.exit(1); }, 14 * 60 * 1000).unref();
+setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 20 minutos"); process.exit(1); }, 20 * 60 * 1000).unref();
 const fails = [];
 const check = (ok, msg) => { log((ok ? "OK   " : "FALLA ") + msg); if (!ok) fails.push(msg); };
 
@@ -79,6 +79,25 @@ try {
 	const sndErr = m.logs.filter((l) => /can't be read|is corrupted|Unrecognized S(FF|ND)/i.test(l));
 	check(sndErr.length === 0, `sprites y sonidos optimizados cargan sin errores${sndErr.length ? ": " + sndErr.slice(0, 3).join(" | ") : ""}`);
 	await m.close();
+
+	// ---------- Roger (tier de tiers.json: 3) contra Gojo (S), sin forzar tiers ----------
+	{
+		const r = await match("partida=Roger,GojoShinjuku&ai=8&ai1=8", "Roger-vs-Gojo");
+		let rp = await r.players();
+		expectStats(rp[0], "3");
+		expectStats(rp[1], "S");
+		const endR = Date.now() + 90000;
+		while (Date.now() < endR) {
+			await r.page.waitForTimeout(10000);
+			rp = await r.players();
+			if (rp[0].life < rp[0].lifeMax && rp[1].life < rp[1].lifeMax) break;
+		}
+		log(`Roger ${rp[0].life}/${rp[0].lifeMax} · Gojo ${rp[1].life}/${rp[1].lifeMax}`);
+		check(rp[0].life < rp[0].lifeMax || rp[1].life < rp[1].lifeMax, "Roger y Gojo pelean (hubo daño)");
+		const err = r.logs.filter((l) => /PAGEERROR|BOOT-ERROR|can't be read|is corrupted|Unrecognized S(FF|ND)/i.test(l));
+		check(err.length === 0, `Roger carga sprites y sonidos optimizados sin errores${err.length ? ": " + err.slice(0, 3).join(" | ") : ""}`);
+		await r.close();
+	}
 
 	// ---------- 2vs2 local con S, 1, 2, 3 ----------
 	const m2 = await match("partida=GojoShinjuku,GojoShinjuku,GojoShinjuku,GojoShinjuku&ai=4&ai1=4&tiers=S,1,2,3", "2vs2");

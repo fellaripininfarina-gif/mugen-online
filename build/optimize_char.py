@@ -9,13 +9,21 @@ Reescribe en esa carpeta (nunca en content/):
     del código del personaje (cns/cmd/st, también con prefijo S como sparkno=S7000),
     si es un número estándar del motor (0-199, 5000-5999, 9000+) o si cae en el
     rango de una animación calculada (p. ej. "anim = 180 + var(11)" conserva 180-279).
-    Es conservador: ante la duda, se conserva. Los sprites que quedan se copian
-    byte a byte (sin recomprimir ni perder calidad). Grupo 9000 (retratos) siempre.
+    Es conservador: ante la duda, se conserva. Grupo 9000 (retratos) siempre.
+    Los sprites PNG8 que quedan se recomprimen SIN PÉRDIDA (mejor filtro por fila +
+    deflate máximo; se verifica que los píxeles sean idénticos). Los demás se copian
+    byte a byte. Requiere numpy y Pillow; sin ellos, se copian tal cual.
   * el .snd: cada WAV pasa a Ogg Vorbis (ffmpeg, calidad alta) si así pesa menos;
     el motor lo decodifica al cargar (engine/src/sound.go, oggToWav).
 Escribe un informe en <carpeta>/../<id>.optimizacion.txt.
 """
-import pathlib, re, shutil, struct, subprocess, sys, tempfile
+import io, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+
+try:
+    import numpy as np
+    from PIL import Image
+except ImportError:  # sin recompresión PNG; el resto funciona igual
+    np = Image = None
 
 OGG_QUALITY = "6"  # escala Vorbis 0-10; 6 ≈ transparente para efectos y voces
 
@@ -64,6 +72,75 @@ def reachable_actions(acts, code):
     return keep
 
 
+def _png_chunks(png):
+    i = 8
+    while i + 8 <= len(png):
+        ln, = struct.unpack_from(">I", png, i)
+        yield png[i + 4:i + 8], png[i + 8:i + 8 + ln]
+        i += 12 + ln
+
+
+def _chunk(t, c):
+    return struct.pack(">I", len(c)) + t + c + struct.pack(">I", zlib.crc32(t + c) & 0xffffffff)
+
+
+def recompress_png(png):
+    """Recomprime sin pérdida un PNG de 8 bits con paleta (formato 10 de SFF v2):
+    mismos píxeles exactos, mismas paletas y chunks; solo cambia el filtrado/deflate.
+    Devuelve el PNG nuevo o None si no se gana nada o no aplica."""
+    if np is None or png[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    try:
+        ch = list(_png_chunks(png))
+        ihdr = dict(ch).get(b"IHDR")
+        w, h, bd, ct, _, _, il = struct.unpack(">IIBBBBB", ihdr)
+        if bd != 8 or ct != 3 or il != 0:
+            return None
+        orig_idat = sum(len(c) for t, c in ch if t == b"IDAT")
+        im = Image.open(io.BytesIO(png)); im.load()
+        px = np.asarray(im, dtype=np.uint8).reshape(h, w).astype(np.int16)
+    except Exception:
+        return None
+    up = np.vstack([np.zeros((1, w), np.int16), px[:-1]])
+    left = np.hstack([np.zeros((h, 1), np.int16), px[:, :-1]])
+    ul = np.hstack([np.zeros((h, 1), np.int16), up[:, :-1]])
+    p = left + up - ul
+    pa, pb, pc = abs(p - left), abs(p - up), abs(p - ul)
+    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
+    f = [px, px - left, px - up, px - ((left + up) >> 1), px - paeth]
+    f = [(x & 255).astype(np.uint8) for x in f]
+    cost = np.stack([np.minimum(x, 256 - x.astype(np.int16)).sum(1) for x in f])  # heurística por fila
+    pick = cost.argmin(0)
+    cands = [np.full(h, k) for k in range(5)] + [pick]
+    best = None
+    for sel in cands:
+        rows = np.empty((h, w + 1), np.uint8)
+        rows[:, 0] = sel
+        stacked = np.stack(f)
+        rows[:, 1:] = stacked[sel, np.arange(h)]
+        co = zlib.compressobj(9, zlib.DEFLATED, 15, 9)
+        z = co.compress(rows.tobytes()) + co.flush()
+        if best is None or len(z) < len(best):
+            best = z
+    if len(best) >= orig_idat:
+        return None
+    out, done = bytearray(png[:8]), False
+    for t, c in ch:
+        if t == b"IDAT":
+            if not done:
+                out += _chunk(b"IDAT", best); done = True
+            continue
+        out += _chunk(t, c)
+    # Verificación: píxeles idénticos
+    try:
+        im2 = Image.open(io.BytesIO(bytes(out))); im2.load()
+        if not np.array_equal(np.asarray(im2, dtype=np.uint8).reshape(h, w), px.astype(np.uint8)):
+            return None
+    except Exception:
+        return None
+    return bytes(out)
+
+
 def rewrite_sff(path, keep_spr):
     data = path.read_bytes()
     if data[:12] != b"ElecbyteSpr\x00" or data[15] != 2:
@@ -95,6 +172,11 @@ def rewrite_sff(path, keep_spr):
         if s[10]:
             base = tofs if s[12] & 1 else lofs
             src = data[base + s[9]: base + s[9] + s[10]]
+            if s[7] == 10 and len(src) > 4:  # PNG8: 4 bytes de tamaño + PNG
+                newpng = recompress_png(src[4:])
+                if newpng:
+                    src = src[:4] + newpng
+                    s[10] = len(src)
             buf = tdata if s[12] & 1 else ldata
             s[9] = len(buf); buf += src
         else:

@@ -117,6 +117,9 @@ try {
 		if (!card.c || !card.vida?.includes(String(card.c.vida)) || !card.ataque?.includes(String(card.c.ataque)) || !card.defensa?.includes(String(card.c.defensa))) throw new Error("la ficha del selector no muestra las estadísticas del personaje");
 		if (!card.img) throw new Error("la ficha del selector no muestra la imagen del personaje");
 		if (!card.tier) throw new Error("la ficha del selector no muestra el indicador de tier");
+		const roger = await p1.page.evaluate(() => document.querySelector('[data-testid="tier-Roger"]')?.innerText || "");
+		if (!/3/.test(roger)) throw new Error(`Roger no aparece en el selector con Tier 3 ("${roger}")`);
+		log(`Roger en el selector: ${roger.replace(/\s+/g, " ")}`);
 	}
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Gojo/);
