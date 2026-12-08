@@ -1,0 +1,103 @@
+name: Build juego (Windows)
+
+# Compila el motor (engine/) para Windows y arma un paquete jugable:
+#   Ikemen_GO.exe + librerías + datos del motor + screenpack por defecto + contenido de game/
+# El paquete se descarga desde la pestaña "Actions" > ejecución > "Artifacts".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'engine/**'
+      - 'game/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+env:
+  # Screenpack oficial de Ikemen GO (menús, fight.def, KFM de prueba y escenarios base).
+  # Fijado a un commit para que todos los jugadores tengan los mismos datos.
+  SCREENPACK_REF: c13da07
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: true
+          cache-dependency-path: engine/go.sum
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            git
+            make
+            diffutils
+            zip
+            mingw-w64-ucrt-x86_64-pkg-config
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-bzip2
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-tools
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-libxmp
+
+      - name: Vulkan SDK
+        uses: humbletim/setup-vulkan-sdk@v1.2.1
+        with:
+          vulkan-query-version: 1.4.304.1
+          vulkan-components: Vulkan-Headers, Vulkan-Loader
+          vulkan-use-cache: true
+
+      - name: Compilar motor
+        shell: 'msys2 {0}'
+        working-directory: engine
+        env:
+          BUILD_FFMPEG: "yes"
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "1"
+          APP_VERSION: mugen-online-${{ github.sha }}
+        run: |
+          go env -w GO111MODULE=on
+          go mod download
+          ./build/build.sh Win64
+
+      - name: Armar paquete
+        shell: 'msys2 {0}'
+        run: |
+          set -e
+          D=dist/MugenOnline
+          mkdir -p "$D/lib"
+          cp engine/Ikemen_GO.exe "$D/"
+          cp -r engine/lib/* "$D/lib/" 2>/dev/null || true
+          cp -r engine/data engine/font engine/external "$D/"
+
+          git clone --quiet https://github.com/ikemen-engine/Ikemen-GO-Screenpack.git sp
+          git -C sp checkout --quiet "$SCREENPACK_REF"
+          cp -r sp/chars sp/data sp/font sp/sound sp/stages "$D/"
+          cp sp/LICENCE.txt "$D/SCREENPACK-LICENCE.txt"
+          cp engine/src/resources/defaultMotif.ini "$D/data/system.base.def"
+
+          # Contenido propio del juego: pisa al screenpack.
+          cp -r game/. "$D/"
+          find "$D" -name .gitkeep -delete
+
+          cp engine/LICENCE.txt "$D/ENGINE-LICENCE.txt"
+          cp docs/JUGAR.md "$D/LEEME.md"
+          echo "${{ github.sha }}" > "$D/BUILD.txt"
+
+      - name: Subir paquete
+        uses: actions/upload-artifact@v4
+        with:
+          name: MugenOnline-windows-${{ github.run_number }}
+          path: dist/MugenOnline
+          retention-days: 30
