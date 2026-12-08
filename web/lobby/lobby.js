@@ -358,6 +358,11 @@ function maybeStartOnline() {
 		location.reload();
 	};
 	const argv = ["-p1", picks[p0], "-p2", picks[p2], "-s", r.match.stage || "stages/stage0-720.def", "-ip", isHost ? "" : "rival"];
+	// Pruebas: ?pruebatiers=4,5&pruebaformas1=... Entran en la huella que el motor compara
+	// entre los dos navegadores: si no son idénticos en ambos, la conexión se rechaza.
+	const tq = new URLSearchParams(location.search);
+	(tq.get("pruebatiers") || "").split(",").forEach((t, i) => { if (t && i < 2) argv.push("-tier" + (i + 1), t); });
+	for (let i = 1; i <= 2; i++) if (tq.get("pruebaformas" + i)) argv.push("-formas" + i, tq.get("pruebaformas" + i));
 	netLog("arrancando motor online: " + argv.join(" "));
 	$root.innerHTML = "";
 	$root.classList.add("gone");
@@ -624,6 +629,7 @@ function charCard(c) {
 	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 2500)}</span></dd>
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 150)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 150)}</span></dd></dl>
+	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div></aside>`;
 }
 const stageName = (s) => String(s || "").replace(/^stages\//, "").replace(/\.def$/, "");

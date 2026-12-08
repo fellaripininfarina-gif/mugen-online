@@ -83,6 +83,56 @@ try {
 	// Orden de slots del motor: P1 y P3 equipo 1, P2 y P4 equipo 2; -tier1..4 siguen ese número
 	["S", "1", "2", "3"].forEach((t, i) => { const p = q.find((x) => x.p === i + 1); if (p) expectStats(p, t); });
 	await m2.close();
+
+	// ---------- Transformaciones: 2vs2 local con bases 5, 3, 1 y S ----------
+	// Formas de prueba con un ciclo determinista (GameTime): base → forma 1 → 2 → 3 → base…
+	// Cubre 5→4, 3→2, transformaciones consecutivas, 1→S, S que se transforma, regreso a la
+	// forma base, repetición (varios ciclos) y poca vida (P1 empieza con 40 de vida).
+	const CYC = 160, F = (k) => encodeURIComponent(`(gametime % ${CYC}) >= ${k * CYC / 4}`);
+	const formas = `${F(1)}|${F(2)}|${F(3)}`;
+	const bases = ["5", "3", "1", "S"];
+	const m3 = await match(`partida=kfm,kfm,kfm,kfm&ai=4&ai1=4&tiers=${bases.join(",")}&vida1=40` + [1, 2, 3, 4].map((i) => `&formas${i}=${formas}`).join(""), "formas");
+	const ORD = ["S", "1", "2", "3", "4", "5"];
+	const raise = (t, n) => ORD[Math.max(0, ORD.indexOf(t) - n)];
+	let evs = [];
+	const endF = Date.now() + FIGHT_MS;
+	while (Date.now() < endF) {
+		await m3.page.waitForTimeout(10000);
+		evs = JSON.parse((await m3.page.evaluate(() => window.__mugenPerfGo?.formas)) || "[]");
+		const backs = evs.filter((e) => e.Hasta === 0).length;
+		if (backs >= 8) break; // al menos dos ciclos completos por jugador
+	}
+	log(`transformaciones registradas: ${evs.length}`);
+	for (const e of evs.slice(0, 14)) log(`   P${e.P} forma ${e.Desde}→${e.Hasta}: Tier ${e.TierDesde}→${e.TierHasta}, vida ${e.VidaAntes}/${e.MaxAntes} → ${e.VidaDespues}/${e.MaxDespues}, ATQ ${e.Ataque} DEF ${e.Defensa}`);
+	let bad = 0;
+	for (const e of evs) {
+		const base = bases[e.P - 1], want = raise(base, e.Hasta), T = TIERS[want];
+		const dMax = TIERS[e.TierHasta].vida - TIERS[e.TierDesde].vida;
+		const lifeOk = e.VidaDespues - e.VidaAntes === dMax || e.VidaDespues === 0 || e.VidaDespues === e.MaxDespues;
+		const ok = e.TierHasta === want && e.MaxDespues - e.MaxAntes === dMax && e.Ataque === T.ataque && e.Defensa === T.defensa && lifeOk && e.Desde !== e.Hasta;
+		if (!ok) { bad++; if (bad <= 5) log(`   INCORRECTO: ${JSON.stringify(e)} (esperado Tier ${want})`); }
+	}
+	check(evs.length > 0 && bad === 0, `cada cambio de forma da el tier correcto, ±100 de vida máxima por tier, ATQ/DEF de la tabla y conserva el daño (${evs.length} cambios, ${bad} incorrectos)`);
+	const has = (p, a, b) => evs.some((e) => e.P === p && e.TierDesde === a && e.TierHasta === b);
+	check(has(1, "5", "4"), "Tier 5 → Tier 4");
+	check(has(2, "3", "2"), "Tier 3 → Tier 2");
+	check(has(1, "4", "3") && has(1, "3", "2"), "transformaciones consecutivas (5→4→3→2)");
+	check(has(3, "1", "S"), "Tier 1 → Tier S");
+	const p4 = evs.filter((e) => e.P === 4);
+	check(p4.length > 0 && p4.every((e) => e.TierHasta === "S" && e.MaxDespues === TIERS.S.vida && e.Ataque === TIERS.S.ataque), `un Tier S que se transforma sigue en S, 2500/150/150 (${p4.length} cambios)`);
+	const backs = evs.filter((e) => e.Hasta === 0);
+	check(backs.length > 0 && backs.every((e) => e.TierHasta === bases[e.P - 1]), `regreso a la forma base devuelve el tier base (${backs.length} regresos)`);
+	const ups = (p) => evs.filter((e) => e.P === p && e.Desde === 0 && e.Hasta === 1);
+	check([1, 2, 3].some((p) => ups(p).length >= 2) && [1, 2, 3].every((p) => ups(p).every((e) => e.MaxDespues - e.VidaDespues === e.MaxAntes - e.VidaAntes || e.VidaDespues === e.MaxDespues)), "transformaciones repetidas sin acumular bonificaciones");
+	const lowFirst = evs.find((e) => e.P === 1);
+	if (lowFirst) log(`poca vida: primer cambio de P1 ${lowFirst.VidaAntes}/${lowFirst.MaxAntes} → ${lowFirst.VidaDespues}/${lowFirst.MaxDespues}`);
+	check(!!lowFirst && lowFirst.VidaAntes <= 100 && lowFirst.VidaDespues === lowFirst.VidaAntes + 100, "transformación con poca vida: suma solo los 100 de vida máxima nuevos");
+	const hud = await m3.page.evaluate(() => (window.__mugenTierHUDState?.() || []).map((p) => `${p.p}:${p.tier}`).join(" "));
+	const chips = await m3.page.evaluate(() => [...document.querySelectorAll(".mo-tierchip")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
+	log(`indicador en pantalla: ${chips} (estado ${hud})`);
+	check(/S|T\d/.test(chips), "el indicador de tier se muestra durante la pelea");
+	check(!m3.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), "sin errores en la página");
+	await m3.close();
 } catch (e) {
 	fails.push(e.message);
 	console.error("ERROR:", e.message);

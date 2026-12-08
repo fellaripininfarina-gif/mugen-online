@@ -20,3 +20,5 @@ func perfSkip()                     {}
 func perfTick()                     {}
 func perfNetWait()                  {}
 func perfNetDelay(d int32, a int32) {}
+
+func tierHUDNotify() {}

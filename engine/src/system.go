@@ -2655,6 +2655,7 @@ func (s *System) action() {
 
 		// Run the main character logic
 		s.charList.action()
+		tierFormsTick() // MUGEN-ONLINE: transformaciones → tier (tiers.go)
 
 		// The following must be placed after char action or they will lag behind 1 frame
 		s.allPalFX.step()
@@ -3934,6 +3935,7 @@ func (s *System) SetupCharRoundStart() {
 			p[0].prepareNextRound()
 		}
 	}
+	tierRoundReset() // MUGEN-ONLINE: cada ronda empieza en la forma base (tiers.go)
 
 	// For power sharing, set maximum power to the highest one in the team
 	if s.cfg.Options.Team.PowerShare {

@@ -3092,10 +3092,8 @@ type CharGlobalInfo struct {
 	music                   Music
 	attackBase              int32
 	defenceBase             int32
-	tier                    string    // MUGEN-ONLINE: tier aplicado ("" = pendiente), ver tiers.go
-	tierOrig                tierStats // MUGEN-ONLINE: vida/ataque/defensa originales del archivo MUGEN
-	tierOrigSet             bool
-	canMutateStage          bool // Determines if the stage should be included in save states
+	tierSt                  tierState // MUGEN-ONLINE: tier base/actual y formas (tiers.go)
+	canMutateStage          bool      // Determines if the stage should be included in save states
 	customShaders           []string
 }
 

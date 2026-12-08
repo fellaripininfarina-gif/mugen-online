@@ -66,3 +66,73 @@ Si un personaje usa el controlador propio de Ikemen `ModifyPlayer` con `attack`/
 - `tests/e2e/lobby.e2e.mjs`: ficha del selector.
 
 En partidas **locales** de prueba se puede forzar el tier de cada jugador con `?partida=kfm,kfm&tiers=S,5`. El motor ignora ese parámetro en el online.
+
+## Transformaciones
+
+### Cómo se registran
+
+Las formas superiores de cada personaje se registran en el mismo `tiers.json`:
+
+```json
+"goku": {
+  "tier": "4",
+  "formas": [
+    { "nombre": "Super Saiyan",   "activa": "var(20) >= 1" },
+    { "nombre": "Super Saiyan 2", "activa": "var(20) >= 2" },
+    { "nombre": "Super Saiyan 3", "activa": "var(20) >= 3" }
+  ]
+}
+```
+
+- **`activa`** es una condición en el mismo lenguaje que los triggers de MUGEN. El motor la compila al cargar el personaje y la evalúa una vez por tick, después de que corren sus estados.
+  - Cada personaje marca su transformación a su manera: una variable, un número de estado, un grupo de sprites, una paleta.
+  - Por eso, antes de registrar un personaje se analiza su código y se elige la señal que indica la **forma** de verdad. No se usa una animación, un ataque especial ni un efecto visual temporal.
+- **`sube`**: tiers que sube esa forma respecto de la anterior. Por defecto es 1; solo se cambia si vos lo indicás.
+- **`sinBonusPropio`**: ver "Bonificaciones propias del MUGEN original", más abajo.
+
+### Reglas
+
+- **Forma actual:** la más alta cuya condición se cumple. El tier actual es el tier base subido 1 por cada forma, con tope en S.
+- **Tope en S:** un Tier S que se transforma sigue en S, con 2500 / 150 / 150. Conserva sus sprites, animaciones y habilidades.
+- **No se acumula:** el tier se **deriva** de la forma actual, no se suma por evento. Activar varias veces la misma forma no da bonificaciones extra, y volver a la forma base devuelve el tier base.
+- **Vida al cambiar de tier:** la vida máxima cambia la diferencia de la tabla (±100 por tier) y la vida actual cambia exactamente lo mismo, así que el daño acumulado se conserva.
+  - Al bajar no supera la nueva vida máxima.
+  - Si al bajar la vida llega a 0, se aplica la derrota normal del motor.
+  - Un personaje derrotado no cambia de forma.
+- **Formas temporales:** cuando la condición deja de cumplirse, el personaje vuelve al tier de la forma en que quedó.
+- **Rondas:** cada ronda empieza en la forma base. Si la condición sigue cumpliéndose, por ejemplo con una forma permanente guardada en una variable que persiste, se vuelve a aplicar en el primer tick.
+
+### Bonificaciones propias del MUGEN original
+
+Si la transformación original ya multiplica el ataque o la defensa (`AttackMulSet` / `DefenceMulSet`), ese efecto se conserva **sobre** los valores del tier y se documenta para cada personaje al registrarlo.
+
+Para que solo cuente el tier, se pone `"sinBonusPropio": true` en esa forma. Mientras la forma está activa, esos multiplicadores quedan en 1.
+
+### En pantalla
+
+- Bajo los nombres de cada jugador hay una ficha pequeña con tier, vida máxima, ataque, defensa y número de forma (F1, F2, …). Destella un instante al subir o bajar de tier, sin interrumpir la pelea.
+  - El motor la actualiza solo al empezar la ronda y al cambiar de forma, nunca por fotograma.
+- La barra de vida usa la nueva vida máxima. La apariencia y las animaciones son las del propio personaje.
+- En el selector, la ficha del personaje muestra sus formas y el tier de cada una.
+
+### Online
+
+- Las formas se evalúan dentro de la simulación, que corre igual en los dos navegadores con las mismas entradas.
+- La configuración, incluidas las formas, forma parte de la huella que se compara al conectar.
+- La prueba online compara la secuencia completa de cambios de forma (tier, vida y vida máxima) entre los dos navegadores.
+
+### Pruebas
+
+En partidas locales:
+
+```
+?partida=kfm,kfm&tiers=4,5&formas1=<condición1>|<condición2>
+```
+
+Fuerza tiers y formas; `vida1=40` empieza con poca vida.
+
+`tests/e2e/tiers.e2e.mjs` usa formas que siguen un ciclo fijo de tiempo (base → 1 → 2 → 3 → base) en una 2vs2 con bases 5, 3, 1 y S. Verifica:
+
+- 5→4, 3→2, transformaciones consecutivas, 1→S y un Tier S que se transforma.
+- Regreso a la forma base, transformaciones repetidas sin acumulación y transformación con poca vida.
+- Los valores de cada cambio.

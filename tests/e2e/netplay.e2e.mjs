@@ -27,7 +27,10 @@ async function client(name) {
 	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
 	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
 	all.push(c);
-	await page.goto(BASE + "/?perf=1");
+	// Tiers y formas de prueba, idénticos en los dos navegadores (entran en la huella que
+	// compara el motor): host Tier 3 con 2 formas, invitado Tier 5 con 1 forma.
+	const F = (k) => encodeURIComponent(`(gametime % 160) >= ${k * 40}`);
+	await page.goto(BASE + `/?perf=1&pruebatiers=3,5&pruebaformas1=${F(1)}|${F(2)}&pruebaformas2=${F(2)}`);
 	await c.id("profile-name").fill(name, { timeout: T });
 	await c.id("profile-save").click();
 	await c.id("menu-create").waitFor({ timeout: T });
@@ -133,10 +136,20 @@ try {
 	// Tiers: misma tabla y mismos atributos aplicados en los dos navegadores.
 	{
 		const [ga, gb] = [await goOf(a), await goOf(b)];
-		const sig = (g) => JSON.stringify((g.players || []).map((p) => [p.p, p.id, p.tier, p.lifeMax, p.attackBase, p.defenceBase]));
+		const sig = (g) => JSON.stringify((g.players || []).map((p) => [p.p, p.id, p.tierBase])); // el tier actual puede variar unos ticks entre navegadores; los cambios se comparan abajo
 		log(`tiers host ${ga.tiersHash} ${sig(ga)} | invitado ${gb.tiersHash} ${sig(gb)}`);
 		if (ga.tiersHash !== gb.tiersHash) throw new Error("la tabla de tiers difiere entre los dos navegadores");
 		if (sig(ga) !== sig(gb) || !(ga.players || []).length) throw new Error("los atributos de los personajes no coinciden entre los dos navegadores");
+	}
+	// Transformaciones: los dos navegadores deben registrar exactamente los mismos cambios.
+	{
+		const ev = async (c) => JSON.parse((await goOf(c)).formas || "[]");
+		const [ea, eb] = [await ev(a), await ev(b)];
+		const n = Math.min(ea.length, eb.length);
+		log(`formas: host ${ea.length} cambios, invitado ${eb.length}; primeros: ${ea.slice(0, 4).map((e) => `P${e.P} ${e.TierDesde}→${e.TierHasta} ${e.VidaDespues}/${e.MaxDespues}`).join(", ")}`);
+		if (n < 2) throw new Error(`hubo muy pocas transformaciones para comparar (${ea.length}/${eb.length})`);
+		if (JSON.stringify(ea.slice(0, n)) !== JSON.stringify(eb.slice(0, n))) throw new Error("las transformaciones o la vida difieren entre los dos navegadores");
+		if (!ea.some((e) => e.P === 1 && e.TierDesde === "3" && e.TierHasta === "2")) throw new Error("no se vio la transformación Tier 3 → Tier 2 en el online");
 	}
 	// Cambio de tamaño en plena pelea (16:10): sin reiniciar, sin deformar y sin franjas negras.
 	await b.page.setViewportSize({ width: 1280, height: 800 });

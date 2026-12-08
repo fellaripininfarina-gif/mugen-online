@@ -1,29 +1,37 @@
 package main
 
-// MUGEN-ONLINE: sistema de tiers.
+// MUGEN-ONLINE: sistema de tiers y transformaciones.
 //
 // La única fuente de verdad es data/tiers.json (content/data/tiers.json en el repo):
-// la tabla oficial de cada tier y el tier asignado a cada personaje. El lobby muestra
-// los mismos valores porque build/roster.py los copia de ese archivo al generar
-// roster.json; no hay otra copia de la tabla.
+// la tabla oficial de cada tier, el tier base de cada personaje y, si las tiene, sus
+// formas superiores. El lobby muestra los mismos valores porque build/roster.py los
+// copia de ese archivo al generar roster.json; no hay otra copia de la tabla.
 //
-// Cómo encaja con la fórmula del motor (char.go, computeDamage):
+// Fórmula del motor (char.go, computeDamage), igual que MUGEN:
 //
 //	daño = daño_base × (attackMul × attackBase/100) ÷ (defenceBase × customDefense × superDefenseMul × fallDefenseMul / 100)
 //
-// attackBase y defenceBase son los valores [Data] attack/defence del personaje. El tier
-// reemplaza SOLO esos valores (y [Data] life), una vez, al cargar el personaje. Todo lo
-// demás se multiplica encima, como en MUGEN: AttackMulSet/DefenceMulSet de las
-// transformaciones (attackMul/customDefense), la defensa extra en el suelo
-// (fall.defence_up), superpausas, etc. Así una transformación de +20 % de ataque da
-// 150 × 1,2 = 180 en un tier S, sin aplicarse dos veces. El daño de cada técnica
-// (HitDef damage) no se toca.
+// El tier fija attackBase, defenceBase y la vida máxima. Todo lo demás (AttackMulSet /
+// DefenceMulSet de la propia técnica o transformación, fall.defence_up, superpausas)
+// se multiplica encima, sin duplicarse.
+//
+// Transformaciones: cada personaje puede registrar formas superiores en orden. Cada
+// forma es una condición MUGEN (la misma sintaxis que un trigger, p. ej. "var(20) >= 1")
+// que el motor compila al cargar el personaje y evalúa una vez por tick, después de
+// ejecutar sus estados. La forma actual es la más alta cuya condición se cumple; el
+// tier es el tier base subido 1 por forma (o lo indicado en "sube"), con tope en S.
+// Como el tier se DERIVA de la forma actual (no se suma por evento), activar varias
+// veces la misma forma no acumula nada, y volver a la forma base devuelve el tier base.
+// Al cambiar de tier, la vida máxima cambia la diferencia de la tabla y la vida actual
+// cambia lo mismo: el daño acumulado se conserva.
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -34,44 +42,107 @@ type tierStats struct {
 	Defensa int32 `json:"defensa"`
 }
 
+type tierFormDef struct {
+	Nombre string `json:"nombre"`
+	Activa string `json:"activa"` // condición MUGEN
+	Sube   int    `json:"sube"`   // tiers que sube respecto de la forma anterior (por defecto 1)
+	// Si la transformación original ya multiplica ataque/defensa (AttackMulSet/DefenceMulSet)
+	// y se quiere que solo cuente el tier, se neutralizan esos multiplicadores mientras
+	// la forma está activa. Por defecto se conservan (efecto propio, documentado).
+	SinBonusPropio bool `json:"sinBonusPropio"`
+}
+
+type tierCharDef struct {
+	Tier   string        `json:"tier"`
+	Formas []tierFormDef `json:"formas"`
+}
+
 type tierConfig struct {
-	Orden      []string             `json:"orden"`
-	Tiers      map[string]tierStats `json:"tiers"`
-	Personajes map[string]*string   `json:"personajes"`
+	Orden      []string                   `json:"orden"`
+	Tiers      map[string]tierStats       `json:"tiers"`
+	Personajes map[string]json.RawMessage `json:"personajes"`
+	chars      map[string]*tierCharDef
 	hash       string
 	err        error
 }
 
+// Estado de tiers de un jugador (vive en CharGlobalInfo).
+type tierForm struct {
+	def  tierFormDef
+	cond BytecodeExp
+}
+
+type tierState struct {
+	base    string // tier base ("" = pendiente)
+	cur     string // tier actual
+	level   int    // forma actual (0 = base)
+	forms   []tierForm
+	orig    tierStats // valores del archivo MUGEN original
+	origSet bool
+}
+
 var (
-	tiersOnce sync.Once
-	tiersCfg  tierConfig
+	tiersOnce    sync.Once
+	tiersCfg     tierConfig
+	tierHUDDirty bool
 )
 
 const tiersFile = "data/tiers.json"
 
+// Parámetros de prueba (-tier1..4, -formas1..4). Entran en la huella que se compara
+// en el online: los dos navegadores deben tener exactamente los mismos o no se conectan.
+func tierTestOverrides() string {
+	keys := make([]string, 0)
+	for k := range sys.cmdFlags {
+		if strings.HasPrefix(k, "-tier") || strings.HasPrefix(k, "-formas") {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&b, "%s=%s;", k, sys.cmdFlags[k])
+	}
+	return b.String()
+}
+
 func loadTiers() *tierConfig {
 	tiersOnce.Do(func() {
 		txt, err := LoadText(tiersFile)
+		sum := sha256.Sum256([]byte(NormalizeNewlines(txt) + "|" + tierTestOverrides()))
+		tiersCfg.hash = hex.EncodeToString(sum[:8])
 		if err != nil {
 			tiersCfg.err = err
-			tiersCfg.hash = "sin-tiers"
 			LogMessage("Tiers: no se pudo leer %s: %v (se usan los valores de cada personaje)", tiersFile, err)
 			return
 		}
-		sum := sha256.Sum256([]byte(NormalizeNewlines(txt)))
-		tiersCfg.hash = hex.EncodeToString(sum[:8])
 		if err := json.Unmarshal([]byte(txt), &tiersCfg); err != nil {
 			tiersCfg.err = err
 			LogMessage("Tiers: %s inválido: %v (se usan los valores de cada personaje)", tiersFile, err)
 			return
 		}
-		LogMessage("Tiers cargados (%d tiers, %d personajes, huella %s)", len(tiersCfg.Tiers), len(tiersCfg.Personajes), tiersCfg.hash)
+		tiersCfg.chars = map[string]*tierCharDef{}
+		for id, raw := range tiersCfg.Personajes {
+			d := &tierCharDef{}
+			var s *string
+			if json.Unmarshal(raw, &s) == nil { // forma corta: "kfm": "3" o null
+				if s != nil {
+					d.Tier = *s
+				}
+			} else if err := json.Unmarshal(raw, d); err != nil {
+				LogMessage("Tiers: entrada inválida para %s: %v", id, err)
+				continue
+			}
+			d.Tier = strings.ToUpper(strings.TrimSpace(d.Tier))
+			tiersCfg.chars[strings.ToLower(id)] = d
+		}
+		LogMessage("Tiers cargados (%d tiers, %d personajes, huella %s)", len(tiersCfg.Tiers), len(tiersCfg.chars), tiersCfg.hash)
 	})
 	return &tiersCfg
 }
 
-// tiersHash identifica la tabla y las asignaciones; los dos peers de una partida
-// online deben tener exactamente la misma (ver netplay.go).
+// tiersHash identifica tabla, asignaciones, formas y parámetros de prueba; los dos peers
+// de una partida online deben tener exactamente la misma (ver netplay.go).
 func tiersHash() string { return loadTiers().hash }
 
 // charTierID es el nombre de la carpeta del personaje, en minúsculas ("chars/kfm/kfm.def" → "kfm").
@@ -84,56 +155,192 @@ func charTierID(def string) string {
 	return strings.ToLower(strings.TrimSuffix(dir, ".zip"))
 }
 
-// tierFor devuelve el tier asignado al personaje ("" si está pendiente). En partidas
-// locales (no online ni repetición) se admite forzar el tier de un jugador con
-// -tier1..-tier4, para pruebas de daño entre tiers con el mismo personaje.
-func tierFor(playerNo int, def string) string {
+func tierIndex(t string) int {
+	for i, o := range loadTiers().Orden {
+		if o == t {
+			return i
+		}
+	}
+	return -1
+}
+
+// tierRaise sube n tiers (hacia el índice 0 = el más alto), con tope en el máximo (S).
+func tierRaise(t string, n int) string {
+	i := tierIndex(t)
+	if i < 0 {
+		return t
+	}
+	i -= n
+	if i < 0 {
+		i = 0
+	}
+	return loadTiers().Orden[i]
+}
+
+// tierDefFor devuelve tier base y formas del jugador (tier "" = pendiente).
+func tierDefFor(playerNo int, def string) (string, []tierFormDef) {
 	cfg := loadTiers()
 	if cfg.err != nil {
-		return ""
+		return "", nil
 	}
-	if sys.netConnection == nil && sys.replayFile == nil {
-		if v, ok := sys.cmdFlags["-tier"+string(rune('1'+playerNo))]; ok && v != "" {
-			if _, ok := cfg.Tiers[strings.ToUpper(v)]; ok {
-				return strings.ToUpper(v)
+	tier := ""
+	var forms []tierFormDef
+	if d, ok := cfg.chars[charTierID(def)]; ok {
+		forms = d.Formas
+		if _, ok := cfg.Tiers[d.Tier]; ok {
+			tier = d.Tier
+		} else if d.Tier != "" {
+			LogMessage("Tiers: %s tiene un tier desconocido %q (queda pendiente)", charTierID(def), d.Tier)
+		}
+	}
+	// Parámetros de prueba (incluidos en la huella del online)
+	n := string(rune('1' + playerNo))
+	if v := strings.ToUpper(sys.cmdFlags["-tier"+n]); v != "" {
+		if _, ok := cfg.Tiers[v]; ok {
+			tier = v
+		}
+	}
+	if v := sys.cmdFlags["-formas"+n]; v != "" {
+		forms = nil
+		for i, cond := range strings.Split(v, "|") {
+			if strings.TrimSpace(cond) != "" {
+				forms = append(forms, tierFormDef{Nombre: fmt.Sprintf("Forma %d", i+1), Activa: cond})
 			}
 		}
 	}
-	if t, ok := cfg.Personajes[charTierID(def)]; ok && t != nil {
-		if _, ok := cfg.Tiers[strings.ToUpper(*t)]; ok {
-			return strings.ToUpper(*t)
-		}
-		LogMessage("Tiers: %s tiene un tier desconocido %q (queda pendiente)", charTierID(def), *t)
-	}
-	return ""
+	return tier, forms
 }
 
-// applyTierStats fija vida, ataque y defensa base del personaje según su tier.
-// Se llama una vez por carga de personaje (también cuando se reutiliza el mismo),
-// antes de que empiece la ronda; nunca durante la pelea.
+// applyTierStats fija vida, ataque y defensa base según el tier base y compila las
+// condiciones de sus formas. Se llama una vez por carga de personaje, nunca en la pelea.
 func applyTierStats(c *Char) {
 	gi := c.gi()
-	// Guardar los valores originales del archivo MUGEN la primera vez, para poder
-	// restaurarlos si el personaje se reutiliza con otro tier (o pendiente).
-	if !gi.tierOrigSet {
-		gi.tierOrig = tierStats{Vida: gi.data.life, Ataque: gi.data.attack, Defensa: gi.data.defence}
-		gi.tierOrigSet = true
+	ts := &gi.tierSt
+	if !ts.origSet {
+		ts.orig = tierStats{Vida: gi.data.life, Ataque: gi.data.attack, Defensa: gi.data.defence}
+		ts.origSet = true
 	}
-	tier := tierFor(c.playerNo, gi.def)
-	st := gi.tierOrig
+	tier, forms := tierDefFor(c.playerNo, gi.def)
+	ts.base, ts.cur, ts.level, ts.forms = tier, tier, 0, nil
+	st := ts.orig
 	if tier != "" {
 		st = loadTiers().Tiers[tier]
+		for i, f := range forms {
+			cc := newCharCompiler()
+			cc.playerNo = c.playerNo
+			in := f.Activa
+			be, err := cc.fullExpression(&in, VT_Bool)
+			if err != nil {
+				LogMessage("Tiers: condición inválida en la forma %d de %s (%q): %v (se ignoran esa forma y las siguientes)", i+1, charTierID(gi.def), f.Activa, err)
+				break
+			}
+			if f.Sube <= 0 {
+				f.Sube = 1
+			}
+			ts.forms = append(ts.forms, tierForm{def: f, cond: be})
+		}
 	}
-	gi.tier = tier
 	gi.data.life, gi.data.attack, gi.data.defence = st.Vida, st.Ataque, st.Defensa
 	gi.attackBase, gi.defenceBase = st.Ataque, st.Defensa
 	c.lifeMax = st.Vida
 	if tier != "" {
-		LogMessage("Tier %s para P%d (%s): vida %d, ataque %d, defensa %d", tier, c.playerNo+1, charTierID(gi.def), st.Vida, st.Ataque, st.Defensa)
+		LogMessage("Tier %s para P%d (%s): vida %d, ataque %d, defensa %d, %d formas superiores", tier, c.playerNo+1, charTierID(gi.def), st.Vida, st.Ataque, st.Defensa, len(ts.forms))
 	} else {
 		LogMessage("Tier pendiente para P%d (%s): se usan sus valores originales (vida %d, ataque %d, defensa %d)", c.playerNo+1, charTierID(gi.def), st.Vida, st.Ataque, st.Defensa)
 	}
+	tierHUDDirty = true
 }
+
+// tierRoundReset: al empezar cada ronda todos vuelven a su forma base (la vida máxima
+// la recalcula el motor desde el tier base); si la condición de una forma sigue
+// cumpliéndose, el primer tick de la ronda la vuelve a aplicar.
+func tierRoundReset() {
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		ts := &c.gi().tierSt
+		if ts.base == "" {
+			continue
+		}
+		st := loadTiers().Tiers[ts.base]
+		ts.cur, ts.level = ts.base, 0
+		c.gi().attackBase, c.gi().defenceBase = st.Ataque, st.Defensa
+	}
+	tierHUDDirty = true
+}
+
+// tierFormsTick se ejecuta una vez por tick, después de los estados de los personajes.
+// Solo trabaja para personajes con formas registradas (evaluar 1–3 expresiones).
+func tierFormsTick() {
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		ts := &c.gi().tierSt
+		// Sin formas registradas no hay nada que evaluar; un personaje derrotado no cambia de forma.
+		if ts.base == "" || len(ts.forms) == 0 || c.scf(SCF_ko) || c.life <= 0 {
+			continue
+		}
+		level := 0
+		for k := len(ts.forms) - 1; k >= 0; k-- {
+			if ts.forms[k].cond.evalB(c) {
+				level = k + 1
+				break
+			}
+		}
+		if level > 0 && ts.forms[level-1].def.SinBonusPropio {
+			c.attackMul = [4]float32{1, 1, 1, 1}
+			c.customDefense = 1
+		}
+		if level == ts.level {
+			continue
+		}
+		up := 0
+		for k := 0; k < level; k++ {
+			up += ts.forms[k].def.Sube
+		}
+		newTier := tierRaise(ts.base, up)
+		oldSt, newSt := loadTiers().Tiers[ts.cur], loadTiers().Tiers[newTier]
+		oldMax, oldLife := c.lifeMax, c.life
+		delta := newSt.Vida - oldSt.Vida
+		c.lifeMax = Max(1, c.lifeMax+delta)
+		// Conservar el daño acumulado: la vida actual cambia lo mismo que la máxima.
+		c.life = Min(c.life+delta, c.lifeMax)
+		if c.life < 0 {
+			c.life = 0 // reglas normales de derrota del motor
+		}
+		c.gi().attackBase, c.gi().defenceBase = newSt.Ataque, newSt.Defensa
+		nombre := "forma base"
+		if level > 0 {
+			nombre = ts.forms[level-1].def.Nombre
+		}
+		LogMessage("Forma: P%d %s (nivel %d→%d) tier %s→%s vida %d/%d→%d/%d ataque %d defensa %d",
+			c.playerNo+1, nombre, ts.level, level, ts.cur, newTier, oldLife, oldMax, c.life, c.lifeMax, newSt.Ataque, newSt.Defensa)
+		if len(tierFormLog) < 256 {
+			tierFormLog = append(tierFormLog, tierFormEvent{P: c.playerNo + 1, Desde: ts.level, Hasta: level, TierDesde: ts.cur, TierHasta: newTier,
+				VidaAntes: oldLife, MaxAntes: oldMax, VidaDespues: c.life, MaxDespues: c.lifeMax, Ataque: newSt.Ataque, Defensa: newSt.Defensa})
+		}
+		ts.level, ts.cur = level, newTier
+		tierHUDDirty = true
+	}
+	if tierHUDDirty {
+		tierHUDDirty = false
+		tierHUDNotify()
+	}
+}
+
+// Registro de cambios de forma (para las pruebas; se lee con ?perf=1).
+type tierFormEvent struct {
+	P, Desde, Hasta                              int
+	TierDesde, TierHasta                         string
+	VidaAntes, MaxAntes, VidaDespues, MaxDespues int32
+	Ataque, Defensa                              int32
+}
+
+var tierFormLog []tierFormEvent
 
 // ---- Medición de daño (para las pruebas de tiers; unos pocos sumadores, sin costo apreciable) ----
 

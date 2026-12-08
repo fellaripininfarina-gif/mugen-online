@@ -55,11 +55,19 @@ def data_value(cid, key, default):
 
 for c in chars:
     cid = c["id"].split("/")[0].removesuffix(".zip").lower()
-    t = (tiers.get("personajes") or {}).get(cid)
+    entry = (tiers.get("personajes") or {}).get(cid)
+    t = entry.get("tier") if isinstance(entry, dict) else entry
     if t is not None and str(t).upper() in tiers["tiers"]:
         t = str(t).upper()
         st = tiers["tiers"][t]
         c.update(tier=t, vida=st["vida"], ataque=st["ataque"], defensa=st["defensa"])
+        # Formas superiores: cada una sube 1 tier (o "sube") respecto de la anterior, tope S.
+        orden, idx, formas = tiers["orden"], tiers["orden"].index(t), []
+        for f in (entry.get("formas") or []) if isinstance(entry, dict) else []:
+            idx = max(0, idx - max(1, int(f.get("sube") or 1)))
+            formas.append({"nombre": f.get("nombre") or f"Forma {len(formas) + 1}", "tier": orden[idx]})
+        if formas:
+            c["formas"] = formas
     else:
         c.update(tier=None, vida=data_value(cid, "life", 1000), ataque=data_value(cid, "attack", 100), defensa=data_value(cid, "defence", 100))
     d = root / "content/chars" / cid / (cid + ".def")

@@ -168,6 +168,8 @@ window.__ikemenBootLog = [];
 		// Pruebas locales: &tiers=S,5[,..] fuerza el tier de cada jugador. El motor solo lo
 		// acepta en partidas locales; en el online manda siempre data/tiers.json.
 		(qs.get("tiers") || "").split(",").forEach((t, i) => { if (t && i < 4) argv.push("-tier" + (i + 1), t); });
+		for (let i = 1; i <= 4; i++) if (qs.get("formas" + i)) argv.push("-formas" + i, qs.get("formas" + i));
+		for (let i = 1; i <= 4; i++) if (qs.get("vida" + i)) argv.push("-p" + i + ".life", qs.get("vida" + i));
 		window.__mugenStartEngine(argv);
 	} else if (qs.has("directo")) window.__mugenStartEngine([]);
 })();

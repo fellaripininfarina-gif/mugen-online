@@ -9,6 +9,7 @@ package main
 // memoria del runtime de Go y pausas del recolector.
 
 import (
+	"encoding/json"
 	"runtime"
 	"syscall/js"
 	"time"
@@ -105,7 +106,9 @@ func perfReport(now uint64) {
 		e := js.Global().Get("Object").New()
 		e.Set("p", i+1)
 		e.Set("id", charTierID(c.gi().def))
-		e.Set("tier", c.gi().tier)
+		e.Set("tier", c.gi().tierSt.cur)
+		e.Set("tierBase", c.gi().tierSt.base)
+		e.Set("formLevel", c.gi().tierSt.level)
 		e.Set("life", c.life)
 		e.Set("lifeMax", c.lifeMax)
 		e.Set("attack", c.attackTrigger())
@@ -121,10 +124,40 @@ func perfReport(now uint64) {
 		pl.Call("push", e)
 	}
 	o.Set("players", pl)
+	if b, err := json.Marshal(tierFormLog); err == nil {
+		o.Set("formas", string(b))
+	}
 	perf.netWaits = 0
 	js.Global().Set("__mugenPerfGo", o)
 	perf.lastGC, perf.lastPauseNs = ms.NumGC, ms.PauseTotalNs
 	perf.draws, perf.ticks, perf.skips = 0, 0, 0
 	perf.workNs, perf.waitNs, perf.sleepNs, perf.maxWorkNs = 0, 0, 0, 0
 	perf.last = now
+}
+
+// MUGEN-ONLINE: avisa a la página (web/tierhud.js) cuando cambia el tier de alguien.
+// Solo se llama al empezar la pelea/ronda y en cada cambio de forma, no por fotograma.
+func tierHUDNotify() {
+	fn := js.Global().Get("__mugenTierHUD")
+	if !fn.Truthy() {
+		return
+	}
+	arr := js.Global().Get("Array").New()
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		ts := c.gi().tierSt
+		e := js.Global().Get("Object").New()
+		e.Set("p", i+1)
+		e.Set("tier", ts.cur)
+		e.Set("base", ts.base)
+		e.Set("forma", ts.level)
+		e.Set("vida", c.lifeMax)
+		e.Set("ataque", c.gi().attackBase)
+		e.Set("defensa", c.gi().defenceBase)
+		arr.Call("push", e)
+	}
+	fn.Invoke(arr)
 }
