@@ -81,12 +81,33 @@ if [[ -d "$ROOT/content" ]]; then
 	cp -al "$ROOT/content/." "$STAGE/"
 	if [[ "${MUGEN_NO_OPTIMIZE:-0}" != "1" ]]; then
 		command -v ffmpeg >/dev/null || echo "aviso: sin ffmpeg los sonidos quedan en WAV"
+		# Caché: un personaje ya optimizado no se vuelve a procesar mientras no cambien
+		# sus archivos (blobs de git) ni optimize_char.py. CI la guarda con actions/cache.
+		OPTCACHE="${MUGEN_OPTCACHE:-$ROOT/build/.optcache}"
+		mkdir -p "$OPTCACHE"
+		OPT_HASH="$(sha256sum "$ROOT/build/optimize_char.py" | cut -c1-16)"
 		for cdir in "$STAGE"/chars/*/; do
 			if compgen -G "$cdir*.def" >/dev/null; then
-				echo "==> optimizando $(basename "$cdir")"
-				python3 "$ROOT/build/optimize_char.py" "${cdir%/}"
+				name="$(basename "$cdir")"
+				key="$( { echo "$OPT_HASH"; git -C "$ROOT" ls-files -s "content/chars/$name" 2>/dev/null || find "$ROOT/content/chars/$name" -type f -exec sha256sum {} +; } | sha256sum | cut -c1-16)"
+				hit="$OPTCACHE/$name/$key"
+				if [[ -f "$hit/.ok" ]]; then
+					rm -rf "${cdir%/}"; mkdir -p "${cdir%/}"
+					cp -a "$hit/." "${cdir%/}/"; rm -f "${cdir%/}/.ok"
+					mv "${cdir%/}/_informe.txt" "$STAGE/chars/$name.optimizacion.txt" 2>/dev/null || true
+					echo "==> $name: optimizado desde la caché ($key)"
+				else
+					echo "==> optimizando $name"
+					python3 "$ROOT/build/optimize_char.py" "${cdir%/}"
+					rm -rf "$OPTCACHE/$name"; mkdir -p "$hit"
+					(cd "${cdir%/}" && find . -type f ! -name '*.part-[0-9][0-9]' ! -name '*.sha256' -exec cp --parents {} "$hit/" \;)
+					cp "$STAGE/chars/$name.optimizacion.txt" "$hit/_informe.txt" 2>/dev/null || true
+					touch "$hit/.ok"
+				fi
 			fi
 		done
+		# quitar de la caché personajes que ya no existen
+		for c in "$OPTCACHE"/*/; do [[ -d "$c" && ! -d "$STAGE/chars/$(basename "$c")" ]] && rm -rf "$c"; done
 	fi
 	overlay_dirs=()
 	for d in "$STAGE"/*/; do

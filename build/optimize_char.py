@@ -17,7 +17,8 @@ Reescribe en esa carpeta (nunca en content/):
     el motor lo decodifica al cargar (engine/src/sound.go, oggToWav).
 Escribe un informe en <carpeta>/../<id>.optimizacion.txt.
 """
-import io, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+import io, multiprocessing, os, pathlib, re, shutil, struct, subprocess, sys, tempfile, zlib
+from concurrent.futures import ThreadPoolExecutor
 
 try:
     import numpy as np
@@ -166,17 +167,27 @@ def rewrite_sff(path, keep_spr):
         if p[5]:
             src = data[lofs + p[4]: lofs + p[4] + p[5]]
             p[4] = len(ldata); ldata += src
+    # Recompresión PNG8 sin pérdida en paralelo (un proceso por núcleo)
+    pngs = {}
+    for k in order:
+        s = sp[k]
+        if s[10] and s[7] == 10 and s[10] > 4:
+            base = tofs if s[12] & 1 else lofs
+            pngs[k] = data[base + s[9] + 4: base + s[9] + s[10]]  # 4 bytes de tamaño + PNG
+    if pngs and np is not None:
+        with multiprocessing.Pool() as pool:
+            done = dict(zip(pngs, pool.map(recompress_png, pngs.values(), chunksize=16)))
+    else:
+        done = {}
     new_sp = []
     for k in order:
         s = list(sp[k])
         if s[10]:
             base = tofs if s[12] & 1 else lofs
             src = data[base + s[9]: base + s[9] + s[10]]
-            if s[7] == 10 and len(src) > 4:  # PNG8: 4 bytes de tamaño + PNG
-                newpng = recompress_png(src[4:])
-                if newpng:
-                    src = src[:4] + newpng
-                    s[10] = len(src)
+            if done.get(k):
+                src = src[:4] + done[k]
+                s[10] = len(src)
             buf = tdata if s[12] & 1 else ldata
             s[9] = len(buf); buf += src
         else:
@@ -217,18 +228,20 @@ def rewrite_snd(path):
         if not nxt or nxt >= len(d):
             break
         sub = nxt
-    conv = 0
     with tempfile.TemporaryDirectory() as td:
-        out_items = []
-        for i, (g, n, w) in enumerate(items):
-            new = w
+        def one(arg):  # ffmpeg corre en su propio proceso: hilos alcanzan para paralelizar
+            i, (g, n, w) = arg
             if w[:4] == b"RIFF":
                 src, dst = pathlib.Path(td, f"{i}.wav"), pathlib.Path(td, f"{i}.ogg")
                 src.write_bytes(w)
                 r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-c:a", "libvorbis", "-q:a", OGG_QUALITY, str(dst)], capture_output=True)
                 if r.returncode == 0 and dst.exists() and dst.stat().st_size < len(w):
-                    new = dst.read_bytes(); conv += 1
-            out_items.append((g, n, new))
+                    return (g, n, dst.read_bytes()), 1
+            return (g, n, w), 0
+        with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
+            res = list(ex.map(one, enumerate(items)))
+        out_items = [r[0] for r in res]
+        conv = sum(r[1] for r in res)
     out = bytearray(b"ElecbyteSnd\x00" + ver + struct.pack("<II", len(out_items), 512))
     out += bytes(512 - len(out))
     for i, (g, n, w) in enumerate(out_items):
