@@ -1127,7 +1127,8 @@ function main.f_commandLine()
 			print(getSessionWarning())
 			os.exit()
 		end
-		main.f_clearShuffleTables()
+		-- MUGEN-ONLINE: en partida rápida por línea de comandos esta función todavía no está definida
+		if main.f_clearShuffleTables then main.f_clearShuffleTables() end
 		refresh()
 	end
 	table.insert(t_params, 'pausemenu=' .. tostring(main.pauseMenu))
