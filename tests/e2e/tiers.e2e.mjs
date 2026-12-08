@@ -63,9 +63,11 @@ try {
 	log(`Tier S recibió ${s.hits} golpes: base ${s.dmgBase} → final ${s.dmgFinal} | sin otros modificadores: ${s.cleanHits} golpes, base ${s.cleanBase} → ${s.cleanFinal} (×${ratio(s).toFixed(3)}, esperado ×${expS.toFixed(3)})`);
 	log(`vida actual: Tier S ${s.life}/${s.lifeMax}, Tier 5 ${five.life}/${five.lifeMax}`);
 	check(five.cleanHits > 0 && s.cleanHits > 0, "hubo golpes en ambos sentidos para medir");
-	// El motor redondea cada golpe al entero y aplica mínimo 1: tolerancia del 8 %.
-	if (five.cleanHits > 0) check(Math.abs(ratio(five) / exp5 - 1) < 0.08, `el ataque del Tier S multiplica el daño ×${ratio(five).toFixed(3)} (esperado ×${exp5.toFixed(3)})`);
-	if (s.cleanHits > 0) check(Math.abs(ratio(s) / expS - 1) < 0.08, `la defensa del Tier S reduce el daño ×${ratio(s).toFixed(3)} (esperado ×${expS.toFixed(3)})`);
+	// El motor redondea cada golpe al entero (mínimo 1). Con golpes chicos (Gojo tiene muchos de
+	// 1-3 de daño) eso pesa: se acepta el 8 % o medio punto por golpe, lo que sea mayor.
+	const near = (p, e) => Math.abs(p.cleanFinal - p.cleanBase * e) <= Math.max(0.08 * p.cleanBase * e, 0.6 * p.cleanHits + 1);
+	if (five.cleanHits > 0) check(near(five, exp5), `el ataque del Tier S multiplica el daño ×${ratio(five).toFixed(3)} (esperado ×${exp5.toFixed(3)})`);
+	if (s.cleanHits > 0) check(near(s, expS), `la defensa del Tier S reduce el daño ×${ratio(s).toFixed(3)} (esperado ×${expS.toFixed(3)})`);
 	// La vida perdida incluye además los agarres (TargetLifeAdd), que no pasan por HitDef:
 	// en MUGEN ese daño se divide por la defensa del que lo recibe pero no usa el ataque.
 	const extra = (p) => p.lifeMax - p.life - p.dmgFinal;

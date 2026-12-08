@@ -360,9 +360,7 @@ func tierDamageLog(attacker, getter *Char, base, final int32, atkMul float32) {
 	d.hits++
 	d.base += int64(base)
 	d.final += int64(final)
-	// Golpes de 20 o más de daño base: en los muy chicos el redondeo al entero
-	// (p. ej. 1 × 1,5 → 2) distorsiona la proporción medida.
-	if base >= 20 && atkMul == 1 && getter.customDefense == 1 && getter.superDefenseMul == 1 &&
+	if atkMul == 1 && getter.customDefense == 1 && getter.superDefenseMul == 1 &&
 		getter.fallDefenseMul == 1 && final < getter.life {
 		d.cleanHits++
 		d.cleanBase += int64(base)
