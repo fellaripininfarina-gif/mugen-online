@@ -23,7 +23,7 @@ port/     Notas técnicas del port web original
 ## Compilar y publicar
 
 Cada push a `main` compila el motor a WebAssembly en GitHub Actions, arma el sitio y lo
-publica en la rama `gh-pages`. El sitio también queda como artifact descargable.
+publica en **Firebase Hosting** (ver `firebase.json`). El sitio también queda como artifact descargable.
 
 Local: `bash build/wasm.sh` y luego `node web/dev-server.mjs 8080`.
 
@@ -31,8 +31,8 @@ Local: `bash build/wasm.sh` y luego `node web/dev-server.mjs 8080`.
 
 | Etapa | Estado |
 |---|---|
-| Motor en navegador, menú y pelea local | 🟡 Integrado, falta verificar el primer build |
-| Hosting con link público | ⏳ Pendiente de definir (ver docs/ANALISIS-TECNICO.md) |
+| Motor en navegador, menú y pelea local | ✅ Verificado en Chrome (build 203a5bb) |
+| Hosting con link público | 🟡 Firebase Hosting, falta conectar el proyecto |
 | Primer personaje MUGEN | ⏳ Esperando paquete |
 | Online 1vs1 (WebRTC + rollback) | ⏳ Diseñado (docs/ARQUITECTURA-ONLINE-WEB.md) |
 | Online 2vs2 con 4 navegadores | ⏳ Diseñado |
