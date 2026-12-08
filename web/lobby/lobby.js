@@ -9,11 +9,13 @@ const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-auth.js`),
 	import(`${SDK}/firebase-database.js`),
 ]);
-const { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, setPersistence, browserLocalPersistence, inMemoryPersistence } = A;
+const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, setPersistence, browserLocalPersistence, inMemoryPersistence } = A;
 const { getDatabase, ref, get, set, update, remove, onValue, onChildAdded, onDisconnect, serverTimestamp, push, child } = D;
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+// ?invitado=1: sesión temporal independiente (para probar 2 jugadores en una misma PC)
+const TEMP_SESSION = new URLSearchParams(location.search).has("invitado");
+const auth = TEMP_SESSION ? initializeAuth(app, { persistence: inMemoryPersistence }) : getAuth(app);
 const db = getDatabase(app);
 const $root = document.getElementById("lobby-root");
 
@@ -67,9 +69,7 @@ async function init() {
 	try { S.version = (await (await fetch("version.txt", { cache: "no-store" })).text()).trim() || "dev"; } catch { /* local */ }
 	try { S.roster = await (await fetch("roster.json", { cache: "no-store" })).json(); } catch { S.roster = { chars: [{ id: "kfm", name: "Kung Fu Man" }], stages: ["stages/stage0-720.def"] }; }
 	onValue(ref(db, ".info/serverTimeOffset"), (s) => { S.serverOffset = s.val() || 0; });
-	// ?invitado=1: sesión temporal independiente (para probar 2 jugadores en una misma PC)
-	const temp = new URLSearchParams(location.search).has("invitado");
-	await setPersistence(auth, temp ? inMemoryPersistence : browserLocalPersistence).catch(() => {});
+	if (!TEMP_SESSION) await setPersistence(auth, browserLocalPersistence).catch(() => {});
 	onAuthStateChanged(auth, async (user) => {
 		if (!user) { await signInAnonymously(auth).catch((e) => { S.error = humanError(e); render(); }); return; }
 		S.uid = user.uid; S.user = user;
