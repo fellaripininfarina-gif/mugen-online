@@ -181,3 +181,6 @@ func (c *webConn) SetReadDeadline(t time.Time) error {
 	return nil
 }
 func (c *webConn) SetWriteDeadline(time.Time) error { return nil }
+
+// loadingYield cede al loop de eventos del navegador (ver loading() en script.go).
+func loadingYield() { time.Sleep(2 * time.Millisecond) }

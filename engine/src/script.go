@@ -4384,7 +4384,14 @@ func systemScriptInit(l *lua.LState) {
 		@function loading
 		@treturn boolean loading `true` if the loader is in `LS_Loading` state.
 		function loading() end*/
-		l.Push(lua.LBool(sys.loader.state == LS_Loading))
+		busy := sys.loader.state == LS_Loading
+		if busy {
+			// MUGEN-ONLINE: en wasm no hay preemption; un "while loading() do end" en Lua
+			// nunca devolvería el control al navegador y el cargador (que baja archivos
+			// por HTTP) no avanzaría. Ceder un instante lo evita.
+			loadingYield()
+		}
+		l.Push(lua.LBool(busy))
 		return 1
 	})
 	luaRegister(l, "loadIni", func(l *lua.LState) int {

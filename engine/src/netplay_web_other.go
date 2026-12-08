@@ -11,3 +11,5 @@ import (
 func webNetAvailable() bool { return false }
 
 func webNetDial() (net.Conn, error) { return nil, errors.New("web netplay no disponible") }
+
+func loadingYield() {}
