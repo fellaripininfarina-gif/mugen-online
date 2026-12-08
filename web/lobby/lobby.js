@@ -407,9 +407,13 @@ function render() {
 	if ($root.classList.contains("gone")) return;
 	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
-	const val = focus && document.activeElement.value;
+	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
+	const vals = {};
+	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
+	if (S._screenDrawn !== S.screen) { for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
 	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${v()}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
-	if (focus) { const el = document.getElementById(focus); if (el) { el.focus(); if (val != null && "value" in el) el.value = val; } }
+	for (const [k, v] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = v; }
+	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
 }
 
 function topbar() {
@@ -564,10 +568,10 @@ $root.addEventListener("click", (e) => {
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
 	const id = b.dataset.id;
 	const acts = {
-		"save-profile": () => guard(async () => { const name = document.getElementById("pf-name").value; await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = S.roomId ? "lobby" : "menu"; if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await joinByCode(c); } }),
+		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = S.roomId ? "lobby" : "menu"; if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await joinByCode(c); } }); },
 		"play-local": playLocal,
 		create: () => guard(() => createRoom(b.dataset.mode)),
-		join: () => guard(() => joinByCode(document.getElementById("join-code").value)),
+		join: () => { const v = document.getElementById("join-code").value; guard(() => joinByCode(v)); },
 		leave: () => guard(leaveRoom),
 		ready: () => guard(() => setReady(!me().ready)),
 		mode: () => guard(() => setMode(b.dataset.mode)),
@@ -578,7 +582,7 @@ $root.addEventListener("click", (e) => {
 		pick: () => guard(() => pick(id)),
 		fight: () => guard(toFight),
 		"back-lobby": () => guard(backToLobby),
-		"friend-add": () => guard(async () => { await sendRequest(document.getElementById("friend-code").value); document.getElementById("friend-code").value = ""; }),
+		"friend-add": () => { const v = document.getElementById("friend-code").value; guard(async () => { await sendRequest(v); const el = document.getElementById("friend-code"); if (el) el.value = ""; }); },
 		"req-accept": () => guard(() => acceptRequest(id)),
 		"req-reject": () => guard(() => rejectRequest(id)),
 		"friend-remove": () => guard(() => removeFriend(id)),
