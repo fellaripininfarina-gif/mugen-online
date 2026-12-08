@@ -74,12 +74,26 @@ rm -f "$ROOT/web/content.zip"
 (cd "$ROOT/engine" && zip -q -r "$ROOT/web/content.zip" data external font \
 	-x '*.git*' -x '*.spv' -x 'external/icons/*.ico' -x 'external/icons/icon-src/*')
 if [[ -d "$ROOT/content" ]]; then
+	# MUGEN-ONLINE: copia de trabajo (enlaces duros) donde build/optimize_char.py
+	# achica cada personaje para la descarga web; content/ no se modifica.
+	STAGE="$ROOT/build/.stage"
+	rm -rf "$STAGE"; mkdir -p "$STAGE"
+	cp -al "$ROOT/content/." "$STAGE/"
+	if [[ "${MUGEN_NO_OPTIMIZE:-0}" != "1" ]]; then
+		command -v ffmpeg >/dev/null || echo "aviso: sin ffmpeg los sonidos quedan en WAV"
+		for cdir in "$STAGE"/chars/*/; do
+			if compgen -G "$cdir*.def" >/dev/null; then
+				echo "==> optimizando $(basename "$cdir")"
+				python3 "$ROOT/build/optimize_char.py" "${cdir%/}"
+			fi
+		done
+	fi
 	overlay_dirs=()
-	for d in "$ROOT/content"/*/; do
+	for d in "$STAGE"/*/; do
 		[[ -d "$d" ]] && overlay_dirs+=("$(basename "$d")")
 	done
 	if [[ ${#overlay_dirs[@]} -gt 0 ]]; then
-		(cd "$ROOT/content" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md' -x '*.part-[0-9][0-9]' -x '*.sha256')
+		(cd "$STAGE" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md' -x '*.part-[0-9][0-9]' -x '*.sha256' -x '*.optimizacion.txt')
 	fi
 fi
 echo "==> done: $(du -h "$ROOT/web/content.zip" | cut -f1) content.zip"

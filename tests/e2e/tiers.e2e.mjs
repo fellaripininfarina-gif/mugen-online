@@ -74,6 +74,8 @@ try {
 	// ser menor que el daño registrado: queda como dato, no como condición.
 	check(s.life <= s.lifeMax && five.life <= five.lifeMax, "la vida nunca supera la vida máxima del tier");
 	check(!m.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), "sin errores en la página");
+	const sndErr = m.logs.filter((l) => /can't be read|is corrupted|Unrecognized S(FF|ND)/i.test(l));
+	check(sndErr.length === 0, `sprites y sonidos optimizados cargan sin errores${sndErr.length ? ": " + sndErr.slice(0, 3).join(" | ") : ""}`);
 	await m.close();
 
 	// ---------- 2vs2 local con S, 1, 2, 3 ----------

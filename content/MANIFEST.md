@@ -307,3 +307,6 @@ original hand-drawn characters self-published on GitHub by their author
   con su `spr.sff.sha256`; `build/wasm.sh` lo reensambla y verifica antes de empaquetar.
 - Mecánicas originales que se respetan: Awakening Stardust (helper 99100, ~33 s, regenera vida),
   y `DefenceMulSet .7` en simul (2vs2), que hace que reciba ~1,43× daño en 2vs2.
+- Descarga web optimizada por `build/optimize_char.py` al empaquetar (los originales no cambian):
+  quita 1455 sprites de 110 animaciones que nada del personaje usa (181 → 71,5 MB; los sprites
+  que quedan son idénticos byte a byte) y pasa los 534 sonidos a Ogg Vorbis q6 (40 → 8,5 MB).
