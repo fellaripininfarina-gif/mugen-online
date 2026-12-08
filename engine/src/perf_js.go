@@ -81,6 +81,10 @@ func allocSnapshot() map[string]int64 {
 }
 
 func init() {
+	// Muestreo de asignaciones más fino sólo en modo diagnóstico (?perf=1).
+	if js.Global().Get("location").Get("search").String() != "" && strings.Contains(js.Global().Get("location").Get("search").String(), "perf") {
+		runtime.MemProfileRate = 64 * 1024
+	}
 	js.Global().Set("__mugenAllocs", js.FuncOf(func(this js.Value, args []js.Value) interface{} {
 		cur := allocSnapshot()
 		type kv struct {

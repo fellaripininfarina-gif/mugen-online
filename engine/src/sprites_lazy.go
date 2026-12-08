@@ -63,6 +63,10 @@ func lazyDecodeTimed(s *Sprite) time.Duration {
 	return d
 }
 
+// Más que esto (estimado) no entra en el hueco libre típico de un fotograma a 60 Hz:
+// se decodifica por partes.
+const lazyBigCost = 6 * time.Millisecond
+
 // lazyWaiting dice si quedan sprites por preparar en segundo plano.
 func lazyWaiting() bool { return len(lazyPending) > 0 || len(lazyBig) > 0 || lazyInc.s != nil }
 
@@ -168,7 +172,7 @@ func warmLazySprites(budget time.Duration) {
 			continue
 		}
 		est := lazyEstimate(s)
-		if est > budget {
+		if est > lazyBigCost {
 			lazyBig = append(lazyBig, pop(&lazyPending))
 			continue
 		}
