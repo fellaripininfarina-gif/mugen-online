@@ -1,0 +1,46 @@
+# Medición de rendimiento de una pelea sobre el sitio publicado (FPS, trabajo del motor
+# y perfil de CPU, normal y con la CPU 4× más lenta). Se lanza a mano:
+#   gh workflow run perf.yml [-f partida=Roger,GojoShinjuku]
+name: Medir rendimiento
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Sitio a medir
+        default: https://mugen-online.pages.dev
+      partida:
+        description: Personajes (P1,P2)
+        default: Roger,GojoShinjuku
+
+permissions:
+  contents: read
+
+jobs:
+  perf:
+    name: Rendimiento de una pelea
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Medir
+        working-directory: tests/e2e
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          PARTIDA: ${{ inputs.partida }}
+        run: node perf.e2e.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf
+          path: tests/e2e/shots/
