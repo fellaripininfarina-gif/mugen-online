@@ -729,10 +729,14 @@
 	// al leer, así que una entrada dañada se descarta y se vuelve a bajar.
 	const PCACHE = "mugen-archivos-v1";
 	const pkey = (l) => "/__mugen/archivo/" + (l.crc >>> 0).toString(16) + "-" + l.size;
+	// Desactivada: split-fetch.js ya guarda las piezas descargadas (sin duplicar
+	// espacio en disco). Se borra la caché vieja de esta capa si existía.
 	let pcacheP = null;
 	function pcache() {
-		if (!pcacheP) pcacheP = (globalThis.caches && globalThis.isSecureContext !== false)
-			? caches.open(PCACHE).catch(() => null) : Promise.resolve(null);
+		if (!pcacheP) {
+			pcacheP = Promise.resolve(null);
+			if (globalThis.caches) caches.delete(PCACHE).catch(() => {});
+		}
 		return pcacheP;
 	}
 	async function pcacheGet(l) {

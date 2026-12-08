@@ -76,29 +76,15 @@ window.__ikemenBootLog = [];
 			return pChars.get(k);
 		})));
 	}
-	// Motor: bytes guardados en la caché del navegador (clave = sha256 del build) y
-	// compilados una sola vez, mientras se descarga el resto.
-	const WCACHE = "mugen-motor-v1";
+	// Motor: sus piezas quedan guardadas en la caché del navegador (split-fetch.js);
+	// se compila una sola vez, mientras se descarga el resto.
 	async function wasmBytesResponse() {
 		await ensureIndex();
+		if (globalThis.caches) caches.delete("mugen-motor-v1").catch(() => {}); // caché de una versión anterior
 		const m = globalThis.__mugenSplit && globalThis.__mugenSplit.manifests.get("ikemen.wasm");
-		const key = m && m.sha256 ? "/__mugen/motor/" + m.sha256 : null;
-		let c = null;
-		try { if (key && globalThis.caches) c = await caches.open(WCACHE); } catch (e) { c = null; }
-		if (c) {
-			const hit = await c.match(key).catch(() => null);
-			if (hit) { console.log("motor: desde la caché del navegador"); return hit; }
-		}
-		// con Range, split-fetch baja las piezas en paralelo
 		const resp = await (globalThis.__mugenFetch || fetch)("ikemen.wasm", m ? { headers: { Range: "bytes=0-" } } : undefined);
 		if (!resp.ok) throw new Error("ikemen.wasm: HTTP " + resp.status);
-		const buf = await resp.arrayBuffer();
-		if (c) {
-			c.put(key, new Response(buf.slice(0), { headers: { "Content-Type": "application/wasm" } }))
-				.then(async () => { for (const r of await c.keys()) if (new URL(r.url).pathname !== key) await c.delete(r); })
-				.catch(() => {});
-		}
-		return new Response(buf, { headers: { "Content-Type": "application/wasm" } });
+		return new Response(await resp.arrayBuffer(), { headers: { "Content-Type": "application/wasm" } });
 	}
 	function ensureWasm() {
 		if (!pWasm) pWasm = (async () => {
@@ -137,9 +123,9 @@ window.__ikemenBootLog = [];
 		setStatus("Downloading core data…");
 		await Promise.all([ensureCore(), ensurePaths(charPrefixes(chars, stage))]);
 		const st = globalThis.__fsLazyStats;
-		if (st) console.log("fs: boot prefetch done, " + st.hydrated + "/" + st.files + " files hydrated (" + fmtMB(st.hydratedBytes) + " of " + fmtMB(st.bytes) + "), desde la caché del navegador: " + st.fromCache + " (" + fmtMB(st.fromCacheBytes || 0) + ")");
+		const sp = (globalThis.__mugenSplit && globalThis.__mugenSplit.stats) || {};
+		if (st) console.log("fs: boot prefetch done, " + st.hydrated + "/" + st.files + " files hydrated (" + fmtMB(st.hydratedBytes) + " of " + fmtMB(st.bytes) + "), piezas descargadas: " + (sp.piezas || 0) + " (" + fmtMB(sp.bytesRed || 0) + "), desde la caché del navegador: " + (sp.desdeCache || 0) + " (" + fmtMB(sp.bytesCache || 0) + ")");
 		const mode = lazyMode ? "lazy" : "eager";
-		setTimeout(() => { if (globalThis.__mugenPruneCache) globalThis.__mugenPruneCache(); }, 120000);
 		setProgress(1);
 
 		// User-supplied game overlay (loader.js): mounts a zip stored in

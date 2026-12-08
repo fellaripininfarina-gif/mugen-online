@@ -93,7 +93,8 @@ try {
 		const pre = r.logs.find((l) => l.startsWith("fs: boot prefetch done")) || "";
 		const desdeCache = Number((/desde la caché del navegador: (\d+)/.exec(pre) || [])[1] || 0);
 		check(desdeCache > 0, `la segunda carga usa la caché del navegador (${desdeCache} archivos)`);
-		check(r.logs.some((l) => /motor: desde la caché del navegador/.test(l)), "el motor sale de la caché del navegador");
+		const bajadas = Number((/piezas descargadas: (\d+)/.exec(pre) || [])[1] || 0);
+		log(`Roger-vs-Gojo: ${bajadas} piezas nuevas (Roger), ${desdeCache} desde la caché (motor, datos y Gojo)`);
 		let rp = await r.players();
 		expectStats(rp[0], "3");
 		expectStats(rp[1], "S");

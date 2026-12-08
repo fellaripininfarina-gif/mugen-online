@@ -71,8 +71,8 @@ echo "==> packaging web/content.zip"
 rm -f "$ROOT/web/content.zip"
 # exclusions: Vulkan-only shader binaries (no Vulkan on WebGL2), Windows .ico
 # files and icon sources (config only references the IkemenCylia_*.png icons)
-(cd "$ROOT/engine" && zip -q -r "$ROOT/web/content.zip" data external font \
-	-x '*.git*' -x '*.spv' -x 'external/icons/*.ico' -x 'external/icons/icon-src/*')
+# (build/make_zip.py arma el zip al final: determinista, ver más abajo)
+ZIP_ROOTS=("$ROOT/engine:data,external,font")
 if [[ -d "$ROOT/content" ]]; then
 	# MUGEN-ONLINE: copia de trabajo (enlaces duros) donde build/optimize_char.py
 	# achica cada personaje para la descarga web; content/ no se modifica.
@@ -114,9 +114,10 @@ if [[ -d "$ROOT/content" ]]; then
 		[[ -d "$d" ]] && overlay_dirs+=("$(basename "$d")")
 	done
 	if [[ ${#overlay_dirs[@]} -gt 0 ]]; then
-		(cd "$STAGE" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md' -x '*.part-[0-9][0-9]' -x '*.sha256' -x '*.optimizacion.txt')
+		ZIP_ROOTS+=("$STAGE:$(IFS=,; echo "${overlay_dirs[*]}")")
 	fi
 fi
+python3 "$ROOT/build/make_zip.py" "$ROOT/web/content.zip" "${ZIP_ROOTS[@]}"
 echo "==> done: $(du -h "$ROOT/web/content.zip" | cut -f1) content.zip"
 
 # 4. build stamp: lets the running page tell which deploy it is and offer
@@ -128,22 +129,26 @@ echo "==> stamped web/version.txt: $STAMP"
 # 5. roster.json para el lobby (selección de personaje sincronizada)
 python3 "$ROOT/build/roster.py"
 
-# 6. MUGEN-ONLINE: Cloudflare Pages acepta archivos de hasta 25 MiB. content.zip e
-#    ikemen.wasm se cortan en piezas de 20 MiB (<nombre>.000, .001…) con un
-#    <nombre>.parts.json; web/split-fetch.js las une en el navegador.
+# 6. MUGEN-ONLINE: content.zip e ikemen.wasm se sirven en piezas chicas de 4 MiB
+#    con nombre por contenido (<nombre>.<hash>), listadas en <nombre>.parts.json.
+#    web/split-fetch.js baja piezas enteras (sin Range: algunos nodos de Cloudflare
+#    lo ignoran o tardan con archivos grandes) y las guarda en la caché del
+#    navegador; una pieza que no cambió entre publicaciones no se vuelve a bajar.
 python3 - "$ROOT/web" <<'PY'
 import hashlib, json, pathlib, sys
-web = pathlib.Path(sys.argv[1]); PART = 20 * 1024 * 1024
+web = pathlib.Path(sys.argv[1]); PART = 4 * 1024 * 1024
 for name, typ in (("content.zip", "application/zip"), ("ikemen.wasm", "application/wasm")):
     f = web / name
     if not f.exists():
         continue
-    for old in web.glob(name + ".[0-9][0-9][0-9]"):
+    for old in list(web.glob(name + ".[0-9][0-9][0-9]")) + list(web.glob(name + ".p-*")):
         old.unlink()
     data, parts = f.read_bytes(), []
     for i in range(0, len(data), PART):
-        pn = f"{name}.{i // PART:03d}"
-        (web / pn).write_bytes(data[i:i + PART]); parts.append({"name": pn, "size": len(data[i:i + PART])})
+        chunk = data[i:i + PART]
+        h = hashlib.sha256(chunk).hexdigest()
+        pn = f"{name}.p-{h[:20]}"
+        (web / pn).write_bytes(chunk); parts.append({"name": pn, "size": len(chunk), "sha256": h})
     (web / (name + ".parts.json")).write_text(json.dumps({"type": typ, "sha256": hashlib.sha256(data).hexdigest(), "parts": parts}))
     f.unlink()
     print(f"==> {name}: {len(data) / 1e6:.1f} MB en {len(parts)} piezas")
