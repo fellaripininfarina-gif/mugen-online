@@ -5,9 +5,12 @@ package main
 // Cargar un personaje grande (Gojo: ~2700 sprites) decodificaba cada PNG y lo subía
 // a la GPU durante la carga: decenas de segundos y cientos de MB de memoria. En la
 // web, readV2 guarda los datos comprimidos (setLazy) y el sprite se decodifica la
-// primera vez que se dibuja (getTex). Además, al final de cada cuadro se decodifican
-// unos pocos pendientes con un presupuesto de tiempo chico (warmLazySprites), así
-// casi ninguno llega sin preparar a su primer uso y la pelea no se frena.
+// primera vez que se dibuja (getTex). Además se decodifican los pendientes en el
+// tiempo libre entre fotogramas (warmLazySprites, llamado desde requestIdleCallback
+// en system_js.go): nunca dentro del tiempo del fotograma, y sólo los que, según lo
+// que vienen tardando, entran en el hueco que queda hasta el próximo refresco. Así
+// en una máquina lenta (sin tiempo libre) no se pierden fotogramas: esos sprites se
+// preparan cuando aparecen por primera vez.
 //
 // Los sprites son solo imagen: tamaño y desplazamiento se leen del encabezado como
 // antes, así que la lógica del juego (y el netcode) no cambia.
@@ -24,10 +27,44 @@ import (
 // textura desde el bucle de dibujo es seguro.
 var lazySpritesEnabled = runtime.GOOS == "js"
 
-// Presupuesto por cuadro para preparar sprites pendientes en segundo plano.
-const lazyWarmBudget = 2 * time.Millisecond
+var (
+	lazyPending []*Sprite
+	lazyBig     []*Sprite // no entraron en el hueco de un fotograma: esperan uno más largo
+	// Costo medido por píxel (ns), PNG y RLE/LZ5 por separado (media móvil).
+	lazyNsPerPx = [2]float64{25, 6}
+	// Estadísticas para el panel de rendimiento (?perf=1).
+	lazyStats struct {
+		warmN, demandN   int
+		warmNs, demandNs int64
+		maxDemandNs      int64
+	}
+)
 
-var lazyPending []*Sprite
+func lazyKind(s *Sprite) int {
+	if s.lazyFmt == 10 {
+		return 0
+	}
+	return 1
+}
+
+func lazyEstimate(s *Sprite) time.Duration {
+	return time.Duration(lazyNsPerPx[lazyKind(s)] * float64(s.Size[0]) * float64(s.Size[1]))
+}
+
+// lazyDecodeTimed decodifica y actualiza la estimación de costo.
+func lazyDecodeTimed(s *Sprite) time.Duration {
+	k, px := lazyKind(s), float64(s.Size[0])*float64(s.Size[1])
+	t := time.Now()
+	s.decodeLazy()
+	d := time.Since(t)
+	if px >= 256 {
+		lazyNsPerPx[k] = 0.8*lazyNsPerPx[k] + 0.2*float64(d.Nanoseconds())/px
+	}
+	return d
+}
+
+// lazyWaiting dice si quedan sprites por preparar en segundo plano.
+func lazyWaiting() bool { return len(lazyPending) > 0 || len(lazyBig) > 0 }
 
 func (s *Sprite) hasLazy() bool {
 	if s == nil || s.Tex != nil {
@@ -55,7 +92,12 @@ func (s *Sprite) getTex() Texture {
 				s.lazyLink = nil
 			}
 		} else if s.lazyData != nil {
-			s.decodeLazy()
+			d := lazyDecodeTimed(s).Nanoseconds()
+			lazyStats.demandN++
+			lazyStats.demandNs += d
+			if d > lazyStats.maxDemandNs {
+				lazyStats.maxDemandNs = d
+			}
 		}
 	}
 	return s.Tex
@@ -92,26 +134,50 @@ func (s *Sprite) decodeLazy() {
 	s.Tex.SetData(px)
 }
 
-// warmLazySprites prepara sprites pendientes hasta agotar el presupuesto del cuadro.
-func warmLazySprites() {
-	if len(lazyPending) == 0 {
+// warmLazySprites prepara sprites pendientes sin pasarse del presupuesto: antes de
+// cada uno estima cuánto va a tardar; si no entra en lo que queda, se detiene, y si no
+// entra ni en un presupuesto completo lo deja para un hueco más largo (lazyBig).
+func warmLazySprites(budget time.Duration) {
+	if budget <= 0 || !lazyWaiting() {
 		return
 	}
 	start := time.Now()
-	n := 0
-	for len(lazyPending) > 0 {
-		s := lazyPending[len(lazyPending)-1]
-		lazyPending[len(lazyPending)-1] = nil
-		lazyPending = lazyPending[:len(lazyPending)-1]
-		if s.Tex == nil && s.lazyData != nil {
-			s.decodeLazy()
-			n++
-			if n%2 == 0 && time.Since(start) >= lazyWarmBudget {
+	deadline := start.Add(budget)
+	pop := func(l *[]*Sprite) *Sprite {
+		q := *l
+		s := q[len(q)-1]
+		q[len(q)-1] = nil
+		*l = q[:len(q)-1]
+		return s
+	}
+	for _, big := range []bool{true, false} {
+		l := &lazyPending
+		if big {
+			l = &lazyBig
+		}
+		for len(*l) > 0 {
+			s := (*l)[len(*l)-1]
+			if s.Tex != nil || s.lazyData == nil {
+				pop(l)
+				continue
+			}
+			est := lazyEstimate(s)
+			if !big && est > budget {
+				lazyBig = append(lazyBig, pop(l))
+				continue
+			}
+			if time.Now().Add(est).After(deadline) {
 				break
 			}
+			pop(l)
+			lazyStats.warmNs += lazyDecodeTimed(s).Nanoseconds()
+			lazyStats.warmN++
 		}
 	}
 	if len(lazyPending) == 0 {
 		lazyPending = nil
+	}
+	if len(lazyBig) == 0 {
+		lazyBig = nil
 	}
 }

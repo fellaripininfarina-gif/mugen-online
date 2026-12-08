@@ -34,6 +34,10 @@ type Window struct {
 	rafCh chan struct{}
 	rafCb js.Func
 	wdCb  js.Func
+	// MUGEN-ONLINE: preparar sprites diferidos en el tiempo libre entre fotogramas
+	idleCb      js.Func
+	idlePending bool
+	lastRaf     time.Time
 
 	// last time (UnixNano) the smoothed FPS was mirrored to window.__ikemenFPS
 	fpsLastReport uint64
@@ -74,6 +78,7 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 	}
 
 	window.rafCb = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
+		window.lastRaf = time.Now()
 		select {
 		case window.rafCh <- struct{}{}:
 		default:
@@ -87,6 +92,27 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 		select {
 		case window.rafCh <- struct{}{}:
 		default:
+		}
+		return nil
+	})
+
+	// MUGEN-ONLINE: requestIdleCallback da el tiempo que queda hasta el próximo
+	// fotograma (timeRemaining). Sin él (Safari), se estima desde el último
+	// requestAnimationFrame dejando 4 ms de margen.
+	window.idleCb = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
+		window.idlePending = false
+		var budget time.Duration
+		if len(args) > 0 && args[0].Type() == js.TypeObject {
+			budget = time.Duration((args[0].Call("timeRemaining").Float() - 1.5) * float64(time.Millisecond))
+		} else {
+			budget = time.Until(window.lastRaf.Add(16667*time.Microsecond - 4*time.Millisecond))
+		}
+		if budget > 30*time.Millisecond {
+			budget = 30 * time.Millisecond
+		}
+		if budget > 0 {
+			warmLazySprites(budget)
+			glFlush()
 		}
 		return nil
 	})
@@ -192,6 +218,14 @@ func (w *Window) SwapBuffers() {
 	}
 	rafID := js.Global().Call("requestAnimationFrame", w.rafCb)
 	timerID := js.Global().Call("setTimeout", w.wdCb, 250)
+	if !w.idlePending && lazyWaiting() {
+		w.idlePending = true
+		if ric := js.Global().Get("requestIdleCallback"); ric.Truthy() {
+			ric.Invoke(w.idleCb)
+		} else {
+			js.Global().Call("setTimeout", w.idleCb, 0)
+		}
+	}
 	<-w.rafCh
 	js.Global().Call("cancelAnimationFrame", rafID)
 	js.Global().Call("clearTimeout", timerID)

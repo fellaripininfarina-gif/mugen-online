@@ -88,6 +88,12 @@ func perfReport(now uint64) {
 	o.Set("goSysMB", float64(ms.Sys)/1048576)
 	o.Set("gcPerSec", float64(ms.NumGC-perf.lastGC)/sec)
 	o.Set("gcPauseMs", float64(ms.PauseTotalNs-perf.lastPauseNs)/1e6)
+	o.Set("spritesIdlePerSec", float64(lazyStats.warmN)/sec)
+	o.Set("spritesIdleMs", float64(lazyStats.warmNs)/1e6/sec)
+	o.Set("spritesUsoPerSec", float64(lazyStats.demandN)/sec)
+	o.Set("spritesUsoMaxMs", float64(lazyStats.maxDemandNs)/1e6)
+	o.Set("spritesPendientes", len(lazyPending)+len(lazyBig))
+	lazyStats.warmN, lazyStats.demandN, lazyStats.warmNs, lazyStats.demandNs, lazyStats.maxDemandNs = 0, 0, 0, 0, 0
 	o.Set("netWaitsPerSec", float64(perf.netWaits)/sec)
 	o.Set("netDelay", float64(perf.netDelay)/8) // fotogramas de retardo de entrada
 	o.Set("netAhead", perf.netAhead)
