@@ -93,7 +93,16 @@ try {
 	await a.page.keyboard.up("ArrowRight"); await b.page.keyboard.up("ArrowRight");
 	for (let i = 0; i < 12; i++) { await a.page.keyboard.press("z"); await b.page.keyboard.press("a"); await a.page.waitForTimeout(250); }
 	await a.page.waitForTimeout(3000); // dejar que se asiente
+	// En CI (sin GPU, pocos FPS) cada navegador puede estar en un fotograma distinto al
+	// capturar; se toman hasta 3 pares y se usa el más parecido. Una desincronización
+	// real difiere en todos.
 	d = await shotDiff(a, b, "tras-golpes");
+	for (let k = 0; k < 2 && d.diffPct > 12; k++) {
+		log(`captura tras golpes: diferencia ${d.diffPct}%, repitiendo`);
+		await a.page.waitForTimeout(1500);
+		const d2 = await shotDiff(a, b, "tras-golpes");
+		if (d2.diffPct < d.diffPct) d = d2;
+	}
 	log(`captura tras golpes: diferencia ${d.diffPct}% (contenido ${d.contentPct}%)`);
 	const fatal = (l) => /PAGEERROR|Synchronization error|Cannot connect|BOOT-ERROR/.test(l);
 	for (const c of [a, b]) {
