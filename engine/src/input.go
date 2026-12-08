@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-
-	"github.com/veandco/go-sdl2/sdl"
 )
 
 var ModAlt ModifierKey
@@ -18,7 +16,6 @@ type CommandStepKey struct {
 	slash      bool
 	tilde      bool
 	dollar     bool
-	star       bool
 	chargetime int32
 }
 
@@ -94,18 +91,18 @@ func NewShortcutKey(key Key, ctrl, alt, shift bool) *ShortcutKey {
 
 func (sk ShortcutKey) Test(k Key, m ModifierKey) bool {
 	trgtMods := sk.Mod & ModCtrlAltShift
-	var expandCurr sdl.Keymod
-	if (m & sdl.KMOD_GUI) != 0 {
-		expandCurr |= sdl.KMOD_GUI
+	var expandCurr ModifierKey
+	if (m & KModGui) != 0 {
+		expandCurr |= KModGui
 	}
-	if (m & sdl.KMOD_CTRL) != 0 {
-		expandCurr |= sdl.KMOD_CTRL
+	if (m & KModCtrl) != 0 {
+		expandCurr |= KModCtrl
 	}
-	if (m & sdl.KMOD_ALT) != 0 {
-		expandCurr |= sdl.KMOD_ALT
+	if (m & KModAlt) != 0 {
+		expandCurr |= KModAlt
 	}
-	if (m & sdl.KMOD_SHIFT) != 0 {
-		expandCurr |= sdl.KMOD_SHIFT
+	if (m & KModShift) != 0 {
+		expandCurr |= KModShift
 	}
 
 	return k == sk.Key && trgtMods == expandCurr
@@ -114,8 +111,8 @@ func (sk ShortcutKey) Test(k Key, m ModifierKey) bool {
 func OnKeyReleased(key Key, mk ModifierKey) {
 	if key != KeyUnknown {
 		sys.keyState[key] = false
-		// A tap between polls must reach getKey once.
-		if sys.keyInput == key && sys.keyInputFrame != sys.frameCounter {
+		// sys.keyInput is used as an edge-triggered "new key press" signal for Lua (getKey()).
+		if sys.keyInput == key {
 			sys.keyInput = KeyUnknown
 			sys.keyString = ""
 		}
@@ -129,21 +126,20 @@ func OnKeyPressed(key Key, mk ModifierKey) {
 			return
 		}
 		sys.keyState[key] = true
-		sys.keyInput, sys.keyInputFrame = key, sys.frameCounter
-		escPressed := key == KeyEscape && (mk&ModCtrlAlt) == 0
-		sys.esc = sys.esc || escPressed
-		sys.escPending = sys.escPending || (sys.gameRunning && escPressed)
+		sys.keyInput = key
+		sys.esc = sys.esc ||
+			key == KeyEscape && (mk&ModCtrlAlt) == 0
 		for k, v := range sys.shortcutScripts {
-			if !sys.motif.me.active && sys.netConnection == nil && (sys.replayFile == nil || !v.DebugKey) &&
+			if sys.netConnection == nil && (sys.replayFile == nil || !v.DebugKey) &&
 				//(!sys.paused || sys.frameStepFlag || v.Pause) &&
 				(sys.cfg.Debug.AllowDebugKeys || !v.DebugKey) {
 				v.Activate = v.Activate || k.Test(key, mk)
 			}
 		}
 		if key == KeyF12 {
-			sys.isTakingScreenshot = true
+			captureScreen()
 		}
-		if !sys.netplay() && key == StringToKeyLUT[sys.motif.AttractMode.Credits.KeyCode] && sys.credits != -1 {
+		if key == StringToKeyLUT[sys.motif.AttractMode.Credits.KeyCode] && sys.credits != -1 {
 			sys.credits += 1
 			sys.motif.Snd.play(sys.motif.AttractMode.Credits.Snd, 100, 0, 0, 0, 0)
 		}
@@ -427,7 +423,6 @@ func NewCommandKeyRemap() *CommandKeyRemap {
 type InputReader struct {
 	SocdAllow          [4]bool // Up, down, back, forward
 	SocdFirst          [4]bool
-	socdFlipped        bool
 	ButtonAssistBuffer [9]bool
 }
 
@@ -496,12 +491,7 @@ func (ir *InputReader) LocalAnalogInput(in int) [6]int8 {
 
 // Resolve Simultaneous Opposing Cardinal Directions (SOCD)
 // Left and Right are solved in CommandList Input based on B and F outcome
-func (ir *InputReader) SocdResolution(U, D, B, F, flipped bool) (bool, bool, bool, bool) {
-	// Keep the first held direction on the same physical side when the fighter turns.
-	if ir.socdFlipped != flipped {
-		ir.SocdFirst[2], ir.SocdFirst[3] = ir.SocdFirst[3], ir.SocdFirst[2]
-		ir.socdFlipped = flipped
-	}
+func (ir *InputReader) SocdResolution(U, D, B, F bool) (bool, bool, bool, bool) {
 	method := sys.cfg.Input.SOCDResolution
 
 	// Resolve U and D conflicts based on SOCD resolution config
@@ -768,13 +758,9 @@ func (ib *InputBuffer) updateInputTime(U, D, L, R, B, F, a, b, c, x, y, z, s, d,
 // Get the state of any symbol/key combination
 // An attempt was made to cache these states in a map, but computing them every time is already faster than looking up a map
 func (__ *InputBuffer) State(ck CommandStepKey) int32 {
-	// These are usually mutually exclusive, but this makes the code a bit easier to follow
-	dollar := ck.dollar && !ck.star
-	star := !ck.dollar && ck.star
-	simple := !dollar && !star
 
 	// Hold simple directions
-	if !ck.tilde && simple {
+	if !ck.tilde && !ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -853,60 +839,64 @@ func (__ *InputBuffer) State(ck CommandStepKey) int32 {
 		}
 	}
 
-	// Hold star directions
-	if !ck.tilde && star {
-		switch ck.key {
+	// This would be the proper way to do it but it breaks some legacy characters
+	// TODO: Add new symbol with this behavior
+	/*
+		// Hold dollar directions
+		if !ck.tilde && ck.dollar {
+			switch ck.key {
 
-		case CK_U:
-			return __.Ub
+			case CK_U:
+				return __.Ub
 
-		case CK_D:
-			return __.Db
+			case CK_D:
+				return __.Db
 
-		case CK_B:
-			return __.Bb
+			case CK_B:
+				return __.Bb
 
-		case CK_F:
-			return __.Fb
+			case CK_F:
+				return __.Fb
 
-		case CK_L:
-			return __.Lb
+			case CK_L:
+				return __.Lb
 
-		case CK_R:
-			return __.Rb
+			case CK_R:
+				return __.Rb
 
-		// Diagonals aren't normally used with * (or $)
-		// But for consistency, we'll make them similar to cardinals and accept adjacent directions
-		case CK_UB:
-			return Max(__.Ub, __.Bb)
+			// What '$' seems to do in Mugen is ignore conflicting directions
+			// So it also works on diagonals. For instance, $DB is true even if you also press U or F, but DB isn't
+			case CK_UB:
+				return Min(__.Ub, __.Bb)
 
-		case CK_UF:
-			return Max(__.Ub, __.Fb)
+			case CK_UF:
+				return Min(__.Ub, __.Fb)
 
-		case CK_DB:
-			return Max(__.Db, __.Bb)
+			case CK_DB:
+				return Min(__.Db, __.Bb)
 
-		case CK_DF:
-			return Max(__.Db, __.Fb)
+			case CK_DF:
+				return Min(__.Db, __.Fb)
 
-		case CK_UL:
-			return Max(__.Ub, __.Lb)
+			case CK_UL:
+				return Min(__.Ub, __.Lb)
 
-		case CK_UR:
-			return Max(__.Ub, __.Rb)
+			case CK_UR:
+				return Min(__.Ub, __.Rb)
 
-		case CK_DL:
-			return Max(__.Db, __.Lb)
+			case CK_DL:
+				return Min(__.Db, __.Lb)
 
-		case CK_DR:
-			return Max(__.Db, __.Rb)
+			case CK_DR:
+				return Min(__.Db, __.Rb)
 
+			}
 		}
-	}
+	*/
 
 	// Hold dollar directions
 	// The backward compatible way
-	if !ck.tilde && dollar {
+	if !ck.tilde && ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -985,7 +975,7 @@ func (__ *InputBuffer) State(ck CommandStepKey) int32 {
 	}
 
 	// Release simple directions
-	if ck.tilde && simple {
+	if ck.tilde && !ck.dollar {
 		switch ck.key {
 		case CK_U:
 			// If already not held or still held in the previous frame. Prevents for instance UF from trigger ~U
@@ -1093,85 +1083,88 @@ func (__ *InputBuffer) State(ck CommandStepKey) int32 {
 		}
 	}
 
-	// Release star directions
-	if ck.tilde && star {
-		switch ck.key {
-		case CK_U:
-			if __.Ub < 0 || __.Up > 0 {
-				return -__.Ub
-			}
+	// This would be the proper way to do it but it breaks some legacy characters
+	// TODO: Add new symbol with this behavior
+	/*
+		// Release dollar directions
+		if ck.tilde && ck.dollar {
+			switch ck.key {
+			case CK_U:
+				if __.Ub < 0 || __.Up > 0 {
+					return -__.Ub
+				}
 
-		case CK_D:
-			if __.Db < 0 || __.Dp > 0 {
-				return -__.Db
-			}
+			case CK_D:
+				if __.Db < 0 || __.Dp > 0 {
+					return -__.Db
+				}
 
-		case CK_B:
-			if __.Bb < 0 || __.Bp > 0 {
-				return -__.Bb
-			}
+			case CK_B:
+				if __.Bb < 0 || __.Bp > 0 {
+					return -__.Bb
+				}
 
-		case CK_F:
-			if __.Fb < 0 || __.Fp > 0 {
-				return -__.Fb
-			}
+			case CK_F:
+				if __.Fb < 0 || __.Fp > 0 {
+					return -__.Fb
+				}
 
-		case CK_L:
-			if __.Lb < 0 || __.Lp > 0 {
-				return -__.Lb
-			}
+			case CK_L:
+				if __.Lb < 0 || __.Lp > 0 {
+					return -__.Lb
+				}
 
-		case CK_R:
-			if __.Rb < 0 || __.Rp > 0 {
-				return -__.Rb
-			}
+			case CK_R:
+				if __.Rb < 0 || __.Rp > 0 {
+					return -__.Rb
+				}
 
-		// Diagonals trigger if either component is released
-		case CK_UB:
-			if (__.Ub < 0 || __.Up > 0) || (__.Bb < 0 || __.Bp > 0) {
-				return -Max(__.Ub, __.Bb)
-			}
+			case CK_UB:
+				if (__.Ub < 0 || __.Up > 0) && (__.Bb < 0 || __.Bp > 0) {
+					return -Min(__.Ub, __.Bb)
+				}
 
-		case CK_UF:
-			if (__.Ub < 0 || __.Up > 0) || (__.Fb < 0 || __.Fp > 0) {
-				return -Max(__.Ub, __.Fb)
-			}
+			case CK_UF:
+				if (__.Ub < 0 || __.Up > 0) && (__.Fb < 0 || __.Fp > 0) {
+					return -Min(__.Ub, __.Fb)
+				}
 
-		case CK_DB:
-			if (__.Db < 0 || __.Dp > 0) || (__.Bb < 0 || __.Bp > 0) {
-				return -Max(__.Db, __.Bb)
-			}
+			case CK_DB:
+				if (__.Db < 0 || __.Dp > 0) && (__.Bb < 0 || __.Bp > 0) {
+					return -Min(__.Db, __.Bb)
+				}
 
-		case CK_DF:
-			if (__.Db < 0 || __.Dp > 0) || (__.Fb < 0 || __.Fp > 0) {
-				return -Max(__.Db, __.Fb)
-			}
+			case CK_DF:
+				if (__.Db < 0 || __.Dp > 0) && (__.Fb < 0 || __.Fp > 0) {
+					return -Min(__.Db, __.Fb)
+				}
 
-		case CK_UL:
-			if (__.Ub < 0 || __.Up > 0) || (__.Lb < 0 || __.Lp > 0) {
-				return -Max(__.Ub, __.Lb)
-			}
+			case CK_UL:
+				if (__.Ub < 0 || __.Up > 0) && (__.Lb < 0 || __.Lp > 0) {
+					return -Min(__.Ub, __.Lb)
+				}
 
-		case CK_UR:
-			if (__.Ub < 0 || __.Up > 0) || (__.Rb < 0 || __.Rp > 0) {
-				return -Max(__.Ub, __.Rb)
-			}
+			case CK_UR:
+				if (__.Ub < 0 || __.Up > 0) && (__.Rb < 0 || __.Rp > 0) {
+					return -Min(__.Ub, __.Rb)
+				}
 
-		case CK_DL:
-			if (__.Db < 0 || __.Dp > 0) || (__.Lb < 0 || __.Lp > 0) {
-				return -Max(__.Db, __.Lb)
-			}
+			case CK_DL:
+				if (__.Db < 0 || __.Dp > 0) && (__.Lb < 0 || __.Lp > 0) {
+					return -Min(__.Db, __.Lb)
+				}
 
-		case CK_DR:
-			if (__.Db < 0 || __.Dp > 0) || (__.Rb < 0 || __.Rp > 0) {
-				return -Max(__.Db, __.Rb)
+			case CK_DR:
+				if (__.Db < 0 || __.Dp > 0) && (__.Rb < 0 || __.Rp > 0) {
+					return -Min(__.Db, __.Rb)
+				}
 			}
 		}
-	}
+	*/
 
 	// Release dollar directions
 	// The backward compatible way
-	if ck.tilde && dollar {
+	if ck.tilde && ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -1267,7 +1260,7 @@ func (__ *InputBuffer) State(ck CommandStepKey) int32 {
 				if __.Ub < 0 || __.Rb < 0 {
 					return -Min(__.Ub, __.Rb)
 				}
-				return Min(Abs(__.Db), Abs(__.Lb))
+				return Min(Abs(__.Db), Abs(__.Rb))
 			}
 
 		case CK_DL:
@@ -1283,7 +1276,7 @@ func (__ *InputBuffer) State(ck CommandStepKey) int32 {
 				if __.Db < 0 || __.Rb < 0 {
 					return -Min(__.Db, __.Rb)
 				}
-				return Min(Abs(__.Ub), Abs(__.Lb))
+				return Min(Abs(__.Ub), Abs(__.Rb))
 			}
 		}
 
@@ -1383,7 +1376,7 @@ func (__ *InputBuffer) State(ck CommandStepKey) int32 {
 
 	// Special $N (and ~$N) case
 	// This one somehow returns "any change" in Mugen. Since "any neutral" is useless anyway we'll just add support for that
-	if dollar && ck.key == CK_N {
+	if ck.dollar && ck.key == CK_N {
 		return Min(Abs(__.Ub), Abs(__.Db), Abs(__.Bb), Abs(__.Fb), Abs(__.ab), Abs(__.bb), Abs(__.cb), Abs(__.xb), Abs(__.yb), Abs(__.zb), Abs(__.sb), Abs(__.db), Abs(__.wb))
 	}
 
@@ -1402,12 +1395,8 @@ func (ib *InputBuffer) StateCharge(ck CommandStepKey) int32 {
 		return buf
 	}
 
-	dollar := ck.dollar && !ck.star
-	star := !ck.dollar && ck.star
-	simple := !dollar && !star
-
-	// Hold dollar or star directions
-	if !ck.tilde && (dollar || star) {
+	// Hold dollar directions
+	if !ck.tilde && ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -1431,8 +1420,8 @@ func (ib *InputBuffer) StateCharge(ck CommandStepKey) int32 {
 		}
 	}
 
-	// Release dollar or star directions
-	if ck.tilde && (dollar || star) {
+	// Release dollar directions
+	if ck.tilde && ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -1457,7 +1446,8 @@ func (ib *InputBuffer) StateCharge(ck CommandStepKey) int32 {
 	}
 
 	// Hold simple directions
-	if !ck.tilde && simple {
+	// Mugen doesn't use "hold charge" but we could in the future
+	if !ck.tilde && !ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -1536,7 +1526,7 @@ func (ib *InputBuffer) StateCharge(ck CommandStepKey) int32 {
 	}
 
 	// Release simple directions
-	if ck.tilde && simple {
+	if ck.tilde && !ck.dollar {
 		switch ck.key {
 
 		case CK_U:
@@ -1648,86 +1638,9 @@ func (ib *InputBuffer) StateCharge(ck CommandStepKey) int32 {
 		}
 	}
 
-	// Hold star diagonals
-	// We'll make them similar to cardinal directions and also accept adjacent directions
-	if !ck.tilde && star {
-		switch ck.key {
-
-		case CK_UB:
-			return Max(ib.Ub, ib.Bb)
-
-		case CK_UF:
-			return Max(ib.Ub, ib.Fb)
-
-		case CK_DB:
-			return Max(ib.Db, ib.Bb)
-
-		case CK_DF:
-			return Max(ib.Db, ib.Fb)
-
-		case CK_UL:
-			return Max(ib.Ub, ib.Lb)
-
-		case CK_UR:
-			return Max(ib.Ub, ib.Rb)
-
-		case CK_DL:
-			return Max(ib.Db, ib.Lb)
-
-		case CK_DR:
-			return Max(ib.Db, ib.Rb)
-		}
-	}
-
-	// Release star diagonals
-	if ck.tilde && star {
-		switch ck.key {
-
-		case CK_UB:
-			if (ib.Ub < 0 || ib.Up > 0) || (ib.Bb < 0 || ib.Bp > 0) {
-				return Max(ib.Up, ib.Bp)
-			}
-
-		case CK_UF:
-			if (ib.Ub < 0 || ib.Up > 0) || (ib.Fb < 0 || ib.Fp > 0) {
-				return Max(ib.Up, ib.Fp)
-			}
-
-		case CK_DB:
-			if (ib.Db < 0 || ib.Dp > 0) || (ib.Bb < 0 || ib.Bp > 0) {
-				return Max(ib.Dp, ib.Bp)
-			}
-
-		case CK_DF:
-			if (ib.Db < 0 || ib.Dp > 0) || (ib.Fb < 0 || ib.Fp > 0) {
-				return Max(ib.Dp, ib.Fp)
-			}
-
-		case CK_UL:
-			if (ib.Ub < 0 || ib.Up > 0) || (ib.Lb < 0 || ib.Lp > 0) {
-				return Max(ib.Up, ib.Lp)
-			}
-
-		case CK_UR:
-			if (ib.Ub < 0 || ib.Up > 0) || (ib.Rb < 0 || ib.Rp > 0) {
-				return Max(ib.Up, ib.Rp)
-			}
-
-		case CK_DL:
-			if (ib.Db < 0 || ib.Dp > 0) || (ib.Lb < 0 || ib.Lp > 0) {
-				return Max(ib.Dp, ib.Lp)
-			}
-
-		case CK_DR:
-			if (ib.Db < 0 || ib.Dp > 0) || (ib.Rb < 0 || ib.Rp > 0) {
-				return Max(ib.Dp, ib.Rp)
-			}
-		}
-	}
-
-	// Hold dollar diagonals
+	// Hold sign diagonals
 	// These allow conflicts. Not very useful but is consistent with Mugen's "$" symbol
-	if !ck.tilde && dollar {
+	if !ck.tilde && ck.dollar {
 		switch ck.key {
 
 		case CK_UF:
@@ -1756,8 +1669,8 @@ func (ib *InputBuffer) StateCharge(ck CommandStepKey) int32 {
 		}
 	}
 
-	// Release dollar diagonals
-	if ck.tilde && dollar {
+	// Release sign diagonals
+	if ck.tilde && ck.dollar {
 		switch ck.key {
 
 		case CK_UF:
@@ -1959,11 +1872,6 @@ func (ai *AiInput) Buttons() [14]bool {
 
 // AI button jamming
 func (ai *AiInput) Update(level float32) {
-	ai.update(level, Rand)
-}
-
-// The rollback desync test passes its own RNG generator here so it doesn't change the match's RNG.
-func (ai *AiInput) update(level float32, randRange func(int32, int32) int32) {
 	// Not during intros and win poses
 	if sys.intro != 0 {
 		ai.dirt, ai.at, ai.bt, ai.ct = 0, 0, 0, 0
@@ -1979,8 +1887,8 @@ func (ai *AiInput) update(level float32, randRange func(int32, int32) int32) {
 		(*t)--
 		if *t <= 0 {
 			// TODO: Balance AI Scaling
-			if randRange(1, chance) == 1 {
-				*t = randRange(1, time)
+			if Rand(1, chance) == 1 {
+				*t = Rand(1, time)
 				return true
 			}
 			*t = 0
@@ -1990,7 +1898,7 @@ func (ai *AiInput) update(level float32, randRange func(int32, int32) int32) {
 
 	// Pick a random single direction
 	if jam(&ai.dirt) {
-		ai.dir = randRange(0, 7)
+		ai.dir = Rand(0, 7)
 	}
 
 	chance, time = int32((-11.25*level+165)*7), 30
@@ -2191,7 +2099,7 @@ func (c *Command) ReadCommandSymbols(cmdstr string, kr *CommandKeyRemap) (err er
 			}
 
 			// Parse prefix symbols
-			var slash, tilde, dollar, star bool
+			var slash, tilde, dollar bool
 			var chargetime int32
 
 			getChar := func() rune {
@@ -2255,19 +2163,7 @@ func (c *Command) ReadCommandSymbols(cmdstr string, kr *CommandKeyRemap) (err er
 					if dollar {
 						err = Error("Duplicate '$' symbol found")
 					}
-					if star {
-						err = Error("'$' and '*' symbols cannot be used together")
-					}
 					dollar = true
-					nextChar()
-				case '*':
-					if star {
-						err = Error("Duplicate '*' symbol found")
-					}
-					if dollar {
-						err = Error("'$' and '*' symbols cannot be used together")
-					}
-					star = true
 					nextChar()
 				default:
 					goto ParseKey // Break out of prefix loop
@@ -2329,22 +2225,12 @@ func (c *Command) ReadCommandSymbols(cmdstr string, kr *CommandKeyRemap) (err er
 						nextChar()
 					}
 				}
-				cs.keys = append(cs.keys, CommandStepKey{
-					key:        k,
-					slash:      slash,
-					tilde:      tilde,
-					dollar:     dollar,
-					star:       star,
-					chargetime: chargetime,
-				})
+				cs.keys = append(cs.keys, CommandStepKey{key: k, slash: slash, tilde: tilde, dollar: dollar, chargetime: chargetime})
 				nextChar()
 			case 'a', 'b', 'c', 'x', 'y', 'z', 's', 'd', 'w', 'm':
 				// Maybe too restrictive. Will make people blame poor module code on IkemenVersion characters
 				//if dollar {
 				//	err = Error("'$' symbol not supported for buttons")
-				//}
-				//if star {
-				//	err = Error("'*' symbol not supported for buttons")
 				//}
 				// Compile buttons according to remaps
 				var k CommandKey
@@ -2370,14 +2256,7 @@ func (c *Command) ReadCommandSymbols(cmdstr string, kr *CommandKeyRemap) (err er
 				case 'm':
 					k = kr.m
 				}
-				cs.keys = append(cs.keys, CommandStepKey{
-					key:        k,
-					slash:      slash,
-					tilde:      tilde,
-					dollar:     false,
-					star:       false,
-					chargetime: chargetime,
-				})
+				cs.keys = append(cs.keys, CommandStepKey{key: k, slash: slash, tilde: tilde, dollar: false, chargetime: chargetime})
 				nextChar()
 			default:
 				err = Error(fmt.Sprintf("Invalid symbol '%c' found", c0))
@@ -2458,7 +2337,6 @@ func (c *Command) AutoGreaterExpand() {
 						key:    curr.keys[0].key,
 						tilde:  !curr.keys[0].tilde,
 						dollar: curr.keys[0].dollar,
-						star:   curr.keys[0].star,
 					}},
 				},
 				CommandStep{
@@ -2477,10 +2355,10 @@ func (c *Command) AutoGreaterExpand() {
 
 // Regress some Ikemen features that may break legacy characters
 // To keep branching to a minimum, we ought to only fix cases that prevent a move from coming out at all
-func (c *Command) ApplyBackwardCompatibility(charName string) {
+func (c *Command) ApplyBackwardCompatibility(pn int) {
 	// Helper to log any changes
 	doPrint := func(msg string) {
-		fullMsg := fmt.Sprintf("WARNING: Player %s: command '%s' compatibility: ", charName, c.name) + msg
+		fullMsg := fmt.Sprintf("WARNING: Player %s: command '%s' compatibility: ", sys.cgi[pn].name, c.name) + msg
 		// Print to both places because these characters tend to flood the console with other bugs
 		sys.appendToConsole(fullMsg)
 		LogMessage(fullMsg)
@@ -2700,14 +2578,13 @@ func (c *Command) Step(ibuf *InputBuffer, ai, isHelper, hpbuf, pausebuf bool, ex
 	c.completeframe = len(c.completed) > 0 && c.completed[len(c.completed)-1]
 
 	if !c.completeframe {
-		// The AI doesn't need to ignore timers because it already cheats anyway
-		// Ignoring them is a form of cheating that would bypass the "noaicheat" flag
-		//if ai {
-		//	return
-		//}
-
+		// AI ignores timers
+		// TODO: Maybe this isn't necessary since the AI already cheats anyway
+		if ai {
+			return
+		}
 		// If still within allowed overall time, keep going
-		if c.curtime < c.maxtime { // Using <= here would make maxtime of 0 or 1 act the same
+		if c.curtime < c.maxtime { // Using <= makes maxtime of 0 or 1 act the same
 			return
 		}
 	}
@@ -2857,7 +2734,7 @@ func (cl *CommandList) InputUpdate(char *Char, controller int) bool {
 		}
 		//B, F = L, R
 		// Apply SOCD resolution for UI too (same helper used for characters).
-		//U, D, B, F = cl.Buffer.InputReader.SocdResolution(U, D, B, F, false)
+		//U, D, B, F = cl.Buffer.InputReader.SocdResolution(U, D, B, F)
 		//L, R = B, F
 	}
 
@@ -2926,7 +2803,7 @@ func (cl *CommandList) InputUpdate(char *Char, controller int) bool {
 		}
 
 		// Resolve SOCD for U/D and B/F
-		U, D, B, F = cl.Buffer.InputReader.SocdResolution(U, D, B, F, char.fbFlip)
+		U, D, B, F = cl.Buffer.InputReader.SocdResolution(U, D, B, F)
 
 		// Get L and R back from B and F
 		if char.fbFlip {

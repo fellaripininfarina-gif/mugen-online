@@ -6,7 +6,7 @@ As a contributor, here are the guidelines we would like you to follow:
  - [Question or Problem?](#question)
  - [Issues and Bugs](#issue)
  - [Feature Requests](#feature)
- - [Branching and Release Strategy](#branching-strategy)
+ - [Branching Strategy](#branching-strategy)
  - [Code Style Guidelines](#style)
  - [Submission Guidelines](#submit)
  - [PR Message Guidelines](#pr)
@@ -21,49 +21,32 @@ Do not open issues for general support questions as we want to keep GitHub issue
 If you find a bug, you can help us by [submitting an issue](#submit-issue) to our [GitHub Repository][github].
 Even better, you can [submit a Pull Request](#submit-pr) with a fix.
 
-A difference from M.U.G.E.N is not necessarily a bug. Some behavior may intentionally differ rather than reproduce M.U.G.E.N bugs or quirks.
-
 ## <a name="feature"></a> Missing a Feature?
 
-You can *request* a new feature by [starting a discussion][discussions] about it in our GitHub Repository.
+You can *request* a new feature by [starting a discussion](#discussions) about it in our GitHub Repository.
 If you would like to *implement* a new feature, please consider the size of the change in order to determine the right steps to proceed:
 
-* For a **Major Feature**, first open a [discussion][discussions] or bring it up on [our Discord server][discord] and outline your proposal so that it can be discussed.
+* For a **Major Feature**, first open a discussion and outline your proposal so that it can be discussed.
   This process allows us to better coordinate our efforts, prevent duplication of work, and help you to craft the change so that it is successfully accepted into the project.
 
 * **Small Features** can be crafted and directly [submitted as a Pull Request](#submit-pr).
 
-## <a name="branching-strategy"></a> Branching and Release Strategy
+## <a name="branching-strategy"></a> Branching Strategy
 
-- `develop` is the default branch for ongoing development and nightly builds.
-- `release/X.Y` is created from `develop` when `X.Y.0` enters feature freeze. It is kept for the entire `X.Y` release line, while development of the next version continues on `develop`.
-- Version tags such as `v1.0.0-rc.1`, `v1.0.0`, and `v1.0.1` are permanent.
+Our project utilizes a specific branching strategy to ensure a well-organized and stable codebase. Here's an outline of how our branches are structured:
 
-The release process is:
-
-1. Stabilize `release/X.Y` and tag selected commits as `vX.Y.0-rc.1`, `vX.Y.0-rc.2`, and so on.
-2. Tag the approved commit as the stable `vX.Y.0` release.
-3. Keep using the same branch for compatible fixes and tag them as `vX.Y.1`, `vX.Y.2`, and so on.
-
-RCs and patch releases are tags on `release/X.Y`; they do not use separate permanent branches.
-
-Maintainers publish a version by running the `releases` workflow from the matching `release/X.Y` branch and entering its tag. Leaving the tag empty creates a disposable test build from the selected branch; pushes to `develop` update the nightly build.
-
-A fix that affects both lines should normally be merged into `develop` first and then cherry-picked with `git cherry-pick -x` through a PR to `release/X.Y`. Release-only fixes should be forward-ported when they also apply to `develop`. Do not merge the complete branches after they diverge.
-
-A fix that affects both lines should normally be merged into `develop` first. A maintainer then decides whether it should be backported and creates, or asks the original contributor to create, a PR that cherry-picks the fix with `git cherry-pick -x` into `release/X.Y`. Release-only fixes should be forward-ported when they also apply to `develop`. Do not merge the complete branches after they diverge.
-
-Only the latest stable minor release line is normally maintained. Exceptions may be announced by the maintainers.
+- `master`: Represents the most stable version of the code. It's updated only when a new stable release is ready, after merging and tagging the `release` branch with a version number.
+- `develop`: The active development branch where all feature branches are created and merged back into. This branch contains features that will be part of the next release cycle.
+- `release`: Created off the `develop` branch when we're ready for a new release cycle. It's reserved for preparing the release and will only receive bug fixes.
 
 ## <a name="style"></a> Code Style Guidelines
 
 To keep the codebase consistent and accessible to all contributors, please follow these rules:
 
 - **Language:** All source code comments must be written in **English**.  
-- **Clarity:** Write clear, concise comments that explain the intent of the code, not just what it does. Keep them short and plain, usually 1-2 lines.  
+- **Clarity:** Write clear, concise comments that explain the intent of the code, not just what it does.  
 - **Consistency:** Follow existing formatting and naming conventions in the project.  
 - **Simplicity:** Prefer straightforward, readable code over clever but hard-to-understand solutions.  
-- **Scope:** Keep a PR focused on its change. Don't rename, refactor or reformat unrelated code in it.  
 
 Additional style or formatting rules may be introduced over time; please check existing code for guidance when in doubt.
 
@@ -79,8 +62,6 @@ Maintainers may close topics that are out of scope, inactive, duplicated, not re
 ### <a name="submit-issue"></a> Submitting an Issue
 
 Before submitting an issue, please check the issue tracker to see if it has already been reported. Existing reports may also contain useful workarounds.
-
-Please report only **one bug per issue**. Issues containing multiple unrelated bugs may be closed by a maintainer or by a pull request that fixes only one of them.
 
 Test your content with the [nightly development release][nightly] and the [latest release][latest], as the problem may already be fixed. Note that only the most recent release is supported.
 
@@ -100,15 +81,19 @@ Before you submit your Pull Request (PR), please follow these guidelines:
 1. Check [GitHub][pulls] for existing PRs that may be similar to your submission.
 2. Ensure there's an issue that describes your fix or the feature you're adding. Design discussions should happen before starting your work.
 3. [Fork][fork] the Ikemen GO repository.
-4. In your fork, create a branch from the appropriate base branch.
-   - Normal features and fixes target `develop`:
-     ```shell
-     git checkout -b my-branch-name develop
-     ```
-   - Approved backports and release-specific fixes target the applicable release branch:
-     ```shell
-     git checkout -b my-branch-name release/1.0
-     ```
+4. In your fork, create a new git branch from the appropriate base branch.
+- **For features and fixes in the next release cycle**: Branch off from `develop` and merge your changes back into it. These will be included in the next release cycle.
+   ```shell
+   git checkout -b my-branch-name develop
+   ```
+- **For fixes in the current release cycle**: Direct your fixes to the `release` branch, which is strictly for regression fixes and preparations for the current release.
+   ```shell
+   git checkout -b my-branch-name release
+   ```
+- **For stable release updates**: The `master` branch is read-only and updated by github maintainers exclusively for deploying new stable releases.
+   ```shell
+   git checkout -b my-branch-name master
+   ```
 
 5. Make your changes and commit them:
    
@@ -122,29 +107,11 @@ Before you submit your Pull Request (PR), please follow these guidelines:
    git push origin my-branch-name
    ```
 
-7. Submit the PR to the branch from which your work was created.
+7. Submit a PR to the correct base branch on `Ikemen GO` (either `develop` or `release`).
 
-#### Contributor Responsibilities
-
-Regardless of whether a contribution is self-written or AI-assisted, contributors must understand the code they submit and ensure it is testable and maintainable.
-
-Contributors are also expected to help investigate and resolve bugs or regressions introduced by their changes, including those discovered after the PR has been merged. Changes that introduce unresolved bugs or regressions may be reverted to preserve the stability of the codebase.
-
-#### Pull Request Review
+#### Reviewing a Pull Request
 
 All PRs are subject to review by the Ikemen GO dev team, which retains the right to decline any contributions.
-
-##### Documentation
-
-Documentation lives in the [`docs/`][docs] folder, which is published to the [wiki][wiki] automatically when changes land on `develop`.
-
-PRs that add or change user-facing behavior (state controllers, triggers, definition file parameters, Lua API, screenpack/lifebar features, etc.) must update the relevant page(s) under `docs/pages/` in the same PR:
-
-- follow the entry format in [`docs/EDITING.md`][docs-editing];
-- mark newly added features with **`(nightly build only)` directly in the relevant heading**;
-- document new Lua functions from `systemScriptInit()` in `docs/pages/Lua.md`, in alphabetical order.
-
-PRs that touch the compiler, `src/script.go` or the docs are checked for state controllers, parameters and triggers that the engine accepts but `docs/pages/` does not document, and for `systemScriptInit` Lua functions missing from `docs/pages/Lua.md`. Only when something is missing, the `docs-needed` label is added automatically together with a comment listing it, and the PR cannot be merged until it is documented. Maintainers may also add the label by hand for other user-facing changes; the PR then needs changes under `docs/`.
 
 #### Addressing Review Feedback
 
@@ -171,14 +138,13 @@ The expected PR title formatting is:
   │       │
   │       └─⫸ Scope: Scope of changes, e.g.: input|sctrl|trigger etc. Optional, can be skipped.
   │
-  └─⫸ Type: build|chore|docs|feat|fix|other|perf|refactor|style|test
+  └─⫸ Type: build|docs|feat|fix|other|perf|refactor|style|test
 ```
 
 ### <a name="pr-type"> Type
 
 The `<type>` portion of the title must be one of the following:
 - **build**: Changes that affect the build system, external dependencies, CI configuration
-- **chore**: Routine maintenance that does not change engine behavior
 - **docs**: Documentation only changes
 - **feat**: A new feature
 - **fix**: A bug fix
@@ -245,5 +211,3 @@ The content of the commit message body should contain:
 [templates]: https://github.com/ikemen-engine/Ikemen-GO/issues/new/choose
 [website]: https://ikemen-engine.github.io/
 [wiki]: https://github.com/ikemen-engine/Ikemen-GO/wiki
-[docs]: https://github.com/ikemen-engine/Ikemen-GO/tree/develop/docs
-[docs-editing]: https://github.com/ikemen-engine/Ikemen-GO/blob/develop/docs/EDITING.md

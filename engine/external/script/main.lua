@@ -1,9 +1,45 @@
 main = {}
 --;===========================================================
+--; INITIALIZE DATA
+--;===========================================================
+do
+	local RANDOM_IMAX = 2147483647 -- Go IMax / Park-Miller modulus
+	function math.random(min, max)
+		local r = getRandom()
+		-- math.random() -> float in [0, 1)
+		if min == nil then
+			return r / RANDOM_IMAX
+		end
+		-- math.random(max) -> integer in [1, max]
+		if max == nil then
+			max = min
+			min = 1
+		end
+		min = math.floor(min)
+		max = math.floor(max)
+		if max < min then
+			error("bad argument #2 to 'random' (interval is empty)", 2)
+		end
+		local range = max - min + 1
+		if range <= 0 or range > RANDOM_IMAX then
+			error("bad argument to 'random' (interval is too large)", 2)
+		end
+		-- Match Go Rand(min, max):
+		-- return min + Random() / (IMax / range + 1)
+		return min + math.floor(r / (math.floor(RANDOM_IMAX / range) + 1))
+	end
+	-- Keep deterministic engine RNG authoritative.
+	-- math.randomseed(...) is intentionally ignored because math.random uses getRandom().
+	function math.randomseed(_)
+		-- intentionally ignored
+	end
+end
+
+--;===========================================================
 --; COMMON FUNCTIONS
 --;===========================================================
 
--- return file content
+--return file content
 function main.f_fileRead(path, mode, noError)
 	local file = io.open(path, mode or 'r')
 	if not file then
@@ -18,7 +54,7 @@ function main.f_fileRead(path, mode, noError)
 	return str
 end
 
--- write to file
+--write to file
 function main.f_fileWrite(path, str, mode)
 	if str == nil then
 		return
@@ -32,7 +68,7 @@ function main.f_fileWrite(path, str, mode)
 	file:close()
 end
 
--- returns value depending on button pressed (a = 1; a + start = 7 etc.)
+--returns value depending on button pressed (a = 1; a + start = 7 etc.)
 function main.f_btnPalNo(p)
 	local s = 0
 	if commandGetState(p, '/s') then s = 6 end
@@ -42,7 +78,7 @@ function main.f_btnPalNo(p)
 	return 0
 end
 
--- restore screenpack remapped inputs
+--restore screenpack remapped inputs
 function main.f_restoreInput()
 	if start.challenger > 0 then
 		return
@@ -65,7 +101,7 @@ function main.f_saveBaseRemapInput()
 	end
 end
 
--- check if file exists
+--check if file exists
 function main.f_fileExists(file)
 	if file == '' then
 		return false
@@ -73,7 +109,7 @@ function main.f_fileExists(file)
 	return fileExists(file)
 end
 
--- prints "t" table content into "toFile" file
+--prints "t" table content into "toFile" file
 function main.f_printTable(t, toFile)
 	local txt = ''
 	local print_t_cache = {}
@@ -84,7 +120,7 @@ function main.f_printTable(t, toFile)
 			print_t_cache[tostring(t)] = true
 			if type(t) == 'table' then
 				for pos, val in pairs(t) do
-					local k = (type(pos) == 'string') and ('[' .. string.format('%q', pos) .. ']') or ('[' .. tostring(pos) .. ']')
+					local k = (type(pos) == 'string') and ('[' .. string.format('%q', pos) .. ']') or  ('[' .. tostring(pos) .. ']')
 					if type(val) == 'table' then
 						txt = txt .. indent .. k .. ' => ' .. tostring(val) .. ' {' .. '\n'
 						sub_print_t(val, indent .. string.rep(' ', string.len(k) + 6))
@@ -92,7 +128,7 @@ function main.f_printTable(t, toFile)
 					elseif type(val) == 'string' then
 						txt = txt .. indent .. k .. ' => "' .. val .. '"' .. '\n'
 					else
-						txt = txt .. indent .. k .. ' => ' .. tostring(val) .. '\n'
+						txt = txt .. indent .. k .. ' => ' .. tostring(val) ..'\n'
 					end
 				end
 			else
@@ -110,7 +146,7 @@ function main.f_printTable(t, toFile)
 	main.f_fileWrite(toFile or 'debug/table_print.txt', txt)
 end
 
--- split strings
+--split strings
 function main.f_strsplit(delimiter, text)
 	local list = {}
 	local pos = 1
@@ -137,12 +173,12 @@ function main.f_strsplit(delimiter, text)
 	return list
 end
 
--- escape ().%+-*?[^$ characters
+--escape ().%+-*?[^$ characters
 function main.f_escapePattern(str)
 	return str:gsub('([^%w])', '%%%1')
 end
 
--- return argument or default value
+--return argument or default value
 function main.f_arg(arg, default)
 	if arg ~= nil then
 		return arg
@@ -150,7 +186,7 @@ function main.f_arg(arg, default)
 	return default
 end
 
--- command line global flags
+--command line global flags
 if getCommandLineValue("-ailevel") ~= nil then
 	modifyGameOption('Options.Difficulty', math.max(1, math.min(tonumber(getCommandLineValue("-ailevel")), 8)))
 end
@@ -201,6 +237,9 @@ end
 if getCommandLineValue("-debug") ~= nil then
 	toggleDebugDisplay()
 end
+if getCommandLineValue("-setport") ~= nil then
+	setListenPort(getCommandLineValue("-setport"))
+end
 if getCommandLineValue("-setvolume") ~= nil and getCommandLineValue("-nosound") == nil then
 	modifyGameOption('Sound.MasterVolume', getCommandLineValue("-setvolume"))
 end
@@ -210,14 +249,8 @@ end
 if getCommandLineValue("-width") ~= nil then
 	modifyGameOption('Video.GameWidth', getCommandLineValue("-width"))
 end
-if getCommandLineValue("-height") ~= nil then
+if getCommandLineValue("-height") ~= nil then 
 	modifyGameOption('Video.GameHeight', getCommandLineValue("-height"))
-end
-if getCommandLineValue("-tcpport") ~= nil then
-	modifyGameOption('Netplay.ListenPort', getCommandLineValue("-tcpport"))
-end
-if getCommandLineValue("-udpport") ~= nil then
-	modifyGameOption('Netplay.Rollback.Port', getCommandLineValue("-udpport"))
 end
 
 -- Lua Hook System
@@ -259,7 +292,7 @@ function hook.stop(list, name)
 	hook.lists[list][name] = nil
 end
 
--- animDraw at specified coordinates
+--animDraw at specified coordinates
 function main.f_animPosDraw(a, x, y, f)
 	if a == nil then
 		return
@@ -275,7 +308,7 @@ function main.f_animPosDraw(a, x, y, f)
 	animUpdate(a)
 end
 
--- copy table content into new table
+--copy table content into new table
 function main.f_tableCopy(t)
 	if t == nil then
 		return nil
@@ -292,7 +325,7 @@ function main.f_tableCopy(t)
 	return t2
 end
 
--- returns table length
+--returns table length
 function main.f_tableLength(t)
 	local n = 0
 	for _ in pairs(t) do
@@ -301,7 +334,7 @@ function main.f_tableLength(t)
 	return n
 end
 
--- randomizes table content
+--randomizes table content
 function main.f_tableShuffle(t)
 	local rand = math.random
 	assert(t, "main.f_tableShuffle() expected a table, got nil")
@@ -313,7 +346,7 @@ function main.f_tableShuffle(t)
 	end
 end
 
--- remove from table
+--remove from table
 function main.f_tableRemove(t, value)
 	for k, v in pairs(t) do
 		if v == value then
@@ -323,7 +356,7 @@ function main.f_tableRemove(t, value)
 	end
 end
 
--- merge 2 tables into 1 overwriting values
+--merge 2 tables into 1 overwriting values
 local function f_printValue(arg)
 	if type(arg) == "table" then
 		return arg[1]
@@ -336,7 +369,7 @@ function main.f_tableMerge(t1, t2, key)
 			if type(t1[k] or false) == "table" then
 				main.f_tableMerge(t1[k] or {}, t2[k] or {}, k)
 			elseif (t1[k] ~= nil and type(t1[k]) ~= type(v)) then
-				-- panicError("\n" .. (k or ''):gsub('_', '.') .. ": Incorrect data type (" .. type(t1[k]) .. " expected, got " .. type(v) .. "): " .. f_printValue(v))
+				--panicError("\n" .. (k or ''):gsub('_', '.') .. ": Incorrect data type (" .. type(t1[k]) .. " expected, got " .. type(v) .. "): " .. f_printValue(v))
 				print((k or ''):gsub('_', '.') .. ": Incorrect data type (" .. type(t1[k]) .. " expected, got " .. type(v) .. "): " .. f_printValue(v))
 			else
 				t1[k] = v
@@ -349,7 +382,7 @@ function main.f_tableMerge(t1, t2, key)
 			if type(t1[k]) == "string" then
 				t1[k] = tostring(v)
 			else
-				-- panicError("\n" .. (k or ''):gsub('_', '.') .. ": Incorrect data type (" .. type(t1[k]) .. " expected, got " .. type(v) .. "): " .. f_printValue(v))
+				--panicError("\n" .. (k or ''):gsub('_', '.') .. ": Incorrect data type (" .. type(t1[k]) .. " expected, got " .. type(v) .. "): " .. f_printValue(v))
 				print((k or ''):gsub('_', '.') .. ": Incorrect data type (" .. type(t1[k]) .. " expected, got " .. type(v) .. "): " .. f_printValue(v))
 			end
 		else
@@ -368,7 +401,7 @@ function main.f_appendItemname(menu, parent, name, src, before)
 			return false
 		end
 		local pat = '_' .. main.f_escapePattern(name) .. '$'
-		local stack = {t}
+		local stack = { t }
 		while #stack > 0 do
 			local cur = stack[#stack]
 			stack[#stack] = nil
@@ -489,10 +522,10 @@ function main.f_appendItemname(menu, parent, name, src, before)
 	return true
 end
 
--- returns bool if table contains value
+--returns bool if table contains value
 function main.f_tableHasValue(t, val)
 	for k, v in pairs(t) do
-		-- if v == val then
+		--if v == val then
 		if v:match(val) then
 			return true
 		end
@@ -509,15 +542,15 @@ function main.f_remapTable(src, remap)
 	return t
 end
 
--- iterate over the table in order
+--iterate over the table in order
 -- basic usage, just sort by the keys:
--- for k, v in main.f_sortKeys(t) do
--- 	print(k, v)
--- end
+--for k, v in main.f_sortKeys(t) do
+--	print(k, v)
+--end
 -- this uses an custom sorting function ordering by score descending
--- for k, v in main.f_sortKeys(t, function(t, a, b) return t[b] < t[a] end) do
--- 	print(k, v)
--- end
+--for k, v in main.f_sortKeys(t, function(t, a, b) return t[b] < t[a] end) do
+--	print(k, v)
+--end
 function main.f_sortKeys(t, order)
 	-- collect the keys
 	local keys = {}
@@ -539,7 +572,7 @@ function main.f_sortKeys(t, order)
 	end
 end
 
--- round value
+--round value
 function main.f_round(num, places)
 	if places ~= nil and places > 0 then
 		local mult = 10 ^ places
@@ -548,15 +581,15 @@ function main.f_round(num, places)
 	return math.floor(num + 0.5)
 end
 
--- return playerno teamside
+--return playerno teamside
 function main.f_playerSide(pn)
-	if pn % 2 ~= 0 then -- odd value (Player1 side)
+	if pn % 2 ~= 0 then --odd value (Player1 side)
 		return 1
 	end
 	return 2
 end
 
--- count occurrences of a substring
+--count occurrences of a substring
 function main.f_countSubstring(s1, s2)
 	return select(2, s1:gsub(s2, ""))
 end
@@ -596,7 +629,7 @@ function main.f_formatBySpec(fmt, specMap)
 	return out
 end
 
--- refresh screen every 0.02 during initial loading
+--refresh screen every 0.02 during initial loading
 main.nextRefresh = os.clock() + 0.02
 function main.f_loadingRefresh()
 	if os.clock() >= main.nextRefresh then
@@ -613,47 +646,9 @@ loadDebugFont(gameOption('Debug.Font'), gameOption('Debug.FontScale'))
 
 main.t_stageDef = {['random'] = 0}
 main.t_charDef = {}
-
--- Refs are stored under the lowercased declaration and under the resolved .def path,
--- so different declarations of the same file ('kfm', 'chars/kfm/kfm.def') share one ref.
-local function defKey(def)
-	return (def:gsub('\\', '/')):lower()
-end
-
-function main.f_addDefKey(t, def, ref, path)
-	t[defKey(def)] = ref
-	if path ~= nil and path ~= '' and t[path:lower()] == nil then
-		t[path:lower()] = ref
-	end
-end
-
--- returns ref of an already added char or stage, nil if it hasn't been added yet
-function main.f_findCharRef(def)
-	local ref = main.t_charDef[defKey(def)]
-	if ref == nil then
-		local path = resolveCharDef(def)
-		if path ~= nil then
-			ref = main.t_charDef[path:lower()]
-		end
-	end
-	return ref
-end
-
-function main.f_findStageRef(def)
-	local ref = main.t_stageDef[defKey(def)]
-	if ref == nil then
-		local path = resolveStageDef(def)
-		if path ~= nil then
-			ref = main.t_stageDef[path:lower()]
-		end
-	end
-	return ref
-end
-
 main.t_selChars = {}
 main.t_selStages = {}
 main.preload = {
-	started = false,
 	lowQueued = false,
 	charState = {},
 	stageState = {},
@@ -661,13 +656,10 @@ main.preload = {
 }
 
 function main.f_waitForPreloads(force)
-	if gameOption('Config.BootLoadingMode') ~= 1 and not force then
+	if not preloading() then
 		return
 	end
-	if not preloading() then
-		-- Loading may have finished while in other menus; cells are still placed only a few per frame,
-		-- so place every remaining one now instead of letting the select screen fill in.
-		main.f_preloadTick(math.huge)
+	if gameOption('Config.BootLoadingMode') ~= 1 and not force then
 		return
 	end
 	local path = motif.title_info.loading.storyboard
@@ -687,9 +679,6 @@ function main.f_waitForPreloads(force)
 		main.f_preloadTick(2)
 		refresh()
 	end
-	-- Everything is loaded, but cells were only placed 2 per frame above; place the rest now so the
-	-- select screen does not open with empty cells that fill in afterwards.
-	main.f_preloadTick(math.huge)
 end
 
 function main.f_syncCharPaletteData(ref)
@@ -757,85 +746,37 @@ function main.f_preloadSetCharHighlight(player, ref)
 	end
 end
 
--- Anims from an anim list, without -1 entries.
-local function f_animList(anims)
-	local t = {}
-	for _, a in ipairs(anims) do
-		if a >= 0 then
-			table.insert(t, a)
-		end
-	end
-	return t
-end
-
--- Group, index pairs from a spr list. A trailing value without a pair is ignored.
-function main.f_sprList(params)
-	local t = {}
-	local spr = params.spr
-	for i = 1, #spr - 1, 2 do
-		if spr[i] >= 0 and spr[i + 1] >= 0 then
-			table.insert(t, {spr[i], spr[i + 1]})
-		end
-	end
-	return t
-end
-
--- Anims to try, in order, followed by the sprites.
-function main.f_animSprLookups(params)
-	local t = {}
-	for _, a in ipairs(f_animList(params.anim)) do
-		table.insert(t, {a, -1})
-	end
-	for _, v in ipairs(main.f_sprList(params)) do
-		table.insert(t, v)
-	end
-	return t
-end
-
--- true if both anim lists are the same
-function main.f_animListEqual(a, b)
-	local ta, tb = f_animList(a), f_animList(b)
-	if #ta ~= #tb then
-		return false
-	end
-	for i = 1, #ta do
-		if ta[i] ~= tb[i] then
-			return false
-		end
-	end
-	return true
-end
-
 function main.f_materializeCharCell(row)
 	local ch = main.t_selChars[row]
 	if ch == nil or ch.playable ~= true or ch.char_ref == nil or ch.cell_data_ready then
 		return ch and ch.cell_data_ready or false
 	end
 	local params = motif.select_info.portrait
-	for _, v in ipairs(main.f_animSprLookups(params)) do
-		local a = animGetPreloadedCharData(ch.char_ref, v[1], v[2])
-		if a then
-			animSetLocalcoord(a, motif.info.localcoord[1], motif.info.localcoord[2])
-			animSetLayerno(a, params.layerno)
-			animSetPos(a, 0, 0)
-			animSetScale(
-				a,
-				params.scale[1] * ch.portraitscale * motif.info.localcoord[1] / ch.localcoord,
-				params.scale[2] * ch.portraitscale * motif.info.localcoord[1] / ch.localcoord
-			)
-			animSetTrans(a, params.trans, params.alpha[1], params.alpha[2])
-			animSetFacing(a, params.facing)
-			animSetXShear(a, params.xshear)
-			animSetAngle(a, params.angle)
-			animSetXAngle(a, params.xangle)
-			animSetYAngle(a, params.yangle)
-			animSetProjection(a, params.projection)
-			animSetFocalLength(a, params.focallength)
-			animSetWindow(a, params.window[1], params.window[2], params.window[3], params.window[4])
-			animUpdate(a)
-			ch.cell_data = a
-			ch.cell_data_ready = true
-			return true
+	for _, v in pairs({{params.anim, -1}, params.spr}) do
+		if v[1] ~= -1 then
+			local a = animGetPreloadedCharData(ch.char_ref, v[1], v[2])
+			if a then
+				animSetLocalcoord(a, motif.info.localcoord[1], motif.info.localcoord[2])
+				animSetLayerno(a, params.layerno)
+				animSetPos(a, 0, 0)
+				animSetScale(
+					a,
+					params.scale[1] * ch.portraitscale * motif.info.localcoord[1] / ch.localcoord,
+					params.scale[2] * ch.portraitscale * motif.info.localcoord[1] / ch.localcoord
+				)
+				animSetFacing(a, params.facing)
+				animSetXShear(a, params.xshear)
+				animSetAngle(a, params.angle)
+				animSetXAngle(a, params.xangle)
+				animSetYAngle(a, params.yangle)
+				animSetProjection(a, params.projection)
+				animSetFocalLength(a, params.focallength)
+				animSetWindow(a, params.window[1], params.window[2], params.window[3], params.window[4])
+				animUpdate(a)
+				ch.cell_data = a
+				ch.cell_data_ready = true
+				return true
+			end
 		end
 	end
 	return false
@@ -847,33 +788,34 @@ function main.f_materializeStagePortrait(stageNo)
 		return st and st.anim_data_ready or false
 	end
 	local function f_makeStageAnim(params, fieldName)
-		for _, v in ipairs(main.f_animSprLookups(params)) do
-			local a = animGetPreloadedStageData(stageNo, v[1], v[2])
-			if a then
-				animSetLocalcoord(a, motif.info.localcoord[1], motif.info.localcoord[2])
-				animSetLayerno(a, params.layerno)
-				animSetPos(a, 0, 0)
-				animSetScale(
-					a,
-					params.scale[1] * st.portraitscale * motif.info.localcoord[1] / st.localcoord,
-					params.scale[2] * st.portraitscale * motif.info.localcoord[1] / st.localcoord
-				)
-				animSetTrans(a, params.trans, params.alpha[1], params.alpha[2])
-				animSetFacing(a, params.facing)
-				animSetXShear(a, params.xshear)
-				animSetAngle(a, params.angle)
-				animSetXAngle(a, params.xangle)
-				animSetYAngle(a, params.yangle)
-				animSetProjection(a, params.projection)
-				animSetFocalLength(a, params.focallength)
-				local wnd = params.window
-				if wnd == nil or #wnd < 4 then
-					wnd = {0, 0, motif.info.localcoord[1], motif.info.localcoord[2]}
+		for _, v in pairs({{params.anim, -1}, params.spr}) do
+			if #v > 0 and v[1] ~= -1 then
+				local a = animGetPreloadedStageData(stageNo, v[1], v[2])
+				if a then
+					animSetLocalcoord(a, motif.info.localcoord[1], motif.info.localcoord[2])
+					animSetLayerno(a, params.layerno)
+					animSetPos(a, 0, 0)
+					animSetScale(
+						a,
+						params.scale[1] * st.portraitscale * motif.info.localcoord[1] / st.localcoord,
+						params.scale[2] * st.portraitscale * motif.info.localcoord[1] / st.localcoord
+					)
+					animSetFacing(a, params.facing)
+					animSetXShear(a, params.xshear)
+					animSetAngle(a, params.angle)
+					animSetXAngle(a, params.xangle)
+					animSetYAngle(a, params.yangle)
+					animSetProjection(a, params.projection)
+					animSetFocalLength(a, params.focallength)
+					local wnd = params.window
+					if wnd == nil or #wnd < 4 then
+						wnd = {0, 0, motif.info.localcoord[1], motif.info.localcoord[2]}
+					end
+					animSetWindow(a, wnd[1], wnd[2], wnd[3], wnd[4])
+					animUpdate(a)
+					st[fieldName] = a
+					return true
 				end
-				animSetWindow(a, wnd[1], wnd[2], wnd[3], wnd[4])
-				animUpdate(a)
-				st[fieldName] = a
-				return true
 			end
 		end
 		return false
@@ -899,9 +841,9 @@ function main.f_preloadTick(limit)
 			if state ~= prev then
 				main.preload.charState[ch.char_ref] = state
 				if state == 'ready' then
-					-- print("Char preload ready ref=" .. tostring(ch.char_ref) .. " row=" .. tostring(row))
+					--print("Char preload ready ref=" .. tostring(ch.char_ref) .. " row=" .. tostring(row))
 					main.f_syncCharPaletteData(ch.char_ref)
-					-- elseif state == 'error' then
+				-- elseif state == 'error' then
 					-- print("Char preload error ref=" .. tostring(ch.char_ref) .. " row=" .. tostring(row) .. ": " .. tostring(err))
 				end
 			end
@@ -921,8 +863,8 @@ function main.f_preloadTick(limit)
 			if state ~= prev then
 				main.preload.stageState[stageNo] = state
 				if state == 'ready' then
-					-- print("Stage preload ready stage=" .. tostring(stageNo))
-					-- elseif state == 'error' then
+					--print("Stage preload ready stage=" .. tostring(stageNo))
+				-- elseif state == 'error' then
 					-- print("Stage preload error stage=" .. tostring(stageNo) .. ": " .. tostring(err))
 				end
 			end
@@ -951,29 +893,6 @@ function main.f_queueAllPreloadsLow()
 	end
 	for stageNo = 1, #main.t_selStages do
 		queueStagePreload(stageNo, 1)
-	end
-end
-
--- Starts preloading once modules are loaded, so their preloadList* calls apply to everything
-function main.f_startPreloads()
-	if main.preload.started then
-		return
-	end
-	main.preload.started = true
-	startPreloads()
-	if gameOption('Config.BootLoadingMode') == 0 then
-		-- assets are already loaded at this point
-		for row, ch in ipairs(main.t_selChars) do
-			if ch.playable and ch.char_ref ~= nil then
-				main.f_syncCharPaletteData(ch.char_ref)
-				main.f_materializeCharCell(row)
-			end
-		end
-		for stageNo = 1, #main.t_selStages do
-			main.f_materializeStagePortrait(stageNo)
-		end
-	else
-		main.f_queueAllPreloadsLow()
 	end
 end
 
@@ -1021,22 +940,11 @@ end
 --; COMMAND LINE QUICK VS
 --;===========================================================
 function main.f_commandLine()
-	local flags = getCommandLineFlags()
-	local loadMotif = flags['-loadmotif'] ~= nil
-	if loadMotif then
-		main.f_default()
-	end
-	main.pauseMenu = loadMotif
 	setGameMode('quickvs')
-	if loadMotif then
-		start.f_selectReset(true)
-	end
+	main.pauseMenu = false
 	setCredits(-1)
-	-- No need for asynchronous loading when running from command line. Fixes race conditions with Turns teammate faces
-	modifyGameOption('Config.BootLoadingMode', 0)
-	if not loadMotif then
-		loadFightScreen()
-	end
+    -- No need for asynchronous loading when running from command line. Fixes race conditions with Turns teammate faces
+    modifyGameOption('Config.BootLoadingMode', 0)
 	local ref = #main.t_selChars
 	local t_teamMode = {0, 0}
 	local t_numChars = {0, 0}
@@ -1047,12 +955,15 @@ function main.f_commandLine()
 		tag = {gameOption('Options.Tag.Match.Wins'), gameOption('Options.Tag.Match.Wins')},
 	}
 	local roundTime = gameOption('Options.Time')
+	if getCommandLineValue("-loadmotif") == nil then
+		loadFightScreen()
+	end
 	setFightScreenElements({guardbar = gameOption('Options.GuardBreak'), stunbar = gameOption('Options.Dizzy'), redlifebar = gameOption('Options.RedLife')})
 	local frames = fightScreenVar("time.framespercount")
 	local t = {}
 	local t_assignedPals = {}
-	-- Assign mirror-match palettes in the same order on both peers and in replays.
-	for k, v in main.f_sortKeys(flags) do
+	local flags = getCommandLineFlags()
+	for k, v in pairs(flags) do
 		if k:match('^-p[0-9]+$') then
 			local num = tonumber(k:match('^-p([0-9]+)'))
 			local player = main.f_playerSide(num)
@@ -1116,30 +1027,26 @@ function main.f_commandLine()
 			end
 		end
 	end
-	-- Ensure proper team modes and prepare time scaling
-	local t_framesMul = {1, 1} -- Skip Options.Tag.TimeScaling here for simplicity
+	--Ensure proper team modes and prepare time scaling
+	local t_framesMul = {1, 1} --Skip Options.Tag.TimeScaling here for simplicity
 	for side = 1, 2 do
 		if t_teamMode[side] == 0 and t_numChars[side] > 1 then
-			t_teamMode[side] = 1 -- Default to Simul if multiple characters
+			t_teamMode[side] = 1 --Default to Simul if multiple characters
 		end
-		if t_teamMode[side] == 3 then -- Tag
+		if t_teamMode[side] == 3 then --Tag
 			t_framesMul[side] = t_numChars[side]
 		end
-		if loadMotif then
-			start.p[side].teamMode = t_teamMode[side]
-			start.p[side].numChars = t_numChars[side]
-		end
 	end
-	-- Rounds to win. Determined by enemy team mode
+	--Rounds to win. Determined by enemy team mode
 	for side = 1, 2 do
 		local enemy = 3 - side
-		if t_teamMode[enemy] == 1 then -- Simul
+		if t_teamMode[enemy] == 1 then --Simul
 			setMatchWins(side, t_matchWins.simul[enemy])
-		elseif t_teamMode[enemy] == 2 then -- Turns
+		elseif t_teamMode[enemy] == 2 then --Turns
 			setMatchWins(side, t_numChars[enemy])
-		elseif t_teamMode[enemy] == 3 then -- Tag
+		elseif t_teamMode[enemy] == 3 then --Tag
 			setMatchWins(side, t_matchWins.tag[enemy])
-		else -- Single
+		else --Single
 			setMatchWins(side, t_matchWins.single[enemy])
 		end
 		setMatchMaxDrawGames(side, t_matchWins.draw[side])
@@ -1149,54 +1056,41 @@ function main.f_commandLine()
 	setRoundTime(math.max(-1, roundTime * frames))
 	local stage = gameOption('Debug.StartStage')
 	if flags['-s'] ~= nil then
-		if resolveStageDef(flags['-s']) ~= nil then
-			stage = flags['-s']
-		else
-			print("Stage doesn't exist: " .. flags['-s'] .. ", using " .. stage)
+		for _, v in ipairs({flags['-s'], 'stages/' .. flags['-s'], 'stages/' .. flags['-s'] .. '.def'}) do
+			if main.f_fileExists(v) then
+				stage = v
+				break
+			end
 		end
 	end
-	local stageRef = main.f_findStageRef(stage)
-	if stageRef == nil then
-		if loadMotif then
-			stageRef = start.f_getStageRef(stage)
-		else
-			if not addStage(stage) then
-				panicError("\nUnable to add stage: " .. stage .. "\n")
-			end
-			stageRef = #main.t_selStages + 1
-			main.f_addDefKey(main.t_stageDef, stage, stageRef, getStageInfo(stageRef).def)
-		end
-		if stageRef == nil then
+	if main.t_stageDef[stage:lower()] == nil then
+		if addStage(stage) == 0 then
 			panicError("\nUnable to add stage: " .. stage .. "\n")
 		end
+		main.t_stageDef[stage:lower()] = #main.t_selStages + 1
 	end
 	clearSelected()
 	setMatchNo(1)
-	selectStage(stageRef)
+	selectStage(main.t_stageDef[stage:lower()])
 	setTeamMode(1, t_teamMode[1], t_numChars[1])
 	setTeamMode(2, t_teamMode[2], t_numChars[2])
 	if gameOption('Debug.DumpLuaTables') then main.f_printTable(t, 'debug/t_quickvs.txt') end
 	local t_params = {}
-	-- iterate over the table in -p order ascending
+	--iterate over the table in -p order ascending
 	for _, v in main.f_sortKeys(t, function(t, a, b) return t[b].num > t[a].num end) do
-		local charRef = main.f_findCharRef(v.character)
-		if charRef == nil then
-			if loadMotif then
-				charRef = start.f_getCharRef(v.character)
+		if main.t_charDef[v.character:lower()] == nil then
+			if flags['-loadmotif'] ~= nil then
+				main.f_addChar(v.character, true, true)
 			else
-				-- unlike select.def entries, command line chars must exist
-				if not addChar(v.character) then
-					panicError("\nUnable to add character. No such file or directory: " .. v.character .. "\n")
-				end
-				charRef = ref
-				main.f_addDefKey(main.t_charDef, v.character, charRef, getCharInfo(charRef).def)
+				addChar(v.character)
+				main.t_charDef[v.character:lower()] = ref
 				ref = ref + 1
 			end
 		end
-		if charRef == nil then
+		if main.t_charDef[v.character:lower()] == nil then
 			panicError("\nUnable to add character. No such file or directory: " .. v.character .. "\n")
 		end
-		selectChar(v.player, charRef, v.pal)
+		selectChar(v.player, main.t_charDef[v.character:lower()], v.pal)
 		setCom(v.num, v.ai)
 		remapInput(v.num, v.input)
 		-- fold overrides into loadStart() params (p1.<member>.<field>=...)
@@ -1204,9 +1098,12 @@ function main.f_commandLine()
 		for k2, v2 in pairs(v.override) do
 			table.insert(t_params, 'p' .. v.player .. '.' .. member .. '.' .. k2 .. '=' .. tostring(v2))
 		end
-		if loadMotif then
+		if start ~= nil then
+			if start.p[v.player].t_selected == nil then
+				start.p[v.player].t_selected = {}
+			end
 			table.insert(start.p[v.player].t_selected, {
-				ref = charRef,
+				ref = main.t_charDef[v.character:lower()],
 				pal = v.pal,
 				pn = start.f_getPlayerNo(v.player, #start.p[v.player].t_selected + 1)
 			})
@@ -1230,29 +1127,27 @@ function main.f_commandLine()
 			print(getSessionWarning())
 			os.exit()
 		end
-		if loadMotif then
-			main.f_clearShuffleTables()
-		end
+		main.f_clearShuffleTables()
 		refresh()
 	end
-	if loadMotif then
-		table.insert(t_params, 1, start.f_buildLoadStartParams())
+	table.insert(t_params, 'pausemenu=' .. tostring(main.pauseMenu))
+	local params = table.concat(t_params, ", ")
+	if params == '' then
+		loadStart()
 	else
-		table.insert(t_params, 'pausemenu=false')
+		loadStart(params)
 	end
-	main.f_startPreloads()
-	loadStart(table.concat(t_params, ', '))
 	while loading() do
-		-- do nothing
+		--do nothing
 	end
-	game()
+	local winner = game()
 	if flags['-log'] ~= nil then
 		main.f_printTable(getGameStats().Matches[matchNo()], flags['-log'])
 	end
 	os.exit()
 end
 
--- initiate quick match only if -loadmotif flag is missing
+--initiate quick match only if -loadmotif flag is missing
 if getCommandLineValue("-p1") ~= nil and getCommandLineValue("-p2") ~= nil and getCommandLineValue("-loadmotif") == nil then
 	main.f_commandLine()
 end
@@ -1277,7 +1172,7 @@ local function showSessionWarning()
 	return true
 end
 
--- warning display
+--warning display
 function main.f_warning(text, sec, background, overlay, titleData, textData, cancel_snd, done_snd)
 	local overlay = overlay or motif.warning_info.overlay.RectData
 	local titleData = titleData or motif.warning_info.title.TextSpriteData
@@ -1295,27 +1190,27 @@ function main.f_warning(text, sec, background, overlay, titleData, textData, can
 			sndPlay(motif.Snd, cancel_snd[1], cancel_snd[2])
 			ret = false
 			break
-		elseif getKey() ~= '' or getInput(-1, {'U', 'D', 'L', 'R', 'a', 'b', 'c', 'x', 'y', 'z', 's', 'd', 'w', 'm'}) then
+		elseif getKey() ~= '' or getInput(-1, sec.menu.done.key) then
 			sndPlay(motif.Snd, done_snd[1], done_snd[2])
 			resetKey()
 			ret = true
 			break
 		end
-		-- draw clearcolor
+		--draw clearcolor
 		clearColor(background.bgclearcolor[1], background.bgclearcolor[2], background.bgclearcolor[3])
-		-- draw layerno = 0 backgrounds
+		--draw layerno = 0 backgrounds
 		bgDraw(background.BGDef, 0)
-		-- draw overlay
+		--draw overlay
 		rectDraw(overlay)
-		-- draw title
+		--draw title
 		textImgDraw(titleData)
-		-- draw text
+		--draw text
 		textImgDraw(textData)
-		-- draw layerno = 1 backgrounds
+		--draw layerno = 1 backgrounds
 		bgDraw(background.BGDef, 1)
-		-- tick preload
+		--tick preload
 		main.f_preloadTick(2)
-		-- end loop
+		--end loop
 		refresh()
 	end
 	resetTokenGuard()
@@ -1342,22 +1237,22 @@ function main.f_drawInput(textData, text, sec, background, overlay, defaultInput
 			input = input .. getKeyText()
 		end
 		resetKey()
-		-- draw clearcolor
+		--draw clearcolor
 		clearColor(background.bgclearcolor[1], background.bgclearcolor[2], background.bgclearcolor[3])
-		-- draw layerno = 0 backgrounds
+		--draw layerno = 0 backgrounds
 		bgDraw(background.BGDef, 0)
-		-- draw overlay
+		--draw overlay
 		rectDraw(overlay)
-		-- draw text
+		--draw text
 		textImgReset(textData)
 		textImgSetText(textData, text)
 		textImgAddText(textData, '\\n\\n' .. input)
 		textImgDraw(textData)
-		-- draw layerno = 1 backgrounds
+		--draw layerno = 1 backgrounds
 		bgDraw(background.BGDef, 1)
-		-- tick preload
+		--tick preload
 		main.f_preloadTick(2)
-		-- end loop
+		--end loop
 		refresh()
 	end
 	resetKey()
@@ -1365,9 +1260,9 @@ function main.f_drawInput(textData, text, sec, background, overlay, defaultInput
 	return input
 end
 
--- add characters and stages using select.def
+--add characters and stages using select.def
 function main.f_charParam(t, c)
-	if c:match('%.[Dd][Ee][Ff]$') then -- stage
+	if c:match('%.[Dd][Ee][Ff]$') then --stage
 		c = c:gsub('\\', '/')
 		if main.f_fileExists(c) then
 			if t.stage == nil then
@@ -1377,7 +1272,7 @@ function main.f_charParam(t, c)
 		else
 			print("Stage doesn't exist: " .. c)
 		end
-	else -- param = value
+	else --param = value
 		local param, value = c:match('^(.-)%s*=%s*(.-)$')
 		if param ~= nil and value ~= nil and param ~= '' and value ~= '' then
 			t[param] = tonumber(value)
@@ -1421,14 +1316,14 @@ function main.f_addChar(line, playable, loading, slot)
 	local row = #main.t_selChars
 	local slot = slot or false
 	local valid = false
-	-- store 'unlock' param and get rid of everything that follows it
+	--store 'unlock' param and get rid of everything that follows it
 	local unlock = ''
 	line = line:gsub(',%s*unlock%s*=%s*(.-)%s*$', function(m1)
 		unlock = (m1 or ''):match('^%s*(.-)%s*$')
 		return ''
 	end)
-	-- parse rest of the line
-	for i, c in ipairs(main.f_strsplit(',', line)) do -- split using "," delimiter
+	--parse rest of the line
+	for i, c in ipairs(main.f_strsplit(',', line)) do --split using "," delimiter
 		c = c:match('^%s*(.-)%s*$')
 		if i == 1 then
 			if c == '' then
@@ -1457,7 +1352,6 @@ function main.f_addChar(line, playable, loading, slot)
 			valid = true
 			main.t_selChars[row].playable = playable
 			local t_info = getCharInfo(row - 1)
-			main.f_addDefKey(main.t_charDef, c, row - 1, t_info.def)
 			main.t_selChars[row] = main.f_tableMerge(main.t_selChars[row], t_info)
 			main.t_selChars[row].dir = main.t_selChars[row].def:gsub('[^/]+%.def$', '')
 			if playable then
@@ -1495,41 +1389,40 @@ function main.f_addChar(line, playable, loading, slot)
 		if not hasSurvivalOrder then
 			addOrderChar('survival', 1, row - 1)
 		end
-		-- bonus games mode
+		--bonus games mode
 		if main.t_selChars[row].bonus ~= nil and main.t_selChars[row].bonus == 1 then
 			table.insert(main.t_bonusChars, row - 1)
 		end
-		-- unlock
+		--unlock
 		if unlock ~= '' then
-			-- main.t_selChars[row].unlock = unlock
+			--main.t_selChars[row].unlock = unlock
 			main.t_unlockLua.chars[row] = unlock
 		end
-		-- cell data
+		--cell data
 		main.t_selChars[row].cell_data = animNew(nil, '-1,0, 0,0, -1')
 		main.t_selChars[row].cell_data_ready = false
-		if gameOption('Config.BootLoadingMode') == 0 and main.preload.started then
+		if gameOption('Config.BootLoadingMode') == 0 then
 			main.f_syncCharPaletteData(main.t_selChars[row].char_ref)
 			main.f_materializeCharCell(row)
 		end
 	end
-	-- slots
+	--slots
 	if not slot then
 		table.insert(main.t_selGrid, {['chars'] = {row}, ['slot'] = 1})
 	else
 		table.insert(main.t_selGrid[#main.t_selGrid].chars, row)
-		-- marks all chars using this slot
-		for _, idx in ipairs(main.t_selGrid[#main.t_selGrid].chars) do
-			main.t_selChars[idx].hasSlot = true
-		end
 	end
-	-- slot 'select' commands
-	local selectCmd = main.t_selChars[row].select
-	if selectCmd ~= nil then
-		local grid = main.t_selGrid[#main.t_selGrid]
-		commandAdd(selectCmd, selectCmd)
-		grid.select = grid.select or {}
-		grid.select[selectCmd] = grid.select[selectCmd] or {}
-		table.insert(grid.select[selectCmd], #grid.chars)
+	for _, v in ipairs({'next', 'previous', 'select'}) do
+		if main.t_selChars[row][v] ~= nil then
+			commandAdd(main.t_selChars[row][v], main.t_selChars[row][v])
+			if main.t_selGrid[#main.t_selGrid][v] == nil then
+				main.t_selGrid[#main.t_selGrid][v] = {}
+			end
+			if main.t_selGrid[#main.t_selGrid][v][main.t_selChars[row][v]] == nil then
+				main.t_selGrid[#main.t_selGrid][v][main.t_selChars[row][v]] = {}
+			end
+			table.insert(main.t_selGrid[#main.t_selGrid][v][main.t_selChars[row][v]], #main.t_selGrid[#main.t_selGrid].chars)
+		end
 	end
 	if loading then
 		main.f_loadingRefresh()
@@ -1554,8 +1447,8 @@ function main.f_addStage(file, hidden, line)
 		portraitscale = t_info.portraitscale,
 		localcoord = t_info.localcoord
 	})
-	main.f_addDefKey(main.t_stageDef, file, stageNo, t_info.def)
-	-- attachedchar
+	main.t_stageDef[file:lower()] = stageNo
+	--attachedchar
 	if t_info.attachedchardef ~= '' then
 		local attachedList = t_info.attachedchardef
 		if type(attachedList) ~= 'table' then
@@ -1570,80 +1463,20 @@ function main.f_addStage(file, hidden, line)
 			end
 		end
 	end
-	-- anim data
+	--anim data
 	if hidden ~= nil and hidden ~= 0 then
 		main.t_selStages[stageNo].hidden = hidden
 	end
 	main.t_selStages[stageNo].anim_data = animNew(nil, '-1,0, 0,0, -1')
 	main.t_selStages[stageNo].vs_anim_data = animNew(nil, '-1,0, 0,0, -1')
 	main.t_selStages[stageNo].anim_data_ready = false
-	if gameOption('Config.BootLoadingMode') == 0 and main.preload.started then
+	if gameOption('Config.BootLoadingMode') == 0 then
 		main.f_materializeStagePortrait(stageNo)
 	end
 	return stageNo
 end
 
--- Add one [ExtraStages] entry, slot membership only affects the stage menu
--- random and arcade pools keep every stage reference individually
-function main.f_addStageEntry(line, stageSlot)
-	local unlock = ''
-	local hidden = 0
-	line = line:gsub(',%s*unlock%s*=%s*(.-)%s*$', function(m1)
-		unlock = (m1 or ''):match('^%s*(.-)%s*$')
-		hidden = 1
-		return ''
-	end)
-	local row
-	for i, c in ipairs(main.f_strsplit(',', line)) do
-		c = c:match('^%s*(.-)%s*$')
-		if i == 1 then
-			if c == '' then return end
-			row = main.f_addStage(c, hidden, line)
-			if row == nil then return end
-			table.insert(main.t_includeStage[1], row)
-			table.insert(main.t_includeStage[2], row)
-		else
-			local param, value = c:match('^(.-)%s*=%s*(.-)$')
-			if param ~= nil and value ~= nil and param ~= '' and value ~= '' then
-				main.t_selStages[row][param] = tonumber(value) or value
-				if param == 'order' then
-					local order = main.t_selStages[row].order
-					main.t_orderStages[order] = main.t_orderStages[order] or {}
-					table.insert(main.t_orderStages[order], row)
-				end
-			end
-		end
-	end
-	if row == nil then return end
-	local st = main.t_selStages[row]
-	if st.order == nil then
-		st.order = 1
-		main.t_orderStages[1] = main.t_orderStages[1] or {}
-		table.insert(main.t_orderStages[1], row)
-	end
-	if unlock ~= '' then
-		main.t_unlockLua.stages[row] = unlock
-	end
-	if stageSlot == nil then
-		table.insert(main.t_stageSlots, {stages = {}, slot = 1})
-		stageSlot = #main.t_stageSlots
-	end
-	st.stageSlot = stageSlot
-	local group = main.t_stageSlots[stageSlot]
-	table.insert(group.stages, row)
-	-- slot 'select' commands
-	if st.select ~= nil then
-		local selectCmd = tostring(st.select)
-		commandAdd(selectCmd, selectCmd)
-		group.select = group.select or {}
-		group.select[selectCmd] = group.select[selectCmd] or {}
-		table.insert(group.select[selectCmd], row)
-	end
-	return row
-end
-
-main.t_includeStage = {{}, {}} -- includestage = 1, includestage = -1
-main.t_stageSlots = {}
+main.t_includeStage = {{}, {}} --includestage = 1, includestage = -1
 main.t_orderChars = {default = {}}
 main.t_orderStages = {}
 main.t_bonusChars = {}
@@ -1656,7 +1489,6 @@ local tmp = ''
 local section = 0
 local row = 0
 local slot = false
-local stageSlot
 local csCell = 0
 local content = main.f_fileRead(motif.files.select)
 content = content:gsub('([^\r\n;]*)%s*;[^\r\n]*', '%1')
@@ -1680,11 +1512,8 @@ for line in content:gmatch('[^\r\n]+') do
 end
 
 for line in content:gmatch('[^\r\n]+') do
--- for line in io.lines("data/select.def") do
+--for line in io.lines("data/select.def") do
 	local lineCase = line:lower()
-	if lineCase:match('^%s*%[') then
-		stageSlot = nil
-	end
 	if lineCase:match('^%s*%[%s*characters%s*%]') then
 		row = 0
 		section = 1
@@ -1692,7 +1521,7 @@ for line in content:gmatch('[^\r\n]+') do
 		if lanChars then
 			row = 0
 			section = 1
-		else
+		else 
 			section = -1
 		end
 	elseif lineCase:match('^%s*%[%s*extrastages%s*%]') then
@@ -1702,7 +1531,7 @@ for line in content:gmatch('[^\r\n]+') do
 		if lanStages then
 			row = 0
 			section = 2
-		else
+		else 
 			section = -1
 		end
 	elseif lineCase:match('^%s*%[%s*options%s*%]') then
@@ -1727,7 +1556,7 @@ for line in content:gmatch('[^\r\n]+') do
 		end
 	elseif lineCase:match('^%s*%[%w+%]$') then
 		section = -1
-	elseif section == 1 then -- [Characters]
+	elseif section == 1 then --[Characters]
 		local csCol = (csCell % motif.select_info.columns) + 1
 		local csRow = math.floor(csCell / motif.select_info.columns) + 1
 		local cellKey = (csCol - 1) .. '-' .. (csRow - 1)
@@ -1738,71 +1567,79 @@ for line in content:gmatch('[^\r\n]+') do
 			csRow = math.floor(csCell / motif.select_info.columns) + 1
 			cellKey = (csCol - 1) .. '-' .. (csRow - 1)
 		end
-		local slotStart = lineCase:match('^%s*slot%s*{%s*()')
-		if slotStart ~= nil then
+		if lineCase:match(',%s*exclude%s*=%s*1') then --character should be added after all slots are filled
+			table.insert(t_addExluded, line)
+		elseif lineCase:match('^%s*slot%s*=%s*{%s*$') then --start of the 'multiple chars in one slot' assignment
 			table.insert(main.t_selGrid, {['chars'] = {}, ['slot'] = 1})
 			slot = true
-			line = line:sub(slotStart)
-		end
-		local slotEnd = false
-		if slot then
-			local slotLine = line:match('^(.-)%s*}%s*$')
-			if slotLine ~= nil then
-				line = slotLine
-				slotEnd = true
-			end
-			-- One character per line, the trailing comma is optional.
-			line = line:gsub(',%s*$', '')
-			lineCase = line:lower()
-		end
-		if lineCase:match(',%s*exclude%s*=%s*1') then -- character should be added after all slots are filled
-			table.insert(t_addExluded, line)
-		elseif line:match('%S') then
-			if slot then
-				main.f_addChar(line, true, true, true)
-			else
-				main.f_addChar(line, true, true, false)
+		elseif slot and lineCase:match('^%s*}%s*$') then --end of 'multiple chars in one slot' assignment
+			slot = false
+			csCell = csCell + 1
+		else
+			main.f_addChar(line, true, true, slot)
+			if not slot then
 				csCell = csCell + 1
 			end
 		end
-		if slotEnd then
-			slot = false
-			csCell = csCell + 1
-		end
-	elseif section == 2 then -- [ExtraStages]
-		local slotStart = lineCase:match('^%s*slot%s*{%s*()')
-		if slotStart ~= nil then
-			table.insert(main.t_stageSlots, {stages = {}, slot = 1})
-			stageSlot = #main.t_stageSlots
-			line = line:sub(slotStart)
-		end
-		local slotEnd = false
-		if stageSlot ~= nil then
-			local slotLine = line:match('^(.-)%s*}%s*$')
-			if slotLine ~= nil then
-				line = slotLine
-				slotEnd = true
+	elseif section == 2 then --[ExtraStages]
+		--store 'unlock' param and get rid of everything that follows it
+		local unlock = ''
+		local hidden = 0 --TODO: temporary flag, won't be used once stage selection screen is ready
+		line = line:gsub(',%s*unlock%s*=%s*(.-)%s*$', function(m1)
+			unlock = (m1 or ''):match('^%s*(.-)%s*$')
+			hidden = 1
+			return ''
+		end)
+		--parse rest of the line
+		for i, c in ipairs(main.f_strsplit(',', line)) do --split using "," delimiter
+			c = c:gsub('^%s*(.-)%s*$', '%1')
+			if i == 1 then
+				row = main.f_addStage(c, hidden, line)
+				if row == nil then
+					break
+				end
+				table.insert(main.t_includeStage[1], row)
+				table.insert(main.t_includeStage[2], row)
+			else
+				local param, value = c:match('^(.-)%s*=%s*(.-)$')
+				if param ~= nil and value ~= nil and param ~= '' and value ~= '' then
+					main.t_selStages[row][param] = tonumber(value)
+					--order (more than 1 order param can be set at the same time)
+					if param:match('order') then
+						if main.t_orderStages[main.t_selStages[row].order] == nil then
+							main.t_orderStages[main.t_selStages[row].order] = {}
+						end
+						table.insert(main.t_orderStages[main.t_selStages[row].order], row)
+					end
+				end
 			end
-			-- One stage per line, the trailing comma is optional.
-			line = line:gsub(',%s*$', '')
-			if line:match('%S') then
-				main.f_addStageEntry(line, stageSlot)
-			end
-		elseif line:match('%S') then
-			main.f_addStageEntry(line)
 		end
-		if slotEnd then stageSlot = nil end
-	elseif section == 3 then -- [Options]
+		if row ~= nil then
+			--default order (only if no explicit order was set)
+			if main.t_selStages[row].order == nil then
+				main.t_selStages[row].order = 1
+				if main.t_orderStages[main.t_selStages[row].order] == nil then
+					main.t_orderStages[main.t_selStages[row].order] = {}
+				end
+				table.insert(main.t_orderStages[main.t_selStages[row].order], row)
+			end
+			--unlock param
+			if unlock ~= '' then
+				--main.t_selStages[row].unlock = unlock
+				main.t_unlockLua.stages[row] = unlock
+			end
+		end
+	elseif section == 3 then --[Options]
 		if lineCase:match('%.maxmatches%s*=') then
 			local rowName, line = lineCase:match('^%s*(.-)%.maxmatches%s*=%s*(.+)')
 			rowName = rowName:gsub('%.', '_')
 			main.t_selOptions[rowName .. 'maxmatches'] = {}
-			for i, c in ipairs(main.f_strsplit(',', line:gsub('%s*(.-)%s*', '%1'))) do -- split using "," delimiter
+			for i, c in ipairs(main.f_strsplit(',', line:gsub('%s*(.-)%s*', '%1'))) do --split using "," delimiter
 				main.t_selOptions[rowName .. 'maxmatches'][i] = tonumber(c)
 			end
 		end
 		hook.run("main.selectDef.options", main.t_selOptions, lineCase)
-	elseif section == 4 then -- [StoryMode]
+	elseif section == 4 then --[StoryMode]
 		local param, value = line:match('^%s*(.-)%s*=%s*(.-)%s*$')
 		if param ~= nil and value ~= nil and param ~= '' and value ~= '' then
 			if param:match('^name$') then
@@ -1819,39 +1656,38 @@ for k, v in ipairs(main.t_selStoryMode) do
 	main.t_unlockLua.modes[v.name] = v.unlock
 end
 
--- add excluded characters once all slots are filled
+--add excluded characters once all slots are filled
 for i = #main.t_selGrid, motif.select_info.rows * motif.select_info.columns - 1 do
 	table.insert(main.t_selChars, {})
 	table.insert(main.t_selGrid, {['chars'] = {}, ['slot'] = 1})
-	addChar('dummyslot') -- Must match Select.AddChar() in system.go
+	addChar('dummyslot') --Must match Select.AddChar() in system.go
 end
 for i = 1, #t_addExluded do
 	main.f_addChar(t_addExluded[i], true, true)
 end
 
--- add Training char if defined and not included in select.def
-if gameOption('Config.TrainingChar') ~= '' and main.f_findCharRef(gameOption('Config.TrainingChar')) == nil then
+--add Training char if defined and not included in select.def
+if gameOption('Config.TrainingChar') ~= '' and main.t_charDef[gameOption('Config.TrainingChar'):lower()] == nil then
 	main.f_addChar(gameOption('Config.TrainingChar') .. ', order = 0, ordersurvival = 0, exclude = 1', false, true)
 end
 
--- add remaining character parameters
--- for each character loaded
+--add remaining character parameters
+--for each character loaded
 for i = 1, #main.t_selChars do
-	-- character stage param
+	--character stage param
 	if main.t_selChars[i].stage ~= nil then
 		for j, v in ipairs(main.t_selChars[i].stage) do
-			-- add 'stage' param stages if needed or reference existing ones
-			local stageRef = main.f_findStageRef(v)
-			if stageRef == nil then
+			--add 'stage' param stages if needed or reference existing ones
+			if main.t_stageDef[v:lower()] == nil then
 				main.t_selChars[i].stage[j] = main.f_addStage(v)
-				if main.t_selChars[i].includestage == nil or main.t_selChars[i].includestage == 1 then -- stage available all the time
+				if main.t_selChars[i].includestage == nil or main.t_selChars[i].includestage == 1 then --stage available all the time
 					table.insert(main.t_includeStage[1], main.t_selChars[i].stage[j])
 					table.insert(main.t_includeStage[2], main.t_selChars[i].stage[j])
-				elseif main.t_selChars[i].includestage == -1 then -- excluded stage that can be still manually selected
+				elseif main.t_selChars[i].includestage == -1 then --excluded stage that can be still manually selected
 					table.insert(main.t_includeStage[2], main.t_selChars[i].stage[j])
 				end
-			else -- already added
-				main.t_selChars[i].stage[j] = stageRef
+			else --already added
+				main.t_selChars[i].stage[j] = main.t_stageDef[v:lower()]
 			end
 		end
 	end
@@ -1880,67 +1716,28 @@ end
 -- build initial pool (may be refreshed later after unlock() runs)
 main.f_updateRandomChars()
 
--- add default starting stage if no stages have been added via select.def
+--add default starting stage if no stages have been added via select.def
 if #main.t_includeStage[1] == 0 or #main.t_includeStage[2] == 0 then
 	local row = main.f_addStage(gameOption('Debug.StartStage'))
 	table.insert(main.t_includeStage[1], row)
 	table.insert(main.t_includeStage[2], row)
 end
 
--- Rebuild the flat random pool and the grouped menu independently
+--update selectableStages table
 function main.f_updateSelectableStages()
-	local previousPool = main.t_selectableStages or {}
-	local selected = {}
-	for i, group in ipairs(main.t_stageSlots) do
-		selected[i] = group.available and group.available[group.slot]
-		group.available = {}
-	end
 	main.t_selectableStages = {}
-	main.t_selectableStageSlots = {}
-	local seen = {}
 	for _, v in ipairs(main.t_includeStage[2]) do
-		local st = main.t_selStages[v]
-		if st.hidden == nil or st.hidden == 0 then
+		if main.t_selStages[v].hidden == nil or main.t_selStages[v].hidden == 0 then
 			table.insert(main.t_selectableStages, v)
-			-- Stages supplied by character parameters or the default fallback
-			-- have no explicit menu group
-			if st.stageSlot == nil then
-				table.insert(main.t_stageSlots, {stages = {v}, available = {}, slot = 1})
-				st.stageSlot = #main.t_stageSlots
-			end
-			local group = main.t_stageSlots[st.stageSlot]
-			table.insert(group.available, v)
-			if not seen[st.stageSlot] then
-				seen[st.stageSlot] = true
-				table.insert(main.t_selectableStageSlots, group)
-			end
 		end
-	end
-	for i, group in ipairs(main.t_stageSlots) do
-		group.slot = 1
-		for j, ref in ipairs(group.available) do
-			if ref == selected[i] then
-				group.slot = j
-				break
-			end
-		end
-	end
-	-- Shuffle bags contain indices into the flat pool, so invalidate the menu
-	-- bag when unlocking or hiding stages changes that pool
-	local changed = #previousPool ~= #main.t_selectableStages
-	for i, ref in ipairs(main.t_selectableStages) do
-		if previousPool[i] ~= ref then
-			changed = true
-			break
-		end
-	end
-	if changed and start ~= nil and start.shuffleStages ~= nil then
-		start.shuffleStages.stageMenu = nil
 	end
 end
 main.f_updateSelectableStages()
+if gameOption('Config.BootLoadingMode') > 0 then
+	main.f_queueAllPreloadsLow()
+end
 
--- add default maxmatches values if config is missing in select.def
+--add default maxmatches values if config is missing in select.def
 if main.t_selOptions.arcademaxmatches == nil then main.t_selOptions.arcademaxmatches = {6, 1, 1, 0, 0, 0, 0, 0, 0, 0} end
 if main.t_selOptions.teammaxmatches == nil then main.t_selOptions.teammaxmatches = {4, 1, 1, 0, 0, 0, 0, 0, 0, 0} end
 if main.t_selOptions.timeattackmaxmatches == nil then main.t_selOptions.timeattackmaxmatches = {6, 1, 1, 0, 0, 0, 0, 0, 0, 0} end
@@ -1948,7 +1745,7 @@ if main.t_selOptions.survivalmaxmatches == nil then main.t_selOptions.survivalma
 
 hook.run("main.selectDef.defaults", main.t_selOptions)
 
--- uppercase title
+--uppercase title
 function main.f_itemnameUpper(title, uppercase)
 	if title == nil then
 		return ''
@@ -1959,10 +1756,10 @@ function main.f_itemnameUpper(title, uppercase)
 	return title
 end
 
--- returns table storing menu window coordinates
+--returns table storing menu window coordinates
 function main.f_menuWindow(t, offset)
 	local offset = offset or {0, 0}
-	if t.window.visibleitems > 0 and (t.window.margins.y[1] ~= 0 or t.window.margins.y[2] ~= 0) then
+	if t.window.margins.y[1] ~= 0 or t.window.margins.y[2] ~= 0 then
 		return {
 			0,
 			math.max(0, t.pos[2] + offset[2] - t.window.margins.y[1]),
@@ -2006,7 +1803,7 @@ end
 
 setPlayers()
 
--- Load additional scripts
+--Load additional scripts
 start = require('external.script.start')
 options = require('external.script.options')
 menu = require('external.script.menu')
@@ -2047,10 +1844,7 @@ local function isValidIp(address)
 			local parts, bad = 0, false
 			for h in address:gmatch('[^:]+') do
 				parts = parts + 1
-				if #h > 4 then
-					bad = true
-					break
-				end
+				if #h > 4 then bad = true break end
 			end
 			return not bad and ((dbl == 1 and parts < 8) or (dbl == 0 and parts == 8))
 		end
@@ -2059,8 +1853,8 @@ local function isValidIp(address)
 end
 
 function main.f_default()
-	main.aiRamp = false -- if AI ramping should be active
-	main.charparam = { -- which select.def charparam should be used
+	main.aiRamp = false --if AI ramping should be active
+	main.charparam = { --which select.def charparam should be used
 		ai = false,
 		arcadepath = false,
 		music = false,
@@ -2069,14 +1863,14 @@ function main.f_default()
 		stage = false,
 		time = false,
 	}
-	main.coop = false -- if mode should be recognized as coop
-	main.cpuSide = {false, true} -- which side is controlled by CPU
-	main.dropDefeated = false -- if defeated turns members should be skipped in the next match
-	main.elimination = false -- if single lose should stop further lua execution
-	main.exitSelect = false -- if "clearing" the mode (matchno == -1) should go back to main menu
-	main.forceChar = {nil, nil} -- predefined P1/P2 characters
-	main.forceRosterSize = false -- if roster size should be enforced even if there are not enough characters to fill it (not used but may be useful for external modules)
-	main.fightscreen = { -- which fight screen elements should be rendered (these defaults are overwritten by fight.def, depending on game mode)
+	main.coop = false --if mode should be recognized as coop
+	main.cpuSide = {false, true} --which side is controlled by CPU
+	main.dropDefeated = false --if defeated turns members should be skipped in the next match
+	main.elimination = false --if single lose should stop further lua execution
+	main.exitSelect = false --if "clearing" the mode (matchno == -1) should go back to main menu
+	main.forceChar = {nil, nil} --predefined P1/P2 characters
+	main.forceRosterSize = false --if roster size should be enforced even if there are not enough characters to fill it (not used but may be useful for external modules)
+	main.fightscreen = { --which fight screen elements should be rendered (these defaults are overwritten by fight.def, depending on game mode)
 		active = true,
 		bars = true,
 		match = false,
@@ -2095,14 +1889,14 @@ function main.f_default()
 	main.defaultLuaPath = 'external/script/default.lua'
 	main.luaPath = main.defaultLuaPath
 	main.pauseMenu = true
-	main.makeRoster = false -- if default roster for each match should be generated before first match
-	main.matchWins = { -- amount of rounds to win for each team side and team mode
+	main.makeRoster = false --if default roster for each match should be generated before first match
+	main.matchWins = { --amount of rounds to win for each team side and team mode
 		draw = {gameOption('Options.Match.MaxDrawGames'), gameOption('Options.Match.MaxDrawGames')},
 		simul = {gameOption('Options.Simul.Match.Wins'), gameOption('Options.Simul.Match.Wins')},
 		single = {gameOption('Options.Match.Wins'), gameOption('Options.Match.Wins')},
 		tag = {gameOption('Options.Tag.Match.Wins'), gameOption('Options.Tag.Match.Wins')},
 	}
-	main.motif = { -- which motif elements should be rendered
+	main.motif = { --which motif elements should be rendered
 		challenger = false,
 		continuescreen = false,
 		demo = true,
@@ -2115,35 +1909,35 @@ function main.f_default()
 		losescreen = false,
 		menu = true,
 	}
-	main.numSimul = {gameOption('Options.Simul.Min'), gameOption('Options.Simul.Max')} -- min/max number of simul characters
-	main.numTag = {gameOption('Options.Tag.Min'), gameOption('Options.Tag.Max')} -- min/max number of tag characters
-	main.numTurns = {gameOption('Options.Turns.Min'), gameOption('Options.Turns.Max')} -- min/max number of turn characters
-	main.orderSelect = {false, false} -- if versus screen order selection should be active
-	main.persistLife = false -- if life should be maintained after match
-	main.persistMusic = false -- if the music that was playing previously should be stopped at the start of the match
-	main.persistRounds = false -- if fight screen should use consecutive wins for round numbers
-	main.quickContinue = false -- if by default continuing should skip player selection
-	main.rankingCondition = false -- if winning (clearing) whole mode is needed for rankings to be saved
-	main.resetScore = false -- if loosing should set score for the next match to lose count
-	main.rotationChars = false -- flags modes where gameOption('Arcade.AI.SurvivalColor') should be used instead of gameOption('Arcade.AI.RandomColor')
-	main.roundTime = gameOption('Options.Time') -- sets round time
-	main.selectMenu = {true, false} -- which team side should be allowed to select players
-	main.stageMenu = false -- if manual stage selection is allowed
-	main.stageOrder = false -- if select.def stage order param should be used
-	main.storyboard = {intro = false, ending = false, credits = false, gameover = false} -- which storyboards should be active
+	main.numSimul = {gameOption('Options.Simul.Min'), gameOption('Options.Simul.Max')} --min/max number of simul characters
+	main.numTag = {gameOption('Options.Tag.Min'), gameOption('Options.Tag.Max')} --min/max number of tag characters
+	main.numTurns = {gameOption('Options.Turns.Min'), gameOption('Options.Turns.Max')} --min/max number of turn characters
+	main.orderSelect = {false, false} --if versus screen order selection should be active
+	main.persistLife = false --if life should be maintained after match
+	main.persistMusic = false --if the music that was playing previously should be stopped at the start of the match
+	main.persistRounds = false --if fight screen should use consecutive wins for round numbers
+	main.quickContinue = false --if by default continuing should skip player selection
+	main.rankingCondition = false --if winning (clearing) whole mode is needed for rankings to be saved
+	main.resetScore = false --if loosing should set score for the next match to lose count
+	main.rotationChars = false --flags modes where gameOption('Arcade.AI.SurvivalColor') should be used instead of gameOption('Arcade.AI.RandomColor')
+	main.roundTime = gameOption('Options.Time') --sets round time
+	main.selectMenu = {true, false} --which team side should be allowed to select players
+	main.stageMenu = false --if manual stage selection is allowed
+	main.stageOrder = false --if select.def stage order param should be used
+	main.storyboard = {intro = false, ending = false, credits = false, gameover = false} --which storyboards should be active
 	main.teamMenu = {
-		{simul = false, single = false, tag = false, turns = false}, -- which team modes should be selectable by P1 side
-		{simul = false, single = false, tag = false, turns = false}, -- which team modes should be selectable by P2 side
+		{simul = false, single = false, tag = false, turns = false}, --which team modes should be selectable by P1 side
+		{simul = false, single = false, tag = false, turns = false}, --which team modes should be selectable by P2 side
 	}
 	resetAILevel()
 	resetRemapInput()
 	if not motif.attract_mode.enabled and start.challenger == 0 then
-		setCredits(-1) -- amount of credits from the start (-1 = disabled)
+		setCredits(-1) --amount of credits from the start (-1 = disabled)
 	end
 	setConsecutiveWins(1, 0)
 	setConsecutiveWins(2, 0)
 	setGameMode('')
-	setHomeTeam(2) -- http://mugenguild.com/forum/topics/ishometeam-triggers-169132.0.html
+	setHomeTeam(2) --http://mugenguild.com/forum/topics/ishometeam-triggers-169132.0.html
 	setFightScreenElements(main.fightscreen)
 	setMotifElements(main.motif)
 	setTimeFramesPerCount(fightScreenVar("time.framespercount"))
@@ -2158,7 +1952,7 @@ end
 -- Associative elements table storing functions controlling behaviour of each
 -- menu item (modes configuration). Can be appended via external module.
 main.t_itemname = {
-	-- ARCADE / TEAM ARCADE
+	--ARCADE / TEAM ARCADE
 	['arcade'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2169,8 +1963,8 @@ main.t_itemname = {
 		main.charparam.stage = true
 		main.charparam.time = true
 		main.exitSelect = true
-		-- main.fightscreen.p1score = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.p1score = true
+		--main.fightscreen.p2ailevel = true
 		main.makeRoster = true
 		main.motif.challenger = true
 		main.motif.continuescreen = true
@@ -2192,7 +1986,7 @@ main.t_itemname = {
 			main.teamMenu[2].single = true
 			textImgSetText(motif.select_info.title.TextSpriteData, motif.select_info.title.text.arcade)
 			main.teamarcade = false
-		else -- teamarcade
+		else --teamarcade
 			main.teamMenu[1].simul = true
 			main.teamMenu[1].single = true
 			main.teamMenu[1].tag = true
@@ -2214,7 +2008,7 @@ main.t_itemname = {
 		end
 		return nil
 	end,
-	-- BONUS CHAR
+	--BONUS CHAR
 	['bonus'] = function(t, item)
 		main.charparam.ai = true
 		main.charparam.music = true
@@ -2233,15 +2027,15 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- DEMO
+	--DEMO
 	['demo'] = function(t, item)
 		hook.run("main.t_itemname", t, item)
 		return main.f_demoStart
 	end,
-	-- FREE BATTLE (QUICK VS)
+	--FREE BATTLE (QUICK VS)
 	['freebattle'] = function(t, item)
-		-- main.fightscreen.p1score = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.p1score = true
+		--main.fightscreen.p2ailevel = true
 		main.motif.vsscreen = true
 		main.motif.victoryscreen = true
 		main.orderSelect[1] = true
@@ -2263,7 +2057,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- JOIN (NEW ADDRESS)
+	--JOIN (NEW ADDRESS)
 	['joinadd'] = function(t, item)
 		sndPlay(motif.Snd, motif[main.group].cursor.move.snd[1], motif[main.group].cursor.move.snd[2])
 		local name = main.f_drawInput(
@@ -2296,7 +2090,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return t
 	end,
-	-- NETPLAY SURVIVAL
+	--NETPLAY SURVIVAL
 	['netplaysurvivalcoop'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2307,10 +2101,9 @@ main.t_itemname = {
 		main.coop = true
 		main.elimination = true
 		main.exitSelect = true
-		-- main.fightscreen.match = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.match = true
+		--main.fightscreen.p2ailevel = true
 		main.makeRoster = true
-		main.motif.hiscore = true
 		main.motif.losescreen = true
 		main.motif.winscreen = true
 		main.matchWins.draw = {0, 0}
@@ -2337,7 +2130,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- NETPLAY CO-OP
+	--NETPLAY CO-OP
 	['netplayteamcoop'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2349,11 +2142,10 @@ main.t_itemname = {
 		main.charparam.time = true
 		main.coop = true
 		main.exitSelect = true
-		-- main.fightscreen.p1score = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.p1score = true
+		--main.fightscreen.p2ailevel = true
 		main.makeRoster = true
 		main.motif.continuescreen = true
-		main.motif.hiscore = true
 		main.motif.vsscreen = true
 		main.motif.vsmatchno = true
 		main.motif.victoryscreen = true
@@ -2379,11 +2171,11 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- NETPLAY VERSUS
+	--NETPLAY VERSUS
 	['netplayversus'] = function(t, item)
 		main.cpuSide[2] = false
-		-- main.fightscreen.p1wincount = true
-		-- main.fightscreen.p2wincount = true
+		--main.fightscreen.p1wincount = true
+		--main.fightscreen.p2wincount = true
 		main.motif.vsscreen = true
 		main.motif.victoryscreen = true
 		main.orderSelect[1] = true
@@ -2405,24 +2197,24 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- OPTIONS
+	--OPTIONS
 	['options'] = function(t, item)
 		hook.run("main.t_itemname", t, item)
 		return options.menu.loop
 	end,
-	-- RANDOMTEST
+	--RANDOMTEST
 	['randomtest'] = function(t, item)
 		main.pauseMenu = false
 		setGameMode('randomtest')
 		hook.run("main.t_itemname", t, item)
 		return main.f_randomtest
 	end,
-	-- REPLAY
+	--REPLAY
 	['replay'] = function(t, item)
 		hook.run("main.t_itemname", t, item)
 		return main.f_replay
 	end,
-	-- SERVER CONNECT
+	--SERVER CONNECT
 	['serverconnect'] = function(t, item)
 		main.f_waitForPreloads(true)
 		local doneSnd = motif[main.group].cursor.done.snd.serverconnect or motif[main.group].cursor.done.snd.default
@@ -2439,7 +2231,7 @@ main.t_itemname = {
 		end
 		return nil
 	end,
-	-- SERVER HOST
+	--SERVER HOST
 	['serverhost'] = function(t, item)
 		main.f_waitForPreloads(true)
 		local doneSnd = motif[main.group].cursor.done.snd.serverhost or motif[main.group].cursor.done.snd.default
@@ -2456,7 +2248,7 @@ main.t_itemname = {
 		end
 		return nil
 	end,
-	-- STORY MODE ARC
+	--STORY MODE ARC
 	['storyarc'] = function(t, item)
 		main.motif.continuescreen = true
 		main.selectMenu[1] = false
@@ -2472,7 +2264,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- SURVIVAL
+	--SURVIVAL
 	['survival'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2483,8 +2275,8 @@ main.t_itemname = {
 		main.dropDefeated = true
 		main.elimination = true
 		main.exitSelect = true
-		-- main.fightscreen.match = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.match = true
+		--main.fightscreen.p2ailevel = true
 		main.makeRoster = true
 		main.motif.hiscore = true
 		main.motif.losescreen = true
@@ -2517,7 +2309,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- SURVIVAL CO-OP
+	--SURVIVAL CO-OP
 	['survivalcoop'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2528,11 +2320,10 @@ main.t_itemname = {
 		main.coop = true
 		main.elimination = true
 		main.exitSelect = true
-		-- main.fightscreen.match = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.match = true
+		--main.fightscreen.p2ailevel = true
 		main.makeRoster = true
 		main.motif.hiscore = true
-		main.motif.losescreen = true
 		main.motif.winscreen = true
 		main.matchWins.draw = {0, 0}
 		main.matchWins.simul = {1, 1}
@@ -2558,7 +2349,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- TEAM CO-OP
+	--TEAM CO-OP
 	['teamcoop'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2570,8 +2361,8 @@ main.t_itemname = {
 		main.charparam.time = true
 		main.coop = true
 		main.exitSelect = true
-		-- main.fightscreen.p1score = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.p1score = true
+		--main.fightscreen.p2ailevel = true
 		main.makeRoster = true
 		main.motif.continuescreen = true
 		main.motif.hiscore = true
@@ -2599,7 +2390,7 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- TIME ATTACK
+	--TIME ATTACK
 	['timeattack'] = function(t, item)
 		main.aiRamp = true
 		main.charparam.ai = true
@@ -2609,8 +2400,8 @@ main.t_itemname = {
 		main.charparam.stage = true
 		main.charparam.time = true
 		main.exitSelect = true
-		-- main.fightscreen.p2ailevel = true
-		-- main.fightscreen.timer = true
+		--main.fightscreen.p2ailevel = true
+		--main.fightscreen.timer = true
 		main.makeRoster = true
 		main.motif.continuescreen = true
 		main.motif.hiscore = true
@@ -2640,14 +2431,13 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- TRAINING
+	--TRAINING
 	['training'] = function(t, item)
-		local trainingRef = main.f_findCharRef(gameOption('Config.TrainingChar'))
-		if trainingRef ~= nil then
-			main.forceChar[2] = {trainingRef}
+		if main.t_charDef[gameOption('Config.TrainingChar'):lower()] ~= nil then
+			main.forceChar[2] = {main.t_charDef[gameOption('Config.TrainingChar'):lower()]}
 		end
-		-- main.fightscreen.p1score = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.p1score = true
+		--main.fightscreen.p2ailevel = true
 		main.roundTime = -1
 		main.selectMenu[2] = true
 		if gameOption('Config.TrainingStage') == '' then
@@ -2670,11 +2460,11 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- VS MODE / TEAM VERSUS
+	--VS MODE / TEAM VERSUS
 	['versus'] = function(t, item)
 		main.cpuSide[2] = false
-		-- main.fightscreen.p1wincount = true
-		-- main.fightscreen.p2wincount = true
+		--main.fightscreen.p1wincount = true
+		--main.fightscreen.p2wincount = true
 		main.motif.vsscreen = true
 		main.motif.victoryscreen = true
 		main.orderSelect[1] = true
@@ -2685,7 +2475,7 @@ main.t_itemname = {
 			main.teamMenu[1].single = true
 			main.teamMenu[2].single = true
 			textImgSetText(motif.select_info.title.TextSpriteData, motif.select_info.title.text.versus)
-		else -- teamversus
+		else --teamversus
 			main.teamMenu[1].simul = true
 			main.teamMenu[1].single = true
 			main.teamMenu[1].tag = true
@@ -2708,12 +2498,12 @@ main.t_itemname = {
 		end
 		return nil
 	end,
-	-- VERSUS CO-OP
+	--VERSUS CO-OP
 	['versuscoop'] = function(t, item)
 		main.coop = true
 		main.cpuSide[2] = false
-		-- main.fightscreen.p1wincount = true
-		-- main.fightscreen.p2wincount = true
+		--main.fightscreen.p1wincount = true
+		--main.fightscreen.p2wincount = true
 		main.motif.vsscreen = true
 		main.motif.victoryscreen = true
 		main.numSimul = {2, math.min(4, math.max(2, math.ceil(gameOption('Config.Players') / 2)))}
@@ -2730,11 +2520,11 @@ main.t_itemname = {
 		hook.run("main.t_itemname", t, item)
 		return start.f_selectMode
 	end,
-	-- WATCH
+	--WATCH
 	['watch'] = function(t, item)
 		main.cpuSide[1] = true
-		-- main.fightscreen.p1ailevel = true
-		-- main.fightscreen.p2ailevel = true
+		--main.fightscreen.p1ailevel = true
+		--main.fightscreen.p2ailevel = true
 		main.motif.vsscreen = true
 		main.motif.victoryscreen = true
 		main.selectMenu[2] = true
@@ -2760,30 +2550,6 @@ main.t_itemname.teamarcade = main.t_itemname.arcade
 main.t_itemname.teamversus = main.t_itemname.versus
 if gameOption('Debug.DumpLuaTables') then main.f_printTable(main.t_itemname, 'debug/t_mainItemname.txt') end
 
-function main.f_editIP(item, t)
-	if not t[item].itemname:match('^ip_') then
-		return t
-	end
-	local name = t[item].itemname:gsub('^ip_', '')
-	sndPlay(motif.Snd, motif[main.group].cursor.move.snd[1], motif[main.group].cursor.move.snd[2])
-	local address = main.f_drawInput(
-		motif[main.group].textinput.TextSpriteData,
-		motif[main.group].textinput.text.address,
-		motif[main.group],
-		motif[main.background],
-		motif[main.group].textinput.overlay.RectData,
-		gameOption('Netplay.IP.' .. name)
-	)
-	if not isValidIp(address) then
-		sndPlay(motif.Snd, motif[main.group].cancel.snd[1], motif[main.group].cancel.snd[2])
-		return t
-	end
-	sndPlay(motif.Snd, motif[main.group].cursor.done.snd.default[1], motif[main.group].cursor.done.snd.default[2])
-	modifyGameOption('Netplay.IP.' .. name, address)
-	saveGameOption(getCommandLineValue("-config"))
-	return t
-end
-
 function main.f_deleteIP(item, t)
 	if t[item].itemname:match('^ip_') then
 		sndPlay(motif.Snd, motif.title_info.cancel.snd[1], motif.title_info.cancel.snd[2])
@@ -2800,7 +2566,7 @@ function main.f_deleteIP(item, t)
 	return t
 end
 
--- return table without hidden modes (present in main.t_unlockLua.modes table)
+--return table without hidden modes (present in main.t_unlockLua.modes table)
 function main.f_hiddenItems(t_items)
 	local t = {}
 	for _, v in ipairs(t_items) do
@@ -2859,7 +2625,7 @@ function main.f_createMenu(tbl, bool_bgreset, bool_main, bool_f1, bool_del)
 		local t = main.f_hiddenItems(tbl.items)
 		local call_t_override = nil
 		local call_item_override = nil
-		-- skip showing menu if there is only 1 valid item
+		--skip showing menu if there is only 1 valid item
 		main.f_menuSnap(motif[main.group])
 		-- Reset menu item background animations
 		main.f_menuItemBgAnimReset(motif[main.group])
@@ -2881,7 +2647,7 @@ function main.f_createMenu(tbl, bool_bgreset, bool_main, bool_f1, bool_del)
 				return
 			end
 		end
-		-- more than 1 item (or newly unlocked ones), continue loop
+		--more than 1 item (or newly unlocked ones), continue loop
 		if bool_main then
 			if motif.files.logo.storyboard ~= '' then
 				main.f_storyboard(motif.files.logo.storyboard)
@@ -2929,23 +2695,19 @@ function main.f_createMenu(tbl, bool_bgreset, bool_main, bool_f1, bool_del)
 				end
 				local cancelInputTime = getInputTime(-1, motif[main.group].menu.cancel.key)
 				if esc() or cancelInputTime > 0 then
-					-- Only a fresh press (or Esc) backs out or moves to Exit.
-					local fresh = esc() or cancelInputTime == 1
-					if fresh then
-						if not bool_main then
-							sndPlay(motif.Snd, motif[main.group].cancel.snd[1], motif[main.group].cancel.snd[2])
-						elseif not esc() and t[item].itemname ~= 'exit' then
-							-- menu key moves cursor to exit without exiting the game
-							for i = 1, #t do
-								if t[i].itemname == 'exit' then
-									sndPlay(motif.Snd, motif[main.group].cancel.snd[1], motif[main.group].cancel.snd[2])
-									item = i
-									cursorPosY = math.min(item, motif[main.group].menu.window.visibleitems)
-									if cursorPosY >= motif[main.group].menu.window.visibleitems then
-										moveTxt = (item - motif[main.group].menu.window.visibleitems) * motif[main.group].menu.item.spacing[2]
-									end
-									break
+					if not bool_main then
+						sndPlay(motif.Snd, motif[main.group].cancel.snd[1], motif[main.group].cancel.snd[2])
+					elseif not esc() and t[item].itemname ~= 'exit' then
+						--menu key moves cursor to exit without exiting the game
+						for i = 1, #t do
+							if t[i].itemname == 'exit' then
+								sndPlay(motif.Snd, motif[main.group].cancel.snd[1], motif[main.group].cancel.snd[2])
+								item = i
+								cursorPosY = math.min(item, motif[main.group].menu.window.visibleitems)
+								if cursorPosY >= motif[main.group].menu.window.visibleitems then
+									moveTxt = (item - motif[main.group].menu.window.visibleitems) * motif[main.group].menu.item.spacing[2]
 								end
+								break
 							end
 						end
 					end
@@ -2960,10 +2722,10 @@ function main.f_createMenu(tbl, bool_bgreset, bool_main, bool_f1, bool_del)
 							motif.infobox.text.TextSpriteData
 						)
 					end
-					if fresh and (not bool_main or esc()) then
+					if not bool_main or esc() then
 						break
 					end
-				elseif not netPlay() and bool_f1 and (getKey(motif.infobox.keycode) or gameOption('Config.FirstRun')) then
+				elseif bool_f1 and (getKey(motif.infobox.keycode) or gameOption('Config.FirstRun')) then
 					if gameOption('Config.FirstRun') then
 						modifyGameOption('Config.FirstRun', false)
 						options.f_saveCfg(false)
@@ -2976,7 +2738,7 @@ function main.f_createMenu(tbl, bool_bgreset, bool_main, bool_f1, bool_del)
 						motif.infobox.title.TextSpriteData,
 						motif.infobox.text.TextSpriteData
 					)
-				elseif not netPlay() and motif.attract_mode.enabled and getKey(motif.attract_mode.options.keycode) then
+				elseif motif.attract_mode.enabled and getKey(motif.attract_mode.options.keycode) then
 					main.f_default()
 					main.menu.f = main.t_itemname.options()
 					sndPlay(motif.Snd, motif[main.group].cursor.done.snd.default[1], motif[main.group].cursor.done.snd.default[2])
@@ -2984,8 +2746,6 @@ function main.f_createMenu(tbl, bool_bgreset, bool_main, bool_f1, bool_del)
 					resetKey()
 				elseif bool_del and getKey(motif[main.group].menu.item.delete.keycode) then
 					tbl.items = main.f_deleteIP(item, t)
-				elseif bool_del and getKey(motif[main.group].menu.item.rename.keycode) then
-					tbl.items = main.f_editIP(item, t)
 				elseif main.f_hiscoreDisplay(t[item].itemname) then
 					demoFrameCounter = 0
 				elseif getInput(-1, motif[main.group].menu.done.key) then
@@ -3090,30 +2850,30 @@ function main.f_start()
 	main.menu = {title = main.f_itemnameUpper(motif[main.group].title.text, motif[main.group].menu.title.uppercase), submenu = {}, items = {}}
 	main.menu.loop = main.f_createMenu(main.menu, true, main.group == 'title_info', main.group == 'title_info', false)
 	local w = main.f_menuWindow(motif[main.group].menu)
-	local t_pos = {} -- for storing current main.menu table position
+	local t_pos = {} --for storing current main.menu table position
 	local t_skipGroup = {}
 	local lastNum = 0
 	local bonusUpper = true
 	for i, suffix in ipairs(motif[main.group].menu.itemname_order) do
-		for j, c in ipairs(main.f_strsplit('_', suffix)) do -- split using "_" delimiter
-			-- exceptions for expanding the menu table
-			if motif[main.group].menu.itemname[suffix] == '' and c ~= 'server' then -- items and groups without displayname are skipped
+		for j, c in ipairs(main.f_strsplit('_', suffix)) do --split using "_" delimiter
+			--exceptions for expanding the menu table
+			if motif[main.group].menu.itemname[suffix] == '' and c ~= 'server' then --items and groups without displayname are skipped
 				t_skipGroup[c] = true
 				break
-			elseif t_skipGroup[c] then -- named item but inside a group without displayname
+			elseif t_skipGroup[c] then --named item but inside a group without displayname
 				break
-			elseif c == 'bonusgames' and #main.t_bonusChars == 0 then -- skip bonus mode if there are no characters with bonus param set to 1
+			elseif c == 'bonusgames' and #main.t_bonusChars == 0 then --skip bonus mode if there are no characters with bonus param set to 1
 				t_skipGroup[c] = true
 				break
-			elseif c == 'storymode' and #main.t_selStoryMode == 0 then -- skip story mode if there are no story arc declared
+			elseif c == 'storymode' and #main.t_selStoryMode == 0 then --skip story mode if there are no story arc declared
 				t_skipGroup[c] = true
 				break
-			elseif c == 'versuscoop' and gameOption('Config.Players') < 4 then -- skip versus coop if there are not enough players
+			elseif c == 'versuscoop' and gameOption('Config.Players') < 4 then --skip versus coop if there are not enough players
 				t_skipGroup[c] = true
 				break
 			end
-			-- appending the menu table
-			if j == 1 then -- first string after menu.itemname (either reserved one or custom submenu assignment)
+			--appending the menu table
+			if j == 1 then --first string after menu.itemname (either reserved one or custom submenu assignment)
 				if main.menu.submenu[c] == nil then
 					main.menu.submenu[c] = {title = main.f_itemnameUpper(motif[main.group].menu.itemname[suffix], motif[main.group].menu.title.uppercase), submenu = {}, items = {}}
 					main.menu.submenu[c].loop = main.f_createMenu(main.menu.submenu[c], false, false, true, c == 'serverjoin')
@@ -3128,7 +2888,7 @@ function main.f_start()
 				end
 				t_pos = main.menu.submenu[c]
 				t_pos.name = c
-			else -- following strings
+			else --following strings
 				if t_pos.submenu[c] == nil then
 					t_pos.submenu[c] = {title = main.f_itemnameUpper(motif[main.group].menu.itemname[suffix], motif[main.group].menu.title.uppercase), submenu = {}, items = {}}
 					t_pos.submenu[c].loop = main.f_createMenu(t_pos.submenu[c], false, false, true, c == 'serverjoin')
@@ -3145,8 +2905,8 @@ function main.f_start()
 				end
 			end
 			lastNum = j
-			-- add bonus character names to bonusgames submenu
-			if suffix:match('bonusgames_back$') and c == 'bonusgames' then -- j == main.f_countSubstring(suffix, '_') then
+			--add bonus character names to bonusgames submenu
+			if suffix:match('bonusgames_back$') and c == 'bonusgames' then --j == main.f_countSubstring(suffix, '_') then
 				for k = 1, #main.t_bonusChars do
 					local name = start.f_getCharData(main.t_bonusChars[k]).name
 					local itemname = 'bonus_' .. name:gsub('%s+', '_')
@@ -3157,8 +2917,8 @@ function main.f_start()
 					})
 				end
 			end
-			-- add story arcs to storymode submenu
-			if suffix:match('storymode_back$') and c == 'storymode' then -- j == main.f_countSubstring(suffix, '_') then
+			--add story arcs to storymode submenu
+			if suffix:match('storymode_back$') and c == 'storymode' then --j == main.f_countSubstring(suffix, '_') then
 				for k, v in ipairs(main.t_selStoryMode) do
 					local itemname = v.name:gsub('%s+', '_')
 					table.insert(t_pos.items, {
@@ -3168,8 +2928,8 @@ function main.f_start()
 					})
 				end
 			end
-			-- add IP addresses for serverjoin submenu
-			if suffix:match('_serverjoin_back$') and c == 'serverjoin' then -- j == main.f_countSubstring(suffix, '_') then
+			--add IP addresses for serverjoin submenu
+			if suffix:match('_serverjoin_back$') and c == 'serverjoin' then --j == main.f_countSubstring(suffix, '_') then
 				for k, v in pairs(gameOption('Netplay.IP')) do
 					local itemname = 'ip_' .. k
 					table.insert(t_pos.items, {
@@ -3187,12 +2947,12 @@ function main.f_start()
 	textImgSetWindow(motif[main.group].menu.item.selected.TextSpriteData, w[1], w[2], w[3], w[4])
 	textImgSetWindow(motif[main.group].menu.item.TextSpriteData, w[1], w[2], w[3], w[4])
 	textImgSetWindow(motif[main.group].menu.item.value.TextSpriteData, w[1], w[2], w[3], w[4])
-	-- for _, v in pairs(motif[main.group].menu.item.bg) do
-	-- 	animSetWindow(v.AnimData, w[1], w[2], w[3], w[4])
-	-- end
-	-- for _, v in pairs(motif[main.group].menu.item.active.bg) do
-	-- 	animSetWindow(v.AnimData, w[1], w[2], w[3], w[4])
-	-- end
+	--for _, v in pairs(motif[main.group].menu.item.bg) do
+	--	animSetWindow(v.AnimData, w[1], w[2], w[3], w[4])
+	--end
+	--for _, v in pairs(motif[main.group].menu.item.active.bg) do
+	--	animSetWindow(v.AnimData, w[1], w[2], w[3], w[4])
+	--end
 	if gameOption('Debug.DumpLuaTables') then main.f_printTable(main.menu, 'debug/t_mainMenu.txt') end
 end
 
@@ -3206,7 +2966,7 @@ function main.f_clearShuffleTables()
 end
 
 function main.f_deleteReplay(item, t)
-	if t[item] == nil or t[item].itemname == 'back' or not t[item].itemname:lower():match('%.replay$') then
+	if t[item] == nil or t[item].itemname == 'back' or not t[item].itemname:match('%.replay$') then
 		return t, item
 	end
 
@@ -3224,7 +2984,7 @@ function main.f_deleteReplay(item, t)
 end
 
 function main.f_renameReplay(item, t)
-	if t[item] == nil or t[item].itemname == 'back' or not t[item].itemname:lower():match('%.replay$') then
+	if t[item] == nil or t[item].itemname == 'back' or not t[item].itemname:match('%.replay$') then
 		return t, item
 	end
 	local oldPath, oldName, ext = t[item].itemname:match('^(.-)([^\\/]+)%.([^%.\\/]-)$')
@@ -3267,7 +3027,7 @@ function main.f_renameReplay(item, t)
 	return t, item
 end
 
--- replay menu
+--replay menu
 function main.f_replay()
 	local w = main.f_menuWindow(motif.replay_info.menu)
 	textImgSetWindow(motif.replay_info.menu.item.selected.active.TextSpriteData, w[1], w[2], w[3], w[4])
@@ -3291,7 +3051,8 @@ function main.f_replay()
 	for k, v in ipairs(getDirectoryFiles('save/replays')) do
 		v:gsub('^(.-)([^\\/]+)%.([^%.\\/]-)$', function(path, filename, ext)
 			path = path:gsub('\\', '/')
-			if ext:lower() == 'replay' then
+			ext = ext:lower()
+			if ext == 'replay' then
 				table.insert(t, {itemname = path .. filename .. '.' .. ext, displayname = filename})
 			end
 		end)
@@ -3310,7 +3071,7 @@ function main.f_replay()
 			playBgm({source = "motif.title", interrupt = true})
 			main.close = false
 			break
-		elseif esc() or getInput(-1, motif.replay_info.menu.cancel.key) or (t[item].itemname == 'back' and getInput(-1, motif.replay_info.menu.done.key)) then
+		elseif esc() or getInput(-1, motif[main.group].menu.cancel.key) or (t[item].itemname == 'back' and getInput(-1, motif[main.group].menu.done.key)) then
 			sndPlay(motif.Snd, motif.replay_info.cancel.snd[1], motif.replay_info.cancel.snd[2])
 			fadeOutInit(motif.replay_info.fadeout.FadeData)
 			main.close = true
@@ -3323,7 +3084,7 @@ function main.f_replay()
 			cursorPosY = math.max(1, math.min(cursorPosY, item, visibleItems))
 		elseif getKey(motif.replay_info.menu.item.rename.keycode) then
 			t, item = main.f_renameReplay(item, t)
-		elseif getInput(-1, motif.replay_info.menu.done.key) then
+		elseif getInput(-1, motif[main.group].menu.done.key) then
 			main.f_waitForPreloads(true)
 			sndPlay(motif.Snd, motif[main.group].cursor.done.snd.default[1], motif[main.group].cursor.done.snd.default[2])
 			if enterReplay(t[item].itemname) and synchronize() then
@@ -3347,13 +3108,13 @@ function main.f_connect(server, str)
 			exitNetPlay()
 			return false
 		end
-		-- draw clearcolor
+		--draw clearcolor
 		clearColor(motif[main.background].bgclearcolor[1], motif[main.background].bgclearcolor[2], motif[main.background].bgclearcolor[3])
-		-- draw layerno = 0 backgrounds
+		--draw layerno = 0 backgrounds
 		bgDraw(motif[main.background].BGDef, 0)
-		-- draw overlay
+		--draw overlay
 		rectDraw(motif.title_info.connecting.overlay.RectData)
-		-- draw text
+		--draw text
 		local txt = string.format(motif.title_info.connecting.text.default, str)
 		if server ~= '' then
 			txt = string.format(motif.title_info.connecting.text.join, server, str)
@@ -3361,7 +3122,7 @@ function main.f_connect(server, str)
 		textImgReset(motif.title_info.connecting.TextSpriteData)
 		textImgSetText(motif.title_info.connecting.TextSpriteData, txt)
 		textImgDraw(motif.title_info.connecting.TextSpriteData)
-		-- draw layerno = 1 backgrounds
+		--draw layerno = 1 backgrounds
 		bgDraw(motif[main.background].BGDef, 1)
 		refresh()
 	end
@@ -3369,7 +3130,7 @@ function main.f_connect(server, str)
 	return true
 end
 
--- asserts content unlock conditions
+--asserts content unlock conditions
 function main.f_unlock(permanent)
 	local refreshRandom = false
 	local stats = jsonDecode(getCommandLineValue("-stats")) or {}
@@ -3416,7 +3177,7 @@ function main.f_unlock(permanent)
 	end
 end
 
--- unlock characters (select screen grid only)
+--unlock characters (select screen grid only)
 function main.f_unlockChar(num, bool, reset)
 	local changed = false
 	if bool then
@@ -3446,7 +3207,7 @@ function main.f_unlockChar(num, bool, reset)
 	return changed
 end
 
--- unlock stages (stage selection menu only)
+--unlock stages (stage selection menu only)
 function main.f_unlockStage(num, bool)
 	if bool then
 		if main.t_selStages[num].hidden ~= 0 then
@@ -3476,12 +3237,12 @@ function main.f_hiscoreDisplay(itemname)
 	end
 	sndPlay(motif.Snd, motif[main.group].cursor.done.snd.default[1], motif[main.group].cursor.done.snd.default[2])
 	main.f_hiscore(mode, -1)
-	-- fadeInInit(motif[main.group].fadein.FadeData)
+	--fadeInInit(motif[main.group].fadein.FadeData)
 	playBgm({source = "motif.title", interrupt = true})
 	return true
 end
 
--- attract mode start screen
+--attract mode start screen
 function main.f_attractStart()
 	local timerActive = getCredits() ~= 0
 	local timer = 0
@@ -3497,9 +3258,9 @@ function main.f_attractStart()
 	local creditsCnt = getCredits()
 	while true do
 		counter = counter + 1
-		-- draw layerno = 0 backgrounds
+		--draw layerno = 0 backgrounds
 		bgDraw(motif.attractbgdef.BGDef, 0)
-		-- draw text
+		--draw text
 		if getCredits() ~= 0 then
 			if motif.attract_mode.start.press.blinktime > 0 and not fadeOutStarted then
 				if press_blinktime < motif.attract_mode.start.press.blinktime then
@@ -3535,23 +3296,23 @@ function main.f_attractStart()
 				textImgDraw(motif.attract_mode.start.insert.TextSpriteData)
 			end
 		end
-		-- draw timer
+		--draw timer
 		if motif.attract_mode.start.timer.count ~= -1 and timerActive then
 			timer, timerActive = main.f_drawTimer(timer, motif.attract_mode.start.timer)
 		end
-		-- draw credits text
+		--draw credits text
 		if getCredits() ~= -1 then
 			textImgReset(motif.attract_mode.credits.TextSpriteData)
 			textImgSetText(motif.attract_mode.credits.TextSpriteData, string.format(motif.attract_mode.credits.text, getCredits()))
 			textImgDraw(motif.attract_mode.credits.TextSpriteData)
 		end
-		-- credits
+		--credits
 		if creditsCnt ~= getCredits() then
 			timerActive = true
 			timer = motif.attract_mode.start.timer.displaytime
 			creditsCnt = getCredits()
 		end
-		-- options
+		--options
 		if motif.attract_mode.enabled and getKey(motif.attract_mode.options.keycode) then
 			main.f_default()
 			main.menu.f = main.t_itemname.options()
@@ -3563,9 +3324,9 @@ function main.f_attractStart()
 			main.menu.f()
 			return false
 		end
-		-- draw layerno = 1 backgrounds
+		--draw layerno = 1 backgrounds
 		bgDraw(motif.attractbgdef.BGDef, 1)
-		-- draw fadein / fadeout
+		--draw fadein / fadeout
 		if not fadeOutStarted and not fadeActive() and ((getCredits() ~= 0 and getInput(-1, motif.attract_mode.start.press.key)) or (not timerActive and counter >= motif.attract_mode.start.time)) then
 			if getCredits() ~= 0 then
 				sndPlay(motif.Snd, motif.attract_mode.start.done.snd[1], motif.attract_mode.start.done.snd[2])
@@ -3573,7 +3334,7 @@ function main.f_attractStart()
 			fadeOutInit(motif.attract_mode.fadeout.FadeData)
 			fadeOutStarted = true
 		end
-		-- frame transition
+		--frame transition
 		if esc() --[[or getInput(-1, motif.attract_mode.menu.cancel.key)]] then
 			esc(false)
 			return false
@@ -3586,48 +3347,48 @@ function main.f_attractStart()
 	end
 end
 
--- attract mode loop
+--attract mode loop
 function main.f_attractMode()
 	setCredits(0)
-	while true do -- outer loop
+	while true do --outer loop
 		local startScreen = false
-		while true do -- inner loop (attract mode)
-			-- logo storyboard
+		while true do --inner loop (attract mode)
+			--logo storyboard
 			if motif.attract_mode.logo.storyboard ~= '' and main.f_storyboard(motif.attract_mode.logo.storyboard) then
 				break
 			end
-			-- intro storyboard
+			--intro storyboard
 			if motif.attract_mode.intro.storyboard ~= '' and main.f_storyboard(motif.attract_mode.intro.storyboard) then
 				break
 			end
-			-- demo
+			--demo
 			main.f_demoStart()
 			if getCredits() > 0 then break end
-			-- hiscores
+			--hiscores
 			main.f_hiscore("arcade", -1)
 			if getCredits() > 0 then break end
-			-- start
+			--start
 			if main.f_attractStart() then
 				startScreen = true
 				break
 			end
-			-- demo
+			--demo
 			main.f_demoStart()
 			if getCredits() > 0 then break end
-			-- hiscores
+			--hiscores
 			main.f_hiscore("arcade", -1)
 			if getCredits() > 0 then break end
 		end
 		if startScreen or main.f_attractStart() then
-			-- attract storyboard
+			--attract storyboard
 			if motif.attract_mode.start.storyboard ~= '' then
 				main.f_storyboard(motif.attract_mode.start.storyboard)
 			end
-			-- eat credit
+			--eat credit
 			if getCredits() > 0 then
 				setCredits(getCredits() - 1)
 			end
-			-- enter menu
+			--enter menu
 			main.menu.loop()
 		elseif getCredits() > 0 then
 			setCredits(getCredits() - 1)
@@ -3643,7 +3404,7 @@ function main.f_setCredits()
 	setCredits(gameOption('Options.Credits') - 1)
 end
 
--- demo mode
+--demo mode
 function main.f_demo()
 	if #main.t_randomChars == 0 then
 		return
@@ -3693,94 +3454,47 @@ function main.f_getUniquePalette(ch, state)
 	return pal
 end
 
-function main.f_demoCancelled()
-	if esc() then
-		return true
-	elseif motif.attract_mode.enabled then
-		return getCredits() > 0
-	end
-	return getInput(-1, motif.demo_mode.cancel.key)
-end
-
 function main.f_demoStart()
-	if #main.t_randomChars == 0 then
-		return
-	end
 	main.f_default()
 	main.pauseMenu = false
-	local demo = motif.demo_mode
 	local palState = {}
-	local picks = {}
-	clearSelected()
-	setFightScreenElements({bars = demo.fight.bars.display})
+	setFightScreenElements({bars = motif.demo_mode.fight.bars.display})
 	setGameMode('demo')
 	for side = 1, 2 do
 		setTeamMode(side, 0, 1)
 		setCom(side, 8)
 		local ch = main.t_randomChars[math.random(1, #main.t_randomChars)]
-		picks[side] = {ref = ch}
+		local pal = main.f_getUniquePalette(ch, palState)
+		selectChar(side, ch, pal)
 	end
 	start.f_setStage()
-	local proceed = true
-	local previousPlayers
-	if demo.select.enabled or demo.vsscreen.enabled then
-		previousPlayers = start.p
-		start.p = {{t_selTemp = {}}, {t_selTemp = {}}}
-		if demo.select.enabled then
-			main.selectMenu = {true, true}
-			start.f_selectReset(true, true)
-			proceed = start.f_demoSelect(picks, palState)
-		end
+	if motif.demo_mode.fight.stopbgm then
+		stopBgm()
 	end
-	if proceed then
-		for _, pick in ipairs(picks) do
-			pick.pal = pick.pal or main.f_getUniquePalette(pick.ref, palState)
-		end
-	end
-	if proceed and demo.vsscreen.enabled then
-		for side = 1, 2 do
-			start.p[side].t_selected = {picks[side]}
-		end
-		proceed = start.f_selectVersus(true, {false, false}, nil, main.f_demoCancelled)
-	end
-	if proceed then
-		if demo.fight.stopbgm then
-			stopBgm()
-		end
-		hook.run("main.t_itemname", t, item)
-		if not demo.vsscreen.enabled or not start.bgLoadStarted then
-			for side, pick in ipairs(picks) do
-				selectChar(side, pick.ref, pick.pal)
-			end
-			loadStart(start.f_buildLoadStartParams())
-		end
-		game()
-	else
-		esc(false)
-	end
-	if previousPlayers then
-		start.p = previousPlayers
-	end
+	hook.run("main.t_itemname", t, item)
+	--clearColor(motif[main.background].bgclearcolor[1], motif[main.background].bgclearcolor[2], motif[main.background].bgclearcolor[3])
+	loadStart(start.f_buildLoadStartParams())
+	game()
 	if not motif.attract_mode.enabled then
-		if proceed and introWaitCycles >= demo.intro.waitcycles then
+		if introWaitCycles >= motif.demo_mode.intro.waitcycles then
 			main.f_hiscore("arcade", -1)
 			if motif.files.intro.storyboard ~= '' then
 				main.f_storyboard(motif.files.intro.storyboard)
 			end
 			introWaitCycles = 0
-		elseif proceed then
+		else
 			introWaitCycles = introWaitCycles + 1
 		end
 		bgReset(motif[main.background].BGDef)
-		-- start title BGM only if it has been interrupted
-		if demo.select.enabled or demo.vsscreen.enabled or demo.fight.stopbgm or demo.fight.playbgm or (introWaitCycles == 0 and motif.files.intro.storyboard ~= '') then
+		--start title BGM only if it has been interrupted
+		if motif.demo_mode.fight.stopbgm or motif.demo_mode.fight.playbgm or (introWaitCycles == 0 and motif.files.intro.storyboard ~= '') then
 			playBgm({source = "motif.title", interrupt = true})
 		end
 	end
 	fadeInInit(motif[main.group].fadein.FadeData)
 end
 
--- randomtest
+--randomtest
 function main.f_randomtest()
 	while true do
 		clearSelected()
@@ -3831,7 +3545,7 @@ function main.f_randomtest()
 	end
 end
 
--- calculate menu.tween and boxcursor.tween
+--calculate menu.tween and boxcursor.tween
 local function f_tweenStep(val, target, factor)
 	if not factor or factor <= 0 then
 		return target
@@ -3843,7 +3557,7 @@ local function f_tweenStep(val, target, factor)
 	return newVal
 end
 
--- common menu calculations
+--common menu calculations
 function main.f_menuCommonCalc(t, item, cursorPosY, moveTxt, sec, cursorParams, forcedDir)
 	local m = sec.menu or sec
 	-- persistent scroll tween per section
@@ -3986,7 +3700,7 @@ function main.f_menuCommonCalc(t, item, cursorPosY, moveTxt, sec, cursorParams, 
 	return cursorPosY, moveTxt, item
 end
 
--- common menu draw
+--common menu draw
 function main.f_menuCommonDraw(t, item, cursorPosY, moveTxt, sec, bg, skipClear, opts)
 	main.f_preloadTick(2)
 	local m = sec.menu or sec
@@ -4009,27 +3723,27 @@ function main.f_menuCommonDraw(t, item, cursorPosY, moveTxt, sec, bg, skipClear,
 	if not skipClear then
 		clearColor(bg.bgclearcolor[1], bg.bgclearcolor[2], bg.bgclearcolor[3])
 	end
-	-- draw layerno = 0 backgrounds
+	--draw layerno = 0 backgrounds
 	if not opts.skipBG0 then
 		bgDraw(bg.BGDef, 0)
 	end
 
-	-- draw menu box
+	--draw menu box
 	if m.boxbg.visible then
 		local x1 = offx + m.pos[1] + m.boxcursor.coords[1]
 		local y1 = offy + m.pos[2] + m.boxcursor.coords[2]
-		local w = m.boxcursor.coords[3] - m.boxcursor.coords[1] + 1
-		local h = m.boxcursor.coords[4] - m.boxcursor.coords[2] + 1
+		local w  = m.boxcursor.coords[3] - m.boxcursor.coords[1] + 1
+		local h  = m.boxcursor.coords[4] - m.boxcursor.coords[2] + 1
 			+ (math.min(#t, visible) - 1) * m.item.spacing[2]
 		rectSetWindow(m.boxbg.RectData, x1, y1, x1 + w, y1 + h)
 		rectUpdate(m.boxbg.RectData)
 		rectDraw(m.boxbg.RectData)
 	end
-	-- draw title
+	--draw title
 	if not opts.skipTitle and sec.title and sec.title.TextSpriteData then
 		textImgDraw(sec.title.TextSpriteData)
 	end
-	-- draw menu items
+	--draw menu items
 	local cur = moveTxt
 	local tgt = moveTxt
 	if sec.menuTweenData then
@@ -4058,7 +3772,7 @@ function main.f_menuCommonDraw(t, item, cursorPosY, moveTxt, sec, bg, skipClear,
 		local bgTable = isActive and m.item.active.bg or m.item.bg
 		local params = bgTable[itemData.paramname] or bgTable.default
 		-- draw background
-		local bgPosX = offx
+		local bgPosX = offx 
 		local bgPosY = offy
 		if bgTable.default.spacing[1] ~= 0 or bgTable.default.spacing[2] ~= 0 then
 			bgPosX = bgPosX + (i - 1) * bgTable.default.spacing[1]
@@ -4117,18 +3831,18 @@ function main.f_menuCommonDraw(t, item, cursorPosY, moveTxt, sec, bg, skipClear,
 			end
 		end
 	end
-	-- initialize storage for boxcursor per section if missing
+	--initialize storage for boxcursor per section if missing
 	if not sec.boxCursorData then
 		sec.boxCursorData = {
-			offsetY = 0,
-			snap = 0,
+			offsetY = 0, 
+			snap = 0, 
 			init = false
 		}
 	end
-	-- calculate target Y position for cursor
+	--calculate target Y position for cursor
 	local targetY = offy + m.pos[2] + m.boxcursor.coords[2] + (cursorPosY - 1) * m.item.spacing[2]
 	local t_factor = m.boxcursor.tween.factor
-	-- snap cursor immediately if first use or snap enabled
+	--snap cursor immediately if first use or snap enabled
 	if sec.boxCursorData.snap == 1 or not sec.boxCursorData.init then
 		sec.boxCursorData.offsetY = targetY
 		sec.boxCursorData.init = true
@@ -4137,23 +3851,23 @@ function main.f_menuCommonDraw(t, item, cursorPosY, moveTxt, sec, bg, skipClear,
 	if m.boxcursor.tween.wrap.snap and main.menuWrapped then
 		sec.boxCursorData.offsetY = targetY
 	end
-	-- apply tween if enabled, otherwise snap to target
+	--apply tween if enabled, otherwise snap to target
 	if t_factor[1] > 0 then
 		sec.boxCursorData.offsetY = f_tweenStep(sec.boxCursorData.offsetY, targetY, t_factor[1])
 	else
 		sec.boxCursorData.offsetY = targetY
 	end
-	-- draw menu cursor
+	--draw menu cursor
 	if m.boxcursor.visible and not fadeActive() and not forceInactive then
 		local x1 = offx + m.pos[1] + m.boxcursor.coords[1] + (cursorPosY - 1) * m.item.spacing[1]
 		local y1 = sec.boxCursorData.offsetY
-		local w = m.boxcursor.coords[3] - m.boxcursor.coords[1] + 1
-		local h = m.boxcursor.coords[4] - m.boxcursor.coords[2] + 1
+		local w  = m.boxcursor.coords[3] - m.boxcursor.coords[1] + 1
+		local h  = m.boxcursor.coords[4] - m.boxcursor.coords[2] + 1
 		rectSetWindow(m.boxcursor.RectData, x1, y1, x1 + w, y1 + h)
 		rectUpdate(m.boxcursor.RectData)
 		rectDraw(m.boxcursor.RectData)
 	end
-	-- draw scroll arrows
+	--draw scroll arrows
 	if #t > visible then
 		if item > cursorPosY then
 			animReset(m.arrow.up.AnimData, {'pos'})
@@ -4168,30 +3882,30 @@ function main.f_menuCommonDraw(t, item, cursorPosY, moveTxt, sec, bg, skipClear,
 			animDraw(m.arrow.down.AnimData)
 		end
 	end
-	-- draw credits text
+	--draw credits text
 	if motif.attract_mode.enabled and getCredits() ~= -1 then
 		textImgReset(motif.attract_mode.credits.TextSpriteData)
 		textImgSetText(motif.attract_mode.credits.TextSpriteData, string.format(motif.attract_mode.credits.text, getCredits()))
 		textImgDraw(motif.attract_mode.credits.TextSpriteData)
 	end
-	-- draw layerno = 1 backgrounds
+	--draw layerno = 1 backgrounds
 	if not opts.skipBG1 then
 		bgDraw(bg.BGDef, 1)
 	end
-	-- draw footer
+	--draw footer
 	if sec.footer ~= nil then
 		rectDraw(sec.footer.overlay.RectData)
 		textImgDraw(sec.footer.title.TextSpriteData)
 		textImgDraw(sec.footer.info.TextSpriteData)
 		textImgDraw(sec.footer.version.TextSpriteData)
 	end
-	-- frame transition
+	--frame transition
 	if not skipClear then
 		refresh()
 	end
 end
 
--- force menu to snap, boxcursor snaps if enabled
+--force menu to snap, boxcursor snaps if enabled
 function main.f_menuSnap(sec)
 	main.menuSnap = true
 	if sec.boxCursorData then
@@ -4222,7 +3936,7 @@ function main.f_menuItemBgAnimReset(sec)
 	end
 end
 
--- common timer draw code
+--common timer draw code
 function main.f_drawTimer(timer, params)
 	local num = main.f_round((params.count * params.framespercount - timer + params.displaytime) / params.framespercount)
 	local active = true
@@ -4230,7 +3944,7 @@ function main.f_drawTimer(timer, params)
 		active = false
 		timer = -1
 		textImgReset(params.TextSpriteData)
-		textImgSetText(params.TextSpriteData, string.format(params.text, 0))
+		textImgSetText(params.TextSpriteData, string.format(params.text, 0))		
 	elseif timer ~= -1 then
 		timer = timer + 1
 		textImgReset(params.TextSpriteData)
@@ -4248,11 +3962,7 @@ end
 local t_modules = {}
 for _, v in ipairs(getDirectoryFiles('external/mods')) do
 	if v:lower():match('%.([^%.\\/]-)$') == 'lua' then
-		local fileName = v:match("[^/\\]+$") or v
-		-- Lua files prefixed with '-' are excluded from autoloading
-		if not fileName:match("^%-") then
-			table.insert(t_modules, v)
-		end
+		table.insert(t_modules, v)
 	end
 end
 
@@ -4266,9 +3976,6 @@ for _, v in ipairs(t_modules) do
 	v = v:gsub('%.[^%.]+$', '')
 	require(v:gsub('[/\\]+', '.'))
 end
-
--- start preloading after modules, so they can add to the preload lists
-main.f_startPreloads()
 
 main.f_unlock(false)
 
@@ -4288,8 +3995,6 @@ if gameOption('Debug.DumpLuaTables') then
 	main.f_printTable(main.t_charDef, "debug/t_charDef.txt")
 	main.f_printTable(main.t_includeStage, "debug/t_includeStage.txt")
 	main.f_printTable(main.t_selectableStages, "debug/t_selectableStages.txt")
-	main.f_printTable(main.t_stageSlots, "debug/t_stageSlots.txt")
-	main.f_printTable(main.t_selectableStageSlots, "debug/t_selectableStageSlots.txt")
 	main.f_printTable(main.t_selGrid, "debug/t_selGrid.txt")
 	main.f_printTable(main.t_unlockLua, "debug/t_unlockLua.txt")
 	main.f_printTable(loadGameOption(), "debug/config.txt")
@@ -4299,7 +4004,8 @@ main.f_start()
 menu.f_start()
 options.f_start()
 
-if getCommandLineValue("-p1") ~= nil and getCommandLineValue("-p2") ~= nil and getCommandLineValue("-loadmotif") ~= nil then
+if getCommandLineValue("-p1") ~= nil and getCommandLineValue("-p2") ~= nil then
+	main.f_default()
 	main.f_commandLine()
 end
 
@@ -4312,4 +4018,4 @@ else
 end
 
 -- Debug Info
--- if gameOption('Debug.DumpLuaTables') then main.f_printTable(main, "debug/t_main.txt") end
+--if gameOption('Debug.DumpLuaTables') then main.f_printTable(main, "debug/t_main.txt") end

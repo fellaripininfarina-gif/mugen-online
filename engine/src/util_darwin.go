@@ -5,8 +5,6 @@ package main
 import (
 	"os/exec"
 	"strings"
-
-	"golang.org/x/text/encoding"
 )
 
 // osPreferredLanguage reads the first entry of AppleLanguages, e.g. "en-US".
@@ -27,6 +25,3 @@ func osPreferredLanguage() string {
 	}
 	return s[:second]
 }
-
-// macOS has no ANSI code page
-func systemCodePage() encoding.Encoding { return nil }

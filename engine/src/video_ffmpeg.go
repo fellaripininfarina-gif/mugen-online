@@ -1,3 +1,5 @@
+//go:build !js
+
 package main
 
 import (
@@ -6,17 +8,12 @@ import (
 	"image"
 	"math"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/ikemen-engine/beep/v2"
-	"github.com/ikemen-engine/beep/v2/effects"
+	"github.com/gopxl/beep/v2"
+	"github.com/gopxl/beep/v2/effects"
 	"github.com/ikemen-engine/reisen"
 )
-
-func init() {
-	reisen.SetLogLevel(reisen.LogLevelWarning)
-}
 
 type bgVideo struct {
 	errs            chan error
@@ -29,12 +26,7 @@ type bgVideo struct {
 	media           *reisen.Media
 	loop            bool
 	texture         Texture
-	startWall       time.Time     // wall time at which the video shows anchorPTS
-	anchorPTS       time.Duration // video time at startWall
-	speed           float64       // playback speed, following the game speed
-	clockMu         sync.Mutex    // guards startWall, anchorPTS and speed, read by the decode goroutine
-	resampler       *beep.Resampler
-	baseRatio       float64 // resampler ratio at normal speed (video to engine sample rate)
+	startWall       time.Time
 	basePTS         time.Duration
 	haveBasePTS     bool
 	elapsedPTS      time.Duration
@@ -44,7 +36,6 @@ type bgVideo struct {
 	flag            BgVideoScaleFilter
 	playing         bool
 	visible         bool
-	muted           bool
 	videoCtrl       *beep.Ctrl
 	videoVol        *effects.Volume
 	audioSampleRate beep.SampleRate
@@ -128,69 +119,12 @@ func drainFrames(ch <-chan *image.RGBA) {
 	}
 }
 
-// FFmpeg's RGBA output is straight (unassociated) alpha, while image.RGBA and
-// Ikemen's RGBA sprite blend path expect premultiplied color channels. Convert
-// once before upload so translucent edges composite correctly on every renderer.
-func premultiplyVideoFrame(frame *image.RGBA) {
-	if frame == nil {
-		return
-	}
-	for y := frame.Rect.Min.Y; y < frame.Rect.Max.Y; y++ {
-		for x := frame.Rect.Min.X; x < frame.Rect.Max.X; x++ {
-			i := frame.PixOffset(x, y)
-			a := frame.Pix[i+3]
-			if a == 255 {
-				continue
-			}
-			if a == 0 {
-				frame.Pix[i], frame.Pix[i+1], frame.Pix[i+2] = 0, 0, 0
-				continue
-			}
-			alpha := uint16(a)
-			frame.Pix[i] = uint8((uint16(frame.Pix[i])*alpha + 127) / 255)
-			frame.Pix[i+1] = uint8((uint16(frame.Pix[i+1])*alpha + 127) / 255)
-			frame.Pix[i+2] = uint8((uint16(frame.Pix[i+2])*alpha + 127) / 255)
-		}
-	}
-}
-
 func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf BgVideoScaleFilter, loop bool) error {
 	// fmt.Println("Opening media file:", filename)
-	f, err := OpenFile(filename)
+	m, err := reisen.NewMedia(filename)
 	if err != nil {
 		return err
 	}
-	m, err := reisen.NewMediaFromReader(f)
-	if err != nil {
-		f.Close()
-		return fmt.Errorf("opening video %s: %w", filename, err)
-	}
-	cleanup := func() {
-		if bgv.videoStream != nil {
-			bgv.videoStream.Close()
-			bgv.videoStream = nil
-		}
-		if bgv.audioStream != nil {
-			bgv.audioStream.Close()
-			bgv.audioStream = nil
-		}
-		m.CloseDecode()
-		m.Close()
-		bgv.media = nil
-		f.Close()
-		if bgv.videoCtrl != nil {
-			WithSpeakerLock(func() {
-				bgv.videoCtrl.Streamer = nil
-			})
-		}
-		bgv.inMixer = false
-	}
-	opened := false
-	defer func() {
-		if !opened {
-			cleanup()
-		}
-	}()
 
 	//bgv.describe()
 
@@ -203,7 +137,6 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 	bgv.visible = true
 	bgv.elapsedPTS = 0
 	bgv.haveBasePTS = false
-	bgv.speed = 1
 
 	bgv.frameBuffer = make(chan *image.RGBA, frameBufferSize)
 	bgv.audioBuffer = make(chan []float64, 128)
@@ -221,8 +154,7 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 		return fmt.Errorf("No decodable video streams in %s (check codecs in your FFmpeg build)", filename)
 	}
 
-	bgv.videoStream = videoStreams[0]
-	err = bgv.videoStream.Open()
+	err = videoStreams[0].Open()
 	if err != nil {
 		return err
 	}
@@ -235,31 +167,29 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 
 		if fg := buildFFFilterGraph(srcW, srcH, winW, winH, sm, sf); fg != "" {
 			if err := v.ApplyVideoFilterGraph(fg); err != nil {
-				return fmt.Errorf("Video: ApplyVideoFilterGraph failed for graph %q: %w", fg, err)
+				// Don't fail playback if filter graph can't be applied; fall back to sws_scale path.
+				LogMessage("Video: ApplyVideoFilterGraph failed (%v) for graph '%s', using sws_scale fallback", err, fg)
 			}
 		}
 	}
+	bgv.videoStream = videoStreams[0]
 
 	// Try to open the first audio stream, if any
 	audioStreams := bgv.media.AudioStreams()
 	if len(audioStreams) > 0 {
-		bgv.audioStream = audioStreams[0]
 		if err := audioStreams[0].Open(); err == nil {
-			// Bypass WAV normalization: video audio uses BGM/master volume only.
+			bgv.audioStream = audioStreams[0]
+			// Build an independent chain mixed into sys.soundMixer
 			bgv.audioSampleRate = beep.SampleRate(audioStreams[0].SampleRate())
 			rs := &reisenAudioStreamer{ch: bgv.audioBuffer}
 			bgv.videoVol = &effects.Volume{Streamer: rs, Base: 2}
 			// Resample video audio to match engine output sample rate
 			dst := beep.SampleRate(sys.cfg.Sound.SampleRate)
 			resampler := beep.Resample(Clamp(sys.cfg.Sound.AudioResampleQuality, 1, 16), bgv.audioSampleRate, dst, bgv.videoVol)
-			bgv.resampler, bgv.baseRatio = resampler, resampler.Ratio()
-			if bgv.speed != 1 {
-				resampler.SetRatio(bgv.baseRatio * bgv.speed)
-			}
 			bgv.videoCtrl = &beep.Ctrl{Streamer: resampler, Paused: true} // start paused until SetPlaying(true)
 
 			WithSpeakerLock(func() {
-				sys.videoMixer.Add(bgv.videoCtrl)
+				sys.soundMixer.Add(bgv.videoCtrl)
 			})
 
 			bgv.inMixer = true
@@ -281,7 +211,6 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 	bgv.haveBasePTS = false
 
 	// Decode loop. When EOF is reached and loop==true, rewind to t=0 and continue.
-	opened = true
 	SafeGo(func() {
 		defer close(bgv.done)
 		for {
@@ -305,7 +234,7 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 			if bgv.loop {
 				// Prefer rewinding the VIDEO stream to keep A/V in sync per reisen docs.
 				if err := bgv.videoStream.Rewind(0); err != nil {
-					bgv.reportError(fmt.Errorf("loop rewind video failed: %v", err))
+					bgv.errs <- fmt.Errorf("loop rewind video failed: %v", err)
 					break
 				}
 				// Optional: also rewind audio if present; safe no-op if demux-only.
@@ -325,7 +254,7 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 				// Reset pacing baseline so PresentationOffset() maps to a fresh wall clock.
 				bgv.haveBasePTS = false
 				bgv.elapsedPTS = 0
-				bgv.setClock(time.Now(), 0) // re-anchor wall clock for producer-side sleep
+				bgv.startWall = time.Now() // re-anchor wall clock for producer-side sleep
 				continue
 			}
 			// Not looping -> finish and clean up.
@@ -333,17 +262,23 @@ func (bgv *bgVideo) Open(filename string, volume int, sm BgVideoScaleMode, sf Bg
 		}
 	finish:
 		// Cleanup only when we actually finish (i.e., not looping forever).
-		cleanup()
+		bgv.videoStream.Close()
+		if bgv.audioStream != nil {
+			bgv.audioStream.Close()
+		}
+		if bgv.media != nil {
+			bgv.media.CloseDecode()
+		}
+		// Detach from mixer
+		if bgv.videoCtrl != nil {
+			WithSpeakerLock(func() {
+				bgv.videoCtrl.Streamer = nil
+			})
+		}
+		bgv.inMixer = false
 		close(bgv.frameBuffer)
 		close(bgv.audioBuffer)
 		close(bgv.errs)
-		select {
-		case <-bgv.quit:
-			// A canceled video will never consume its remaining buffered data.
-			drainFrames(bgv.frameBuffer)
-			drainAudio(bgv.audioBuffer)
-		default:
-		}
 	})
 
 	return nil
@@ -384,13 +319,6 @@ func (bgv *bgVideo) describe() error {
 	return nil
 }
 
-func (bgv *bgVideo) reportError(err error) {
-	select {
-	case bgv.errs <- err:
-	case <-bgv.quit:
-	}
-}
-
 func (bgv *bgVideo) processPacket() bool {
 	if bgv.media == nil {
 		// No media yet; nothing to do.
@@ -398,7 +326,7 @@ func (bgv *bgVideo) processPacket() bool {
 	}
 	packet, gotPacket, err := bgv.media.ReadPacket()
 	if err != nil {
-		bgv.reportError(err)
+		bgv.errs <- err
 	}
 
 	if !gotPacket {
@@ -411,7 +339,7 @@ func (bgv *bgVideo) processPacket() bool {
 		vf, gotFrame, err := s.ReadVideoFrame()
 
 		if err != nil {
-			bgv.reportError(err)
+			bgv.errs <- err
 		}
 
 		// Keep decoding even if this packet didn't yield a frame.
@@ -428,26 +356,16 @@ func (bgv *bgVideo) processPacket() bool {
 					elapsed = 0
 				}
 				bgv.elapsedPTS = elapsed
-				sleepUntil := bgv.wallTimeOf(elapsed)
+				sleepUntil := bgv.startWall.Add(elapsed)
 				d := time.Until(sleepUntil)
 				if d > 0 {
-					timer := time.NewTimer(d)
-					select {
-					case <-timer.C:
-					case <-bgv.quit:
-						timer.Stop()
-						return true
-					}
+					time.Sleep(d)
 				}
 			}
 			// Deliver only when visible; while hidden we still pace timers but drop frames.
 			if bgv.visible {
-				frame := vf.Image()
-				premultiplyVideoFrame(frame)
-				select {
-				case bgv.frameBuffer <- frame:
-				case <-bgv.quit:
-				}
+				bgv.frameBuffer <- vf.Image()
+				bgv.lastFrame = vf.Image() // remember last for sticky reupload
 			}
 		}
 
@@ -462,7 +380,7 @@ func (bgv *bgVideo) processPacket() bool {
 		s := bgv.media.Streams()[packet.StreamIndex()].(*reisen.AudioStream)
 		af, gotFrame, err := s.ReadAudioFrame()
 		if err != nil {
-			bgv.reportError(err)
+			bgv.errs <- err
 		}
 		if gotFrame && af != nil {
 			raw := af.Data()
@@ -521,14 +439,7 @@ func (bgv *bgVideo) Tick() error {
 		w := int32(rect.Dx())
 		h := int32(rect.Dy())
 		if bgv.texture == nil || w != bgv.texture.GetWidth() || h != bgv.texture.GetHeight() {
-			tex, err := gfx.newTexture(w, h, 32, true)
-			if err != nil {
-				LogMessage("[VRAM] failed to create video texture: " + err.Error() + "\n")
-				return nil
-			}
-			bgv.texture = tex
-			// Video textures are transient; the renderer's swap cache must not retain them.
-			bgv.texture.MarkNonSwappable()
+			bgv.texture = gfx.newTexture(w, h, 32, true)
 		}
 		bgv.texture.SetData(frame.Pix)
 		bgv.lastFrame = frame
@@ -539,13 +450,7 @@ func (bgv *bgVideo) Tick() error {
 			w := int32(rect.Dx())
 			h := int32(rect.Dy())
 			if bgv.texture == nil || w != bgv.texture.GetWidth() || h != bgv.texture.GetHeight() {
-				tex, err := gfx.newTexture(w, h, 32, true)
-				if err != nil {
-					LogMessage("[VRAM] failed to create video texture: " + err.Error() + "\n")
-					return nil
-				}
-				bgv.texture = tex
-				bgv.texture.MarkNonSwappable()
+				bgv.texture = gfx.newTexture(w, h, 32, true)
 			}
 			bgv.texture.SetData(bgv.lastFrame.Pix)
 		}
@@ -554,50 +459,8 @@ func (bgv *bgVideo) Tick() error {
 	return nil
 }
 
-// Anchors the video clock: at wall time t the video shows pts
-func (bgv *bgVideo) setClock(t time.Time, pts time.Duration) {
-	bgv.clockMu.Lock()
-	bgv.startWall, bgv.anchorPTS = t, pts
-	bgv.clockMu.Unlock()
-}
-
-// Returns the wall time at which the video reaches pts at the current speed
-func (bgv *bgVideo) wallTimeOf(pts time.Duration) time.Time {
-	bgv.clockMu.Lock()
-	defer bgv.clockMu.Unlock()
-	if bgv.speed <= 0 {
-		return bgv.startWall.Add(pts - bgv.anchorPTS)
-	}
-	return bgv.startWall.Add(time.Duration(float64(pts-bgv.anchorPTS) / bgv.speed))
-}
-
-// Makes the video and its audio play at a speed relative to normal, so they slow down
-// with the game. The audio pitch changes with it
-func (bgv *bgVideo) SetSpeed(speed float64) {
-	speed = math.Max(0.05, math.Min(speed, 4))
-	if math.Abs(speed-bgv.speed) < 0.001 {
-		return
-	}
-	// Re-anchor at the current video time so the picture doesn't jump
-	now := time.Now()
-	bgv.clockMu.Lock()
-	if bgv.playing {
-		bgv.anchorPTS += time.Duration(float64(now.Sub(bgv.startWall)) * bgv.speed)
-		bgv.startWall = now
-	}
-	bgv.speed = speed
-	bgv.clockMu.Unlock()
-	if bgv.resampler != nil {
-		WithSpeakerLock(func() {
-			bgv.resampler.SetRatio(bgv.baseRatio * speed)
-		})
-	}
-}
-
 // SetPlaying toggles decode/audio production and (re)anchors the pacing clock.
 func (bgv *bgVideo) SetPlaying(on bool) {
-	// Refresh even when playback state is unchanged (e.g. volume menu changes).
-	bgv.updateAudioVolume()
 	// If the decode goroutine has already exited (EOF or Close), do not try to
 	// "resume" a dead stream (can happen on pause/unpause or BGCtrl toggles).
 	if bgv.done != nil {
@@ -620,7 +483,7 @@ func (bgv *bgVideo) SetPlaying(on bool) {
 		// Ensure we're attached to the mixer (it may have been cleared).
 		if bgv.videoCtrl != nil && !bgv.inMixer {
 			WithSpeakerLock(func() {
-				sys.videoMixer.Add(bgv.videoCtrl)
+				sys.soundMixer.Add(bgv.videoCtrl)
 			})
 			bgv.inMixer = true
 		}
@@ -630,7 +493,7 @@ func (bgv *bgVideo) SetPlaying(on bool) {
 			_ = bgv.videoStream.Rewind(0)
 		}
 		// Anchor wall clock so that current elapsedPTS displays "now".
-		bgv.setClock(time.Now(), bgv.elapsedPTS)
+		bgv.startWall = time.Now().Add(-bgv.elapsedPTS)
 		bgv.playing = true
 	} else {
 		// Freeze: decode loop will idle until re-enabled.
@@ -741,9 +604,7 @@ func buildFFFilterGraph(sw, sh, ww, wh int, sm BgVideoScaleMode, sf BgVideoScale
 		return fmt.Sprintf("scale=-2:%d:flags=%s:force_divisible_by=2", h, flag)
 	}
 	padCenter := func(w, h int) string {
-		// Keep letterbox/pillarbox pixels transparent so a scaled alpha video
-		// remains an overlay instead of introducing opaque black bars.
-		return fmt.Sprintf("pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black@0", w, h)
+		return fmt.Sprintf("pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black", w, h)
 	}
 	// Center-crop vertically to a maximum height; no-op if ih<=h.
 	cropCenterH := func(w, h int) string {
@@ -814,24 +675,20 @@ func (bgv *bgVideo) updateAudioVolume() {
 		return
 	}
 	// Match BGM.UpdateVolume logic:
-	volume := Min(bgv.volume, sys.cfg.Sound.MaxBGMVolume)
 	vol := -5 + float64(sys.cfg.Sound.BGMVolume)*0.06*
 		(float64(sys.cfg.Sound.MasterVolume)/100.0)*
-		(float64(volume)/100.0)*
-		(float64(sys.focusSoundVolume)/100.0)
+		(float64(bgv.volume)/100.0)
 	if vol >= 1 {
 		vol = 1
 	}
-	_, noMusic := sys.cmdFlags["-nomusic"]
-	_, noSound := sys.cmdFlags["-nosound"]
-	silent := vol <= -5 || bgv.muted || !bgv.visible || noMusic || noSound
+	silent := vol <= -5
 	WithSpeakerLock(func() {
 		bgv.videoVol.Volume = vol
 		bgv.videoVol.Silent = silent
 	})
 }
 
-// MixerCleared should be called when sys.videoMixer.Clear() is executed,
+// MixerCleared should be called when sys.soundMixer.Clear() is executed,
 // so the next SetPlaying(true) can re-attach this stream.
 func (bgv *bgVideo) MixerCleared() {
 	bgv.inMixer = false
@@ -842,17 +699,14 @@ func (bgv *bgVideo) Close() {
 	// Quiesce producers and renderer first.
 	bgv.SetPlaying(false)
 	bgv.SetVisible(false)
+	// If already closed, return.
+	select {
+	case <-bgv.done:
+		return
+	default:
+	}
 	// Signal goroutine to exit; cleanup happens there.
 	if bgv.quit != nil {
-		select {
-		case <-bgv.quit:
-		default:
-			close(bgv.quit)
-		}
+		close(bgv.quit)
 	}
-	// Also release presentation data when decoding already ended at EOF.
-	bgv.texture = nil
-	bgv.lastFrame = nil
-	drainFrames(bgv.frameBuffer)
-	drainAudio(bgv.audioBuffer)
 }

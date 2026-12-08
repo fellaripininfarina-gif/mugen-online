@@ -1,3 +1,5 @@
+//go:build cgo && !js
+
 package main
 
 /*
@@ -15,7 +17,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/ikemen-engine/beep/v2"
+	"github.com/gopxl/beep/v2"
 )
 
 // ------------------------------------------------------------------

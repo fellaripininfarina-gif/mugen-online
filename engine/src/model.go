@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
@@ -11,7 +12,10 @@ import (
 	"image/draw"
 	_ "image/jpeg"
 	"io"
+	"io/fs"
 	"math"
+	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -22,7 +26,6 @@ import (
 	mgl "github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
-	xdraw "golang.org/x/image/draw"
 	"golang.org/x/mobile/exp/f32"
 )
 
@@ -377,34 +380,13 @@ func loadEnvironment(filepath string) (*Environment, error) {
 				return
 			}
 			lowestMipLevel := int32(4)
-			var err error
-			env.hdrTexture.tex, err = gfx.newHDRTexture(int32(bounds.Max.X), int32(bounds.Max.Y))
-			if err != nil {
-				LogMessage("[VRAM] newHDRTexture failed: %v", err)
-				return
-			}
+			env.hdrTexture.tex = gfx.newHDRTexture(int32(bounds.Max.X), int32(bounds.Max.Y))
 
 			env.hdrTexture.tex.SetPixelData(data)
-			env.cubeMapTexture.tex, err = gfx.newCubeMapTexture(256, true, 0)
-			if err != nil {
-				LogMessage("[VRAM] newCubeMapTexture failed: %v", err)
-				return
-			}
-			env.lambertianTexture.tex, err = gfx.newCubeMapTexture(256, false, 0)
-			if err != nil {
-				LogMessage("[VRAM] newCubeMapTexture failed: %v", err)
-				return
-			}
-			env.GGXTexture.tex, err = gfx.newCubeMapTexture(256, true, lowestMipLevel)
-			if err != nil {
-				LogMessage("[VRAM] newCubeMapTexture failed: %v", err)
-				return
-			}
-			env.GGXLUT.tex, err = gfx.newDataTexture(1024, 1024)
-			if err != nil {
-				LogMessage("[VRAM] newDataTexture failed: %v", err)
-				return
-			}
+			env.cubeMapTexture.tex = gfx.newCubeMapTexture(256, true, 0)
+			env.lambertianTexture.tex = gfx.newCubeMapTexture(256, false, 0)
+			env.GGXTexture.tex = gfx.newCubeMapTexture(256, true, lowestMipLevel)
+			env.GGXLUT.tex = gfx.newDataTexture(1024, 1024)
 
 			gfx.RenderCubeMap(env.hdrTexture.tex, env.cubeMapTexture.tex)
 			gfx.RenderFilteredCubeMap(0, env.cubeMapTexture.tex, env.lambertianTexture.tex, 0, env.lambertianSampleCount, 0)
@@ -419,56 +401,56 @@ func loadEnvironment(filepath string) (*Environment, error) {
 	return env, nil
 }
 
-// Downscales img to fit within maxDim (0 = no limit). Metal aborts the process
-// instead of failing when a texture exceeds the device limit
-func scaleTextureToLimit(img *image.RGBA, maxDim int32) *image.RGBA {
-	if maxDim <= 0 {
-		return img
-	}
-	w := int32(img.Bounds().Dx())
-	h := int32(img.Bounds().Dy())
-	if w <= 0 || h <= 0 || (w <= maxDim && h <= maxDim) {
-		return img
-	}
-	scale := math.Min(float64(maxDim)/float64(w), float64(maxDim)/float64(h))
-	nw := Max(int32(math.Round(float64(w)*scale)), 1)
-	nh := Max(int32(math.Round(float64(h)*scale)), 1)
-	dst := image.NewRGBA(image.Rect(0, 0, int(nw), int(nh)))
-	xdraw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), xdraw.Src, nil)
-	LogMessage("Model texture %dx%d exceeds the GPU limit of %d; downscaled to %dx%d", w, h, maxDim, nw, nh)
-	return dst
-}
-
 func loadglTFModel(filepath string) (*Model, error) {
 	mdl := &Model{offset: [3]float32{0, 0, 0}, rotation: [3]float32{0, 0, 0}, scale: [3]float32{1, 1, 1}}
 
-	f, err := OpenFile(filepath)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
+	isZip, zipPath, pathInZip := IsZipPath(filepath)
 
-	// Decode embedded data first; resolve external buffers through the shared file helpers.
-	doc := new(gltf.Document)
-	if err := gltf.NewDecoder(f).Decode(doc); err != nil {
-		return nil, fmt.Errorf("failed to decode gltf from file '%s': %w", filepath, err)
+	var doc *gltf.Document
+	var err error
+
+	if isZip {
+		// Handle resources within a ZIP file
+		zipReader, errOpen := zip.OpenReader(zipPath)
+		if errOpen != nil {
+			return nil, fmt.Errorf("Failed to open ZIP archive '%s': %w", zipPath, errOpen)
+		}
+		defer zipReader.Close()
+
+		var fsys fs.FS = &zipReader.Reader // The zip.Reader implements fs.FS for resource resolution within the archive
+
+		// Open the GLB/glTF file from within the zip
+		glbFile, errOpen := fsys.Open(pathInZip)
+		if errOpen != nil {
+			return nil, fmt.Errorf("Failed to open GLB file '%s' in ZIP '%s': %w", pathInZip, zipPath, errOpen)
+		}
+		defer glbFile.Close()
+
+		// Create a new decoder with the file stream and the zip archive as the file system
+		decoder := gltf.NewDecoderFS(glbFile, fsys)
+		doc = new(gltf.Document)
+		if err = decoder.Decode(doc); err != nil {
+			return nil, fmt.Errorf("failed to decode gltf from zip '%s': %w", filepath, err)
+		}
+	} else {
+		// Handle resources from the standard file system
+		f, errOpen := OpenFile(filepath) // Use IKEMEN GO's file abstraction to handle case-insensitivity etc.
+		if errOpen != nil {
+			return nil, errOpen
+		}
+		defer f.Close()
+
+		// Use the directory of the file as the file system for resolving relative resources
+		fsm := os.DirFS(path.Dir(filepath))
+		decoder := gltf.NewDecoderFS(f, fsm)
+		doc = new(gltf.Document)
+		if err = decoder.Decode(doc); err != nil {
+			return nil, fmt.Errorf("failed to decode gltf from file '%s': %w", filepath, err)
+		}
 	}
-	for _, buffer := range doc.Buffers {
-		if buffer.URI == "" || buffer.IsEmbeddedResource() {
-			continue
-		}
-		uri := buffer.URI
-		if err := LoadFile(&uri, []string{filepath}, "", func(filename string) error {
-			f, err := OpenFile(filename)
-			if err != nil {
-				return err
-			}
-			defer f.Close()
-			buffer.Data, err = io.ReadAll(io.LimitReader(f, int64(buffer.ByteLength)))
-			return err
-		}); err != nil {
-			return nil, err
-		}
+
+	if doc == nil {
+		return nil, fmt.Errorf("gltf document is nil after decoding for path: %s", filepath)
 	}
 
 	var images = make([]image.Image, 0, len(doc.Images))
@@ -537,7 +519,7 @@ func loadglTFModel(filepath string) (*Model, error) {
 				}[s.MagFilter]
 				min, _ := map[gltf.MinFilter]TextureSamplingParam{
 					gltf.MinUndefined:            TextureSamplingFilterLinear,
-					gltf.MinNearest:              TextureSamplingFilterNearest,
+					gltf.MinNearest:              TextureSamplingFilterLinear,
 					gltf.MinLinear:               TextureSamplingFilterLinear,
 					gltf.MinNearestMipMapNearest: TextureSamplingFilterNearestMipMapNearest,
 					gltf.MinLinearMipMapNearest:  TextureSamplingFilterLinearMipMapNearest,
@@ -558,14 +540,8 @@ func loadglTFModel(filepath string) (*Model, error) {
 				img := images[*t.Source]
 				rgba := image.NewRGBA(img.Bounds())
 				draw.Draw(rgba, img.Bounds(), img, img.Bounds().Min, draw.Src)
-				rgba = scaleTextureToLimit(rgba, maxModelTextureDim)
 				sys.mainThreadTask <- func() {
-					var err error
-					texture.tex, err = gfx.newModelTexture(int32(rgba.Bounds().Dx()), int32(rgba.Bounds().Dy()), 32, false)
-					if err != nil {
-						LogMessage("[VRAM] newModelTexture failed: %v", err)
-						return
-					}
+					texture.tex = gfx.newModelTexture(int32(img.Bounds().Max.X), int32(img.Bounds().Max.Y), 32, false)
 					texture.tex.SetDataG(rgba.Pix, mag, min, wrapS, wrapT)
 				}
 				textureMap[[2]int32{int32(*t.Source), int32(*t.Sampler)}] = texture
@@ -583,14 +559,8 @@ func loadglTFModel(filepath string) (*Model, error) {
 				img := images[*t.Source]
 				rgba := image.NewRGBA(img.Bounds())
 				draw.Draw(rgba, img.Bounds(), img, img.Bounds().Min, draw.Src)
-				rgba = scaleTextureToLimit(rgba, maxModelTextureDim)
 				sys.mainThreadTask <- func() {
-					var err error
-					texture.tex, err = gfx.newModelTexture(int32(rgba.Bounds().Dx()), int32(rgba.Bounds().Dy()), 32, false)
-					if err != nil {
-						LogMessage("[VRAM] newModelTexture failed: %v", err)
-						return
-					}
+					texture.tex = gfx.newModelTexture(int32(img.Bounds().Max.X), int32(img.Bounds().Max.Y), 32, false)
 					texture.tex.SetDataG(rgba.Pix, mag, min, wrapS, wrapT)
 				}
 				textureMap[[2]int32{int32(*t.Source), -1}] = texture
@@ -1205,11 +1175,7 @@ func loadglTFModel(filepath string) (*Model, error) {
 				primitive.morphTargetTexture = &GLTFTexture{}
 				sys.mainThreadTask <- func() {
 					dimension := int(math.Ceil(math.Pow(float64(8*primitive.numVertices), 0.5)))
-					var err error
-					primitive.morphTargetTexture.tex, err = gfx.newDataTexture(int32(dimension), int32(dimension))
-					if err != nil {
-						LogMessage("[VRAM] newDataTexture (morphTarget) failed: %v", err)
-					}
+					primitive.morphTargetTexture.tex = gfx.newDataTexture(int32(dimension), int32(dimension))
 					//primitive.morphTargetTexture.tex.SetPixelData(targetBuffer)
 				}
 			}
@@ -1464,12 +1430,7 @@ func loadglTFModel(filepath string) (*Model, error) {
 
 		skin.texture = &GLTFTexture{}
 		sys.mainThreadTask <- func() {
-			tex, err := gfx.newDataTexture(6, int32(len(skin.joints)))
-			if err != nil {
-				LogMessage("[VRAM] failed to create skin texture: " + err.Error() + "\n")
-				return
-			}
-			skin.texture.tex = tex
+			skin.texture.tex = gfx.newDataTexture(6, int32(len(skin.joints)))
 		}
 
 		mdl.skins = append(mdl.skins, skin)
@@ -1882,9 +1843,7 @@ func drawNode(mdl *Model, scene *Scene, layerNumber int, defaultLayerNumber int,
 		alpha = [2]int32{255, 0}
 	}
 
-	// Apply BGPalFX, then AllPalFX
-	stackedPfx := mdl.pfx.withStacked(sys.bgPalFX, blendMode, alpha)
-	spfx := stackedPfx.getFinalPalFx(blendMode, alpha)
+	spfx := mdl.pfx.getFinalPalFx(blendMode, alpha)
 
 	blendEq := BlendAdd
 	src := BlendOne
@@ -1992,7 +1951,6 @@ func drawNode(mdl *Model, scene *Scene, layerNumber int, defaultLayerNumber int,
 		gfx.SetModelUniformFv("mult", []float32{spfx.mult[0] * sys.brightness, spfx.mult[1] * sys.brightness, spfx.mult[2] * sys.brightness})
 		gfx.SetModelUniformI("neg", int(Btoi(spfx.neg)))
 		gfx.SetModelUniformF("hue", spfx.hue)
-		gfx.SetModelUniformF("scroll", spfx.scroll)
 		gfx.SetModelUniformF("gray", spfx.gray)
 		gfx.SetModelUniformI("enableAlpha", int(Btoi(mat.alphaMode == AlphaModeBlend)))
 		gfx.SetModelUniformF("alphaThreshold", mat.alphaCutoff.getValue().(float32))
@@ -2388,15 +2346,26 @@ func (s *Stage) drawModel(pos [2]float32, yofs float32, scl float32, layerNumber
 	scale := [3]float32{s.model.scale[0], s.model.scale[1], s.model.scale[2]}
 	proj := mgl.Translate3D(0, (sys.cam.zoomanchorcorrection+yofs)/float32(sys.gameHeight)*2+syo2+aspectCorrection, 0)
 
-	// Project with the game area aspect, the same space 2D sprites use
-	// The final blit stretches it to the fight aspect, so the model is not distorted in letterbox or pillarbox
+	// Apply aspect ratio scaling
+	// TODO: In the letterbox case the model renders too low
 	scaleX := scaleCorrection
 	scaleY := scaleCorrection
-	gameAspect := sys.gameWidth / sys.gameHeight
+	if sys.cfg.Video.FightAspectWidth != 0 && sys.cfg.Video.FightAspectHeight != 0 {
+		aspectGame := sys.getCurrentAspect()
+		aspectWindow := float32(sys.scrrect[2]) / float32(sys.scrrect[3])
+
+		if aspectWindow > aspectGame {
+			// Pillarbox - window is wider than game
+			scaleX *= aspectWindow / aspectGame
+		} else if aspectWindow < aspectGame {
+			// Letterbox - window is taller than game
+			scaleY *= aspectGame / aspectWindow
+		}
+	}
 
 	proj = proj.Mul4(mgl.Scale3D(scaleX, scaleY, 1))
 	proj = proj.Mul4(mgl.Translate3D(0, (sys.cam.yshift * scl), 0))
-	proj = proj.Mul4(gfx.PerspectiveProjectionMatrix(drawFOV, gameAspect, s.stageCamera.near, s.stageCamera.far))
+	proj = proj.Mul4(gfx.PerspectiveProjectionMatrix(drawFOV, float32(sys.scrrect[2])/float32(sys.scrrect[3]), s.stageCamera.near, s.stageCamera.far))
 	view := mgl.Ident4()
 	view = view.Mul4(mgl.Translate3D(offset[0], offset[1], offset[2]))
 	view = view.Mul4(mgl.HomogRotate3DX(rotation[0]))
@@ -2595,7 +2564,7 @@ func (channel *GLTFAnimationChannel) parseAnimationPointer(m *Model, pointer str
 			switch components[3] {
 			case "lights":
 				index, _ := strconv.Atoi(components[4])
-				light := &m.lights[index]
+				light := m.lights[index]
 				switch components[5] {
 				case "color":
 					channel.target = &light.color
@@ -2730,12 +2699,12 @@ func (anim *GLTFAnimation) toggle(enabled bool) {
 	}
 }
 
-func (model *Model) step() {
+func (model *Model) step(turbo float32) {
 	for _, anim := range model.animations {
 		if anim.enabled == false {
 			continue
 		}
-		anim.time += 1.0 / 60.0
+		anim.time += turbo / 60
 		for anim.time >= anim.duration && anim.duration > 0 && (anim.loopCount < 0 || anim.loop < anim.loopCount) {
 			anim.time -= anim.duration
 			anim.loop += 1

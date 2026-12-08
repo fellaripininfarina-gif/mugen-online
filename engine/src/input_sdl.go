@@ -1,3 +1,5 @@
+//go:build !js
+
 package main
 
 import (
@@ -34,6 +36,14 @@ const (
 	KeyF12        = sdl.K_F12
 	KeyPause      = sdl.K_PAUSE
 	KeyScrollLock = sdl.K_SCROLLLOCK
+)
+
+// Backend-provided modifier key masks (see ShortcutKey.Test in input.go)
+const (
+	KModGui   = ModifierKey(sdl.KMOD_GUI)
+	KModCtrl  = ModifierKey(sdl.KMOD_CTRL)
+	KModAlt   = ModifierKey(sdl.KMOD_ALT)
+	KModShift = ModifierKey(sdl.KMOD_SHIFT)
 )
 
 var KeyToStringLUT map[sdl.Keycode]string
@@ -244,16 +254,16 @@ func NewModifierKey(ctrl, alt, shift bool) (mod sdl.Keymod) {
 	if ctrl {
 		// Convert Ctrl to Command (⌘) key for macOS if user prefers it
 		if runtime.GOOS == "darwin" && sys.cfg.Debug.MacOSUseCommandKey {
-			mod |= sdl.KMOD_GUI
+			mod |= KModGui
 		} else {
-			mod |= sdl.KMOD_CTRL
+			mod |= KModCtrl
 		}
 	}
 	if alt {
-		mod |= sdl.KMOD_ALT
+		mod |= KModAlt
 	}
 	if shift {
-		mod |= sdl.KMOD_SHIFT
+		mod |= KModShift
 	}
 	return
 }
@@ -335,25 +345,27 @@ func (input *Input) GetJoystickGUID(joy int) string {
 }
 
 func (input *Input) RumbleController(joy int, lo, hi uint16, ticks uint32) {
-	if sys.inRollback() || joy < 0 || joy >= len(input.controllers) || joy >= len(sys.joystickConfig) {
+	if joy < 0 || joy >= len(input.controllers) || joy >= len(sys.joystickConfig) {
 		return
 	}
 
 	// Only if Rumble Enabled for this config
 	if input.controllerstate[joy].HasRumble && sys.joystickConfig[joy].rumbleOn {
-		if sys.turbo > 0 {
+		gls := sys.gameLogicSpeed()
+
+		if gls > 0 && sys.turbo > 0 {
+			var framerate_ms uint32 = uint32(math.Ceil(1.0 / float64(gls) * float64(sys.turbo) * 1000.0))
+			var buffertime_ms uint32 = framerate_ms >> 1 // makes rumble feel more consistent between frames
+			var multiplier float32 = 1.0
+
 			// This makes macOS rumble, which is less pronounced,
 			// feel closer to Linux rumble, which is more forceful.
 			// TODO: Compare *NIX-like systems with Windows.
 			if runtime.GOOS == "darwin" {
-				lo = uint16(min(float32(lo)*1.625, math.MaxUint16))
-				hi = uint16(min(float32(hi)*1.625, math.MaxUint16))
+				multiplier = 1.625
 			}
 			if ticks > 0 {
-				tickRate := float64(sys.gameRenderSpeed()) * float64(sys.turbo)
-				// Half a tick of overlap keeps consecutive rumble requests continuous.
-				duration := math.Ceil((float64(ticks) + 0.5) * 1000 / tickRate)
-				input.controllers[joy].Rumble(lo, hi, uint32(min(duration, math.MaxUint32)))
+				input.controllers[joy].Rumble(uint16(float32(lo)*multiplier), uint16(float32(hi)*multiplier), (ticks*framerate_ms)+buffertime_ms)
 			} else {
 				input.controllers[joy].Rumble(0, 0, 0)
 			}

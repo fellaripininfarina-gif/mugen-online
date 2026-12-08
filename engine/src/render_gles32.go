@@ -31,7 +31,6 @@ type ShaderProgram_GLES32 struct {
 	uniforms      map[string]int32 // Uniform name to location
 	textures      map[string]int   // Sampler name to texture unit
 	name          string           // For debugging
-	custom        bool
 	needsGrabPass bool
 }
 
@@ -121,7 +120,6 @@ func (s *ShaderProgram_GLES32) RegisterTextures(names ...string) {
 
 func (r *Renderer_GLES32) compileShader(shaderType uint32, src string) (uint32, error) {
 	shader := gl.CreateShader(shaderType)
-	src = expandShaderIncludes(src)
 
 	// 1. SMART HEADER INJECTION
 	// GLES 3.0+ drivers REQUIRE the version to be the very first line.
@@ -216,64 +214,13 @@ func (r *Renderer_GLES32) linkProgram(params ...uint32) (program uint32, err err
 // ------------------------------------------------------------------
 // Texture_GLES32
 
-// Tracks what's actually bound to a unit right now
-// tex is used for wrapped textures (compared by identity); handle/target alone for raw GL handles
-type boundTexture struct {
-	tex    *Texture_GLES32
-	handle uint32
-	target uint32
-}
-
-// Binds only if it isn't already bound there, per the shared table
-func (r *Renderer_GLES32) bindTextureToUnit(unit int32, target uint32, tex *Texture_GLES32, handle uint32) bool {
-	var root *Texture_GLES32
-	if tex != nil {
-		handle = tex.handle
-		root = tex.root
-	}
-
-	cur := &r.boundTex[unit]
-	// Compare the owning texture so atlas sub-textures don't rebind the same atlas
-	if cur.tex == root && cur.handle == handle && cur.target == target {
-		return false
-	}
-
-	gl.ActiveTexture(gl.TEXTURE0 + uint32(unit))
-	gl.BindTexture(target, handle)
-
-	cur.tex = root
-	cur.handle = handle
-	cur.target = target
-	return true
-}
-
-// Always rebinds. Used before any call that edits texture data since those act on whatever's active
-func (r *Renderer_GLES32) bindTextureToUnitForced(unit int32, target uint32, tex *Texture_GLES32, handle uint32) {
-	var root *Texture_GLES32
-	if tex != nil {
-		handle = tex.handle
-		root = tex.root
-	}
-
-	gl.ActiveTexture(gl.TEXTURE0 + uint32(unit))
-	gl.BindTexture(target, handle)
-
-	cur := &r.boundTex[unit]
-	cur.tex = root
-	cur.handle = handle
-	cur.target = target
-}
-
 type Texture_GLES32 struct {
 	width  int32
 	height int32
 	depth  int32
-	offset [2]int32
-	uvst   [4]float32
 	filter bool
 	handle uint32 // GL side handle
-	// Texture that owns the handle. Atlas sub-textures share it
-	root *Texture_GLES32
+	serial uint64 // Go side serial number
 }
 
 // Helper that wraps the actual GL call to generate a texture
@@ -281,16 +228,17 @@ func (r *Renderer_GLES32) generateTexture(width, height, depth int32, filter boo
 	var h uint32
 	gl.GenTextures(1, &h)
 
+	// Ensure a unique ID even if GL reuses the handle
+	textureSerialNumber++
+
 	tex := &Texture_GLES32{
 		width:  width,
 		height: height,
 		depth:  depth,
-		offset: [2]int32{0, 0},
-		uvst:   [4]float32{0, 0, 1, 1},
 		filter: filter,
 		handle: h,
+		serial: textureSerialNumber,
 	}
-	tex.root = tex
 
 	runtime.SetFinalizer(tex, func(t *Texture_GLES32) {
 		sys.mainThreadTask <- func() {
@@ -302,59 +250,54 @@ func (r *Renderer_GLES32) generateTexture(width, height, depth int32, filter boo
 }
 
 // Creates a generic texture
-func (r *Renderer_GLES32) newTexture(width, height, depth int32, filter bool) (Texture, error) {
+func (r *Renderer_GLES32) newTexture(width, height, depth int32, filter bool) Texture {
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
 	t := r.generateTexture(width, height, depth, filter)
 
-	return t, nil
-}
-
-func (r *Renderer_GLES32) newPaletteTexture(slot [2]uint32, offset [2]int32, uvst [4]float32) Texture {
-	parent := (*(sys.palTexture.textures[slot[0]])).(*Texture_GLES32)
-	t := &Texture_GLES32{width: 256, height: 1, depth: 32, offset: offset, uvst: uvst, handle: parent.handle, root: parent.root}
-	runtime.SetFinalizer(t, func(t *Texture_GLES32) {
-		sys.mainThreadTask <- func() {
-			sys.palTexture.emptySlot.PushFront(slot)
-		}
-	})
 	return t
 }
 
-func (r *Renderer_GLES32) newSubTexture(tex Texture, width, height int32, uvst [4]float32) Texture {
-	p := tex.(*Texture_GLES32)
-	t := &Texture_GLES32{width: width, height: height, depth: p.depth, uvst: uvst, filter: p.filter, handle: p.handle, root: p.root}
-	return t
+func (r *Renderer_GLES32) newPaletteTexture() Texture {
+	return r.newTexture(256, 1, 32, false)
 }
 
-func (r *Renderer_GLES32) newModelTexture(width, height, depth int32, filter bool) (Texture, error) {
+func (r *Renderer_GLES32) newModelTexture(width, height, depth int32, filter bool) Texture {
 	return r.newTexture(width, height, depth, filter)
 }
 
-func (r *Renderer_GLES32) newDataTexture(width, height int32) (Texture, error) {
+func (r *Renderer_GLES32) newDataTexture(width, height int32) Texture {
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
 	t := r.generateTexture(width, height, 32, false)
 
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, t, 0)
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-	return t, nil
+	return t
 }
 
-func (r *Renderer_GLES32) newHDRTexture(width, height int32) (Texture, error) {
+func (r *Renderer_GLES32) newHDRTexture(width, height int32) Texture {
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
 	t := r.generateTexture(width, height, 24, false)
 
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, t, 0)
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
-	return t, nil
+	return t
 }
 
-func (r *Renderer_GLES32) newCubeMapTexture(widthHeight int32, mipmap bool, lowestMipLevel int32) (Texture, error) {
+func (r *Renderer_GLES32) newCubeMapTexture(widthHeight int32, mipmap bool, lowestMipLevel int32) Texture {
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
 	t := r.generateTexture(widthHeight, widthHeight, 24, false)
 
-	r.bindTextureToUnitForced(0, gl.TEXTURE_CUBE_MAP, t, 0)
+	gl.BindTexture(gl.TEXTURE_CUBE_MAP, t.handle)
 	for i := 0; i < 6; i++ {
 		// https://stackoverflow.com/a/72244518 RGBA16F seems to work :), HALF_FLOAT is the type that gets us good results
 		gl.TexImage2D(uint32(gl.TEXTURE_CUBE_MAP_POSITIVE_X+i), 0, gl.RGBA16F, widthHeight, widthHeight, 0, gl.RGBA, gl.HALF_FLOAT, nil)
@@ -370,7 +313,7 @@ func (r *Renderer_GLES32) newCubeMapTexture(widthHeight int32, mipmap bool, lowe
 	gl.TexParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 	gl.TexParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
 	gl.TexParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-	return t, nil
+	return t
 }
 
 // Bind a texture and upload texel data to it
@@ -386,7 +329,9 @@ func (t *Texture_GLES32) SetData(data []byte) {
 	uploadType := t.MapUploadType(bits)
 
 	r := gfx.(*Renderer_GLES32)
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, t, 0)
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
 	gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
 
@@ -402,18 +347,16 @@ func (t *Texture_GLES32) SetData(data []byte) {
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 }
 
-func (t *Texture_GLES32) SetSubData(data []byte) {
-	t.SetSubData2(data, t.offset[0], t.offset[1], t.width, t.height, t.depth/8)
-}
-
-func (t *Texture_GLES32) SetSubData2(data []byte, x, y, width, height, stride int32) {
+func (t *Texture_GLES32) SetSubData(data []byte, x, y, width, height, stride int32) {
 	var interp int32 = gl.NEAREST
 	if t.filter {
 		interp = gl.LINEAR
 	}
 
 	r := gfx.(*Renderer_GLES32)
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, t, 0)
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
 
 	bits := Max(t.depth, 8)
@@ -442,11 +385,8 @@ func (t *Texture_GLES32) SetSubData2(data []byte, x, y, width, height, stride in
 		gl.TexSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, uint32(uploadFormat), uploadType, nil)
 	}
 
-	// Checking for GL errors makes the CPU wait for the GPU, so it only runs in debug mode
-	if sys.cfg.Video.RendererDebugMode {
-		if err := gl.GetError(); err != 0 {
-			Logcat(fmt.Sprintf("GL ERROR in SetSubData: %v | w:%d h:%d s:%d", err, width, height, stride))
-		}
+	if err := gl.GetError(); err != 0 {
+		Logcat(fmt.Sprintf("GL ERROR in SetSubData: %v | w:%d h:%d s:%d", err, width, height, stride))
 	}
 
 	if rowLength != 0 {
@@ -466,35 +406,24 @@ func (t *Texture_GLES32) SetDataG(data []byte, mag, min, ws, wt TextureSamplingP
 	uploadType := t.MapUploadType(bits)
 
 	r := gfx.(*Renderer_GLES32)
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, t, 0)
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
 	gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
 	gl.TexImage2D(gl.TEXTURE_2D, 0, int32(internalFormat), t.width, t.height, 0, uploadFormat, uploadType, unsafe.Pointer(&data[0]))
 	gl.GenerateMipmap(gl.TEXTURE_2D)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, t.MapTextureSamplingParam(mag))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, t.MapTextureSamplingParam(min))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, t.MapTextureSamplingParam(ws))
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, t.MapTextureSamplingParam(wt))
-}
-
-func (t *Texture_GLES32) MapTextureSamplingParam(i TextureSamplingParam) int32 {
-	var SamplingParam = map[TextureSamplingParam]int32{
-		TextureSamplingFilterNearest:              gl.NEAREST,
-		TextureSamplingFilterLinear:               gl.LINEAR,
-		TextureSamplingFilterNearestMipMapNearest: gl.NEAREST_MIPMAP_NEAREST,
-		TextureSamplingFilterLinearMipMapNearest:  gl.LINEAR_MIPMAP_NEAREST,
-		TextureSamplingFilterNearestMipMapLinear:  gl.NEAREST_MIPMAP_LINEAR,
-		TextureSamplingFilterLinearMipMapLinear:   gl.LINEAR_MIPMAP_LINEAR,
-		TextureSamplingWrapClampToEdge:            gl.CLAMP_TO_EDGE,
-		TextureSamplingWrapMirroredRepeat:         gl.MIRRORED_REPEAT,
-		TextureSamplingWrapRepeat:                 gl.REPEAT,
-	}
-	return SamplingParam[i]
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, int32(mag))
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, int32(min))
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, int32(ws))
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, int32(wt))
 }
 
 func (t *Texture_GLES32) SetPixelData(data []float32) {
 	r := gfx.(*Renderer_GLES32)
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, t, 0)
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
 	gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
 	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, t.width, t.height, 0, gl.RGBA, gl.FLOAT, unsafe.Pointer(&data[0]))
@@ -502,17 +431,16 @@ func (t *Texture_GLES32) SetPixelData(data []float32) {
 
 func (t Texture_GLES32) CopyData(src *Texture) {
 	r := gfx.(*Renderer_GLES32)
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
 
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, nil, 0) // Unbind whatever is currently bound
+	gl.BindTexture(gl.TEXTURE_2D, 0) // Unbind whatever is currently bound
 	srcES := (*src).(*Texture_GLES32)
 	var fbo uint32
 	gl.GenFramebuffers(1, &fbo)
 	gl.BindFramebuffer(gl.READ_FRAMEBUFFER, fbo)
 	gl.FramebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, srcES.handle, 0)
 
-	// t is a value receiver here, not the real *Texture_GLES32, so track by handle rather than identity
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, nil, t.handle)
-
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	// Copy the old texture data into the top-left of the new, larger texture
 	gl.CopyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, srcES.width, srcES.height)
 
@@ -538,20 +466,12 @@ func (t *Texture_GLES32) IsValid() bool {
 	return t.width != 0 && t.height != 0 && t.handle != 0
 }
 
-func (t *Texture_GLES32) MarkNonSwappable() {
-	// No-op: GLES32 renderer does not have VRAM swap-out
-}
-
 func (t *Texture_GLES32) GetWidth() int32 {
 	return t.width
 }
 
 func (t *Texture_GLES32) GetHeight() int32 {
 	return t.height
-}
-
-func (t *Texture_GLES32) GetUV() [4]float32 {
-	return t.uvst
 }
 
 func (t *Texture_GLES32) MapUploadType(i int32) uint32 {
@@ -638,10 +558,6 @@ type Renderer_GLES32 struct {
 	modelVAO                uint32
 	modelEnvVAO             uint32
 	postVAO                 uint32
-	vertexScratch           []byte
-	capturePBO              uint32 // For async screenshots
-	capturePBOSize          int
-	capturePending          bool
 
 	enableModel  bool
 	enableShadow bool
@@ -659,9 +575,9 @@ type GLES32State struct {
 	blendDst            BlendFunc
 	scissorRect         [4]int32
 	scissorEnabled      bool
-	boundTex            []boundTexture // Caches texture units to what's actually bound there. Sized per GPU
-	texCacheLastUsed    []uint64       // Sprite-only recency, for LRU eviction. Sized per GPU
-	texCacheTimer       uint64         // Increments on every sprite texture access
+	texCacheTexSerial   []uint64 // Unit to serial number. Sized per GPU
+	texCacheLastUsed    []uint64 // Timer value when the slot was last used. Sized per GPU
+	texCacheTimer       uint64   // Increments on every texture access
 	uniformICache       map[uint32]int32
 	uniformF1Cache      map[uint32]float32
 	uniformF2Cache      map[uint32][2]float32
@@ -674,8 +590,6 @@ type GLES32State struct {
 	useJoint0           bool
 	useJoint1           bool
 	useOutlineAttribute bool
-	boundBuffers        map[uint32]uint32
-	currentVAO          uint32
 }
 
 func (r *Renderer_GLES32) GetName() string {
@@ -700,7 +614,7 @@ func (r *Renderer_GLES32) InitModelShader() error {
 
 	r.modelShader.RegisterAttributes("inVertexId", "position", "uv", "normalIn", "tangentIn", "vertColor", "joints_0", "joints_1", "weights_0", "weights_1", "outlineAttributeIn")
 
-	r.modelShader.RegisterUniforms("model", "view", "projection", "normalMatrix", "unlit", "baseColorFactor", "add", "mult", "useTexture", "useNormalMap", "useMetallicRoughnessMap", "useEmissionMap", "neg", "gray", "hue", "scroll",
+	r.modelShader.RegisterUniforms("model", "view", "projection", "normalMatrix", "unlit", "baseColorFactor", "add", "mult", "useTexture", "useNormalMap", "useMetallicRoughnessMap", "useEmissionMap", "neg", "gray", "hue",
 		"enableAlpha", "alphaThreshold", "numJoints", "morphTargetWeight", "morphTargetOffset", "morphTargetTextureDimension", "numTargets", "numVertices",
 		"metallicRoughness", "ambientOcclusionStrength", "emission", "environmentIntensity", "mipCount", "meshOutline",
 		"cameraPosition", "environmentRotation", "texTransform", "normalMapTransform", "metallicRoughnessMapTransform", "ambientOcclusionMapTransform", "emissionMapTransform",
@@ -729,11 +643,6 @@ func (r *Renderer_GLES32) InitModelShader() error {
 			"lights[0].type", "lights[1].type", "lights[2].type", "lights[3].type", "lights[0].position", "lights[1].position", "lights[2].position", "lights[3].position",
 			"lights[0].shadowMapFar", "lights[1].shadowMapFar", "lights[2].shadowMapFar", "lights[3].shadowMapFar", "numJoints", "morphTargetWeight", "morphTargetOffset", "morphTargetTextureDimension",
 			"numTargets", "numVertices", "enableAlpha", "alphaThreshold", "baseColorFactor", "useTexture", "texTransform", "layerOffset", "lightIndex")
-		// model.go sends these on every backend, but GLES uses lightMatrix instead
-		// Registering them lets the setters skip them instead of crashing on an unknown name
-		for i := 0; i < 24; i++ {
-			r.shadowMapShader.RegisterUniforms(fmt.Sprintf("lightMatrices[%d]", i))
-		}
 		r.shadowMapShader.RegisterTextures("morphTargetValues", "jointMatrices", "tex")
 	}
 
@@ -754,8 +663,8 @@ func (r *Renderer_GLES32) InitModelShader() error {
 	r.cubemapFilteringShader.RegisterTextures("cubeMap")
 
 	// Configure modelEnvVAO
-	r.bindVertexArray(r.modelEnvVAO)
-	r.bindBuffer(gl.ARRAY_BUFFER, r.postVertBuffer)
+	gl.BindVertexArray(r.modelEnvVAO)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.postVertBuffer)
 
 	if loc, ok := r.cubemapFilteringShader.attributes["VertCoord"]; ok && loc >= 0 {
 		gl.EnableVertexAttribArray(uint32(loc))
@@ -763,7 +672,7 @@ func (r *Renderer_GLES32) InitModelShader() error {
 	}
 
 	// Unbind for safety
-	r.bindVertexArray(0)
+	gl.BindVertexArray(0)
 
 	return nil
 }
@@ -789,8 +698,6 @@ func (r *Renderer_GLES32) Init() {
 	// }
 	sys.msaa = 0
 	Logcat("GLES: Past MSAA check")
-
-	r.InitStateCache()
 
 	r.customShaders = make(map[uint32]*ShaderProgram_GLES32)
 	r.customShaderMap = make(map[string]uint32)
@@ -827,13 +734,8 @@ func (r *Renderer_GLES32) Init() {
 	gl.GenBuffers(1, &r.postVertBuffer)
 	Logcat("GLES: PostVertBuffer Generated")
 
-	// Pre-size to 64 bytes (one quad) so later uploads of the same size stay cheap
-	r.bindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
-	gl.BufferData(gl.ARRAY_BUFFER, 64, nil, gl.DYNAMIC_DRAW)
-	r.vertexScratch = make([]byte, 64)
-
 	// Initialize post-processing vertex buffer
-	r.bindBuffer(gl.ARRAY_BUFFER, r.postVertBuffer)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.postVertBuffer)
 	Logcat(fmt.Sprintf("GLES: Data Size: %d", len(postVertData)))
 
 	if len(postVertData) > 0 {
@@ -844,19 +746,18 @@ func (r *Renderer_GLES32) Init() {
 	}
 
 	// Unbind for safety
-	r.bindBuffer(gl.ARRAY_BUFFER, 0)
+	gl.BindBuffer(gl.ARRAY_BUFFER, 0)
 
 	// Sprite shader
 	r.spriteShader, _ = r.newShaderProgram(vertShader, fragShader, "", "Main Shader", true)
 	r.spriteShader.RegisterAttributes("position", "uv")
 	r.spriteShader.RegisterUniforms("modelview", "projection", "x1x2x4x3",
-		"alpha", "tint", "mask", "neg", "gray", "add", "mult", "isFlat", "isRgba", "isTrapez", "hue", "scroll", "supersample",
-		"spriteUV", "palUV", "quad", "useQuad")
+		"alpha", "tint", "mask", "neg", "gray", "add", "mult", "isFlat", "isRgba", "isTrapez", "hue")
 	r.spriteShader.RegisterTextures("pal", "tex")
 
 	// Configure spriteVAO
-	r.bindVertexArray(r.spriteVAO)
-	r.bindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
+	gl.BindVertexArray(r.spriteVAO)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
 
 	locPos := r.spriteShader.attributes["position"]
 	gl.EnableVertexAttribArray(uint32(locPos))
@@ -867,7 +768,7 @@ func (r *Renderer_GLES32) Init() {
 	gl.VertexAttribPointerWithOffset(uint32(locUV), 2, gl.FLOAT, false, 16, 8)
 
 	// Unbind for safety
-	r.bindVertexArray(0)
+	gl.BindVertexArray(0)
 
 	if r.enableModel {
 		if err := r.InitModelShader(); err != nil {
@@ -882,8 +783,8 @@ func (r *Renderer_GLES32) Init() {
 	r.postShaderSelect = make([]*ShaderProgram_GLES32, len(sys.cfg.Video.ExternalShaders)+1)
 
 	// Configure postVAO
-	r.bindVertexArray(r.postVAO)
-	r.bindBuffer(gl.ARRAY_BUFFER, r.postVertBuffer)
+	gl.BindVertexArray(r.postVAO)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.postVertBuffer)
 
 	// External Shaders
 	for i := 0; i < len(sys.cfg.Video.ExternalShaders); i++ {
@@ -914,17 +815,18 @@ func (r *Renderer_GLES32) Init() {
 	r.postShaderSelect[len(r.postShaderSelect)-1] = identShader
 
 	// Unbind for safety
-	r.bindVertexArray(0)
-	r.bindBuffer(gl.ARRAY_BUFFER, 0)
+	gl.BindVertexArray(0)
+	gl.BindBuffer(gl.ARRAY_BUFFER, 0)
 
-	grabTex, _ := r.newTexture(sys.scrrect[2], sys.scrrect[3], 32, true)
-	r.grabTexture = grabTex.(*Texture_GLES32)
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
+	r.grabTexture = r.newTexture(sys.scrrect[2], sys.scrrect[3], 32, true).(*Texture_GLES32)
 	r.grabTexture.SetData(nil)
 
 	// create a texture for r.fbo
 	gl.GenTextures(1, &r.fbo_texture)
+	textureSerialNumber++
 
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, nil, r.fbo_texture)
+	gl.BindTexture(gl.TEXTURE_2D, r.fbo_texture)
 
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
@@ -954,8 +856,9 @@ func (r *Renderer_GLES32) Init() {
 	// r.fbo_pp_texture
 	for i := 0; i < 2; i++ {
 		gl.GenTextures(1, &(r.fbo_pp_texture[i]))
+		textureSerialNumber++
 
-		r.bindTextureToUnitForced(0, gl.TEXTURE_2D, nil, r.fbo_pp_texture[i])
+		gl.BindTexture(gl.TEXTURE_2D, r.fbo_pp_texture[i])
 		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
 		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
 		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -974,7 +877,7 @@ func (r *Renderer_GLES32) Init() {
 	}
 
 	// done with r.fbo_texture, unbind it
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, nil, 0)
+	gl.BindTexture(gl.TEXTURE_2D, 0)
 
 	//r.rbo_depth = gl.CreateRenderbuffer()
 	gl.GenRenderbuffers(1, &r.rbo_depth)
@@ -988,8 +891,7 @@ func (r *Renderer_GLES32) Init() {
 	}
 	gl.BindRenderbuffer(gl.RENDERBUFFER, 0)
 	if sys.msaa > 0 {
-		fboTex, _ := r.newTexture(sys.scrrect[2], sys.scrrect[3], 32, false)
-		r.fbo_f_texture = fboTex.(*Texture_GLES32)
+		r.fbo_f_texture = r.newTexture(sys.scrrect[2], sys.scrrect[3], 32, false).(*Texture_GLES32)
 		r.fbo_f_texture.SetData(nil)
 	} else {
 		//r.rbo_depth = gl.CreateRenderbuffer()
@@ -1028,12 +930,14 @@ func (r *Renderer_GLES32) Init() {
 		if r.enableShadow {
 			// create FBO for shadow rendering
 			gl.GenFramebuffers(1, &r.fbo_shadow)
+			r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0)
 
 			// create a single shadow cube texture (matching desktop now)
 			gl.GenTextures(1, &r.fbo_shadow_cube_texture)
+			textureSerialNumber++
 
 			// for i := 0; i < 4; i++ {
-			r.bindTextureToUnitForced(0, gl.TEXTURE_CUBE_MAP_ARRAY, nil, r.fbo_shadow_cube_texture)
+			gl.BindTexture(gl.TEXTURE_CUBE_MAP_ARRAY, r.fbo_shadow_cube_texture)
 
 			gl.TexStorage3D(gl.TEXTURE_CUBE_MAP_ARRAY, 1, gl.DEPTH_COMPONENT24, 1024, 1024, 4*6)
 			gl.TexParameteri(gl.TEXTURE_CUBE_MAP_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
@@ -1079,6 +983,8 @@ func (r *Renderer_GLES32) Init() {
 	}
 
 	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+
+	r.InitStateCache()
 }
 
 func (r *Renderer_GLES32) Close() {
@@ -1102,7 +1008,6 @@ func (r *Renderer_GLES32) InitStateCache() {
 	gl.FrontFace(gl.CCW)
 	gl.Disable(gl.BLEND)
 	gl.Disable(gl.SCISSOR_TEST)
-	r.scissorRect = [4]int32{-1, -1, -1, -1} // Unknown, so the first EnableScissor sets it
 
 	// Check hardware texture limit
 	// TODO: Maybe clamp the result
@@ -1113,8 +1018,8 @@ func (r *Renderer_GLES32) InitStateCache() {
 	//	fmt.Printf("[GL Debug] GPU supports up to %d textures\n", maxTex)
 	//}
 
-	// Initialize texture cache
-	r.boundTex = make([]boundTexture, maxTex)
+	// Initialize sprite texture cache
+	r.texCacheTexSerial = make([]uint64, maxTex)
 	r.texCacheLastUsed = make([]uint64, maxTex)
 
 	// Initialize uniform cache
@@ -1123,9 +1028,6 @@ func (r *Renderer_GLES32) InitStateCache() {
 	r.uniformF2Cache = make(map[uint32][2]float32, 32)
 	r.uniformF3Cache = make(map[uint32][3]float32, 32)
 	r.uniformF4Cache = make(map[uint32][4]float32, 32)
-
-	// Initialize bound buffer cache
-	r.boundBuffers = make(map[uint32]uint32)
 }
 
 func (r *Renderer_GLES32) EnableDebug() {
@@ -1141,6 +1043,7 @@ func (r *Renderer_GLES32) IsShadowEnabled() bool {
 }
 
 func (r *Renderer_GLES32) BeginFrame(clearColor bool) {
+	//gl.BindVertexArray(r.vao)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo)
 	gl.Viewport(0, 0, sys.scrrect[2], sys.scrrect[3])
 	if clearColor {
@@ -1179,6 +1082,8 @@ func (r *Renderer_GLES32) EndFrame() {
 		gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_pp[i])
 		gl.Clear(gl.COLOR_BUFFER_BIT)
 	}
+	r.SetActiveTexture0() //gl.ActiveTexture(gl.TEXTURE0) // later referred to by Texture_GL
+
 	fbo_texture := r.fbo_texture
 	if sys.msaa > 0 {
 		fbo_texture = r.fbo_f_texture.handle
@@ -1198,7 +1103,7 @@ func (r *Renderer_GLES32) EndFrame() {
 
 		// tell GL to use our vertex array object
 		// this'll be where our quad is stored
-		r.bindVertexArray(r.postVAO)
+		gl.BindVertexArray(r.postVAO)
 
 		// this is here because it is undefined
 		// behavior to write to the same FBO
@@ -1207,16 +1112,16 @@ func (r *Renderer_GLES32) EndFrame() {
 			gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_pp[0])
 			if i == 0 {
 				// first pass, use fbo_texture
-				r.bindTextureToUnit(0, gl.TEXTURE_2D, nil, fbo_texture)
+				gl.BindTexture(gl.TEXTURE_2D, fbo_texture)
 			} else {
 				// not the first pass, use the second post-processing FBO
-				r.bindTextureToUnit(0, gl.TEXTURE_2D, nil, r.fbo_pp_texture[1])
+				gl.BindTexture(gl.TEXTURE_2D, r.fbo_pp_texture[1])
 			}
 		} else {
 			// pong! our second post-processing FBO is the output
 			gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_pp[1])
 			// our first post-processing FBO is the input
-			r.bindTextureToUnit(0, gl.TEXTURE_2D, nil, r.fbo_pp_texture[0])
+			gl.BindTexture(gl.TEXTURE_2D, r.fbo_pp_texture[0])
 		}
 
 		if i >= len(r.postShaderSelect)-1 {
@@ -1350,9 +1255,9 @@ func (r *Renderer_GLES32) ChangeProgram(prog uint32) {
 	gl.UseProgram(prog)
 	r.program = prog
 
-	// Reset the texture cache
-	for i := range r.boundTex {
-		r.boundTex[i] = boundTexture{}
+	// Reset sprite texture cache
+	for i := range r.texCacheTexSerial {
+		r.texCacheTexSerial[i] = 0
 		r.texCacheLastUsed[i] = 0
 	}
 	r.texCacheTimer = 1
@@ -1392,18 +1297,18 @@ func (r *Renderer_GLES32) SetPipeline() {
 
 	r.ChangeProgram(r.spriteShader.program)
 
-	r.bindVertexArray(r.spriteVAO)
+	gl.BindVertexArray(r.spriteVAO)
 }
 
 func (r *Renderer_GLES32) ReleasePipeline() {
-	r.bindVertexArray(0)
+	gl.BindVertexArray(0)
 	//r.DisableBlending()
 }
 
 func (r *Renderer_GLES32) prepareShadowMapPipeline(bufferIndex uint32) {
 	r.ChangeProgram(r.shadowMapShader.program)
 
-	r.bindVertexArray(r.modelVAO)
+	gl.BindVertexArray(r.modelVAO)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_shadow)
 	gl.Viewport(0, 0, 1024, 1024)
 	// Removed gl.Enable(gl.TEXTURE_2D) — not needed / invalid in GLES3 core
@@ -1415,14 +1320,14 @@ func (r *Renderer_GLES32) prepareShadowMapPipeline(bufferIndex uint32) {
 	r.SetFrontFace(r.invertFrontFace)
 	r.SetCullFace(r.doubleSided)
 
-	r.bindBuffer(gl.ARRAY_BUFFER, r.modelVertexBuffer[bufferIndex])
-	r.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.modelIndexBuffer[bufferIndex])
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.modelVertexBuffer[bufferIndex])
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.modelIndexBuffer[bufferIndex])
 
 	// Don't attach a depth texture here: attach the specific cube-face with
 	// SetShadowFrameCubeTexture(...) before rendering each face.
 	// Clearing must be done after the correct face is attached.
 
-	//r.SetActiveTexture0() // gl.ActiveTexture(gl.TEXTURE0)
+	r.SetActiveTexture0() // gl.ActiveTexture(gl.TEXTURE0)
 }
 
 func (r *Renderer_GLES32) setShadowMapPipeline(doubleSided, invertFrontFace, useUV, useNormal, useTangent, useVertColor, useJoint0, useJoint1 bool, numVertices, vertAttrOffset uint32) {
@@ -1552,7 +1457,7 @@ func (r *Renderer_GLES32) ReleaseShadowPipeline() {
 func (r *Renderer_GLES32) prepareModelPipeline(bufferIndex uint32, env *Environment) {
 	r.ChangeProgram(r.modelShader.program)
 
-	r.bindVertexArray(r.modelVAO)
+	gl.BindVertexArray(r.modelVAO)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo)
 
 	gl.Viewport(0, 0, sys.scrrect[2], sys.scrrect[3])
@@ -1566,13 +1471,13 @@ func (r *Renderer_GLES32) prepareModelPipeline(bufferIndex uint32, env *Environm
 	r.SetFrontFace(r.invertFrontFace)
 	r.SetCullFace(r.doubleSided)
 
-	r.bindBuffer(gl.ARRAY_BUFFER, r.modelVertexBuffer[bufferIndex])
-	r.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.modelIndexBuffer[bufferIndex])
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.modelVertexBuffer[bufferIndex])
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.modelIndexBuffer[bufferIndex])
 	// Bind the 4 cube-map textures to the corresponding sampler uniforms/units
 	if r.enableShadow {
 		loc, unit := r.modelShader.uniforms["shadowCubeMap"], r.modelShader.textures["shadowCubeMap"]
-		// fbo_shadow_cube_texture is a raw GL handle, not wrapped in a Texture_GLES32
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP_ARRAY, nil, r.fbo_shadow_cube_texture)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_CUBE_MAP_ARRAY, r.fbo_shadow_cube_texture)
 		gl.Uniform1i(loc, int32(unit))
 		// for i := 0; i < 4; i++ {
 		// 	name := fmt.Sprintf("shadowCubeMap%d", i)
@@ -1586,13 +1491,16 @@ func (r *Renderer_GLES32) prepareModelPipeline(bufferIndex uint32, env *Environm
 	}
 	if env != nil {
 		loc, unit := r.modelShader.uniforms["lambertianEnvSampler"], r.modelShader.textures["lambertianEnvSampler"]
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP, env.lambertianTexture.tex.(*Texture_GLES32), 0)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_CUBE_MAP, env.lambertianTexture.tex.(*Texture_GLES32).handle)
 		gl.Uniform1i(loc, int32(unit))
 		loc, unit = r.modelShader.uniforms["GGXEnvSampler"], r.modelShader.textures["GGXEnvSampler"]
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP, env.GGXTexture.tex.(*Texture_GLES32), 0)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_CUBE_MAP, env.GGXTexture.tex.(*Texture_GLES32).handle)
 		gl.Uniform1i(loc, int32(unit))
 		loc, unit = r.modelShader.uniforms["GGXLUT"], r.modelShader.textures["GGXLUT"]
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_2D, env.GGXLUT.tex.(*Texture_GLES32), 0)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_2D, env.GGXLUT.tex.(*Texture_GLES32).handle)
 		gl.Uniform1i(loc, int32(unit))
 
 		loc = r.modelShader.uniforms["environmentIntensity"]
@@ -1606,19 +1514,22 @@ func (r *Renderer_GLES32) prepareModelPipeline(bufferIndex uint32, env *Environm
 
 	} else {
 		loc, unit := r.modelShader.uniforms["lambertianEnvSampler"], r.modelShader.textures["lambertianEnvSampler"]
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP, nil, 0)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_CUBE_MAP, 0)
 		gl.Uniform1i(loc, int32(unit))
 		loc, unit = r.modelShader.uniforms["GGXEnvSampler"], r.modelShader.textures["GGXEnvSampler"]
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP, nil, 0)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_CUBE_MAP, 0)
 		gl.Uniform1i(loc, int32(unit))
 		loc, unit = r.modelShader.uniforms["GGXLUT"], r.modelShader.textures["GGXLUT"]
-		r.bindTextureToUnit(int32(unit), gl.TEXTURE_2D, nil, 0)
+		gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+		gl.BindTexture(gl.TEXTURE_2D, 0)
 		gl.Uniform1i(loc, int32(unit))
 		loc = r.modelShader.uniforms["environmentIntensity"]
 		gl.Uniform1f(loc, 0)
 	}
 
-	//r.SetActiveTexture0() // gl.ActiveTexture(gl.TEXTURE0)
+	r.SetActiveTexture0() // gl.ActiveTexture(gl.TEXTURE0)
 }
 
 func (r *Renderer_GLES32) SetModelPipeline(eq BlendEquation, src, dst BlendFunc, depthTest, depthMask, doubleSided, invertFrontFace,
@@ -1809,56 +1720,23 @@ func (r *Renderer_GLES32) ReadPixels(data []uint8, width, height int) {
 	gl.ReadPixels(0, 0, int32(width), int32(height), gl.RGBA, gl.UNSIGNED_BYTE, unsafe.Pointer(&data[0]))
 }
 
-func (r *Renderer_GLES32) BeginScreenshot(width, height int) {
-	if r.capturePBO == 0 {
-		gl.GenBuffers(1, &r.capturePBO)
-	}
-	r.bindBuffer(gl.PIXEL_PACK_BUFFER, r.capturePBO)
-	size := 4 * width * height
-	if r.capturePBOSize != size {
-		gl.BufferData(gl.PIXEL_PACK_BUFFER, size, nil, gl.STREAM_READ)
-		r.capturePBOSize = size
-	}
-	gl.BindFramebuffer(gl.READ_FRAMEBUFFER, 0)
-	// with a PBO bound, the last arg is an offset into the buffer, not a pointer
-	gl.ReadPixels(0, 0, int32(width), int32(height), gl.RGBA, gl.UNSIGNED_BYTE, unsafe.Pointer(nil))
-	r.bindBuffer(gl.PIXEL_PACK_BUFFER, 0)
-	r.capturePending = true
-}
-
-func (r *Renderer_GLES32) FinishScreenshot(data []uint8, width, height int) bool {
-	if !r.capturePending || len(data) < 4*width*height {
-		return false
-	}
-	r.bindBuffer(gl.PIXEL_PACK_BUFFER, r.capturePBO)
-
-	// This is invalid in GLES32
-	//if p := gl.MapBuffer(gl.PIXEL_PACK_BUFFER, gl.READ_ONLY); p != nil {
-
-	if p := gl.MapBufferRange(gl.PIXEL_PACK_BUFFER, 0, 4*width*height, gl.MAP_READ_BIT); p != nil {
-		copy(data, (*[1 << 30]byte)(p)[:4*width*height])
-		gl.UnmapBuffer(gl.PIXEL_PACK_BUFFER)
-	}
-	r.bindBuffer(gl.PIXEL_PACK_BUFFER, 0)
-	r.capturePending = false
-	return true
-}
-
 func (r *Renderer_GLES32) EnableScissor(x, y, width, height int32) {
 	// Flip Y to OpenGL convention
 	realY := sys.scrrect[3] - (y + height)
+
+	if r.scissorEnabled &&
+		r.scissorRect[0] == x && r.scissorRect[1] == realY &&
+		r.scissorRect[2] == width && r.scissorRect[3] == height {
+		return
+	}
 
 	if !r.scissorEnabled {
 		gl.Enable(gl.SCISSOR_TEST)
 		r.scissorEnabled = true
 	}
 
-	// The rect survives DisableScissor, so only set it when it changes
-	rect := [4]int32{x, realY, width, height}
-	if rect != r.scissorRect {
-		gl.Scissor(x, realY, width, height)
-		r.scissorRect = rect
-	}
+	gl.Scissor(x, realY, width, height)
+	r.scissorRect = [4]int32{x, realY, width, height}
 }
 
 func (r *Renderer_GLES32) DisableScissor() {
@@ -1950,159 +1828,153 @@ func (r *Renderer_GLES32) SetUniformFvSub(loc int32, values []float32) {
 	}
 }
 
-func (r *Renderer_GLES32) uniformLoc(s *ShaderProgram_GLES32, name string) int32 {
-	loc, ok := s.uniforms[name]
-	if !ok {
-		// Would otherwise write to location 0. Only engine code picks these names
-		panic(fmt.Sprintf("Uniform '%s' not registered in %s", name, s.name))
-	}
-	return loc
-}
-
 func (r *Renderer_GLES32) SetUniformI(name string, val int) {
-	loc := r.uniformLoc(r.currentProgram, name)
+	loc := r.currentProgram.uniforms[name]
 	r.SetUniformISub(loc, int32(val))
 }
 
 func (r *Renderer_GLES32) SetUniformF(name string, values ...float32) {
-	loc := r.uniformLoc(r.currentProgram, name)
+	loc := r.currentProgram.uniforms[name]
 	r.SetUniformFSub(loc, values...)
 }
 
 func (r *Renderer_GLES32) SetUniformFv(name string, values []float32) {
-	loc := r.uniformLoc(r.currentProgram, name)
+	loc := r.currentProgram.uniforms[name]
 	r.SetUniformFvSub(loc, values)
 }
 
 // Caching matrices is as expensive as direct function calls
 func (r *Renderer_GLES32) SetUniformMatrix(name string, value []float32) {
-	loc := r.uniformLoc(r.currentProgram, name)
-	if loc >= 0 {
+	loc, ok := r.currentProgram.uniforms[name]
+	if ok && loc >= 0 {
 		gl.UniformMatrix4fv(loc, 1, false, &value[0])
 	}
 }
 
 func (r *Renderer_GLES32) SetModelUniformI(name string, val int) {
-	loc := r.uniformLoc(r.modelShader, name)
-	if loc < 0 {
+	loc, ok := r.modelShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Model uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	r.SetUniformISub(loc, int32(val))
 }
 
 func (r *Renderer_GLES32) SetModelUniformF(name string, values ...float32) {
-	loc := r.uniformLoc(r.modelShader, name)
-	if loc < 0 {
+	loc, ok := r.modelShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Model uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	r.SetUniformFSub(loc, values...)
 }
 
 func (r *Renderer_GLES32) SetModelUniformFv(name string, values []float32) {
-	loc := r.uniformLoc(r.modelShader, name)
-	if loc < 0 {
+	loc, ok := r.modelShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Model uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	r.SetUniformFvSub(loc, values)
 }
 
 func (r *Renderer_GLES32) SetModelUniformMatrix(name string, value []float32) {
-	loc := r.uniformLoc(r.modelShader, name)
-	if loc < 0 {
+	loc, ok := r.modelShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Model uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	gl.UniformMatrix4fv(loc, 1, false, &value[0])
 }
 
 func (r *Renderer_GLES32) SetModelUniformMatrix3(name string, value []float32) {
-	loc := r.uniformLoc(r.modelShader, name)
-	if loc < 0 {
+	loc, ok := r.modelShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Model uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	gl.UniformMatrix3fv(loc, 1, false, &value[0])
 }
 
 func (r *Renderer_GLES32) SetShadowMapUniformI(name string, val int) {
-	loc := r.uniformLoc(r.shadowMapShader, name)
-	if loc < 0 {
+	loc, ok := r.shadowMapShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Shadow uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	r.SetUniformISub(loc, int32(val))
 }
 
 func (r *Renderer_GLES32) SetShadowMapUniformF(name string, values ...float32) {
-	loc := r.uniformLoc(r.shadowMapShader, name)
-	if loc < 0 {
+	loc, ok := r.shadowMapShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Shadow uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	r.SetUniformFSub(loc, values...)
 }
 
 func (r *Renderer_GLES32) SetShadowMapUniformFv(name string, values []float32) {
-	loc := r.uniformLoc(r.shadowMapShader, name)
-	if loc < 0 {
+	loc, ok := r.shadowMapShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Shadow uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	r.SetUniformFvSub(loc, values)
 }
 
 func (r *Renderer_GLES32) SetShadowMapUniformMatrix(name string, value []float32) {
-	loc := r.uniformLoc(r.shadowMapShader, name)
-	if loc < 0 {
+	loc, ok := r.shadowMapShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Shadow uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	gl.UniformMatrix4fv(loc, 1, false, &value[0])
 }
 
 func (r *Renderer_GLES32) SetShadowMapUniformMatrix3(name string, value []float32) {
-	loc := r.uniformLoc(r.shadowMapShader, name)
-	if loc < 0 {
+	loc, ok := r.shadowMapShader.uniforms[name]
+	if !ok || loc < 0 {
+		//if r.debugMode {
+		//	fmt.Printf("[GL Debug] Shadow uniform '%s' not registered\n", name)
+		//}
 		return
 	}
 	gl.UniformMatrix3fv(loc, 1, false, &value[0])
 }
 
-/*
-// Update: The cache now handles this safely
 // Selects texture unit 0 as active and tells the cache it's dirty
 // Prevents the sprite renderer from desyncing during texture maintenance
 func (r *Renderer_GLES32) SetActiveTexture0() {
 	gl.ActiveTexture(gl.TEXTURE0)
 
-	if len(r.boundTex) > 0 {
-		r.boundTex[0] = boundTexture{}
+	if len(r.texCacheTexSerial) > 0 {
+		r.texCacheTexSerial[0] = 0
 		r.texCacheLastUsed[0] = 0
 	}
 }
-*/
 
-// Checks what texture is bound where before wasting time rebinding them
-// Every program skips redundant binds. Sprite shader also uses a LRU system that allows it to use all texture slots for caching
 func (r *Renderer_GLES32) SetTextureSub(uMap map[string]int32, tMap map[string]int, name string, tex Texture) {
 	t := tex.(*Texture_GLES32)
-	loc, ok := uMap[name]
-	if !ok {
-		// Would otherwise write to location 0. Only engine code picks these names
-		panic(fmt.Sprintf("Texture uniform '%s' not registered", name))
-	}
-	switch name {
-	case "tex":
-		if loc, ok := uMap["spriteUV"]; ok {
-			gl.Uniform4f(loc, t.uvst[0], t.uvst[1], t.uvst[2], t.uvst[3])
-		}
-	case "pal":
-		if loc, ok := uMap["palUV"]; ok {
-			gl.Uniform4f(loc, t.uvst[0], t.uvst[1], t.uvst[2], t.uvst[3])
-		}
-	case "tex1":
-		if loc, ok := uMap["tex1UV"]; ok {
-			gl.Uniform4f(loc, t.uvst[0], t.uvst[1], t.uvst[2], t.uvst[3])
-		}
-	case "tex2":
-		if loc, ok := uMap["tex2UV"]; ok {
-			gl.Uniform4f(loc, t.uvst[0], t.uvst[1], t.uvst[2], t.uvst[3])
-		}
-	}
+	loc := uMap[name]
 
 	// Cached path for the sprite shader
 	// Note: The cache doesn't care if a texture is "tex" or "pal"
@@ -2114,8 +1986,9 @@ func (r *Renderer_GLES32) SetTextureSub(uMap map[string]int32, tMap map[string]i
 		var minTime uint64 = math.MaxUint64
 
 		// Look for a hit or the oldest slot
-		for i, bound := range r.boundTex {
-			if bound.tex == t.root {
+		for i := range r.texCacheTexSerial {
+			// If we find the texture already bound, that's a hit
+			if r.texCacheTexSerial[i] == t.serial {
 				r.texCacheLastUsed[i] = r.texCacheTimer
 				r.SetUniformISub(loc, int32(i))
 				return
@@ -2129,7 +2002,11 @@ func (r *Renderer_GLES32) SetTextureSub(uMap map[string]int32, tMap map[string]i
 		}
 
 		// Cache miss
-		r.bindTextureToUnit(oldestUnit, gl.TEXTURE_2D, t, 0)
+		gl.ActiveTexture(gl.TEXTURE0 + uint32(oldestUnit))
+		gl.BindTexture(gl.TEXTURE_2D, t.handle)
+
+		// Update cache state
+		r.texCacheTexSerial[oldestUnit] = t.serial
 		r.texCacheLastUsed[oldestUnit] = r.texCacheTimer
 
 		// Update uniform
@@ -2137,10 +2014,10 @@ func (r *Renderer_GLES32) SetTextureSub(uMap map[string]int32, tMap map[string]i
 		return
 	}
 
-	// Fixed unit (model, shadow map)
-	// No LRU needed, but still skip a redundant rebind
+	// Uncached path
 	fixedUnit := uint32(tMap[name])
-	r.bindTextureToUnit(int32(fixedUnit), gl.TEXTURE_2D, t, 0)
+	gl.ActiveTexture(gl.TEXTURE0 + fixedUnit)
+	gl.BindTexture(gl.TEXTURE_2D, t.handle)
 	r.SetUniformISub(loc, int32(fixedUnit))
 }
 
@@ -2199,50 +2076,13 @@ func (r *Renderer_GLES32) SetShadowFrameCubeTexture(i uint32) {
 }
 
 func (r *Renderer_GLES32) SetVertexData(values ...float32) {
-	// Vertices come from the buffer, not the quad uniform
-	if r.currentProgram != nil {
-		if loc, ok := r.currentProgram.uniforms["useQuad"]; ok {
-			r.SetUniformISub(loc, 0)
-		}
-	}
-
-	need := len(values) * 4
-
-	// Adjust scratch buffer size if necessary
-	if cap(r.vertexScratch) < need {
-		r.vertexScratch = make([]byte, need)
-	} else {
-		r.vertexScratch = r.vertexScratch[:need]
-	}
-
-	// Write into scratch buffer
-	for i, v := range values {
-		binary.LittleEndian.PutUint32(r.vertexScratch[i*4:], math.Float32bits(v))
-	}
-
-	r.bindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
-
-	// Upload the new data as a fresh buffer
-	// So this draw doesn't overwrite vertices that earlier draws may still be reading
-	if need > 0 {
-		gl.BufferData(gl.ARRAY_BUFFER, need, unsafe.Pointer(&r.vertexScratch[0]), gl.DYNAMIC_DRAW)
-	} else {
-		gl.BufferData(gl.ARRAY_BUFFER, 0, nil, gl.DYNAMIC_DRAW)
-	}
-}
-
-// Sends a single quad through uniforms to skip a vertex buffer upload per sprite
-func (r *Renderer_GLES32) SetQuadVertices(v *[16]float32) {
-	if loc, ok := r.currentProgram.uniforms["quad"]; ok && loc >= 0 {
-		gl.Uniform4fv(loc, 4, &v[0])
-	}
-	if loc, ok := r.currentProgram.uniforms["useQuad"]; ok {
-		r.SetUniformISub(loc, 1)
-	}
+	data := f32.Bytes(binary.LittleEndian, values...)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
+	gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
 }
 
 func (r *Renderer_GLES32) SetModelVertexData(bufferIndex uint32, values []byte) {
-	r.bindBuffer(gl.ARRAY_BUFFER, r.modelVertexBuffer[bufferIndex])
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.modelVertexBuffer[bufferIndex])
 	gl.BufferData(gl.ARRAY_BUFFER, len(values), unsafe.Pointer(&values[0]), gl.STATIC_DRAW)
 }
 
@@ -2250,16 +2090,12 @@ func (r *Renderer_GLES32) SetModelIndexData(bufferIndex uint32, values ...uint32
 	data := new(bytes.Buffer)
 	binary.Write(data, binary.LittleEndian, values)
 
-	r.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.modelIndexBuffer[bufferIndex])
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, r.modelIndexBuffer[bufferIndex])
 	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(values)*4, unsafe.Pointer(&data.Bytes()[0]), gl.STATIC_DRAW)
 }
 
 func (r *Renderer_GLES32) RenderQuad() {
 	gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
-}
-
-func (r *Renderer_GLES32) RenderQuadBatch(vertexCount int32) {
-	gl.DrawArrays(gl.TRIANGLE_STRIP, 0, vertexCount)
 }
 
 func (r *Renderer_GLES32) RenderElements(mode PrimitiveMode, count, offset int) {
@@ -2277,17 +2113,17 @@ func (r *Renderer_GLES32) RenderCubeMap(envTex Texture, cubeTex Texture) {
 
 	r.ChangeProgram(r.panoramaToCubeMapShader.program)
 
-	r.bindVertexArray(r.modelEnvVAO)
+	gl.BindVertexArray(r.modelEnvVAO)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_env)
 	gl.Viewport(0, 0, textureSize, textureSize)
 
-	// Already set up in the VAO
-	//data := f32.Bytes(binary.LittleEndian, -1, -1, 1, -1, -1, 1, 1, 1)
-	//r.bindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
-	//gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
+	data := f32.Bytes(binary.LittleEndian, -1, -1, 1, -1, -1, 1, 1, 1)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
+	gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
 
 	loc, unit := r.panoramaToCubeMapShader.uniforms["panorama"], r.panoramaToCubeMapShader.textures["panorama"]
-	r.bindTextureToUnit(int32(unit), gl.TEXTURE_2D, envTexture, 0)
+	gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+	gl.BindTexture(gl.TEXTURE_2D, envTexture.handle)
 	gl.Uniform1i(loc, int32(unit))
 
 	for i := 0; i < 6; i++ {
@@ -2300,10 +2136,9 @@ func (r *Renderer_GLES32) RenderCubeMap(envTex Texture, cubeTex Texture) {
 		gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 	}
 
-	r.bindVertexArray(0)
+	gl.BindVertexArray(0)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo)
-	// GenerateMipmap needs the texture actually active; reuses the unit "panorama" just used.
-	r.bindTextureToUnitForced(int32(unit), gl.TEXTURE_CUBE_MAP, cubeTexture, 0)
+	gl.BindTexture(gl.TEXTURE_CUBE_MAP, cubeTexture.handle)
 	gl.GenerateMipmap(gl.TEXTURE_CUBE_MAP)
 }
 
@@ -2315,17 +2150,17 @@ func (r *Renderer_GLES32) RenderFilteredCubeMap(distribution int32, cubeTex Text
 
 	r.ChangeProgram(r.cubemapFilteringShader.program)
 
-	r.bindVertexArray(r.modelEnvVAO)
+	gl.BindVertexArray(r.modelEnvVAO)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_env)
 	gl.Viewport(0, 0, currentTextureSize, currentTextureSize)
 
-	// Already set up in the VAO
-	//data := f32.Bytes(binary.LittleEndian, -1, -1, 1, -1, -1, 1, 1, 1)
-	//r.bindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
-	//gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
+	data := f32.Bytes(binary.LittleEndian, -1, -1, 1, -1, -1, 1, 1, 1)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
+	gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
 
 	loc, unit := r.cubemapFilteringShader.uniforms["cubeMap"], r.cubemapFilteringShader.textures["cubeMap"]
-	r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP, cubeTexture, 0)
+	gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+	gl.BindTexture(gl.TEXTURE_CUBE_MAP, cubeTexture.handle)
 	gl.Uniform1i(loc, int32(unit))
 	loc = r.cubemapFilteringShader.uniforms["sampleCount"]
 	gl.Uniform1i(loc, sampleCount)
@@ -2350,7 +2185,7 @@ func (r *Renderer_GLES32) RenderFilteredCubeMap(distribution int32, cubeTex Text
 		gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 	}
 
-	r.bindVertexArray(0)
+	gl.BindVertexArray(0)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo)
 }
 
@@ -2361,17 +2196,17 @@ func (r *Renderer_GLES32) RenderLUT(distribution int32, cubeTex Texture, lutTex 
 
 	r.ChangeProgram(r.cubemapFilteringShader.program)
 
-	r.bindVertexArray(r.modelEnvVAO)
+	gl.BindVertexArray(r.modelEnvVAO)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo_env)
 	gl.Viewport(0, 0, textureSize, textureSize)
 
-	// Already set up in the VAO
-	//data := f32.Bytes(binary.LittleEndian, -1, -1, 1, -1, -1, 1, 1, 1)
-	//r.bindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
-	//gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
+	data := f32.Bytes(binary.LittleEndian, -1, -1, 1, -1, -1, 1, 1, 1)
+	gl.BindBuffer(gl.ARRAY_BUFFER, r.vertexBuffer)
+	gl.BufferData(gl.ARRAY_BUFFER, len(data), unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
 
 	loc, unit := r.cubemapFilteringShader.uniforms["cubeMap"], r.cubemapFilteringShader.textures["cubeMap"]
-	r.bindTextureToUnit(int32(unit), gl.TEXTURE_CUBE_MAP, cubeTexture, 0)
+	gl.ActiveTexture((uint32(gl.TEXTURE0 + unit)))
+	gl.BindTexture(gl.TEXTURE_CUBE_MAP, cubeTexture.handle)
 	gl.Uniform1i(loc, int32(unit))
 	loc = r.cubemapFilteringShader.uniforms["sampleCount"]
 	gl.Uniform1i(loc, sampleCount)
@@ -2388,16 +2223,14 @@ func (r *Renderer_GLES32) RenderLUT(distribution int32, cubeTex Texture, lutTex 
 	loc = r.cubemapFilteringShader.uniforms["isLUT"]
 	gl.Uniform1i(loc, 1)
 
-	// Reuses the same unit as "cubeMap" but a different target
-	// GL tracks those separately, so this doesn't disturb the cube map sampling used below
-	r.bindTextureToUnitForced(int32(unit), gl.TEXTURE_2D, lutTexture, 0)
+	gl.BindTexture(gl.TEXTURE_2D, lutTexture.handle)
 	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, lutTexture.width, lutTexture.height, 0, gl.RGBA, gl.HALF_FLOAT, nil)
 
 	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, lutTexture.handle, 0)
 	gl.Clear(gl.COLOR_BUFFER_BIT)
 	gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
-	r.bindVertexArray(0)
+	gl.BindVertexArray(0)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo)
 }
 
@@ -2431,15 +2264,13 @@ func (r *Renderer_GLES32) LoadCustomSpriteShader(shaderName string, shaderData [
 		return 0
 	}
 
-	shader.custom = true
-	shader.needsGrabPass = strings.Contains(fragSource, "bgl_RenderedTexture")
-
 	shader.RegisterAttributes("position", "uv")
 	shader.RegisterUniforms("modelview", "projection", "x1x2x4x3",
-		"alpha", "tint", "mask", "neg", "gray", "add", "mult", "isFlat", "isRgba", "isTrapez", "hue", "scroll", "supersample",
-		"spriteUV", "palUV", "tex1UV", "tex2UV", "quad", "useQuad",
-		"iTime", "iResolution", "aspectRatio", "sTime", "param")
+		"alpha", "tint", "mask", "neg", "gray", "add", "mult", "isFlat", "isRgba", "isTrapez", "hue",
+		"iTime", "iResolution", "aspectRatio", "sTime")
 	shader.RegisterTextures("pal", "tex", "tex1", "tex2", "bgl_RenderedTexture")
+
+	shader.needsGrabPass = strings.Contains(fragSource, "bgl_RenderedTexture")
 
 	id := r.nextShaderID
 	r.nextShaderID++
@@ -2477,17 +2308,19 @@ func (r *Renderer_GLES32) SetSpritePipeline(shaderName string) {
 	if r.program != targetShader.program {
 		r.currentProgram = targetShader
 		r.ChangeProgram(targetShader.program)
-		r.bindVertexArray(r.spriteVAO)
+		gl.BindVertexArray(r.spriteVAO)
 	}
 }
 
-// Uploads current param values to the shader's "uniform float param[16]"
 func (r *Renderer_GLES32) SetCustomUniforms(params [16]float32) {
 	if r.currentProgram == nil {
 		return
 	}
-	if loc, ok := r.currentProgram.uniforms["param"]; ok && loc >= 0 {
-		gl.Uniform1fv(loc, 16, &params[0])
+	for i := 0; i < 16; i++ {
+		loc := gl.GetUniformLocation(r.currentProgram.program, gl.Str(fmt.Sprintf("p%d\x00", i)))
+		if loc >= 0 {
+			gl.Uniform1f(loc, params[i])
+		}
 	}
 }
 
@@ -2499,7 +2332,8 @@ func (r *Renderer_GLES32) NeedsGrabPass() bool {
 }
 
 func (r *Renderer_GLES32) ResolveBackBuffer() Texture {
-	r.bindTextureToUnitForced(0, gl.TEXTURE_2D, r.grabTexture, 0)
+	r.SetActiveTexture0()
+	gl.BindTexture(gl.TEXTURE_2D, r.grabTexture.handle)
 
 	gl.BindFramebuffer(gl.READ_FRAMEBUFFER, r.fbo)
 	gl.ReadBuffer(gl.COLOR_ATTACHMENT0)
@@ -2508,26 +2342,4 @@ func (r *Renderer_GLES32) ResolveBackBuffer() Texture {
 
 	gl.BindFramebuffer(gl.FRAMEBUFFER, r.fbo)
 	return r.grabTexture
-}
-
-func (r *Renderer_GLES32) bindBuffer(target uint32, buffer uint32) {
-	// Already bound. Skip
-	if r.boundBuffers[target] == buffer {
-		return
-	}
-	// Bind and update cache
-	gl.BindBuffer(target, buffer)
-	r.boundBuffers[target] = buffer
-}
-
-func (r *Renderer_GLES32) bindVertexArray(vao uint32) {
-	if r.currentVAO == vao {
-		return
-	}
-	gl.BindVertexArray(vao)
-	r.currentVAO = vao
-	// Invalidate buffer cache
-	if r.boundBuffers != nil {
-		delete(r.boundBuffers, gl.ELEMENT_ARRAY_BUFFER)
-	}
 }

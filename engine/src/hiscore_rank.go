@@ -174,21 +174,6 @@ func rankingTypeFor(mode string) (string, bool) {
 	return v, ok
 }
 
-// Whether the run can be ranked at all, before comparing it with the saved table.
-// Uses only run data, so netplay peers always agree on it.
-func rankingQualifies(rType string, tal runTally, cleared bool) bool {
-	if (rType == "time" || sys.sel.gameParams.RankingCondition) && !cleared {
-		return false
-	}
-	if rType == "score" && tal.scoreP1 == 0 {
-		return false
-	}
-	if rType == "win" && tal.winP1 == 0 {
-		return false
-	}
-	return true
-}
-
 // Returns true if the just-finished run would produce a ranking entry.
 func rankingWouldPlace(mode string) bool {
 	mode = strings.ToLower(strings.TrimSpace(mode))
@@ -202,12 +187,15 @@ func rankingWouldPlace(mode string) bool {
 	rType = strings.ToLower(strings.TrimSpace(rType))
 	tal := tallyRun()
 	cleared := modeCleared(mode, len(sys.statsLog.Matches))
-	if !rankingQualifies(rType, tal, cleared) {
+	// Ranking exceptions
+	if (rType == "time" || sys.sel.gameParams.RankingCondition) && !cleared {
 		return false
 	}
-	// Each netplay peer has its own stats file, so the table can't decide here
-	if sys.netplay() {
-		return true
+	if rType == "score" && tal.scoreP1 == 0 {
+		return false
+	}
+	if rType == "win" && tal.winP1 == 0 {
+		return false
 	}
 
 	// VisibleItems <= 0 means "no truncation" -> always place.
@@ -295,14 +283,6 @@ func rankingWouldPlace(mode string) bool {
 	return false
 }
 
-// Writes save/stats.json. A replay plays back a run that was already saved when it was played, so it writes nothing.
-func writeStats(data []byte) error {
-	if sys.replayFile != nil {
-		return nil
-	}
-	return writeStatsPretty(sys.cmdFlags["-stats"], data)
-}
-
 func writeStatsPretty(path string, data []byte) error {
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, data, "", "  "); err == nil {
@@ -313,9 +293,8 @@ func writeStatsPretty(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-// Main entry: computes cleared/placement, writes save/stats.json. Returns (cleared, place, nameEntry).
-// nameEntry is also true in netplay when only the other peer placed, so both run the same screen.
-func computeAndSaveRanking(mode string) (bool, int32, bool) {
+// Main entry: computes cleared/placement, writes save/stats.json. Returns (cleared, place).
+func computeAndSaveRanking(mode string) (bool, int32) {
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	// Tally the just-finished run
 	tal := tallyRun()
@@ -360,15 +339,23 @@ func computeAndSaveRanking(mode string) (bool, int32, bool) {
 	// If hiscore ranking isn't defined for this mode, we're done.
 	rType, ok := rankingTypeFor(mode)
 	if !ok {
-		_ = writeStats(data)
-		return cleared, 0, false
+		_ = writeStatsPretty(sys.cmdFlags["-stats"], data)
+		return cleared, 0
 	}
 	rType = strings.ToLower(strings.TrimSpace(rType))
 
 	// Ranking exceptions
-	if !rankingQualifies(rType, tal, cleared) {
-		_ = writeStats(data)
-		return cleared, 0, false
+	if (rType == "time" || sys.sel.gameParams.RankingCondition) && !cleared {
+		_ = writeStatsPretty(sys.cmdFlags["-stats"], data)
+		return cleared, 0
+	}
+	if rType == "score" && tal.scoreP1 == 0 {
+		_ = writeStatsPretty(sys.cmdFlags["-stats"], data)
+		return cleared, 0
+	}
+	if rType == "win" && tal.winP1 == 0 {
+		_ = writeStatsPretty(sys.cmdFlags["-stats"], data)
+		return cleared, 0
 	}
 
 	// Build existing entries
@@ -464,12 +451,7 @@ func computeAndSaveRanking(mode string) (bool, int32, bool) {
 	// Serialize back to JSON (preserving other keys)
 	buf, _ := json.Marshal(entries)
 	data, _ = sjson.SetRawBytes(data, rankPath, buf)
-	_ = writeStats(data)
+	_ = writeStatsPretty(sys.cmdFlags["-stats"], data)
 
-	// A replay shows the saved table as it is, since the replayed run is already in it.
-	// Name entry still runs, like for a netplay peer that didn't place, so the inputs end the screen on time.
-	if sys.replayFile != nil {
-		place = 0
-	}
-	return cleared, place, place > 0 || sys.netplay()
+	return cleared, place
 }

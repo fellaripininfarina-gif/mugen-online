@@ -1,4 +1,4 @@
-//go:build !raw && !android && !ios
+//go:build !raw && !android && !js
 
 package main
 
@@ -18,16 +18,11 @@ func NewLogWriter() io.Writer {
 
 // Message box implementation
 func ShowInfoDialog(message, title string) {
-	dialog.Message("%s", message).Title(title).Info()
+	dialog.Message(message).Title(title).Info()
 }
 
 func ShowErrorDialog(message string) {
-	dialog.Message("%s", message).Title("I.K.E.M.E.N Error").Error()
-}
-
-// Returns true if the user chose to retry
-func ShowRetryDialog(message string) bool {
-	return dialog.Message("%s", message).Title("I.K.E.M.E.N RetryLoadOnError").YesNo()
+	dialog.Message(message).Title("I.K.E.M.E.N Error").Error()
 }
 
 // TTF font loading

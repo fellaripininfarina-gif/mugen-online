@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/binary"
-	"io"
 	"math"
 	"os"
 	"regexp"
@@ -21,54 +20,22 @@ type FontRenderer interface {
 
 type Font interface {
 	SetColor(red float32, green float32, blue float32, alpha float32)
-	SetBlending(eq BlendEquation, src, dst BlendFunc)
 	SetPalFX(spfx ShaderPalFX)
 	UpdateResolution(windowWidth int, windowHeight int)
 	Printf(x, y float32, xscl, yscl float32, spacingXAdd float32, align int32, blend bool, window [4]int32,
 		rxadd float32, rot Rotation, projectionMode int32, fLength float32, rcx, rcy float32,
 		fs string, argv ...interface{}) error
-	// rscl is the y scale the text is drawn at, 0 measures at the DEF size
-	Width(rscl, scale float32, spacingXAdd float32, fs string, argv ...interface{}) float32
-	SetCustomShader(shader CustomShaderRenderData)
+	Width(scale float32, spacingXAdd float32, fs string, argv ...interface{}) float32
 }
 
 type character struct {
 	textureID uint32 // ID handle of the glyph texture
-	texture   Texture
 	uv        [4]float32
 	width     int //glyph width
 	height    int //glyph height
 	advance   int //glyph advance
 	bearingH  int //glyph bearing horizontal
 	bearingV  int //glyph bearing vertical
-}
-
-// Max extra TTF glyph sizes per font. After that the closest size is reused.
-const ttfMaxRasterSizes = 8
-
-// Pixel size at which TTF text drawn at yscl appears on screen.
-func ttfRasterSize(nominal int32, yscl float32) int32 {
-	px := float64(nominal) * math.Abs(float64(yscl)) * float64(sys.heightScale)
-	if px <= 0 || math.IsNaN(px) || math.IsInf(px, 0) {
-		return nominal
-	}
-	// Must fit an atlas page, but never go below the DEF size
-	limit := Max(sys.cfg.Video.FontTextureAtlasSize/2, nominal)
-	return Clamp(int32(math.Round(px)), 1, limit)
-}
-
-// Returns size, or the closest existing one when the limit is reached.
-func ttfPickRasterSize[T any](sets map[int32]T, size int32) int32 {
-	if _, ok := sets[size]; ok || len(sets) < ttfMaxRasterSizes {
-		return size
-	}
-	best := int32(-1)
-	for s := range sets {
-		if best < 0 || Abs(s-size) < Abs(best-size) || (Abs(s-size) == Abs(best-size) && s > best) {
-			best = s
-		}
-	}
-	return best
 }
 
 type color struct {
@@ -97,15 +64,12 @@ type FntCharImage struct {
 // TtfFont implements TTF font rendering on supported platforms
 type TtfFont interface {
 	SetColor(red float32, green float32, blue float32, alpha float32)
-	SetBlending(eq BlendEquation, src, dst BlendFunc)
 	SetPalFX(spfx ShaderPalFX)
-	// rscl is the y scale the text is drawn at, 0 measures at the DEF size
-	Width(rscl, scale float32, spacingXAdd float32, fs string, argv ...interface{}) float32
+	Width(scale float32, spacingXAdd float32, fs string, argv ...interface{}) float32
 	Printf(x, y float32, xscl, yscl float32, spacingXAdd float32, align int32, blend bool, window [4]int32,
 		rxadd float32, rot Rotation, projectionMode int32, fLength float32, rcx, rcy float32,
 		fs string, argv ...interface{}) error
 	UpdateResolution(windowWidth int, windowHeight int)
-	SetCustomShader(shader CustomShaderRenderData)
 }
 
 // Fnt is a interface for basic font information
@@ -125,7 +89,6 @@ type Fnt struct {
 	lastPalBank int32
 	lastPalBase *uint32
 	paltexCache map[*uint32]Texture
-	spritePals  bool // glyphs are drawn with their own sprite palette instead of a bank palette
 }
 
 func newFnt() *Fnt {
@@ -264,14 +227,8 @@ func loadFntV1(filename string) (*Fnt, error) {
 	px = spr.RlePcxDecode(px)
 	fp.Seek(int64(txtDataOffset), 0)
 	buf = make([]byte, txtDataLength)
-	n, err = io.ReadFull(fp, buf)
-	if err != nil && err != io.ErrUnexpectedEOF {
+	if err := read(buf); err != nil {
 		return nil, err
-	}
-	// Like MUGEN, read what's there when the header claims more text than the file has.
-	if n < len(buf) {
-		LogMessage("WARNING: %v: text data is %v bytes, header says %v", filename, n, txtDataLength)
-		buf = buf[:n]
 	}
 	lines := SplitAndTrim(string(buf), "\n")
 	i := 0
@@ -333,8 +290,8 @@ func loadFntV1(filename string) (*Fnt, error) {
 						} else {
 							fci.w = f.Size[0]
 						}
-						ofs += f.Size[0]
 					}
+					ofs += f.Size[0]
 				}
 			}
 		case "def":
@@ -454,7 +411,7 @@ func loadDefInfo(f *Fnt, filename string, is IniSection, height int32) {
 
 func LoadFntSff(f *Fnt, fontfile string, filename string) {
 	fileDir := SearchFile(filename, []string{fontfile, sys.motif.Def, "", "data/"}, "font/")
-	sff, err := loadSff(fileDir, SffTypeFont, false, false)
+	sff, err := loadSff(fileDir, false, false, false)
 
 	if err != nil {
 		panic(err)
@@ -468,6 +425,9 @@ func LoadFntSff(f *Fnt, fontfile string, filename string) {
 			if f.images[int32(sprite.Group)] == nil {
 				f.images[int32(sprite.Group)] = make(map[rune]*FntCharImage)
 			}
+			if pal_default == nil && sff.header.Version[0] == 1 {
+				pal_default = s.Pal
+			}
 			offsetX := uint16(s.Offset[0])
 			sizeX := uint16(s.Size[0])
 
@@ -479,11 +439,6 @@ func LoadFntSff(f *Fnt, fontfile string, filename string) {
 			fci.img[0] = *s
 			f.images[int32(sprite.Group)][rune(k[1])] = fci
 		}
-	}
-
-	// SFFv1 has no palette table, so Mugen draws every glyph with the palette of the first sprite in the file
-	if sff.header.Version[0] == 1 {
-		pal_default = sff.palList.Get(0)
 	}
 
 	// Load palettes
@@ -513,8 +468,6 @@ func LoadFntSff(f *Fnt, fontfile string, filename string) {
 		f.palettes = make([][256]uint32, 1)
 		copy(f.palettes[0][:], pal_default)
 	}
-	// In Mugen, sprite banks replace glyphs rather than palettes, so each glyph keeps its own palette
-	f.spritePals = f.BankType == "sprite"
 }
 
 // CharWidth returns the width that has a specified character
@@ -540,7 +493,7 @@ func (f *Fnt) TextWidth(txt string, bank int32, spacingXAdd int32) (w int32) {
 		if f.ttf == nil {
 			return 0
 		}
-		return int32(math.Round(float64(f.ttf.Width(0, 1, float32(spacingXAdd), "%s", txt))))
+		return int32(math.Round(float64(f.ttf.Width(1, float32(spacingXAdd), "%s", txt))))
 	}
 	if f.BankType != "sprite" {
 		bank = 0
@@ -594,11 +547,9 @@ func (f *Fnt) drawChar(
 
 	// Only paletted sprites (<=8bpp) use palette mapping.
 	if spr.coldepth <= 8 {
-		// The sprite's own palette is used for sprite bank fonts, and when its color
-		// depth mismatches the bank palette (Mugen 1.1 ignores the bank then)
-		if f.spritePals && len(f.images[bt][c].img[0].Pal) > 0 {
-			pal = f.images[bt][c].img[0].Pal
-		} else if len(f.palettes) != 0 && len(f.coldepth) > int(bank) &&
+		// In case of mismatched color depth between bank palette and the sprite's own palette,
+		// Mugen 1.1 uses the latter, ignoring the bank
+		if len(f.palettes) != 0 && len(f.coldepth) > int(bank) &&
 			f.images[bt][c].img[0].coldepth != 32 &&
 			f.coldepth[bank] != f.images[bt][c].img[0].coldepth {
 			pal = f.images[bt][c].img[0].Pal[:] //palfx.getFxPal(f.images[bt][c].img[0].Pal[:], false)
@@ -650,17 +601,16 @@ func (f *Fnt) Print(txt string, x, y, xscl, yscl, rxadd float32, rot Rotation, p
 	window *[4]int32, palfx *PalFX, frgba [4]float32) {
 	if !sys.frameSkip {
 		if f.Type == "truetype" {
-			f.DrawTtf(txt, x, y, xscl, yscl, rxadd, rot, projectionMode, fLength, align, true, window, frgba, TT_default, [2]int32{255, 0}, palfx, 0, CustomShaderRenderData{})
+			f.DrawTtf(txt, x, y, xscl, yscl, rxadd, rot, projectionMode, fLength, align, true, window, frgba, palfx, 0)
 		} else {
-			f.DrawText(txt, x, y, xscl, yscl, rxadd, rot, projectionMode, fLength, bank, align, window, frgba, TT_default, [2]int32{255, 0}, palfx, 0, CustomShaderRenderData{})
+			f.DrawText(txt, x, y, xscl, yscl, rxadd, rot, projectionMode, fLength, bank, align, window, palfx, frgba[3], 0)
 		}
 	}
 }
 
 // DrawText prints on screen a specified text with the current font sprites
 func (f *Fnt) DrawText(txt string, x, y, xscl, yscl, rxadd float32,
-	rot Rotation, projectionMode int32, fLength float32, bank, align int32, window *[4]int32,
-	frgba [4]float32, trans TransType, alpha [2]int32, palfx *PalFX, spacingXAdd int32, shader CustomShaderRenderData) {
+	rot Rotation, projectionMode int32, fLength float32, bank, align int32, window *[4]int32, palfx *PalFX, alpha float32, spacingXAdd int32) {
 
 	if len(txt) == 0 || xscl == 0 || yscl == 0 {
 		return
@@ -718,22 +668,13 @@ func (f *Fnt) DrawText(txt string, x, y, xscl, yscl, rxadd float32,
 		f.lastPalBase = nil
 	}
 
-	alphaVal := int32(255 * sys.brightness * frgba[3])
-
 	// Set the trans type
 	tt := TT_none
-	if frgba[3] < 1.0 {
+	if alpha < 1.0 {
 		tt = TT_add
 	}
-	blendAlpha := [2]int32{alphaVal, 255 - alphaVal}
-	// A set trans replaces the alpha of the font color.
-	if trans != TT_default {
-		tt = trans
-		blendAlpha = [2]int32{int32(float32(alpha[0]) * sys.brightness), alpha[1]}
-	}
 
-	// Sprite fonts can't use frgba like TTF can, so we will leverage PalFX.mul to apply color
-	pfxCopy := palfx.withStackedColor(frgba[0], frgba[1], frgba[2])
+	alphaVal := int32(255 * sys.brightness * alpha)
 
 	// Initialize common render parameters
 	rp := RenderParams{
@@ -753,17 +694,16 @@ func (f *Fnt) DrawText(txt string, x, y, xscl, yscl, rxadd float32,
 		rot:            rot,
 		tint:           0,
 		blendMode:      tt,
-		blendAlpha:     blendAlpha,
+		blendAlpha:     [2]int32{alphaVal, 255 - alphaVal},
 		mask:           0,
-		pfx:            pfxCopy,
+		pfx:            palfx,
 		window:         window,
 		rcx:            rcx,
 		rcy:            rcy,
 		projectionMode: projectionMode,
-		fLength:        fLength * sys.heightScale,
+		fLength:        fLength,
 		xOffset:        0,
 		yOffset:        0,
-		customShader:   shader,
 	}
 
 	for _, c := range txt {
@@ -773,7 +713,7 @@ func (f *Fnt) DrawText(txt string, x, y, xscl, yscl, rxadd float32,
 
 func (f *Fnt) DrawTtf(txt string, x, y, xscl, yscl, rxadd float32, rot Rotation,
 	projectionMode int32, fLength float32, align int32,
-	blend bool, window *[4]int32, frgba [4]float32, trans TransType, alpha [2]int32, palfx *PalFX, spacingXAdd float32, shader CustomShaderRenderData) {
+	blend bool, window *[4]int32, frgba [4]float32, palfx *PalFX, spacingXAdd float32) {
 
 	if len(txt) == 0 {
 		return
@@ -795,32 +735,16 @@ func (f *Fnt) DrawTtf(txt string, x, y, xscl, yscl, rxadd float32, rot Rotation,
 		blendMode = TT_add
 	}
 	alphaVal := int32(255 * Clamp(frgba[3], float32(0), float32(1)))
-	blendAlpha := [2]int32{alphaVal, 255 - alphaVal}
-	if trans != TT_default {
-		blendMode, blendAlpha = trans, alpha
-	}
 
 	var spfx ShaderPalFX
 
 	if palfx != nil {
-		spfx = palfx.getFinalPalFx(blendMode, blendAlpha)
+		spfx = palfx.getFinalPalFx(blendMode, [2]int32{alphaVal, 255 - alphaVal})
 	} else {
 		spfx = NewShaderPalFX()
 	}
-	f.ttf.SetCustomShader(shader)
-	// A set trans replaces the alpha of the font color and blends the text like a sprite.
-	if trans != TT_default {
-		renderWithBlending(func(eq BlendEquation, src, dst BlendFunc, a float32) {
-			f.ttf.SetPalFX(spfx)
-			f.ttf.SetBlending(eq, src, dst)
-			f.ttf.SetColor(frgba[0], frgba[1], frgba[2], a)
-			f.ttf.Printf(x, y, xscl, yscl, spacingXAdd, align, true, *window,
-				rxadd, rot, projectionMode, fLength, x, y, "%s", txt)
-		}, blendMode, blendAlpha, false, &spfx, true)
-		return
-	}
 	f.ttf.SetPalFX(spfx)
-	f.ttf.SetBlending(BlendAdd, BlendSrcAlpha, BlendOneMinusSrcAlpha)
+
 	f.ttf.SetColor(frgba[0], frgba[1], frgba[2], frgba[3])
 	f.ttf.Printf(x, y, xscl, yscl, spacingXAdd, align, blend, *window,
 		rxadd, rot, projectionMode, fLength, x, y,
@@ -844,20 +768,17 @@ type TextSprite struct {
 	fLength        float32
 	xvel, yvel     float32
 	localScale     float32
-	localcoordW    int32 // Localcoord width of the text's params
-	fontLocalW     int32 // Localcoord width the font was made for
-	offsetX        float32
+	scaleRatio     float32 // Scale correction when different localcoords interact
+	offsetX        int32
 	layerno        int16
 	palfx          *PalFX
-	trans          TransType
-	alpha          [2]int32
 	frgba          [4]float32 // ttf fonts
-	removetime     int32      // text sctrl
+	forcecolor     bool
+	removetime     int32 // text sctrl
 	elapsedTicks   float32
 	textSpacing    [2]float32
 	textDelay      float32
 	textWrap       bool
-	wrapChars      bool // textwrap = c: lines break at any character instead of between words
 	vel            [2]float32
 	accel          [2]float32
 	friction       [2]float32
@@ -865,12 +786,9 @@ type TextSprite struct {
 	hidewithbars   bool
 	// initial, unscaled values
 	offsetInit   [2]float32
-	transInit    TransType
-	alphaInit    [2]int32
 	scaleInit    [2]float32
 	windowInit   [4]float32
 	velocityInit [2]float32
-	customShader CustomShader
 }
 
 func NewTextSprite() *TextSprite {
@@ -895,12 +813,9 @@ func (ts *TextSprite) loadDefaults() {
 		yscl:       1,
 		window:     sys.scrrect,
 		frgba:      [...]float32{1.0, 1.0, 1.0, 1.0},
-		trans:      TT_default,
-		alpha:      [2]int32{255, 0},
-		transInit:  TT_default,
-		alphaInit:  [2]int32{255, 0},
 		removetime: 1,
 		localScale: 1,
+		scaleRatio: 1,
 		friction:   [2]float32{1.0, 1.0},
 		scaleInit:  [2]float32{1.0, 1.0},
 	}
@@ -913,7 +828,6 @@ func (ts *TextSprite) loadDefaults() {
 		ts.palfx = pfx
 	}
 	ts.palfx.clear()
-	ts.customShader.clear()
 }
 
 // Creates a shallow copy with independent palette mapping
@@ -943,7 +857,7 @@ func (ts *TextSprite) SetLocalcoord(lx, ly int32) {
 		v = float64(ly) * 4 / 3
 	}
 	ts.localScale = float32(320 / v)
-	ts.offsetX = localcoordOffsetX(float64(lx), v)
+	ts.offsetX = -int32(math.Floor(float64(lx)/(v/320)-320) / 2)
 }
 
 // Like SetLocalcoord but for char texts, so scaling works more like characters
@@ -963,18 +877,17 @@ func (ts *TextSprite) SetLocalcoordChar(lc [2]int32) {
 
 	// Scale coordinate space so that localcoord width matches full screen width
 	ts.localScale = float32(gameW / localW)
-	ts.localcoordW = lc[0]
 
 	// Shift coordinate origin to where the screen edge is, regardless of aspect ratio
 	// Note: offsetX is not in local scale
 	extraW := gameW - v
-	ts.offsetX = float32(-extraW / 2)
+	ts.offsetX = -int32(math.Floor((extraW) / 2))
 }
 
 func (ts *TextSprite) SetPos(x, y float32) {
 	ts.offsetInit[0] = x
 	ts.offsetInit[1] = y
-	ts.x = x*ts.localScale + ts.offsetX
+	ts.x = x*ts.localScale + float32(ts.offsetX)
 	ts.y = y * ts.localScale
 }
 
@@ -990,40 +903,14 @@ func (ts *TextSprite) SetScale(xscl, yscl float32) {
 	ts.yscl = yscl * ts.localScale
 }
 
-// Sets the scale so the font looks the same in any localcoord.
-func (ts *TextSprite) SetCharScale(xscl, yscl float32) {
-	ts.SetScale(xscl, yscl)
-	if ts.localcoordW > 0 && ts.fontLocalW > 0 {
-		ratio := float32(ts.localcoordW) / float32(ts.fontLocalW)
-		ts.xscl *= ratio
-		ts.yscl *= ratio
-	}
+func (ts *TextSprite) ApplyScaleRatio() {
 	if ts.fnt == sys.debugFont.fnt {
 		ts.xscl *= sys.debugFont.xscl
 		ts.yscl *= sys.debugFont.yscl
+	} else {
+		ts.xscl *= ts.scaleRatio
+		ts.yscl *= ts.scaleRatio
 	}
-}
-
-// Switches to another localcoord, keeping the current params in the new one.
-func (ts *TextSprite) ChangeLocalcoordChar(lc [2]int32) {
-	if lc[0] <= 0 {
-		return
-	}
-	oldScale := ts.localScale
-	ts.SetLocalcoordChar(lc)
-	// Rescale everything that was multiplied by the old localScale
-	k := ts.localScale / oldScale
-	ts.x = (ts.x-ts.offsetX)*k + ts.offsetX
-	ts.y *= k
-	ts.xvel *= k
-	ts.yvel *= k
-	ts.vel[0] *= k
-	ts.vel[1] *= k
-	ts.maxDist[0] *= k
-	ts.maxDist[1] *= k
-	ts.accel[0] *= k
-	ts.accel[1] *= k
-	ts.SetCharScale(ts.scaleInit[0], ts.scaleInit[1])
 }
 
 func (ts *TextSprite) SetWindow(window [4]float32) {
@@ -1031,38 +918,30 @@ func (ts *TextSprite) SetWindow(window [4]float32) {
 		return
 	}
 	ts.windowInit = window
-	ts.window = ts.drawWindow()
-}
-
-func (ts *TextSprite) drawWindow() [4]int32 {
-	if ts.windowInit == [4]float32{0, 0, 0, 0} {
-		return ts.window
-	}
-	// Pixel bounds depend on the aspect state selected for this draw pass.
-	window := ts.windowInit
-	x := window[0]*ts.localScale + ts.offsetX
+	x := window[0]*ts.localScale + float32(ts.offsetX)
 	y := window[1] * ts.localScale
 	w := (window[2] - window[0]) * ts.localScale
 	h := (window[3] - window[1]) * ts.localScale
+	ts.window[0] = int32((x + float32(sys.gameWidth-320)/2) * sys.widthScale)
+	// TODO: test if this truetype adjustment is needed
+	//ts.window[1] = int32((y + float32(sys.gameHeight-240)) * sys.heightScale)
 	// Keep scissor Y consistent with the respective draw paths:
 	//  - Sprite fonts (DrawText) add +(sys.gameHeight-240) to Y
 	//  - TTF fonts (DrawTtf) do NOT add that offset
-	if ts.fnt == nil || ts.fnt.Type != "truetype" {
-		y += sys.gameHeight - 240
+	if ts.fnt != nil && ts.fnt.Type == "truetype" {
+		ts.window[1] = int32(y * sys.heightScale)
+	} else {
+		ts.window[1] = int32((y + float32(sys.gameHeight-240)) * sys.heightScale)
 	}
-	return screenRect(x+(sys.gameWidth-320)/2, y, w, h)
+	ts.window[2] = int32(w*sys.widthScale + 0.5)
+	ts.window[3] = int32(h*sys.heightScale + 0.5)
 }
 
 func (ts *TextSprite) SetColor(r, g, b, a int32) {
-	ts.frgba = [4]float32{float32(r) / 255, float32(g) / 255, float32(b) / 255, float32(a) / 255}
-}
-
-// SetTextWrap: empty, n or 0 disable wrapping, c wraps at any character,
-// any other value wraps between words.
-func (ts *TextSprite) SetTextWrap(mode string) {
-	mode = strings.ToLower(strings.TrimSpace(mode))
-	ts.textWrap = mode != "" && mode != "0" && mode[0] != 'n'
-	ts.wrapChars = ts.textWrap && mode[0] == 'c'
+	ts.forcecolor = true
+	ts.palfx.setColor(r, g, b)
+	ts.frgba = [...]float32{float32(r) / 255, float32(g) / 255,
+		float32(b) / 255, float32(a) / 255}
 }
 
 func (ts *TextSprite) SetTextSpacing(xs, ys float32) {
@@ -1097,16 +976,12 @@ func (ts *TextSprite) IsFullyTyped() bool {
 	return false
 }
 
-func (ts *TextSprite) TextWidth(txt string) float32 {
+func (ts *TextSprite) TextWidth(txt string) int32 {
 	if ts.fnt == nil {
 		return 0
 	}
 	spacingXAdd := int32(math.Round(float64(ts.textSpacing[0])))
-	// TTF is measured with the glyphs it is drawn with, without rounding
-	if ts.fnt.Type == "truetype" && ts.fnt.ttf != nil && len(txt) > 0 {
-		return ts.fnt.ttf.Width(ts.yscl, 1, float32(spacingXAdd), "%s", txt)
-	}
-	return float32(ts.fnt.TextWidth(txt, ts.bank, spacingXAdd))
+	return ts.fnt.TextWidth(txt, ts.bank, spacingXAdd)
 }
 
 func (ts *TextSprite) getLineLength(windowWrap bool) int32 {
@@ -1124,11 +999,11 @@ func (ts *TextSprite) getLineLength(windowWrap bool) int32 {
 	var left, right float32
 	if windowWrap && ts.windowInit != [4]float32{0, 0, 0, 0} && ts.localScale > 0 {
 		// windowInit is in motif localcoords; convert to text space.
-		left = ts.windowInit[0]*ts.localScale + ts.offsetX
-		right = ts.windowInit[2]*ts.localScale + ts.offsetX
+		left = ts.windowInit[0]*ts.localScale + float32(ts.offsetX)
+		right = ts.windowInit[2]*ts.localScale + float32(ts.offsetX)
 	} else {
 		// No explicit window: use the whole localcoord width.
-		left = ts.offsetX
+		left = float32(ts.offsetX)
 		right = left + lcWidth
 	}
 
@@ -1239,7 +1114,7 @@ func (ts *TextSprite) wrapText(fullLine string, typedLen int) {
 						break
 					}
 					rr, ss := utf8.DecodeRuneInString(s[i:])
-					if rr == '\n' || rr == ' ' || rr == '\t' || ts.wrapChars && rawRunes > 0 {
+					if rr == '\n' || rr == ' ' || rr == '\t' {
 						break
 					}
 					i += ss
@@ -1270,12 +1145,13 @@ func (ts *TextSprite) wrapText(fullLine string, typedLen int) {
 		return
 	}
 
+	spacingXAdd := int32(math.Round(float64(ts.textSpacing[0])))
 	lineLen := ts.getLineLength(true)
 
 	measureWidth := func(text string) int32 {
 		// Draw() expands tabs to four spaces, so width calculation must do the same.
 		text = strings.ReplaceAll(text, "\t", "    ")
-		return int32(math.Round(float64(ts.TextWidth(text)) * float64(ts.xscl)))
+		return int32(math.Round(float64(ts.fnt.TextWidth(text, ts.bank, spacingXAdd)) * float64(ts.xscl)))
 	}
 
 	tokens := tokenize(fullLine)
@@ -1479,40 +1355,18 @@ func (ts *TextSprite) updateVel() {
 func (ts *TextSprite) Update() {
 	ts.elapsedTicks++
 	ts.updateVel()
-	if ts.palfx != nil {
+	if ts.palfx != nil && !ts.forcecolor {
 		ts.palfx.step()
-	}
-
-	// Shader time and animation
-	if ts.customShader.time > 0 {
-		ts.customShader.time--
-		if ts.customShader.time == 0 {
-			ts.customShader.clear()
-		}
-	}
-	if ts.customShader.name != "" {
-		ts.customShader.sTime++
-		ts.customShader.tex1.step()
-		ts.customShader.tex2.step()
 	}
 }
 
 func (ts *TextSprite) Draw(ln int16) {
-	ts.draw(ln, nil)
-}
-
-func (ts *TextSprite) draw(ln int16, clip *[4]int32) {
 	if sys.frameSkip || ts.layerno != ln || ts.fnt == nil || len(ts.text) == 0 {
 		return
 	}
 
 	if ts.hidewithbars && sys.shouldHideWithBars() {
 		return
-	}
-
-	window := ts.drawWindow()
-	if clip != nil {
-		window = intersectRect(window, *clip)
 	}
 
 	// Replace each tab with 4 spaces
@@ -1543,20 +1397,6 @@ func (ts *TextSprite) draw(ln int16, clip *[4]int32) {
 
 	spacingXAdd := int32(math.Round(float64(ts.textSpacing[0])))
 
-	// Focal length is in localcoord units, like position and scale
-	fLength := ts.fLength
-	if fLength <= 0 {
-		// Default focal length, scaled to the localcoord
-		if ts.localcoordW > 0 {
-			// Char texts scale like chars
-			fLength = 512 * float32(ts.localcoordW) / 320
-		} else {
-			// Text localScale converts the other way from anim localScale, hence the division
-			fLength = 512 / ts.localScale
-		}
-	}
-	fLength *= ts.localScale
-
 	for i, line := range lines {
 		lineLength := len(line)
 
@@ -1574,11 +1414,15 @@ func (ts *TextSprite) draw(ln int16, clip *[4]int32) {
 
 		// Draw the visible line
 		if ts.fnt.Type == "truetype" {
+			var ttfPalFX *PalFX
+			if !ts.forcecolor {
+				ttfPalFX = ts.palfx
+			}
 			ts.fnt.DrawTtf(line[:charsToShow], ts.x+ts.vel[0]-xsoffset+phantomX, newY+ts.vel[1], ts.xscl, ts.yscl,
-				xshear, ts.rot, ts.projection, fLength, ts.align, true, &window, ts.frgba, ts.trans, ts.alpha, ts.palfx, float32(spacingXAdd), ts.customShader.renderData(true))
+				xshear, ts.rot, ts.projection, ts.fLength, ts.align, true, &ts.window, ts.frgba, ttfPalFX, float32(spacingXAdd))
 		} else {
 			ts.fnt.DrawText(line[:charsToShow], ts.x+ts.vel[0]-xsoffset+phantomX, newY+ts.vel[1], ts.xscl, ts.yscl,
-				xshear, ts.rot, ts.projection, fLength, ts.bank, ts.align, &window, ts.frgba, ts.trans, ts.alpha, ts.palfx, spacingXAdd, ts.customShader.renderData(true))
+				xshear, ts.rot, ts.projection, ts.fLength, ts.bank, ts.align, &ts.window, ts.palfx, ts.frgba[3], spacingXAdd)
 		}
 
 		totalCharsShown += charsToShow
@@ -1589,7 +1433,6 @@ func (ts *TextSprite) draw(ln int16, clip *[4]int32) {
 }
 
 func (ts *TextSprite) Reset() {
-	ts.trans, ts.alpha = ts.transInit, ts.alphaInit
 	ts.SetPos(ts.offsetInit[0], ts.offsetInit[1])
 	ts.SetScale(ts.scaleInit[0], ts.scaleInit[1])
 	ts.SetWindow(ts.windowInit)

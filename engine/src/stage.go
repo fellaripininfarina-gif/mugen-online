@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"gopkg.in/ini.v1"
 )
 
 type StageProps struct {
@@ -35,7 +37,6 @@ const (
 	BT_SinY
 	BT_VelSet
 	BT_VelAdd
-	BT_ShaderSet
 )
 
 type bgAction struct {
@@ -112,9 +113,7 @@ type backGround struct {
 	palfx                 *PalFX
 	anim                  *Animation
 	bga                   bgAction
-	prevOffset            [2]float32 // bga.offset at the previous game tick, to scroll smoothly between ticks
 	video                 *bgVideo
-	videoIgnoreSpeed      bool // the video plays at normal speed instead of following the game speed
 	id                    int32
 	start                 [2]float32
 	xofs                  float32
@@ -135,7 +134,7 @@ type backGround struct {
 	layerno               int32
 	autoresizeparallax    bool
 	autoresizeparallaxSet bool
-	hasMaskwindow         bool
+	notmaskwindow         int32
 	startrect             [4]int32
 	windowdelta           [2]float32
 	scalestart            [2]float32
@@ -149,24 +148,6 @@ type backGround struct {
 	fLength               float32
 	projection            Projection
 	xshear                float32
-	customShader          CustomShader
-	startShader           stageShaderDef
-	bgctrlShaderSet       bool // A BGCtrl applied a shader this tick
-	bgctrlShaderActive    bool // Current shader came from a BGCtrl
-}
-
-type stageShaderDef struct {
-	shaderName   string
-	shaderParams [16]float32
-	shaderTex    [2]bgShaderTex
-}
-
-func newStageShaderDef() stageShaderDef {
-	var d stageShaderDef
-	for i := range d.shaderTex {
-		d.shaderTex[i] = bgShaderTex{animNo: -1, sprNo: [2]int32{-1, -1}}
-	}
-	return d
 }
 
 func newBackGround(sff *Sff) *backGround {
@@ -181,6 +162,7 @@ func newBackGround(sff *Sff) *backGround {
 		scalestart:         [...]float32{1, 1},
 		rot:                Rotation{0, 0, 0},
 		xshear:             0,
+		fLength:            2048,
 		projection:         Projection_Orthographic,
 		xbottomzoomdelta:   math.MaxFloat32,
 		zoomscaledelta:     [...]float32{math.MaxFloat32, math.MaxFloat32},
@@ -189,21 +171,6 @@ func newBackGround(sff *Sff) *backGround {
 		enabled:            true,
 		autoresizeparallax: false,
 		startrect:          [...]int32{-32768, -32768, 65535, 65535},
-		startShader:        newStageShaderDef(),
-	}
-}
-
-func (d *stageShaderDef) readShader(is IniSection) {
-	if name, ok, _ := is.getText("shader.name"); ok {
-		d.shaderName = strings.ToLower(name)
-	}
-	for i := range d.shaderParams {
-		is.ReadF32(fmt.Sprintf("shader.param%d", i), &d.shaderParams[i])
-	}
-	for n := range d.shaderTex {
-		prefix := fmt.Sprintf("shader.tex%d.", n+1)
-		is.ReadI32(prefix+"anim", &d.shaderTex[n].animNo)
-		is.readI32ForStage(prefix+"spr", &d.shaderTex[n].sprNo[0], &d.shaderTex[n].sprNo[1])
 	}
 }
 
@@ -224,7 +191,6 @@ func readBackGround(is IniSection, link *backGround,
 	case 'V', 'v':
 		bg._type = BG_Video
 		bg.video = &bgVideo{}
-		bg.anim.mask = 0
 	case 'D', 'd':
 		bg._type = BG_Dummy
 	default:
@@ -301,7 +267,6 @@ func readBackGround(is IniSection, link *backGround,
 
 			var loop bool
 			is.ReadBool("loop", &loop)
-			is.ReadBool("ignoregamespeed", &bg.videoIgnoreSpeed)
 
 			if err := bg.video.Open(path, volume, sm, sf, loop); err != nil {
 				return nil, err
@@ -315,7 +280,7 @@ func readBackGround(is IniSection, link *backGround,
 				bg.anim = a
 				hasAnim = true
 			} else {
-				return nil, Error(fmt.Sprintf("Invalid BG action: %d", bg.actionno))
+				return nil, Error(fmt.Sprint("Missing action: %d", bg.actionno))
 			}
 		}
 		if hasAnim {
@@ -467,12 +432,17 @@ func readBackGround(is IniSection, link *backGround,
 			}
 		}
 	}
-	// Unusually, Mugen only accepts these when they do have at least 4 values
-	is.readI32ForStageMinLength("window", &bg.startrect[0], &bg.startrect[1],
-		&bg.startrect[2], &bg.startrect[3])
-	if is.readI32ForStageMinLength("maskwindow", &bg.startrect[0], &bg.startrect[1],
+	if is.readI32ForStage("window", &bg.startrect[0], &bg.startrect[1],
 		&bg.startrect[2], &bg.startrect[3]) {
-		bg.hasMaskwindow = true
+		bg.startrect[2] = Max(0, bg.startrect[2]+1-bg.startrect[0])
+		bg.startrect[3] = Max(0, bg.startrect[3]+1-bg.startrect[1])
+		bg.notmaskwindow = 1
+	}
+	if is.readI32ForStage("maskwindow", &bg.startrect[0], &bg.startrect[1],
+		&bg.startrect[2], &bg.startrect[3]) {
+		bg.startrect[2] = Max(0, bg.startrect[2]-bg.startrect[0])
+		bg.startrect[3] = Max(0, bg.startrect[3]-bg.startrect[1])
+		bg.notmaskwindow = 0
 	}
 	is.readF32ForStage("windowdelta", &bg.windowdelta[0], &bg.windowdelta[1])
 	is.ReadI32("id", &bg.id)
@@ -504,7 +474,6 @@ func readBackGround(is IniSection, link *backGround,
 			}
 		}
 	}
-	bg.startShader.readShader(is)
 	if !is.ReadBool("roundpos", &bg.roundpos) {
 		bg.roundpos = sProps.roundpos
 	}
@@ -513,7 +482,6 @@ func readBackGround(is IniSection, link *backGround,
 
 func (bg *backGround) reset() {
 	bg.bga.clear()
-	bg.prevOffset = bg.bga.offset
 	bg.bga.vel = bg.startv
 	bg.bga.radius = bg.startrad
 	bg.bga.sintime = bg.startsint
@@ -564,30 +532,7 @@ func (bg *backGround) changeAnim(animNo int32, table AnimationTable) {
 }
 
 func (bg backGround) draw(pos [2]float32, drawscl, bgscl, stglscl float32,
-	stgscl [2]float32, shakeY float32, isStage bool, overdrawClip [4]int32) {
-	bg.drawTransformed(pos, drawscl, bgscl, stglscl, stgscl, shakeY, isStage, overdrawClip, nil)
-}
-
-func (bg backGround) drawTransformed(pos [2]float32, drawscl, bgscl, stglscl float32,
-	stgscl [2]float32, shakeY float32, isStage bool, overdrawClip [4]int32, transform *bgDrawTransform) {
-
-	// Scrolling only advances once per game tick. When frames are drawn between ticks, blend between the
-	// last two positions so the element moves smoothly, like characters do. bg is a copy, so this only affects drawing
-	if isStage {
-		if f := sys.drawInterpolation; f < 1 {
-			for i := range bg.bga.offset {
-				// Jumps (sine and loop resets, BGCtrl) aren't blended
-				if d := bg.bga.offset[i] - bg.prevOffset[i]; d > -64 && d < 64 {
-					bg.bga.offset[i] = bg.prevOffset[i] + d*f
-				}
-			}
-		}
-	}
-
-	applyTransform := transform != nil && transform.space != Space_motif
-
-	// Combine stage scale with the localcoord scale
-	lscl := [2]float32{stglscl * stgscl[0], stglscl * stgscl[1]}
+	stgscl [2]float32, shakeY float32, isStage bool) {
 
 	// Handle parallax scaling (type = 2)
 	scalestartX := bg.scalestart[0]
@@ -599,60 +544,57 @@ func (bg backGround) drawTransformed(pos [2]float32, drawscl, bgscl, stglscl flo
 		bg.anim.isParallax = true
 	}
 
-	// Raster ratio and bottom x scale of a parallax BG
+	// Calculate raster x ratio and base x scale
 	xras := (bg.rasterx[1] - bg.rasterx[0]) / bg.rasterx[0]
-	xbs := bg.xscale[1]
-	deltaX := Max(0, bg.delta[0]*bgscl)
-	deltaY := Max(0, bg.delta[1]*bgscl)
+	xbs, dx := bg.xscale[1], Max(0, bg.delta[0]*bgscl)
 
-	// Handle zoom scaling
-	var zoomX, zoomY, yZoomDelta, xRecip float32 = 1, 1, 1, 1
+	// Initialize local scaling factors
+	var sclx_recip, sclx, scly float32 = 1, 1, 1
+	lscl := [...]float32{stglscl * stgscl[0], stglscl * stgscl[1]}
+
+	// Handle zoom scaling if zoomdelta is specified
+	var Yzoomdelta float32 = 1
 	if bg.zoomdelta[0] != math.MaxFloat32 {
-		// With zoomdelta
-		zoomX = drawscl + (1-drawscl)*(1-bg.zoomdelta[0])
-		zoomY = drawscl + (1-drawscl)*(1-bg.zoomdelta[1])
-		yZoomDelta = bg.zoomdelta[1]
+		sclx = drawscl + (1-drawscl)*(1-bg.zoomdelta[0])
+		scly = drawscl + (1-drawscl)*(1-bg.zoomdelta[1])
+		Yzoomdelta = bg.zoomdelta[1]
 		if !bg.autoresizeparallax {
-			// lscl[0] cancels itself out here
-			//xRecip = 1 + bg.zoomdelta[0]*((1/(zoomX*lscl[0])*lscl[0])-1)
-			xRecip = 1 + bg.zoomdelta[0]*(1/zoomX-1)
+			sclx_recip = 1 + bg.zoomdelta[0]*((1/(sclx*lscl[0])*lscl[0])-1)
 		}
 	} else {
-		// Without zoomdelta. Just use normal delta
-		zoomX = Max(0, drawscl+(1-drawscl)*(1-deltaX))
-		zoomY = Max(0, drawscl+(1-drawscl)*(1-deltaY))
-		yZoomDelta = deltaY
+		sclx = Max(0, drawscl+(1-drawscl)*(1-dx))
+		scly = Max(0, drawscl+(1-drawscl)*(1-Max(0, bg.delta[1]*bgscl)))
+		Yzoomdelta = Max(0, bg.delta[1]*bgscl)
 	}
 
-	// Autoresizeparallax keeps the BG covering the screen, so undo the zoom on its width
-	if zoomX != 0 && bg.autoresizeparallax {
-		bottomDelta := deltaX
+	// Adjust x scale and x bottom zoom if autoresizeparallax is enabled
+	if sclx != 0 && bg.autoresizeparallax {
+		tmp := 1 / sclx
 		if bg.xbottomzoomdelta != math.MaxFloat32 {
-			bottomDelta = bg.xbottomzoomdelta
+			xbs *= Max(0, drawscl+(1-drawscl)*(1-bg.xbottomzoomdelta*(xbs/bg.xscale[0]))) * tmp
+		} else {
+			xbs *= Max(0, drawscl+(1-drawscl)*(1-dx*(xbs/bg.xscale[0]))) * tmp
 		}
-		unzoom := 1 / zoomX
-		xbs *= Max(0, drawscl+(1-drawscl)*(1-bottomDelta*(xbs/bg.xscale[0]))) * unzoom
-		unzoom *= Max(0, drawscl+(1-drawscl)*(1-deltaX*(xras+1)))
-		xras -= unzoom - 1
-		xbs *= unzoom
+		tmp *= Max(0, drawscl+(1-drawscl)*(1-dx*(xras+1)))
+		xras -= tmp - 1
+		xbs *= tmp
 	}
 
 	// Adjust scaling based on zoomscaledelta if available
 	var xs3, ys3 float32 = 1, 1
 	if bg.zoomscaledelta[0] != math.MaxFloat32 {
-		xs3 = (drawscl + (1-drawscl)*(1-bg.zoomscaledelta[0])) / zoomX
+		xs3 = (drawscl + (1-drawscl)*(1-bg.zoomscaledelta[0])) / sclx
 	}
 	if bg.zoomscaledelta[1] != math.MaxFloat32 {
-		ys3 = (drawscl + (1-drawscl)*(1-bg.zoomscaledelta[1])) / zoomY
+		ys3 = (drawscl + (1-drawscl)*(1-bg.zoomscaledelta[1])) / scly
 	}
 
-	// Scroll the BG against the camera
+	// This handles the flooring of the camera position in MUGEN versions earlier than 1.0.
 	var x, yScrollPos float32
 	if bg.roundpos {
-		// This handles the flooring of the camera position in MUGEN versions earlier than 1.0.
 		x = bg.start[0] + bg.xofs - float32(Floor(pos[0]/stgscl[0]))*bg.delta[0] + bg.bga.offset[0]
 		yScrollPos = float32(Floor(pos[1]/drawscl/stgscl[1])) * bg.delta[1]
-		for i := range pos {
+		for i := 0; i < 2; i++ {
 			pos[i] = float32(math.Floor(float64(pos[i])))
 		}
 	} else {
@@ -662,46 +604,31 @@ func (bg backGround) drawTransformed(pos [2]float32, drawscl, bgscl, stglscl flo
 	}
 
 	y := bg.start[1] - yScrollPos + bg.bga.offset[1]
-	x *= bgscl
 
-	// In MUGEN, if Boundhigh is a positive value, the reference pos of yscaledelta will change
+	//In MUGEN, if Boundhigh is a positive value, the reference pos of yscaledelta will change
 	var positiveBoundhigh float32
 	if isStage && sys.cam.boundhigh > 0 {
 		positiveBoundhigh = float32(sys.cam.boundhigh) * bg.delta[1] * bgscl / drawscl / stgscl[1]
 	}
-
-	// MUGEN calculates stages yscaledelta using a reciprocal scale factor.
-	// The previous linear formula caused noticeable vertical scaling differences
-	// at certain camera positions, especially at 4:3 resolutions.
-	// https://github.com/ikemen-engine/Ikemen-GO/issues/1054
-	ysdelta := bg.yscalestart + bg.yscaledelta*(pos[1]-positiveBoundhigh)
-
-	// Prevent yscaledelta from flipping the sign of yscalestart
-	if bg.yscalestart*ysdelta < 0 {
-		ysdelta = -ysdelta
-	}
-
-	// Scale contributed by the scroll position
+	// Calculate Y scaling based on vertical scroll position and delta
 	ys2 := bg.scaledelta[1] * pos[1] * bg.delta[1] * bgscl / drawscl / stgscl[1]
-	ys := (100/ysdelta)*bg.scalestart[1]*bgscl + ys2
+	ys := ((100-(pos[1]-positiveBoundhigh)*bg.yscaledelta)*bgscl/bg.yscalestart)*bg.scalestart[1] + ys2
 	xs := bg.scaledelta[0] * pos[0] * bg.delta[0] * bgscl / stgscl[0]
+	x *= bgscl
 
-	// Camera corrections
+	// Apply stage logic if BG is part of a stage
 	if isStage {
-		// Apply stage logic if BG is part of a stage
 		zoff := float32(sys.cam.zoffset) * stglscl
-		y = y*bgscl + ((zoff-shakeY)/zoomY-zoff)/stglscl/stgscl[1]
-		y -= sys.cam.aspectcorrection / (zoomY * stglscl * stgscl[1])
-		y -= (sys.cam.zoomanchorcorrection / (zoomY * stglscl * stgscl[1])) * yZoomDelta
-	} else if !applyTransform {
-		y = y*bgscl + ((float32(sys.gameHeight)-shakeY)/stglscl/zoomY-240)/stgscl[1]
+		y = y*bgscl + ((zoff-shakeY)/scly-zoff)/stglscl/stgscl[1]
+		y -= sys.cam.aspectcorrection / (scly * stglscl * stgscl[1])
+		y -= (sys.cam.zoomanchorcorrection / (scly * stglscl * stgscl[1])) * Yzoomdelta
 	} else {
-		y *= bgscl
+		y = y*bgscl + ((float32(sys.gameHeight)-shakeY)/stglscl/scly-240)/stgscl[1]
 	}
 
-	// Final screen scale
-	sclx := zoomX * lscl[0]
-	scly := zoomY * stglscl * stgscl[1]
+	// Final scaling factors
+	sclx *= lscl[0]
+	scly *= stglscl * stgscl[1]
 
 	// Calculate window scale
 	var wscl [2]float32
@@ -713,166 +640,83 @@ func (bg backGround) drawTransformed(pos [2]float32, drawscl, bgscl, stglscl flo
 		}
 	}
 
-	// Convert the window's raw (x1,y1,x2,y2) corners into (x1,y1,width,height)
-	// With "window" (x2,y2) is inclusive, but with "maskwindow" it's exclusive
-	rect := NormalizeRect(bg.startrect)
-	winW := float32(Max(0, rect[2]-rect[0]+1))
-	winH := float32(Max(0, rect[3]-rect[1]+1))
-	if bg.hasMaskwindow {
-		winW = float32(Max(0, rect[2]-rect[0]))
-		winH = float32(Max(0, rect[3]-rect[1]))
-	}
+	// Calculate window top left corner position
+	rect := bg.startrect
 
-	// "window" is relative to top-left of screen. "maskwindow" to top-center
-	winX := float32(rect[0]) - pos[0]/stgscl[0]*bg.windowdelta[0] + sys.gameWidth/2/sclx
-	if !bg.hasMaskwindow {
-		winX -= sys.gameWidth / 2 / lscl[0]
-	}
-	winX *= sys.widthScale * wscl[0]
-	// Motif x coordinates start from left edge of screen
+	startrect0 := float32(rect[0]) - (pos[0])/stgscl[0]*bg.windowdelta[0] +
+		(sys.gameWidth/2/sclx - float32(bg.notmaskwindow)*(sys.gameWidth/2)*(1/lscl[0]))
+	startrect0 *= sys.widthScale * wscl[0]
 	if !isStage && wscl[0] == 1 {
-		winX += float32(sys.gameWidth-320) / 2 * sys.widthScale
+		// Screenpacks X coordinates start from left edge of screen
+		startrect0 += float32(sys.gameWidth-320) / 2 * sys.widthScale
 	}
 
-	winY := float32(rect[1]) - pos[1]/drawscl/stgscl[1]*bg.windowdelta[1]
+	startrect1 := float32(rect[1]) - pos[1]/drawscl/stgscl[1]*bg.windowdelta[1]
 	if isStage {
-		// The same camera corrections as above, but against the final scly
 		zoff := float32(sys.cam.zoffset) * stglscl
-		winY += (zoff-shakeY)/scly - zoff/stglscl/stgscl[1]
-		winY -= sys.cam.aspectcorrection / scly
-		winY -= (sys.cam.zoomanchorcorrection / scly) * yZoomDelta
+		startrect1 += (zoff-shakeY)/scly - zoff/stglscl/stgscl[1]
+		startrect1 -= sys.cam.aspectcorrection / scly
+		startrect1 -= (sys.cam.zoomanchorcorrection / scly) * Yzoomdelta
 	}
-	winY *= sys.heightScale * wscl[1]
-	winY -= shakeY
+	startrect1 *= sys.heightScale * wscl[1]
+	startrect1 -= shakeY
 
 	// Determine final window
-	// Floor the corner first and derive the size from it, so a window never gains or loses a pixel depending on where it is
-	rect[0] = int32(math.Floor(float64(winX)))
-	rect[1] = int32(math.Floor(float64(winY)))
-	rect[2] = int32(math.Floor(float64(winX + (winW * sys.widthScale * wscl[0]) - float32(rect[0]))))
-	rect[3] = int32(math.Floor(float64(winY + (winH * sys.heightScale * wscl[1]) - float32(rect[1]))))
+	rect[0] = int32(math.Floor(float64(startrect0)))
+	rect[1] = int32(math.Floor(float64(startrect1)))
+	rect[2] = int32(math.Floor(float64(startrect0 + (float32(rect[2]) * sys.widthScale * wscl[0]) - float32(rect[0]))))
+	rect[3] = int32(math.Floor(float64(startrect1 + (float32(rect[3]) * sys.heightScale * wscl[1]) - float32(rect[1]))))
 
-	// Extra considerations for stage windows
-	if isStage {
-		// Apply overdraw
-		// Before shifting the windows for the viewport
-		rect = intersectRect(rect, overdrawClip)
-
-		// Stage BG windows are relative to the fight viewport.
-		// Offset and clip them when composing at full resolution.
-		viewport, _ := sys.fightDrawClip()
-		if viewport != sys.scrrect {
-			rect[0] += viewport[0] - sys.scrrect[0]
-			rect[1] += viewport[1] - sys.scrrect[1]
-		}
-
-		// Intersect viewport
-		rect = intersectRect(rect, viewport)
-	}
-	if applyTransform {
-		window := bg.startrect
-		if !bg.hasMaskwindow {
-			window = NormalizeRect(window)
-			window[2]++
-			window[3]++
-		}
-		rect = transform.window(window, [2]float32{bgscl * lscl[0], bgscl * lscl[1]})
-	}
-
-	// Nothing to draw if the window is off screen
-	if rect[0] >= sys.scrrect[2] || rect[1] >= sys.scrrect[3] ||
-		rect[0]+rect[2] <= 0 || rect[1]+rect[3] <= 0 {
-		return
-	}
-
-	// Point the animation at the current video frame
-	if bg._type == BG_Video {
-		if bg.video == nil {
-			return
-		}
-		if transform == nil || !sys.matchPaused() {
+	// Render background if it's within the screen area
+	if rect[0] < sys.scrrect[2] && rect[1] < sys.scrrect[3] && rect[0]+rect[2] > 0 && rect[1]+rect[3] > 0 {
+		if bg._type == BG_Video {
+			if bg.video == nil {
+				return
+			}
 			bg.video.Tick()
+			if bg.video.texture == nil {
+				return
+			}
+
+			bg.anim.isVideo = true
+			bg.anim.spr = newSprite()
+			bg.anim.spr.Tex = bg.video.texture
+
+			w := float32(bg.video.texture.GetWidth())
+			h := float32(bg.video.texture.GetHeight())
+			//if bg.video.scaleMode != SM_None {
+			//	w /= sys.widthScale
+			//	h /= sys.heightScale
+			//}
+			bg.anim.spr.Size = [2]uint16{
+				uint16(math.Ceil(float64(w))),
+				uint16(math.Ceil(float64(h))),
+			}
+
+			bg.anim.scale_x = 1
+			bg.anim.scale_y = 1
+
 		}
-		if bg.video.texture == nil {
-			return
+
+		// Xshear offset correction
+		xsoffset := -bg.xshear * Sign(bg.scalestart[1]) * (float32(bg.anim.spr.Offset[1]) * scly)
+
+		if bg.rot.angle != 0 {
+			xsoffset /= bg.rot.angle
 		}
-		bg.anim.isVideo = true
-		bg.anim.spr = newSprite()
-		bg.anim.spr.Tex = bg.video.texture
 
-		w := float32(bg.video.texture.GetWidth())
-		h := float32(bg.video.texture.GetHeight())
-		//if bg.video.scaleMode != SM_None {
-		//	w /= sys.widthScale
-		//	h /= sys.heightScale
-		//}
-		bg.anim.spr.Size = [2]uint16{
-			uint16(math.Ceil(float64(w))),
-			uint16(math.Ceil(float64(h))),
+		// Choose render origin: top-left for screenpack/storyboard videos, center for everything else
+		var rcx float32
+		if bg._type != BG_Video || isStage {
+			rcx = sys.gameWidth / 2
 		}
-		bg.anim.scale_x = 1
-		bg.anim.scale_y = 1
+
+		bg.anim.Draw(&rect, x-xsoffset, y, sclx, scly,
+			bg.xscale[0]*bgscl*(scalestartX+xs)*xs3,
+			xbs*bgscl*(scalestartX+xs)*xs3,
+			ys*ys3, xras*x/(Abs(ys*ys3)*lscl[1]*float32(bg.anim.spr.Size[1])*bg.scalestart[1])*sclx_recip*bg.scalestart[1]-bg.xshear,
+			bg.rot, rcx, bg.palfx, 1, [2]float32{1, 1}, int32(bg.projection), bg.fLength, 0, false, CustomShaderRenderData{})
 	}
-
-	// Xshear offset correction
-	xsoffset := -bg.xshear * Sign(bg.scalestart[1]) * (float32(bg.anim.spr.Offset[1]) * scly)
-	if bg.rot.angle != 0 {
-		xsoffset /= bg.rot.angle
-	}
-
-	// Choose render origin: top-left for motif/storyboard videos, center for everything else
-	var rcx float32
-	if bg._type != BG_Video || isStage {
-		rcx = sys.gameWidth / 2
-	}
-	drawX, drawY, facing := x-xsoffset, y, float32(1)
-	if applyTransform {
-		rcx = 0
-		sclx *= transform.scale[0]
-		scly *= transform.scale[1]
-		if sclx == 0 || scly == 0 {
-			return
-		}
-		drawX += transform.offset[0] / sclx
-		drawY += transform.offset[1] / scly
-		facing = Sign(transform.scale[0])
-		bg.rot.angle *= facing
-		bg.rot.yangle *= facing
-	}
-
-	stackedPfx := bg.palfx.withStacked(sys.bgPalFX, bg.anim.transType,
-		[2]int32{int32(bg.anim.srcAlpha), int32(bg.anim.dstAlpha)})
-
-	// Parallax rastering is expressed as a shear, on top of the BG's own xshear
-	xShear := xras*x/(Abs(ys*ys3)*lscl[1]*float32(bg.anim.spr.Size[1])*bg.scalestart[1])*
-		xRecip*bg.scalestart[1] - bg.xshear
-
-	xScale := bg.xscale[0] * bgscl * (scalestartX + xs) * xs3
-	xBottomScale := xbs * bgscl * (scalestartX + xs) * xs3
-	yScale := ys * ys3
-	// MUGEN applies the BG scale after rotation around the sprite's horizontal center
-	// Keep other parallax transformations on their existing paths
-	bg.anim.parallaxRot = false
-	if !applyTransform && bg._type == BG_Parallax {
-		_, _, angle := bg.anim.drawSub1(bg.rot.angle, facing)
-		rectangular := bg.width[0] > 0 && bg.width[0] == bg.width[1] && xScale == xBottomScale
-		tiled := bg.anim.tile.xflag != 0 || bg.anim.tile.yflag != 0
-		rotated := bg.projection == Projection_Orthographic && bg.rot.xangle == 0 && bg.rot.yangle == 0 && angle != 0
-
-		bg.anim.parallaxRot = rectangular && !tiled && rotated
-	}
-	if bg.anim.parallaxRot {
-		drawX -= bg.xofs * bgscl
-	}
-
-	bg.anim.Draw(&rect, drawX, drawY, sclx, scly, xScale, xBottomScale, yScale, xShear,
-		bg.rot, rcx, [2]float32{0, 0}, stackedPfx, facing, [2]float32{1, 1},
-		int32(bg.projection), bg.fLength*bgscl, false, bg.customShader.renderData(bg.enabled && !sys.stage.paused()))
-}
-
-type bgShaderTex struct {
-	animNo int32
-	sprNo  [2]int32 // -1 = unset
 }
 
 type bgCtrl struct {
@@ -893,36 +737,21 @@ type bgCtrl struct {
 	sinmul       [4]int32
 	sincolor     [2]int32
 	sinhue       [2]int32
-	sinscroll    [2]int32
 	invall       bool
 	invblend     int32
 	color        float32
 	hue          float32
-	scroll       float32
-	waveform     int32
 	positionlink bool
 	idx          int
 	sctrlid      int32
-	shaderName   string
-	shaderParams [16]float32
-	shaderTex    [2]bgShaderTex
 }
 
 func newBgCtrl() *bgCtrl {
-	bgc := &bgCtrl{
+	return &bgCtrl{
 		looptime: -1,
 		x:        float32(math.NaN()),
 		y:        float32(math.NaN()),
 	}
-
-	for i := range bgc.shaderTex {
-		bgc.shaderTex[i] = bgShaderTex{
-			animNo: -1,
-			sprNo:  [2]int32{-1, -1},
-		}
-	}
-
-	return bgc
 }
 
 func (bgc *bgCtrl) read(is IniSection, idx int) error {
@@ -930,7 +759,6 @@ func (bgc *bgCtrl) read(is IniSection, idx int) error {
 	xy := false
 	srcdst := false
 	palfx := false
-	shader := false
 	data := strings.ToLower(is["type"])
 	switch data {
 	case "anim":
@@ -951,13 +779,10 @@ func (bgc *bgCtrl) read(is IniSection, idx int) error {
 		bgc.sinmul = [4]int32{0, 0, 0, 0}
 		bgc.sincolor = [2]int32{0, 0}
 		bgc.sinhue = [2]int32{0, 0}
-		bgc.sinscroll = [2]int32{0, 0}
 		bgc.invall = false
 		bgc.invblend = 0
 		bgc.color = 1
 		bgc.hue = 0
-		bgc.scroll = 0
-		bgc.waveform = palFXWave_sine
 	case "posset":
 		bgc._type = BT_PosSet
 		xy = true
@@ -970,9 +795,6 @@ func (bgc *bgCtrl) read(is IniSection, idx int) error {
 		// Default values for RemapPal
 		bgc.src = [2]int32{-1, 0}
 		bgc.dst = [2]int32{-1, 0}
-	case "shaderset":
-		bgc._type = BT_ShaderSet
-		shader = true
 	case "sinx":
 		bgc._type = BT_SinX
 	case "siny":
@@ -1016,19 +838,11 @@ func (bgc *bgCtrl) read(is IniSection, idx int) error {
 		if is.readI32ForStage("sincolor", &bgc.sincolor[0], &bgc.sincolor[1]) {
 			if bgc.sincolor[1] < 0 {
 				bgc.sincolor[0] = -bgc.sincolor[0]
-				bgc.sincolor[1] = -bgc.sincolor[1]
 			}
 		}
 		if is.readI32ForStage("sinhue", &bgc.sinhue[0], &bgc.sinhue[1]) {
 			if bgc.sinhue[1] < 0 {
 				bgc.sinhue[0] = -bgc.sinhue[0]
-				bgc.sinhue[1] = -bgc.sinhue[1]
-			}
-		}
-		if is.readI32ForStage("sinscroll", &bgc.sinscroll[0], &bgc.sinscroll[1]) {
-			if bgc.sinscroll[1] < 0 {
-				bgc.sinscroll[0] = -bgc.sinscroll[0]
-				bgc.sinscroll[1] = -bgc.sinscroll[1]
 			}
 		}
 		var tmp int32
@@ -1043,27 +857,6 @@ func (bgc *bgCtrl) read(is IniSection, idx int) error {
 		}
 		if is.ReadF32("hue", &bgc.hue) {
 			bgc.hue = bgc.hue / 512
-		}
-		if is.ReadF32("scroll", &bgc.scroll) {
-			bgc.scroll = bgc.scroll / 256
-		}
-		if str, ok, _ := is.getText("waveform"); ok {
-			var valid bool
-			if bgc.waveform, valid = palFXWaveform(str); !valid {
-				sys.appendToConsole("WARNING: Invalid BGCtrl waveform: " + str)
-			}
-		}
-	} else if shader {
-		name, _, _ := is.getText("name")
-		bgc.shaderName = strings.ToLower(name)
-		for i := range bgc.shaderParams {
-			is.ReadF32(fmt.Sprintf("param%d", i), &bgc.shaderParams[i])
-		}
-		for n := range bgc.shaderTex {
-			t := &bgc.shaderTex[n]
-			prefix := fmt.Sprintf("tex%d.", n+1)
-			is.ReadI32(prefix+"anim", &t.animNo)
-			is.readI32ForStage(prefix+"spr", &t.sprNo[0], &t.sprNo[1])
 		}
 	} else if is.ReadF32("value", &bgc.x) {
 		is.readI32ForStage("value", &bgc.v[0], &bgc.v[1], &bgc.v[2])
@@ -1081,7 +874,6 @@ func (bgc *bgCtrl) yEnable() bool {
 }
 
 type stageShadow struct {
-	stageShaderDef
 	intensity  int32
 	color      uint32
 	xscale     float32
@@ -1096,25 +888,6 @@ type stageShadow struct {
 	window     [4]float32
 	ydelta     float32
 	layerno    int32
-	shader     CustomShader
-}
-
-// Makes the CustomShader match its definition. Keeps the elapsed time if the shader didn't change
-func (s *Stage) applyShaderDef(def *stageShaderDef, cs *CustomShader) {
-	if def.shaderName == "" {
-		cs.clear()
-		return
-	}
-	key, ok := s.customShaders[def.shaderName]
-	if !ok {
-		sys.appendToConsole(s.warn() + "invalid shader: " + def.shaderName)
-		cs.clear()
-		return
-	}
-	cs.set(def.shaderName, key)
-	cs.params = def.shaderParams
-	s.setShaderTex(&cs.tex1, def.shaderTex[0])
-	s.setShaderTex(&cs.tex2, def.shaderTex[1])
 }
 
 type stagePlayer struct {
@@ -1147,8 +920,6 @@ type Stage struct {
 	rightbound      float32
 	screenleft      int32
 	screenright     int32
-	zscreentop      float32
-	zscreenbottom   float32
 	zoffsetlink     int32
 	hires           bool
 	autoturn        bool
@@ -1163,21 +934,17 @@ type Stage struct {
 	music           Music
 	bgmState        BGMState
 	bgmratio        float32
-	bgmtrigger      int32
-	constants       map[string]TypedValue
+	constants       map[string]float32
 	partnerspacing  int32
 	ikemenver       [3]uint16
+	ikemenverF      float32
 	mugenver        [2]uint16
+	mugenverF       float32
 	reload          bool
 	stageprops      StageProps
 	model           *Model
 	topbound        float32
 	botbound        float32
-	customShaders   map[string]string
-}
-
-func newShadowShaderTex() bgShaderTex {
-	return bgShaderTex{animNo: -1, sprNo: [2]int32{-1, -1}}
 }
 
 func newStage(def string) *Stage {
@@ -1195,9 +962,7 @@ func newStage(def string) *Stage {
 		stageCamera:    *newStageCamera(),
 		music:          make(Music),
 		bgmratio:       0.3,
-		bgmtrigger:     0,
-		constants:      make(map[string]TypedValue),
-		customShaders:  make(map[string]string),
+		constants:      make(map[string]float32),
 		partnerspacing: 25,
 	}
 	s.sdw.intensity = 128
@@ -1212,8 +977,6 @@ func newStage(def string) *Stage {
 	s.p[0].startx = -70
 	s.p[1].startx = 70
 	s.stageprops = newStageProps()
-	s.sdw.stageShaderDef = newStageShaderDef()
-	s.reflection.stageShaderDef = newStageShaderDef()
 	return s
 }
 
@@ -1226,8 +989,8 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 	s.sff = &Sff{}
 
 	lines, i := SplitAndTrim(str, "\n"), 0
-	s.animTable = ReadAnimationTable(def, s.sff, &s.sff.palList, str, true)
-
+	s.animTable = ReadAnimationTable(def, s.sff, &s.sff.palList, lines, &i, true)
+	i = 0
 	defmap := make(map[string][]IniSection)
 	for i < len(lines) {
 		is, name, _ := ReadIniSection(lines, &i)
@@ -1268,8 +1031,17 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 		s.nameLow = strings.ToLower(s.name)
 		s.displaynameLow = strings.ToLower(s.displayname)
 		s.authorLow = strings.ToLower(s.author)
-		s.mugenver = ParseMugenVersion(sec["mugenversion"])
-		s.ikemenver = ParseIkemenVersion(sec["ikemenversion"])
+		// Clear then read MugenVersion
+		s.mugenver = [2]uint16{}
+		s.mugenverF = 0
+		if str, ok := sec["mugenversion"]; ok {
+			s.mugenver, s.mugenverF = ParseMugenVersion(str)
+		}
+		// Clear then read IkemenVersion
+		s.ikemenver = [3]uint16{}
+		if str, ok := sec["ikemenversion"]; ok {
+			s.ikemenver, s.ikemenverF = ParseIkemenVersion(str)
+		}
 		// If the MUGEN version is lower than 1.0, default to camera pixel rounding (floor)
 		if s.ikemenver[0] == 0 && s.ikemenver[1] == 0 && s.mugenver[0] != 1 {
 			s.stageprops.roundpos = true
@@ -1345,7 +1117,8 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 	} else if s.hires {
 		s.scale[1] *= 2
 	}
-	s.updateLocalScale(sys.gameWidth)
+	s.localscl = sys.gameWidth / float32(s.stageCamera.localcoord[0])
+	s.stageCamera.localscl = s.localscl
 	if s.stageCamera.localcoord[0] != 320 {
 		// Update default values to new localcoord. Like characters do
 		coordRatio := float32(s.stageCamera.localcoord[0]) / 320
@@ -1360,8 +1133,8 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 
 	// Constants group
 	if sec, _ := getSection("constants"); sec != nil {
-		if err := sec.ReadAutoTypeMap(s.constants, "constant"); err != nil {
-			return nil, err
+		for key, value := range sec {
+			s.constants[key] = float32(Atof(value))
 		}
 	}
 
@@ -1380,8 +1153,6 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 	if sec, _ := getSection("bound"); sec != nil {
 		sec.ReadI32("screenleft", &s.screenleft)
 		sec.ReadI32("screenright", &s.screenright)
-		sec.ReadF32("zscreentop", &s.zscreentop)
-		sec.ReadF32("zscreenbottom", &s.zscreenbottom)
 	}
 
 	// PlayerInfo Group
@@ -1418,15 +1189,11 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 		sec.ReadI32("boundright", &s.stageCamera.boundright)
 		sec.ReadI32("boundhigh", &s.stageCamera.boundhigh)
 		sec.ReadI32("boundlow", &s.stageCamera.boundlow)
-		sec.ReadI32("zboundtop", &s.stageCamera.zboundtop)
-		sec.ReadI32("zboundbot", &s.stageCamera.zboundbot)
 		sec.ReadF32("verticalfollow", &s.stageCamera.verticalfollow)
 		sec.ReadI32("floortension", &s.stageCamera.floortension)
 		sec.ReadI32("tension", &s.stageCamera.tension)
-		sec.ReadI32("ztension", &s.stageCamera.ztension)
 		sec.ReadF32("tensionvel", &s.stageCamera.tensionvel)
-		sec.ReadF32("ztensionvel", &s.stageCamera.ztensionvel)
-		sec.ReadI32("overdrawhigh", &s.stageCamera.overdrawhigh)
+		sec.ReadI32("overdrawhigh", &s.stageCamera.overdrawhigh) // TODO: not implemented
 		sec.ReadI32("overdrawlow", &s.stageCamera.overdrawlow)
 		sec.ReadI32("cuthigh", &s.stageCamera.cuthigh)
 		sec.ReadI32("cutlow", &s.stageCamera.cutlow)
@@ -1436,7 +1203,6 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 		sec.ReadF32("near", &s.stageCamera.near)
 		sec.ReadF32("far", &s.stageCamera.far)
 		sec.ReadBool("autocenter", &s.stageCamera.autocenter)
-		sec.ReadBool("zautocenter", &s.stageCamera.zautocenter)
 		sec.ReadF32("yscrollspeed", &s.stageCamera.yscrollspeed)
 		sec.ReadF32("verticalfollowzoomdelta", &s.stageCamera.verticalfollowzoomdelta)
 		sec.ReadBool("lowestcap", &s.stageCamera.lowestcap)
@@ -1493,22 +1259,25 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 
 	// Music group
 	if sec, secName := getSection("music"); sec != nil {
-		music, err := parseMusicGroup(str)
+		iniFile, err := LoadINIText(str, ini.LoadOptions{
+			Insensitive:             true,
+			SkipUnrecognizableLines: true,
+		})
+
 		if err != nil {
 			fmt.Printf("Failed to load INI file: %v\n", err)
 			return nil, err
 		}
 
 		sec.ReadF32("bgmratio", &s.bgmratio)
-		sec.ReadI32("bgmtrigger", &s.bgmtrigger)
-		s.music = music
+		s.music = parseMusicSection(iniFile.Section(secName))
 		s.music.DebugDump(fmt.Sprintf("Stage %s [%s]", def, secName))
 	}
 
 	// BGDef group
 	if sec, _ := getSection("bgdef"); sec != nil {
 		if sec.LoadFile("spr", []string{def, "", "data/"}, "", func(filename string) error {
-			sff, err := loadSff(filename, SffTypeStage, false, false)
+			sff, err := loadSff(filename, false, false, false)
 			if err != nil {
 				return err
 			}
@@ -1590,17 +1359,6 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 		}
 	}
 
-	// Shaders group
-	if sec, _ := getSection("shaders"); sec != nil {
-		for key, val := range sec {
-			sys.loadCustomShaderFile(s.customShaders, key, val, []string{def, "", "data/"})
-		}
-	}
-	// Common Shaders
-	if err := sys.loadCommonShaders(s.customShaders, []string{def, sys.motif.Def, sys.fightScreen.def, "", "data/"}); err != nil {
-		return nil, err
-	}
-
 	// Shadow group
 	if sec, _ := getSection("shadow"); sec != nil {
 		var tmp int32
@@ -1608,14 +1366,13 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 			s.sdw.intensity = Clamp(tmp, 0, 255)
 		}
 		var r, g, b int32
-		if sec.readI32ForStage("color", &r, &g, &b) {
-			r, g, b = Clamp(r, 0, 255), Clamp(g, 0, 255), Clamp(b, 0, 255)
-			s.sdw.color = uint32(r<<16 | g<<8 | b)
-		}
+		sec.readI32ForStage("color", &r, &g, &b)
+		r, g, b = Clamp(r, 0, 255), Clamp(g, 0, 255), Clamp(b, 0, 255)
 		// Disable color parameter specifically in Mugen 1.1 stages
 		if s.ikemenver[0] == 0 && s.ikemenver[1] == 0 && s.mugenver[0] == 1 && s.mugenver[1] == 1 {
-			s.sdw.color = 0
+			r, g, b = 0, 0, 0
 		}
+		s.sdw.color = uint32(r<<16 | g<<8 | b)
 		sec.ReadF32("xscale", &s.sdw.xscale)
 		sec.ReadF32("yscale", &s.sdw.yscale)
 		sec.readI32ForStage("fade.range", &s.sdw.fadeend, &s.sdw.fadebgn)
@@ -1635,29 +1392,26 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 			}
 		}
 		sec.readF32ForStage("offset", &s.sdw.offset[0], &s.sdw.offset[1])
-		// TODO: This should probably require 4 values
 		sec.readF32ForStage("window", &s.sdw.window[0], &s.sdw.window[1], &s.sdw.window[2], &s.sdw.window[3])
 		sec.ReadF32("ydelta", &s.sdw.ydelta)
 		// Shadow group warnings
 		if s.sdw.fadeend > s.sdw.fadebgn {
 			sys.appendToConsole(s.warn() + "Shadow fade.range defined incorrectly")
 		}
-		// Shadow shader
-		s.sdw.readShader(sec)
 	}
 
 	// Reflection group
 	if sec, _ := getSection("reflection"); sec != nil {
+		s.reflection.color = 0xFFFFFF
 		var tmp int32
 		//sec.ReadBool("reflect", &reflect) // This parameter is documented in Mugen but doesn't do anything
 		if sec.ReadI32("intensity", &tmp) {
 			s.reflection.intensity = Clamp(tmp, 0, 255)
 		}
-		var r, g, b int32
-		if sec.readI32ForStage("color", &r, &g, &b) {
-			r, g, b = Clamp(r, 0, 255), Clamp(g, 0, 255), Clamp(b, 0, 255)
-			s.reflection.color = uint32(r<<16 | g<<8 | b)
-		}
+		var r, g, b int32 = 0, 0, 0
+		sec.readI32ForStage("color", &r, &g, &b)
+		r, g, b = Clamp(r, 0, 255), Clamp(g, 0, 255), Clamp(b, 0, 255)
+		s.reflection.color = uint32(r<<16 | g<<8 | b)
 		if sec.ReadI32("layerno", &tmp) {
 			s.reflection.layerno = Clamp(tmp, -1, 0)
 		}
@@ -1680,11 +1434,8 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 			}
 		}
 		sec.readF32ForStage("offset", &s.reflection.offset[0], &s.reflection.offset[1])
-		// TODO: This should probably require 4 values
 		sec.readF32ForStage("window", &s.reflection.window[0], &s.reflection.window[1], &s.reflection.window[2], &s.reflection.window[3])
 		sec.ReadF32("ydelta", &s.reflection.ydelta)
-		// Reflection shader
-		s.reflection.readShader(sec)
 	}
 
 	// BG group
@@ -1697,25 +1448,7 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 		if err != nil {
 			return nil, err
 		}
-		if bg.fLength <= 0 {
-			// Default focal length, scaled to the localcoord
-			bg.fLength = 512 * float32(s.stageCamera.localcoord[0]) / 320
-			// Hires BG units are twice the localcoord, matching the 0.5 bgscl when drawing
-			if s.hires {
-				bg.fLength *= 2
-			}
-		}
 		s.bg = append(s.bg, bg)
-	}
-
-	// Mugen treats any nonzero parallax tile as infinite tiling
-	// https://github.com/ikemen-engine/Ikemen-GO/issues/4219
-	if s.ikemenver[0] == 0 && s.ikemenver[1] == 0 {
-		for i := range s.bg {
-			if s.bg[i]._type == BG_Parallax && s.bg[i].anim.tile.xflag != 0 {
-				s.bg[i].anim.tile.xflag = 1
-			}
-		}
 	}
 
 	if s.stageCamera.autoZoom {
@@ -1801,7 +1534,6 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 			s.bgc = append(s.bgc, *bgc)
 		}
 	}
-
 	link, zlink := 0, -1
 	for i, b := range s.bg {
 		if b.positionlink && i > 0 {
@@ -1818,14 +1550,6 @@ func loadStage(def string, maindef bool) (*Stage, error) {
 
 	s.mainstage = maindef
 	return s, nil
-}
-
-func (s *Stage) updateLocalScale(gameWidth float32) {
-	if s == nil || s.stageCamera.localcoord[0] <= 0 {
-		return
-	}
-	s.localscl = gameWidth / float32(s.stageCamera.localcoord[0])
-	s.stageCamera.localscl = s.localscl
 }
 
 func (s *Stage) getBg(id int32) (bg []*backGround) {
@@ -1859,25 +1583,6 @@ func (s *Stage) get3DAnim(id uint32) (anims []*GLTFAnimation) {
 		}
 	}
 	return
-}
-
-func (s *Stage) setShaderTex(st *ShaderTexture, def bgShaderTex) {
-	switch {
-	case def.animNo >= 0:
-		if st.AnimNo != def.animNo {
-			st.clear()
-			st.AnimNo = def.animNo
-			st.Anim = s.animTable.get(def.animNo)
-		}
-	case def.sprNo[0] >= 0:
-		if st.SprNo != def.sprNo {
-			st.clear()
-			st.SprNo = def.sprNo
-			st.Spr = s.sff.GetSprite(uint16(def.sprNo[0]), uint16(def.sprNo[1]))
-		}
-	default:
-		st.clear()
-	}
 }
 
 // This essentially replaces the old timeline struct
@@ -1947,17 +1652,10 @@ func (s *Stage) runBgCtrl(bgc *bgCtrl) {
 			bgc.bg[i].palfx.cycletime[2] = bgc.sincolor[1]
 			bgc.bg[i].palfx.sinhue = bgc.sinhue[0]
 			bgc.bg[i].palfx.cycletime[3] = bgc.sinhue[1]
-			bgc.bg[i].palfx.sinscroll = bgc.sinscroll[0]
-			bgc.bg[i].palfx.cycletime[4] = bgc.sinscroll[1]
 			bgc.bg[i].palfx.invertall = bgc.invall
 			bgc.bg[i].palfx.invertblend = bgc.invblend
 			bgc.bg[i].palfx.color = bgc.color
 			bgc.bg[i].palfx.hue = bgc.hue
-			bgc.bg[i].palfx.scroll = bgc.scroll
-			bgc.bg[i].palfx.waveform = bgc.waveform
-			// The effect only lasts one tick. The BG's PalFX is stepped every tick,
-			// so it expires as soon as the BGCtrl stops reapplying it
-			bgc.bg[i].palfx.time = 1
 		}
 	case BT_PosSet:
 		for i := range bgc.bg {
@@ -2012,20 +1710,6 @@ func (s *Stage) runBgCtrl(bgc *bgCtrl) {
 				}
 			}
 			s.sff.palList.Remap(si, di)
-		}
-	case BT_ShaderSet:
-		key := ""
-		if bgc.shaderName != "" {
-			key = s.customShaders[bgc.shaderName]
-		}
-		for i := range bgc.bg {
-			bg := bgc.bg[i]
-			bg.customShader.set(bgc.shaderName, key)
-			bg.customShader.params = bgc.shaderParams
-			s.setShaderTex(&bg.customShader.tex1, bgc.shaderTex[0])
-			s.setShaderTex(&bg.customShader.tex2, bgc.shaderTex[1])
-			bg.bgctrlShaderSet = true
-			bg.bgctrlShaderActive = true
 		}
 	case BT_SinX, BT_SinY:
 		ii := Btoi(bgc._type == BT_SinY)
@@ -2099,32 +1783,11 @@ func (s *Stage) action() {
 
 	// Update animations and controllers
 	if canStep {
-		for _, b := range s.bg {
-			b.prevOffset = b.bga.offset
-		}
-		// Shaders last only while some BGCtrl keeps applying them
-		for _, b := range s.bg {
-			b.bgctrlShaderSet = false
-		}
 		s.bgCtrlAction()
-		for _, b := range s.bg {
-			if !b.bgctrlShaderSet && b.bgctrlShaderActive {
-				s.applyShaderDef(&b.startShader, &b.customShader) // Back to the BG's own shader, or none
-				b.bgctrlShaderActive = false
-			}
-		}
-		// Stage shadow and reflection shaders last for the whole stage
-		for _, sh := range []*stageShadow{&s.sdw, &s.reflection} {
-			if sh.shader.name != "" {
-				sh.shader.sTime++
-				sh.shader.tex1.step()
-				sh.shader.tex2.step()
-			}
-		}
 		s.bga.action(true)
 
 		if s.model != nil {
-			s.model.step()
+			s.model.step(sys.turbo)
 		}
 	}
 
@@ -2132,12 +1795,7 @@ func (s *Stage) action() {
 	// This prevents the decoder clock from advancing during pause.
 	for i := range s.bg {
 		if s.bg[i]._type == BG_Video && s.bg[i].video != nil {
-			// Videos play continuously instead of pausing between game ticks, which drops their audio.
-			// They follow the game speed (KO slowdown, GameSpeed) unless ignoregamespeed = 1
-			shouldPlay := s.bg[i].enabled && !s.paused()
-			if !s.bg[i].videoIgnoreSpeed {
-				s.bg[i].video.SetSpeed(float64(sys.turbo) * float64(sys.gameRenderSpeed()) / 60)
-			}
+			shouldPlay := s.bg[i].enabled && canStep
 			// Apply visibility first so there's no frame-0 audio when Visible=0.
 			s.bg[i].video.SetVisible(s.bg[i].visible)
 			s.bg[i].video.SetPlaying(shouldPlay)
@@ -2168,11 +1826,6 @@ func (s *Stage) action() {
 
 		if b.enabled && canStep {
 			s.bg[i].anim.Action()
-			if b.customShader.name != "" {
-				s.bg[i].customShader.sTime++
-				s.bg[i].customShader.tex1.step()
-				s.bg[i].customShader.tex2.step()
-			}
 		}
 	}
 }
@@ -2180,20 +1833,50 @@ func (s *Stage) action() {
 // Currently this function only exists so that the stage update sequence is similar to others. In the future it could run more tasks
 // Doing this allows characters to see "stageTime = 0"
 func (s *Stage) tick() {
-	if s.paused() {
-		return
-	}
 
 	// Update BG elements
-	// These are from the stage BG's own PalFX, so we'll make them respect stage pause
 	for _, b := range s.bg {
 		b.palfx.step()
+
+		// BGPalFX can step even if the stage is paused
+		if sys.bgPalFX.enable {
+			// TODO: Finish proper synthesization of bgPalFX into PalFX from bg element
+			// (Right now, bgPalFX just overrides all unique parameters from BG Elements' PalFX)
+			// for j := 0; j < 3; j++ {
+			// if sys.bgPalFX.invertall {
+			// b.palfx.eAdd[j] = -b.palfx.add[j] * (b.palfx.mul[j]/256) + 256 * (1-(b.palfx.mul[j]/256))
+			// b.palfx.eMul[j] = 256
+			// }
+			// b.palfx.eAdd[j] = int32((float32(b.palfx.eAdd[j])) * sys.bgPalFX.eColor)
+			// b.palfx.eMul[j] = int32(float32(b.palfx.eMul[j]) * sys.bgPalFX.eColor + 256*(1-sys.bgPalFX.eColor))
+			// }
+			// b.palfx.synthesize(sys.bgPalFX)
+			b.palfx.eAdd = sys.bgPalFX.eAdd
+			b.palfx.eMul = sys.bgPalFX.eMul
+			b.palfx.eColor = sys.bgPalFX.eColor
+			b.palfx.eHue = sys.bgPalFX.eHue
+			b.palfx.eInvertall = sys.bgPalFX.eInvertall
+			b.palfx.eInvertblend = sys.bgPalFX.eInvertblend
+			b.palfx.eAllowNeg = sys.bgPalFX.eAllowNeg
+		}
 	}
 
 	// Update model PalFX
-	// This seems to be unused right now. But it can still stack with BGPalFX later
 	if s.model != nil {
 		s.model.pfx.step()
+		if sys.bgPalFX.enable {
+			s.model.pfx.eAdd = sys.bgPalFX.eAdd
+			s.model.pfx.eMul = sys.bgPalFX.eMul
+			s.model.pfx.eColor = sys.bgPalFX.eColor
+			s.model.pfx.eHue = sys.bgPalFX.eHue
+			s.model.pfx.eInvertall = sys.bgPalFX.eInvertall
+			s.model.pfx.eInvertblend = sys.bgPalFX.eInvertblend
+			s.model.pfx.eAllowNeg = sys.bgPalFX.eAllowNeg
+		}
+	}
+
+	if s.paused() {
+		return
 	}
 
 	// Stage time must be incremented after updating BGCtrl's
@@ -2201,35 +1884,14 @@ func (s *Stage) tick() {
 	s.stageTime++
 }
 
-// Screen area that the stage covers, after the shake offset
-// Must run even when overdraw is 0, so that the shake alone can still crop
-// TODO: This works for EnvShake, which is the main use case
-// But it hasn't yet been tested for "Overdraw pixels will also be used when the screen aspect is taller than the stage aspect"
-func (s *Stage) overdrawClip(shake [2]float32) [4]int32 {
-	odh := Max(0, float32(s.stageCamera.overdrawhigh)) * s.localscl
-	odl := Max(0, float32(s.stageCamera.overdrawlow)) * s.localscl
-	topOver := int32(Floor(Max(0, -odh-shake[1]) * sys.heightScale)) // Needs "shake" because the window itself shakes
-	botOver := int32(Ceil(Max(0, -odl+shake[1]) * sys.heightScale))
-	return [4]int32{
-		sys.scrrect[0],
-		sys.scrrect[1] + topOver,
-		sys.scrrect[2],
-		sys.scrrect[3] - topOver - botOver,
-	}
-}
-
 func (s *Stage) draw(layer int32, x, y, scl float32) {
 	bgscl := float32(1)
 	if s.hires {
 		bgscl = 0.5
 	}
-	shake := sys.envShake.getOffset()
-	pos := [2]float32{x, y}
+	ofs := sys.envShake.getOffset()
+	pos := [...]float32{x, y}
 	scl2 := s.localscl * scl
-
-	// Add shake to render position
-	pos[0] += shake[0] / scl2
-
 	// This code makes the background scroll faster when surpassing boundhigh with the camera pushed down
 	// through floortension and boundlow. MUGEN 1.1 doesn't look like it does this, so it was commented.
 	// var extraBoundH float32
@@ -2241,54 +1903,40 @@ func (s *Stage) draw(layer int32, x, y, scl float32) {
 	// extraBoundH*scl
 	// pos[1] = float32(s.stageCamera.boundhigh) - extraBoundH/s.localscl
 	// }
-
-	// This whole block seems to have been compensating for the missing overdraw feature
-	/*
-		if ofs[1] != 0 && s.stageCamera.verticalfollow > 0 {
-			if ofs[1] < 0 {
-				tmp := (float32(s.stageCamera.boundhigh) - pos[1]) * scl2
-				if scl > 1 {
-					tmp += (sys.cam.GroundLevel() + float32(sys.gameHeight-240)) * (1/scl - 1)
-				} else {
-					tmp += float32(sys.gameHeight) * (1/scl - 1)
-				}
-				if tmp >= 0 {
-				} else if ofs[1] < tmp {
-					ofs[1] -= tmp
-					pos[1] += tmp / scl2
-				} else {
-					pos[1] += ofs[1] / scl2
-					ofs[1] = 0
-				}
+	if ofs[1] != 0 && s.stageCamera.verticalfollow > 0 {
+		if ofs[1] < 0 {
+			tmp := (float32(s.stageCamera.boundhigh) - pos[1]) * scl2
+			if scl > 1 {
+				tmp += (sys.cam.GroundLevel() + float32(sys.gameHeight-240)) * (1/scl - 1)
 			} else {
-				if -ofs[1] >= pos[1]*scl2 {
-					pos[1] += ofs[1] / scl2
-					ofs[1] = 0
-				}
+				tmp += float32(sys.gameHeight) * (1/scl - 1)
+			}
+			if tmp >= 0 {
+			} else if ofs[1] < tmp {
+				ofs[1] -= tmp
+				pos[1] += tmp / scl2
+			} else {
+				pos[1] += ofs[1] / scl2
+				ofs[1] = 0
+			}
+		} else {
+			if -ofs[1] >= pos[1]*scl2 {
+				pos[1] += ofs[1] / scl2
+				ofs[1] = 0
 			}
 		}
-	*/
-
-	// Mugen doesn't seem to do this sort of snapping
-	// Perhaps this was trying to emulate Winmugen's low resolution
-	// https://github.com/ikemen-engine/Ikemen-GO/issues/2878
-	//if !sys.cam.zoomEnabled() {
-	//	for i, p := range pos {
-	//		pos[i] = float32(math.Ceil(float64(p - 0.5)))
-	//	}
-	//}
-
-	// Compute overdraw clipping
-	overdrawClip := s.overdrawClip(shake)
-
-	// Draw model
-	s.drawModel(pos, shake[1], scl, layer)
-
-	// Draw BG's
+	}
+	pos[0] += ofs[0] / scl2
+	if !sys.cam.ZoomEnable {
+		for i, p := range pos {
+			pos[i] = float32(math.Ceil(float64(p - 0.5)))
+		}
+	}
+	s.drawModel(pos, ofs[1], scl, layer)
 	for _, b := range s.bg {
 		// Draw only when visible and enabled.
 		if b.layerno == layer && b.visible && b.enabled && (b.anim.spr != nil || b._type == BG_Video) {
-			b.draw(pos, scl, bgscl, s.localscl, s.scale, shake[1], true, overdrawClip)
+			b.draw(pos, scl, bgscl, s.localscl, s.scale, ofs[1], true)
 		}
 	}
 }
@@ -2299,9 +1947,6 @@ func (s *Stage) reset() {
 	s.bga.clear()
 	for i := range s.bg {
 		s.bg[i].reset()
-		s.bg[i].customShader.clear()
-		s.applyShaderDef(&s.bg[i].startShader, &s.bg[i].customShader)
-		s.bg[i].bgctrlShaderActive = false
 		// Ensure videos start paused, then rewind.
 		if s.bg[i]._type == BG_Video && s.bg[i].video != nil {
 			s.bg[i].video.SetPlaying(false)
@@ -2311,10 +1956,6 @@ func (s *Stage) reset() {
 	if s.model != nil {
 		s.model.reset()
 	}
-	s.sdw.shader.clear()
-	s.applyShaderDef(&s.sdw.stageShaderDef, &s.sdw.shader)
-	s.reflection.shader.clear()
-	s.applyShaderDef(&s.reflection.stageShaderDef, &s.reflection.shader)
 	// No need to reset BGCtrl at the moment. Tied to stagetime
 }
 
@@ -2331,31 +1972,8 @@ func (s *Stage) warn() string {
 	return fmt.Sprintf("%v: WARNING: Stage %v: ", sys.tickCount, s.name)
 }
 
-type modifyBGCtrlShader struct {
-	nameSet bool
-	name    string
-	params  [16]float32 // NaN = unchanged
-	tex     [2]struct {
-		animNo int32    // IErr = unchanged
-		sprNo  [2]int32 // IErr = unchanged
-	}
-}
-
-func (s *Stage) newModifyBGCtrlShader() modifyBGCtrlShader {
-	var m modifyBGCtrlShader
-	for i := range m.params {
-		m.params[i] = float32(math.NaN())
-	}
-	for i := range m.tex {
-		m.tex[i].animNo = IErr
-		m.tex[i].sprNo = [2]int32{IErr, IErr}
-	}
-	return m
-}
-
 func (s *Stage) modifyBGCtrl(id int32, t, v [3]int32, x, y float32, src, dst [2]int32,
-	add, mul [3]int32, sinadd [4]int32, sinmul [4]int32, sincolor [2]int32, sinhue [2]int32, sinscroll [2]int32, invall int32, invblend int32, color float32, hue float32, scroll float32, waveform int32,
-	shader modifyBGCtrlShader) {
+	add, mul [3]int32, sinadd [4]int32, sinmul [4]int32, sincolor [2]int32, sinhue [2]int32, invall int32, invblend int32, color float32, hue float32) {
 	for i := range s.bgc {
 		if id == s.bgc[i].sctrlid {
 			if t[0] != IErr {
@@ -2414,13 +2032,6 @@ func (s *Stage) modifyBGCtrl(id int32, t, v [3]int32, x, y float32, src, dst [2]
 					side4 = -1
 				}
 			}
-			var side5 int32 = 1
-			if sinscroll[1] != IErr {
-				if sinscroll[1] < 0 {
-					sinscroll[1] = -sinscroll[1]
-					side5 = -1
-				}
-			}
 			for j := 0; j < 4; j++ {
 				if j < 3 {
 					if add[j] != IErr {
@@ -2430,13 +2041,6 @@ func (s *Stage) modifyBGCtrl(id int32, t, v [3]int32, x, y float32, src, dst [2]
 						s.bgc[i].mul[j] = mul[j]
 					}
 
-				}
-				// The sign only flips amplitudes. Periods stay positive or the sine never advances
-				if j == 3 {
-					side, side2 = 1, 1
-				}
-				if j == 1 {
-					side3, side4, side5 = 1, 1, 1
 				}
 				if sinadd[j] != IErr {
 					s.bgc[i].sinadd[j] = sinadd[j] * side
@@ -2451,9 +2055,6 @@ func (s *Stage) modifyBGCtrl(id int32, t, v [3]int32, x, y float32, src, dst [2]
 					if sinhue[0] != IErr {
 						s.bgc[i].sinhue[j] = sinhue[j] * side4
 					}
-					if sinscroll[0] != IErr {
-						s.bgc[i].sinscroll[j] = sinscroll[j] * side5
-					}
 				}
 			}
 			if invall != IErr {
@@ -2467,30 +2068,6 @@ func (s *Stage) modifyBGCtrl(id int32, t, v [3]int32, x, y float32, src, dst [2]
 			}
 			if !math.IsNaN(float64(hue)) {
 				s.bgc[i].hue = hue / 512
-			}
-			if !math.IsNaN(float64(scroll)) {
-				s.bgc[i].scroll = scroll / 256
-			}
-			if waveform != IErr {
-				s.bgc[i].waveform = waveform
-			}
-			if shader.nameSet {
-				s.bgc[i].shaderName = shader.name
-			}
-			for j := range shader.params {
-				if !math.IsNaN(float64(shader.params[j])) {
-					s.bgc[i].shaderParams[j] = shader.params[j]
-				}
-			}
-			for n := range shader.tex {
-				if shader.tex[n].animNo != IErr {
-					s.bgc[i].shaderTex[n].animNo = shader.tex[n].animNo
-				}
-				for k := 0; k < 2; k++ {
-					if shader.tex[n].sprNo[k] != IErr {
-						s.bgc[i].shaderTex[n].sprNo[k] = shader.tex[n].sprNo[k]
-					}
-				}
 			}
 			s.reload = true
 		}

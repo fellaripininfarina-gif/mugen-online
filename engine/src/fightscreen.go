@@ -161,7 +161,7 @@ func loadFightFx(def string, isCharFX bool, isMainThread bool) error {
 				files = false
 				if is.LoadFile("sff", []string{def, sys.motif.Def, "", "data/"}, "",
 					func(filename string) error {
-						s, err := loadSff(filename, SffTypeOther, isMainThread, false)
+						s, err := loadSff(filename, false, isMainThread, false)
 						if err != nil {
 							return err
 						}
@@ -176,7 +176,8 @@ func loadFightFx(def string, isCharFX bool, isMainThread bool) error {
 						if err != nil {
 							return err
 						}
-						ffx.animTable = ReadAnimationTable(filename, ffx.sff, &ffx.sff.palList, str, true)
+						lines, i := SplitAndTrim(str, "\n"), 0
+						ffx.animTable = ReadAnimationTable(filename, ffx.sff, &ffx.sff.palList, lines, &i, true)
 						return nil
 					}); err != nil {
 					return err
@@ -214,20 +215,20 @@ func loadFightFx(def string, isCharFX bool, isMainThread bool) error {
 }
 
 type FSText struct {
-	font    [8]int32 // to match Lua arg count regardless
-	fnt     *Fnt
-	text    string
-	lay     Layout
-	palfx   *PalFX
-	frgba   [4]float32 // ttf fonts
-	pfxtime int32
+	font       [8]int32 // to match Lua arg count regardless
+	text       string
+	lay        Layout
+	palfx      *PalFX
+	frgba      [4]float32 // ttf fonts
+	forcecolor bool
+	pfxinit    int32
 }
 
-func newFSText() *FSText {
+func newFSText(align int32) *FSText {
 	return &FSText{
-		font:  [8]int32{-1, 0, 0, -1, -1, -1, 255, -1},
+		font:  [...]int32{-1, 0, align, 255, 255, 255, 255, -1},
 		palfx: newPalFX(),
-		frgba: [4]float32{1.0, 1.0, 1.0, 1.0},
+		frgba: [...]float32{1.0, 1.0, 1.0, 1.0},
 	}
 }
 
@@ -243,56 +244,43 @@ func getFont(f map[int]*Fnt, idx int32) *Fnt {
 }
 
 func readFSText(pre string, is IniSection, str string, ln int16, f map[int]*Fnt, align int32) *FSText {
-	txt := newFSText()
-	txt.font[2] = align
+	txt := newFSText(align)
 
+	txt.font[3], txt.font[4], txt.font[5], txt.font[6], txt.font[7] = -1, -1, -1, 255, -1
 	is.ReadI32(pre+"font", &txt.font[0], &txt.font[1], &txt.font[2],
 		&txt.font[3], &txt.font[4], &txt.font[5], &txt.font[6], &txt.font[7])
-
-	// Retrieve font from map once and save the pointer
-	if txt.font[0] >= 0 {
-		txt.fnt = getFont(f, txt.font[0])
-		if txt.fnt == nil {
-			LogMessage("Undefined font %v referenced by fight screen parameter: %v", txt.font[0], pre+"font")
-			txt.font[0] = -1
-		}
+	if txt.font[0] >= 0 && getFont(f, txt.font[0]) == nil {
+		LogMessage("Undefined font %v referenced by fight screen parameter: %v", txt.font[0], pre+"font")
+		txt.font[0] = -1
 	}
-
 	if _, ok := is[pre+"text"]; ok {
 		txt.text, _, _ = is.getText(pre + "text")
 	} else {
 		txt.text = str
 	}
-
 	txt.lay = *ReadLayout(pre, is, ln)
-
-	ReadPalFX(pre+"palfx.", is, txt.palfx)
-
-	// Save the PalFX's initial time for later resetting
-	txt.pfxtime = txt.palfx.time
-
-	// The color parameter overrides the PalFX for sprite fonts, so it must be parsed after it
-	// Update: No longer true, but this new order is still harmless
 	if txt.font[3] >= 0 && txt.font[4] >= 0 && txt.font[5] >= 0 {
 		txt.SetColor(txt.font[3], txt.font[4], txt.font[5], txt.font[6])
 	}
-
+	txt.pfxinit = ReadPalFX(pre+"palfx.", is, txt.palfx)
 	return txt
 }
 
-// Same as in TextSprite except it doesn't need debug font fallback
 func (txt *FSText) SetColor(r, g, b, a int32) {
-	txt.frgba = [4]float32{float32(r) / 255, float32(g) / 255, float32(b) / 255, float32(a) / 255}
+	txt.forcecolor = true
+	txt.palfx.setColor(r, g, b)
+	txt.frgba = [...]float32{float32(r) / 255, float32(g) / 255,
+		float32(b) / 255, float32(a) / 255}
 }
 
 func (txt *FSText) step() {
-	if txt.palfx != nil {
+	if txt.palfx != nil && !txt.forcecolor {
 		txt.palfx.step()
 	}
 }
 
 func (txt *FSText) resetTxtPfx() {
-	txt.palfx.time = txt.pfxtime
+	txt.palfx.time = txt.pfxinit
 }
 
 type FSBgTextSnd struct {
@@ -348,9 +336,10 @@ func (bts *FSBgTextSnd) bgDraw(layerno int16) {
 }
 
 func (bts *FSBgTextSnd) draw(layerno int16, f map[int]*Fnt) {
-	if bts.timer > bts.time && bts.timer <= bts.time+bts.displaytime && bts.text.fnt != nil {
+	if bts.timer > bts.time && bts.timer <= bts.time+bts.displaytime &&
+		bts.text.font[0] >= 0 && getFont(f, bts.text.font[0]) != nil {
 		bts.text.lay.DrawText(float32(bts.pos[0])+sys.fightScreen.offsetX, float32(bts.pos[1]), sys.fightScreen.scale, layerno,
-			bts.text.text, bts.text.fnt, bts.text.font[1], bts.text.font[2], bts.text.palfx, bts.text.frgba)
+			bts.text.text, getFont(f, bts.text.font[0]), bts.text.font[1], bts.text.font[2], bts.text.palfx, bts.text.frgba)
 	}
 }
 
@@ -441,9 +430,9 @@ type LifeBar struct {
 	pos         [2]int32
 	range_x     [2]int32
 	range_y     [2]int32
-	bg0         map[float32]*AnimLayout
-	bg1         map[float32]*AnimLayout
-	bg2         map[float32]*AnimLayout
+	bg0         AnimLayout
+	bg1         AnimLayout
+	bg2         AnimLayout
 	top         AnimLayout
 	mid         AnimLayout
 	red         map[int32]*AnimLayout
@@ -473,9 +462,6 @@ func newLifeBar() *LifeBar {
 		oldlife:    1,
 		midlife:    1,
 		midlifeMin: 1,
-		bg0:        make(map[float32]*AnimLayout),
-		bg1:        make(map[float32]*AnimLayout),
-		bg2:        make(map[float32]*AnimLayout),
 		red:        make(map[int32]*AnimLayout),
 		front:      make(map[float32]*AnimLayout),
 		value:      make(map[int32]*FSText),
@@ -494,24 +480,16 @@ func readLifeBar(pre string, is IniSection, sff *Sff, at AnimationTable, f map[i
 	is.ReadI32(pre+"range.x", &lb.range_x[0], &lb.range_x[1])
 	is.ReadI32(pre+"range.y", &lb.range_y[0], &lb.range_y[1])
 
-	// Multiple value layouts
-	lb.bg0 = readMultipleValuesF(pre, "bg0", is, sff, at)
-	lb.bg1 = readMultipleValuesF(pre, "bg1", is, sff, at)
-	lb.bg2 = readMultipleValuesF(pre, "bg2", is, sff, at)
-	for name, layouts := range map[string]map[float32]*AnimLayout{"bg0": lb.bg0, "bg1": lb.bg1, "bg2": lb.bg2} {
-		if _, ok := layouts[0]; !ok {
-			tmp := ReadAnimLayout(pre+name+".", is, sff, at, 0)
-			layouts[0] = &tmp
-		}
-	}
-
 	// Single value layouts
+	lb.bg0 = ReadAnimLayout(pre+"bg0.", is, sff, at, 0)
+	lb.bg1 = ReadAnimLayout(pre+"bg1.", is, sff, at, 0)
+	lb.bg2 = ReadAnimLayout(pre+"bg2.", is, sff, at, 0)
 	lb.top = ReadAnimLayout(pre+"top.", is, sff, at, 0)
 	lb.mid = ReadAnimLayout(pre+"mid.", is, sff, at, 0)
 	lb.shift = ReadAnimLayout(pre+"shift.", is, sff, at, 0)
 	lb.warn = ReadAnimLayout(pre+"warn.", is, sff, at, 0)
 
-	// Multiple value layouts (again)
+	// Multiple value layouts
 	lb.front = readMultipleValuesF(pre, "front", is, sff, at)
 	if _, ok := lb.front[0]; !ok { // Set a value for 0 if it's missing
 		tmp := ReadAnimLayout(pre+"front.", is, sff, at, 0)
@@ -602,27 +580,9 @@ func (lb *LifeBar) step(charpn int, lbr *LifeBar) {
 		lbr.midlife += (mlmin - lbr.midlife) / 2
 	}
 
-	var bv float32
-	for k := range lb.bg0 {
-		if k > bv && life >= k/100 {
-			bv = k
-		}
-	}
-	lb.bg0[bv].Action()
-	bv = 0
-	for k := range lb.bg1 {
-		if k > bv && life >= k/100 {
-			bv = k
-		}
-	}
-	lb.bg1[bv].Action()
-	bv = 0
-	for k := range lb.bg2 {
-		if k > bv && life >= k/100 {
-			bv = k
-		}
-	}
-	lb.bg2[bv].Action()
+	lb.bg0.Action()
+	lb.bg1.Action()
+	lb.bg2.Action()
 	lb.top.Action()
 	lb.mid.Action()
 	// Multiple front elements - red life
@@ -668,11 +628,9 @@ func (lb *LifeBar) step(charpn int, lbr *LifeBar) {
 }
 
 func (lb *LifeBar) reset() {
-	for _, layouts := range []map[float32]*AnimLayout{lb.bg0, lb.bg1, lb.bg2} {
-		for i := range layouts {
-			layouts[i].Reset()
-		}
-	}
+	lb.bg0.Reset()
+	lb.bg1.Reset()
+	lb.bg2.Reset()
 	lb.top.Reset()
 	lb.mid.Reset()
 	for i := range lb.front {
@@ -691,17 +649,10 @@ func (lb *LifeBar) reset() {
 	lb.warn.Reset()
 }
 
-func (lb *LifeBar) bgDraw(layerno int16, charpn int) {
-	life := float32(sys.chars[charpn][0].life) / float32(sys.chars[charpn][0].lifeMax)
-	for _, layouts := range []map[float32]*AnimLayout{lb.bg0, lb.bg1, lb.bg2} {
-		var bv float32
-		for k := range layouts {
-			if k > bv && life >= k/100 {
-				bv = k
-			}
-		}
-		layouts[bv].Draw(float32(lb.pos[0])+sys.fightScreen.offsetX, float32(lb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
-	}
+func (lb *LifeBar) bgDraw(layerno int16) {
+	lb.bg0.Draw(float32(lb.pos[0])+sys.fightScreen.offsetX, float32(lb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	lb.bg1.Draw(float32(lb.pos[0])+sys.fightScreen.offsetX, float32(lb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	lb.bg2.Draw(float32(lb.pos[0])+sys.fightScreen.offsetX, float32(lb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
 }
 
 func (lb *LifeBar) draw(layerno int16, charpn int, lbr *LifeBar, f map[int]*Fnt) {
@@ -711,9 +662,8 @@ func (lb *LifeBar) draw(layerno int16, charpn int, lbr *LifeBar, f map[int]*Fnt)
 	redlife := float32(refChar.redLife) / float32(refChar.lifeMax)
 	redval := refChar.redLife - refChar.life
 
-	// Fractional, like the lifebar sprites (#1615, #3799)
-	var MidPosX = (sys.gameWidth - 320) / 2
-	var MidPosY = (sys.gameHeight - 240) / 2
+	var MidPosX = (float32(sys.gameWidth-320) / 2)
+	var MidPosY = (float32(sys.gameHeight-240) / 2)
 	// Calculates the clipping rectangle based on current bar settings
 	getBarClipRect := func(life float32) [4]int32 {
 		r := sys.scrrect
@@ -781,7 +731,7 @@ func (lb *LifeBar) draw(layerno int16, charpn int, lbr *LifeBar, f map[int]*Fnt)
 		lb.red[rv].lay.DrawAnim(&rr, float32(lb.pos[0])+sys.fightScreen.offsetX, float32(lb.pos[1])+sys.fightScreen.offsetY, sys.fightScreen.scale, rxs, rys,
 			layerno, lb.red[rv].anim, lb.red[rv].palfx)
 
-		if lb.red_value[0].fnt != nil {
+		if lb.red_value[0].font[0] >= 0 && getFont(f, lb.red_value[0].font[0]) != nil {
 			// Multiple red_value fonts according to redval
 			var rv2 int32
 			for k := range lb.red_value {
@@ -796,7 +746,7 @@ func (lb *LifeBar) draw(layerno int16, charpn int, lbr *LifeBar, f map[int]*Fnt)
 				float32(lb.pos[1])+sys.fightScreen.offsetY, sys.fightScreen.scale,
 				layerno,
 				text,
-				lb.red_value[rv2].fnt,
+				getFont(f, lb.red_value[rv2].font[0]),
 				lb.red_value[rv2].font[1],
 				lb.red_value[rv2].font[2],
 				lb.red_value[rv2].palfx,
@@ -826,7 +776,7 @@ func (lb *LifeBar) draw(layerno int16, charpn int, lbr *LifeBar, f map[int]*Fnt)
 	lb.shift.lay.DrawAnim(&lr, float32(lb.pos[0])+sys.fightScreen.offsetX, float32(lb.pos[1])+sys.fightScreen.offsetY, sys.fightScreen.scale, lxs, lys,
 		layerno, lb.shift.anim, lb.shift.palfx)
 
-	if lb.value[0].fnt != nil {
+	if lb.value[0].font[0] >= 0 && getFont(f, lb.value[0].font[0]) != nil {
 		// Multiple value fonts according to life value
 		var fv2 int32
 		for k := range lb.value {
@@ -841,7 +791,7 @@ func (lb *LifeBar) draw(layerno int16, charpn int, lbr *LifeBar, f map[int]*Fnt)
 			float32(lb.pos[1])+sys.fightScreen.offsetY, sys.fightScreen.scale,
 			layerno,
 			text,
-			lb.value[fv2].fnt,
+			getFont(f, lb.value[fv2].font[0]),
 			lb.value[fv2].font[1],
 			lb.value[fv2].font[2],
 			lb.value[fv2].palfx,
@@ -861,8 +811,8 @@ type PowerBar struct {
 	range_x          [2]int32
 	range_y          [2]int32
 	bg0              map[int32]*AnimLayout
-	bg1              map[int32]*AnimLayout
-	bg2              map[int32]*AnimLayout
+	bg1              AnimLayout
+	bg2              AnimLayout
 	top              AnimLayout
 	mid              AnimLayout
 	front            map[int32]*AnimLayout
@@ -886,8 +836,6 @@ func newPowerBar() *PowerBar {
 	newBar := &PowerBar{
 		front:            make(map[int32]*AnimLayout),
 		bg0:              make(map[int32]*AnimLayout),
-		bg1:              make(map[int32]*AnimLayout),
-		bg2:              make(map[int32]*AnimLayout),
 		counter:          make(map[int32]*FSText),
 		counter_rounding: 1000,
 		value:            make(map[int32]*FSText),
@@ -961,16 +909,8 @@ func readPowerBar(pre string, is IniSection, sff *Sff, at AnimationTable, f map[
 		pb.bg0[0] = &tmp
 	}
 
-	pb.bg1 = readMultipeAnimLayouts("bg1")
-	if _, ok := pb.bg1[0]; !ok {
-		tmp := ReadAnimLayout(pre+"bg1.", is, sff, at, 0)
-		pb.bg1[0] = &tmp
-	}
-	pb.bg2 = readMultipeAnimLayouts("bg2")
-	if _, ok := pb.bg2[0]; !ok {
-		tmp := ReadAnimLayout(pre+"bg2.", is, sff, at, 0)
-		pb.bg2[0] = &tmp
-	}
+	pb.bg1 = ReadAnimLayout(pre+"bg1.", is, sff, at, 0)
+	pb.bg2 = ReadAnimLayout(pre+"bg2.", is, sff, at, 0)
 	pb.mid = ReadAnimLayout(pre+"mid.", is, sff, at, 0)
 	pb.top = ReadAnimLayout(pre+"top.", is, sff, at, 0)
 
@@ -1100,20 +1040,18 @@ func (pb *PowerBar) step(charpn int, pbr *PowerBar, snd *Snd) {
 	pbr.prevLevel = level
 	pbr.prevPower = pbval
 
-	// Multiple bg0 elements
+	// Multiple front elements
 	fv1 := resolvePBKey(pb.bg0, pbval, refChar.powerMax)
 	pb.bg0[fv1].Action()
 
-	fv2 := resolvePBKey(pb.bg1, pbval, refChar.powerMax)
-	pb.bg1[fv2].Action()
-	fv3 := resolvePBKey(pb.bg2, pbval, refChar.powerMax)
-	pb.bg2[fv3].Action()
+	pb.bg1.Action()
+	pb.bg2.Action()
 	pb.top.Action()
 	pb.mid.Action()
 
 	// Multiple front elements
-	fv4 := resolvePBKey(pb.front, pbval, refChar.powerMax)
-	pb.front[fv4].Action()
+	fv2 := resolvePBKey(pb.front, pbval, refChar.powerMax)
+	pb.front[fv2].Action()
 
 	pb.shift.Action()
 
@@ -1130,12 +1068,8 @@ func (pb *PowerBar) reset() {
 	for i := range pb.bg0 {
 		pb.bg0[i].Reset()
 	}
-	for i := range pb.bg1 {
-		pb.bg1[i].Reset()
-	}
-	for i := range pb.bg2 {
-		pb.bg2[i].Reset()
-	}
+	pb.bg1.Reset()
+	pb.bg2.Reset()
 	pb.top.Reset()
 	pb.mid.Reset()
 	for i := range pb.front {
@@ -1153,10 +1087,8 @@ func (pb *PowerBar) bgDraw(layerno int16, charpn int) {
 	refChar := sys.chars[charpn][0]
 	fv := resolvePBKey(pb.bg0, pbval, refChar.powerMax)
 	pb.bg0[fv].Draw(float32(pb.pos[0])+sys.fightScreen.offsetX, float32(pb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
-	fv1 := resolvePBKey(pb.bg1, pbval, refChar.powerMax)
-	pb.bg1[fv1].Draw(float32(pb.pos[0])+sys.fightScreen.offsetX, float32(pb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
-	fv2 := resolvePBKey(pb.bg2, pbval, refChar.powerMax)
-	pb.bg2[fv2].Draw(float32(pb.pos[0])+sys.fightScreen.offsetX, float32(pb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	pb.bg1.Draw(float32(pb.pos[0])+sys.fightScreen.offsetX, float32(pb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	pb.bg2.Draw(float32(pb.pos[0])+sys.fightScreen.offsetX, float32(pb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
 }
 
 func (pb *PowerBar) draw(layerno int16, charpn int, pbr *PowerBar, f map[int]*Fnt) {
@@ -1169,9 +1101,8 @@ func (pb *PowerBar) draw(layerno int16, charpn int, pbr *PowerBar, f map[int]*Fn
 		power = float32(pbval)/1000 - Min(float32(level), float32(refChar.powerMax)/1000-1)
 	}
 
-	// Fractional, like the lifebar sprites (#1615, #3799)
-	var MidPosX = (sys.gameWidth - 320) / 2
-	var MidPosY = (sys.gameHeight - 240) / 2
+	var MidPosX = (float32(sys.gameWidth-320) / 2)
+	var MidPosY = (float32(sys.gameHeight-240) / 2)
 	getBarClipRect := func(power float32) [4]int32 {
 		r := sys.scrrect
 
@@ -1226,7 +1157,7 @@ func (pb *PowerBar) draw(layerno int16, charpn int, pbr *PowerBar, f map[int]*Fn
 		layerno, pb.shift.anim, pb.shift.palfx)
 
 	// Powerbar text.
-	if pb.counter[0].fnt != nil {
+	if pb.counter[0].font[0] >= 0 && getFont(f, pb.counter[0].font[0]) != nil {
 		// Multiple counter fonts according to powerbar level
 		cv := resolvePBKey(pb.counter, pbval, refChar.powerMax)
 
@@ -1236,7 +1167,7 @@ func (pb *PowerBar) draw(layerno int16, charpn int, pbr *PowerBar, f map[int]*Fn
 			sys.fightScreen.scale,
 			layerno,
 			strings.Replace(pb.counter[cv].text, "%i", fmt.Sprintf("%v", pbval/pb.counter_rounding), 1),
-			pb.counter[cv].fnt,
+			getFont(f, pb.counter[cv].font[0]),
 			pb.counter[cv].font[1],
 			pb.counter[cv].font[2],
 			pb.counter[cv].palfx,
@@ -1245,7 +1176,7 @@ func (pb *PowerBar) draw(layerno int16, charpn int, pbr *PowerBar, f map[int]*Fn
 	}
 
 	// Per-level powerbar text.
-	if pb.value[0].fnt != nil {
+	if pb.value[0].font[0] >= 0 && getFont(f, pb.value[0].font[0]) != nil {
 		// Multiple value fonts according to powerbar level
 		cv2 := resolvePBKey(pb.counter, pbval, refChar.powerMax)
 		text := strings.Replace(pb.value[cv2].text, "%d", fmt.Sprintf("%v", pbval/pb.value_rounding), 1)
@@ -1257,7 +1188,7 @@ func (pb *PowerBar) draw(layerno int16, charpn int, pbr *PowerBar, f map[int]*Fn
 			sys.fightScreen.scale,
 			layerno,
 			text,
-			pb.value[cv2].fnt,
+			getFont(f, pb.value[cv2].font[0]),
 			pb.value[cv2].font[1],
 			pb.value[cv2].font[2],
 			pb.value[cv2].palfx,
@@ -1271,9 +1202,9 @@ type GuardBar struct {
 	pos         [2]int32
 	range_x     [2]int32
 	range_y     [2]int32
-	bg0         map[float32]*AnimLayout
-	bg1         map[float32]*AnimLayout
-	bg2         map[float32]*AnimLayout
+	bg0         AnimLayout
+	bg1         AnimLayout
+	bg2         AnimLayout
 	top         AnimLayout
 	mid         AnimLayout
 	warn        AnimLayout
@@ -1290,9 +1221,6 @@ type GuardBar struct {
 
 func newGuardBar() (gb *GuardBar) {
 	gb = &GuardBar{
-		bg0:   make(map[float32]*AnimLayout),
-		bg1:   make(map[float32]*AnimLayout),
-		bg2:   make(map[float32]*AnimLayout),
 		front: make(map[float32]*AnimLayout),
 		value: make(map[int32]*FSText),
 	}
@@ -1307,15 +1235,9 @@ func readGuardBar(pre string, is IniSection,
 	is.ReadI32(pre+"range.x", &gb.range_x[0], &gb.range_x[1])
 	is.ReadI32(pre+"range.y", &gb.range_y[0], &gb.range_y[1])
 
-	gb.bg0 = readMultipleValuesF(pre, "bg0", is, sff, at)
-	gb.bg1 = readMultipleValuesF(pre, "bg1", is, sff, at)
-	gb.bg2 = readMultipleValuesF(pre, "bg2", is, sff, at)
-	for name, layouts := range map[string]map[float32]*AnimLayout{"bg0": gb.bg0, "bg1": gb.bg1, "bg2": gb.bg2} {
-		if _, ok := layouts[0]; !ok {
-			tmp := ReadAnimLayout(pre+name+".", is, sff, at, 0)
-			layouts[0] = &tmp
-		}
-	}
+	gb.bg0 = ReadAnimLayout(pre+"bg0.", is, sff, at, 0)
+	gb.bg1 = ReadAnimLayout(pre+"bg1.", is, sff, at, 0)
+	gb.bg2 = ReadAnimLayout(pre+"bg2.", is, sff, at, 0)
 	gb.mid = ReadAnimLayout(pre+"mid.", is, sff, at, 0)
 	gb.top = ReadAnimLayout(pre+"top.", is, sff, at, 0)
 
@@ -1362,15 +1284,9 @@ func (gb *GuardBar) step(charpn int, gbr *GuardBar, snd *Snd) {
 	if gbr.midpower < gbr.midpowerMin {
 		gbr.midpower = gbr.midpowerMin
 	}
-	for _, layouts := range []map[float32]*AnimLayout{gb.bg0, gb.bg1, gb.bg2} {
-		var bv float32
-		for k := range layouts {
-			if k > bv && points >= k/100 {
-				bv = k
-			}
-		}
-		layouts[bv].Action()
-	}
+	gb.bg0.Action()
+	gb.bg1.Action()
+	gb.bg2.Action()
 	gb.top.Action()
 	gb.mid.Action()
 
@@ -1397,11 +1313,9 @@ func (gb *GuardBar) step(charpn int, gbr *GuardBar, snd *Snd) {
 }
 
 func (gb *GuardBar) reset() {
-	for _, layouts := range []map[float32]*AnimLayout{gb.bg0, gb.bg1, gb.bg2} {
-		for i := range layouts {
-			layouts[i].Reset()
-		}
-	}
+	gb.bg0.Reset()
+	gb.bg1.Reset()
+	gb.bg2.Reset()
 	gb.top.Reset()
 	gb.mid.Reset()
 	for _, v := range gb.front {
@@ -1416,25 +1330,15 @@ func (gb *GuardBar) reset() {
 	gb.warn.Reset()
 }
 
-func (gb *GuardBar) bgDraw(layerno int16, charpn int) {
+func (gb *GuardBar) bgDraw(layerno int16) {
 	// Handled in outer loop
 	//if !sys.fightScreen.guardbar {
 	//	return
 	//}
 
-	points := float32(sys.chars[charpn][0].guardPoints) / float32(sys.chars[charpn][0].guardPointsMax)
-	if gb.invertfill {
-		points = 1 - points
-	}
-	for _, layouts := range []map[float32]*AnimLayout{gb.bg0, gb.bg1, gb.bg2} {
-		var bv float32
-		for k := range layouts {
-			if k > bv && points >= k/100 {
-				bv = k
-			}
-		}
-		layouts[bv].Draw(float32(gb.pos[0])+sys.fightScreen.offsetX, float32(gb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
-	}
+	gb.bg0.Draw(float32(gb.pos[0])+sys.fightScreen.offsetX, float32(gb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	gb.bg1.Draw(float32(gb.pos[0])+sys.fightScreen.offsetX, float32(gb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	gb.bg2.Draw(float32(gb.pos[0])+sys.fightScreen.offsetX, float32(gb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
 }
 
 func (gb *GuardBar) draw(layerno int16, charpn int, gbr *GuardBar, f map[int]*Fnt) {
@@ -1449,9 +1353,8 @@ func (gb *GuardBar) draw(layerno int16, charpn int, gbr *GuardBar, f map[int]*Fn
 		points = 1 - points
 	}
 
-	// Fractional, like the lifebar sprites (#1615, #3799)
-	var MidPosX = (sys.gameWidth - 320) / 2
-	var MidPosY = (sys.gameHeight - 240) / 2
+	var MidPosX = (float32(sys.gameWidth-320) / 2)
+	var MidPosY = (float32(sys.gameHeight-240) / 2)
 	getBarClipRect := func(points float32) [4]int32 {
 		r := sys.scrrect
 
@@ -1511,7 +1414,7 @@ func (gb *GuardBar) draw(layerno int16, charpn int, gbr *GuardBar, f map[int]*Fn
 	gb.shift.lay.DrawAnim(&pr, float32(gb.pos[0])+sys.fightScreen.offsetX, float32(gb.pos[1])+sys.fightScreen.offsetY, sys.fightScreen.scale, pxs, pys,
 		layerno, gb.shift.anim, gb.shift.palfx)
 
-	if gb.value[0].fnt != nil {
+	if gb.value[0].font[0] >= 0 && getFont(f, gb.value[0].font[0]) != nil {
 		// Multiple value fonts according to guardbar points
 		var mv2 int32
 		for k := range gb.value {
@@ -1527,7 +1430,7 @@ func (gb *GuardBar) draw(layerno int16, charpn int, gbr *GuardBar, f map[int]*Fn
 			sys.fightScreen.scale,
 			layerno,
 			text,
-			gb.value[mv2].fnt,
+			getFont(f, gb.value[mv2].font[0]),
 			gb.value[mv2].font[1],
 			gb.value[mv2].font[2],
 			gb.value[mv2].palfx,
@@ -1546,9 +1449,9 @@ type StunBar struct {
 	pos         [2]int32
 	range_x     [2]int32
 	range_y     [2]int32
-	bg0         map[float32]*AnimLayout
-	bg1         map[float32]*AnimLayout
-	bg2         map[float32]*AnimLayout
+	bg0         AnimLayout
+	bg1         AnimLayout
+	bg2         AnimLayout
 	top         AnimLayout
 	mid         AnimLayout
 	warn_range  [2]int32
@@ -1565,9 +1468,6 @@ type StunBar struct {
 
 func newStunBar() (sb *StunBar) {
 	sb = &StunBar{
-		bg0:   make(map[float32]*AnimLayout),
-		bg1:   make(map[float32]*AnimLayout),
-		bg2:   make(map[float32]*AnimLayout),
 		front: make(map[float32]*AnimLayout),
 		value: make(map[int32]*FSText),
 	}
@@ -1582,15 +1482,9 @@ func readStunBar(pre string, is IniSection,
 	is.ReadI32(pre+"range.x", &sb.range_x[0], &sb.range_x[1])
 	is.ReadI32(pre+"range.y", &sb.range_y[0], &sb.range_y[1])
 
-	sb.bg0 = readMultipleValuesF(pre, "bg0", is, sff, at)
-	sb.bg1 = readMultipleValuesF(pre, "bg1", is, sff, at)
-	sb.bg2 = readMultipleValuesF(pre, "bg2", is, sff, at)
-	for name, layouts := range map[string]map[float32]*AnimLayout{"bg0": sb.bg0, "bg1": sb.bg1, "bg2": sb.bg2} {
-		if _, ok := layouts[0]; !ok {
-			tmp := ReadAnimLayout(pre+name+".", is, sff, at, 0)
-			layouts[0] = &tmp
-		}
-	}
+	sb.bg0 = ReadAnimLayout(pre+"bg0.", is, sff, at, 0)
+	sb.bg1 = ReadAnimLayout(pre+"bg1.", is, sff, at, 0)
+	sb.bg2 = ReadAnimLayout(pre+"bg2.", is, sff, at, 0)
 	sb.mid = ReadAnimLayout(pre+"mid.", is, sff, at, 0)
 	sb.top = ReadAnimLayout(pre+"top.", is, sff, at, 0)
 
@@ -1637,15 +1531,9 @@ func (sb *StunBar) step(charpn int, sbr *StunBar, snd *Snd) {
 	if sbr.midpower < sbr.midpowerMin {
 		sbr.midpower = sbr.midpowerMin
 	}
-	for _, layouts := range []map[float32]*AnimLayout{sb.bg0, sb.bg1, sb.bg2} {
-		var bv float32
-		for k := range layouts {
-			if k > bv && points >= k/100 {
-				bv = k
-			}
-		}
-		layouts[bv].Action()
-	}
+	sb.bg0.Action()
+	sb.bg1.Action()
+	sb.bg2.Action()
 	sb.top.Action()
 	sb.mid.Action()
 	// Multiple front elements
@@ -1670,11 +1558,9 @@ func (sb *StunBar) step(charpn int, sbr *StunBar, snd *Snd) {
 }
 
 func (sb *StunBar) reset() {
-	for _, layouts := range []map[float32]*AnimLayout{sb.bg0, sb.bg1, sb.bg2} {
-		for i := range layouts {
-			layouts[i].Reset()
-		}
-	}
+	sb.bg0.Reset()
+	sb.bg1.Reset()
+	sb.bg2.Reset()
 	sb.top.Reset()
 	sb.mid.Reset()
 	for i := range sb.front {
@@ -1689,25 +1575,15 @@ func (sb *StunBar) reset() {
 	sb.warn.Reset()
 }
 
-func (sb *StunBar) bgDraw(layerno int16, charpn int) {
+func (sb *StunBar) bgDraw(layerno int16) {
 	// Handled in outer loop
 	//if !sys.fightScreen.stunbar {
 	//	return
 	//}
 
-	points := float32(sys.chars[charpn][0].dizzyPoints) / float32(sys.chars[charpn][0].dizzyPointsMax)
-	if sb.invertfill {
-		points = 1 - points
-	}
-	for _, layouts := range []map[float32]*AnimLayout{sb.bg0, sb.bg1, sb.bg2} {
-		var bv float32
-		for k := range layouts {
-			if k > bv && points >= k/100 {
-				bv = k
-			}
-		}
-		layouts[bv].Draw(float32(sb.pos[0])+sys.fightScreen.offsetX, float32(sb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
-	}
+	sb.bg0.Draw(float32(sb.pos[0])+sys.fightScreen.offsetX, float32(sb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	sb.bg1.Draw(float32(sb.pos[0])+sys.fightScreen.offsetX, float32(sb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
+	sb.bg2.Draw(float32(sb.pos[0])+sys.fightScreen.offsetX, float32(sb.pos[1])+sys.fightScreen.offsetY, layerno, sys.fightScreen.scale)
 }
 
 func (sb *StunBar) draw(layerno int16, charpn int, sbr *StunBar, f map[int]*Fnt) {
@@ -1722,9 +1598,8 @@ func (sb *StunBar) draw(layerno int16, charpn int, sbr *StunBar, f map[int]*Fnt)
 		points = 1 - points
 	}
 
-	// Fractional, like the lifebar sprites (#1615, #3799)
-	var MidPosX = (sys.gameWidth - 320) / 2
-	var MidPosY = (sys.gameHeight - 240) / 2
+	var MidPosX = (float32(sys.gameWidth-320) / 2)
+	var MidPosY = (float32(sys.gameHeight-240) / 2)
 	getBarClipRect := func(points float32) [4]int32 {
 		r := sys.scrrect
 
@@ -1784,7 +1659,7 @@ func (sb *StunBar) draw(layerno int16, charpn int, sbr *StunBar, f map[int]*Fnt)
 	sb.shift.lay.DrawAnim(&pr, float32(sb.pos[0])+sys.fightScreen.offsetX, float32(sb.pos[1])+sys.fightScreen.offsetY, sys.fightScreen.scale, pxs, pys,
 		layerno, sb.shift.anim, sb.shift.palfx)
 
-	if sb.value[0].fnt != nil {
+	if sb.value[0].font[0] >= 0 && getFont(f, sb.value[0].font[0]) != nil {
 		// Multiple value fonts according to stunbar points
 		var mv2 int32
 		for k := range sb.value {
@@ -1800,7 +1675,7 @@ func (sb *StunBar) draw(layerno int16, charpn int, sbr *StunBar, f map[int]*Fnt)
 			sys.fightScreen.scale,
 			layerno,
 			text,
-			sb.value[mv2].fnt,
+			getFont(f, sb.value[mv2].font[0]),
 			sb.value[mv2].font[1],
 			sb.value[mv2].font[2],
 			sb.value[mv2].palfx,
@@ -2005,10 +1880,8 @@ func (fa *FightScreenFace) draw(layerno int16, charpn int, refFace *FightScreenF
 		}
 
 		// Draw the actual face sprite
-		gi := &sys.cgi[charpn]
-		portraitScale := gi.portraitscale * gi.rawlocalscl * sys.fightScreen.portraitScale
 		fa.face_lay.DrawFaceSprite((float32(fa.pos[0])+sys.fightScreen.offsetX)*sys.fightScreen.scale, float32(fa.pos[1])*sys.fightScreen.scale, layerno,
-			refFace.face, fa.face_pfx, portraitScale, &fa.face_lay.window)
+			refFace.face, fa.face_pfx, sys.cgi[charpn].portraitscale*sys.fightScreen.portraitScale, &fa.face_lay.window)
 
 		// Draw KO layer
 		if !refChar.alive() {
@@ -2088,9 +1961,6 @@ func (fa *FightScreenFace) drawTeammates(layerno int16) {
 		fa.teammate_face_lay.DrawFaceSprite((x+sys.fightScreen.offsetX)*sys.fightScreen.scale, y*sys.fightScreen.scale, layerno,
 			fa.teammate_face[i], pfx, fa.teammate_scale[i]*sys.fightScreen.portraitScale, &fa.teammate_face_lay.window)
 
-		// Draw top layer
-		fa.teammate_top.Draw((x + sys.fightScreen.offsetX), y, layerno, sys.fightScreen.scale)
-
 		// Draw KO layer
 		if i < fa.numko {
 			fa.teammate_ko.Draw((x + sys.fightScreen.offsetX), y, layerno, sys.fightScreen.scale)
@@ -2161,9 +2031,9 @@ func (nm *FightScreenName) bgDraw(layerno int16) {
 }
 
 func (nm *FightScreenName) draw(layerno int16, charpn int, f map[int]*Fnt, side int) {
-	if nm.name.fnt != nil {
+	if nm.name.font[0] >= 0 && getFont(f, nm.name.font[0]) != nil {
 		nm.name.lay.DrawText((float32(nm.pos[0]) + sys.fightScreen.offsetX), float32(nm.pos[1]), sys.fightScreen.scale, layerno,
-			sys.cgi[charpn].lifebarname, nm.name.fnt, nm.name.font[1], nm.name.font[2], nm.name.palfx, nm.name.frgba)
+			sys.cgi[charpn].lifebarname, getFont(f, nm.name.font[0]), nm.name.font[1], nm.name.font[2], nm.name.palfx, nm.name.frgba)
 	}
 
 	nm.top.Draw(float32(nm.pos[0])+sys.fightScreen.offsetX, float32(nm.pos[1]), layerno, sys.fightScreen.scale)
@@ -2204,9 +2074,9 @@ func (nm *FightScreenName) drawTeammates(layerno int16, f map[int]*Fnt, side int
 		nm.teammate_bg.Draw((x + sys.fightScreen.offsetX), y, layerno, sys.fightScreen.scale)
 
 		// Draw pre-compiled name text
-		if nm.teammate_name.fnt != nil {
+		if nm.teammate_name.font[0] >= 0 && getFont(f, nm.teammate_name.font[0]) != nil {
 			nm.teammate_name.lay.DrawText((x + sys.fightScreen.offsetX), y, sys.fightScreen.scale, layerno,
-				nm.teammate_name_strings[i], nm.teammate_name.fnt,
+				nm.teammate_name_strings[i], getFont(f, nm.teammate_name.font[0]),
 				nm.teammate_name.font[1], nm.teammate_name.font[2], nm.teammate_name.palfx, nm.teammate_name.frgba)
 		}
 
@@ -2329,10 +2199,10 @@ func (wi *FightScreenWinIcon) draw(layerno int16, f map[int]*Fnt, side int) {
 
 	if len(wi.wins) > int(wi.useiconupto) {
 		// Use the generic win count icon if icon limit exceeded
-		if wi.counter.fnt != nil {
+		if wi.counter.font[0] >= 0 && getFont(f, wi.counter.font[0]) != nil {
 			wi.counter.lay.DrawText(float32(wi.pos[0])+sys.fightScreen.offsetX, float32(wi.pos[1]), sys.fightScreen.scale,
 				layerno, strings.Replace(wi.counter.text, "%i", fmt.Sprintf("%v", len(wi.wins)), 1),
-				wi.counter.fnt, wi.counter.font[1], wi.counter.font[2], wi.counter.palfx, wi.counter.frgba)
+				getFont(f, wi.counter.font[0]), wi.counter.font[1], wi.counter.font[2], wi.counter.palfx, wi.counter.frgba)
 		}
 	} else {
 		// Use the specific win type icons
@@ -2434,7 +2304,8 @@ func (ti *FightScreenTime) bgDraw(layerno int16) {
 }
 
 func (ti *FightScreenTime) draw(layerno int16, f map[int]*Fnt) {
-	if sys.curFramesPerCount > 0 && ti.counter[0].fnt != nil {
+	if sys.curFramesPerCount > 0 &&
+		ti.counter[0].font[0] >= 0 && getFont(f, ti.counter[0].font[0]) != nil {
 		var timeval int32 = -1
 		time := "o"
 		if sys.curRoundTime >= 0 {
@@ -2462,7 +2333,7 @@ func (ti *FightScreenTime) draw(layerno int16, f map[int]*Fnt) {
 		}
 		ti.activeIdx = tv
 		ti.counter[tv].lay.DrawText(float32(ti.pos[0])+sys.fightScreen.offsetX, float32(ti.pos[1]), sys.fightScreen.scale, layerno,
-			time, ti.counter[tv].fnt, ti.counter[tv].font[1], ti.counter[tv].font[2], ti.counter[tv].palfx,
+			time, getFont(f, ti.counter[tv].font[0]), ti.counter[tv].font[1], ti.counter[tv].font[2], ti.counter[tv].palfx,
 			ti.counter[tv].frgba)
 	}
 	ti.top.Draw(float32(ti.pos[0])+sys.fightScreen.offsetX, float32(ti.pos[1]), layerno, sys.fightScreen.scale)
@@ -2473,7 +2344,6 @@ type FightScreenCombo struct {
 	start_x      float32
 	counter      map[int32]*FSText
 	text         map[int32]*FSText
-	textAnim     map[int32]*AnimLayout
 	bg           AnimLayout
 	top          AnimLayout
 	displaytime  int32
@@ -2481,6 +2351,7 @@ type FightScreenCombo struct {
 	hidespeed    float32
 	separator    string
 	places       int32
+	trueHits     int32
 	shownHits    int32
 	shownDmg     int32
 	shownPct     float32
@@ -2521,12 +2392,7 @@ func readFightScreenCombo(pre string, is IniSection,
 	if side == 1 {
 		// Mugen 1.0 implementation reuses Winmugen code where both sides shared the same values
 		if pre == "team2." {
-			startX := co.start_x
-			co.start_x = float32(sys.fightScreen.localcoord[0]) - startX
-			// Keep movement enabled when start.x is inside a wider localcoord.
-			if co.start_x >= 0 {
-				co.start_x = Min(float32(co.pos[0])-startX, 0)
-			}
+			co.start_x = float32(sys.fightScreen.localcoord[0]) - co.start_x
 		} else {
 			co.pos[0] = sys.fightScreen.localcoord[0] - co.pos[0]
 		}
@@ -2579,16 +2445,6 @@ func readFightScreenCombo(pre string, is IniSection,
 	for k, v := range readMultipleFSText(pre, "text", is, "", 2, f, align) {
 		co.text[k] = v
 	}
-	// Like MUGEN, text can also be an anim or spr.
-	co.textAnim = make(map[int32]*AnimLayout)
-	for k := range co.text {
-		name := "text."
-		if k > 0 {
-			name = fmt.Sprintf("text%v.", k)
-		}
-		al := ReadAnimLayout(pre+name, is, sff, at, 2)
-		co.textAnim[k] = &al
-	}
 
 	// Text shake
 	is.ReadI32(pre+"text.shake.time", &co.textShake.time)
@@ -2615,12 +2471,9 @@ func readFightScreenCombo(pre string, is IniSection,
 	return co
 }
 
-func (co *FightScreenCombo) step(side int, hits, damage int32, percentage float32) {
+func (co *FightScreenCombo) step(hits, damage int32, percentage float32) {
 	co.bg.Action()
 	co.top.Action()
-	for _, al := range co.textAnim {
-		al.Action()
-	}
 
 	// Allows a new identical combo to still retrigger later
 	if hits < 2 && co.shownHits >= 2 {
@@ -2629,9 +2482,11 @@ func (co *FightScreenCombo) step(side int, hits, damage int32, percentage float3
 
 	// Reset team combo if no player was found getting hit
 	if hits == 0 {
-		sys.comboCount[side] = 0
+		co.trueHits = 0
 	}
-	trueHits := sys.comboCount[side]
+
+	// True hits are only updated by Char(). The live tally is only used for combo display behavior
+	//co.trueHits = hits
 
 	// Handle show/hide speed
 	if co.resttime > 0 {
@@ -2641,7 +2496,7 @@ func (co *FightScreenCombo) step(side int, hits, damage int32, percentage float3
 		if Abs(co.counterX) < 1 {
 			co.counterX = 0
 		}
-	} else if trueHits < 2 {
+	} else if co.trueHits < 2 {
 		// Slide out when combo ends
 		co.counterX -= sys.fightScreen.fnt_scale * co.hidespeed * float32(sys.fightScreen.localcoord[0]) / 320
 		// Snap to starting position
@@ -2658,9 +2513,9 @@ func (co *FightScreenCombo) step(side int, hits, damage int32, percentage float3
 	}
 
 	// Update if number of hits or total damage change
-	if trueHits >= 2 && (co.newCombo || co.shownHits != trueHits || co.shownDmg != damage) {
+	if co.trueHits >= 2 && (co.newCombo || co.shownHits != co.trueHits || co.shownDmg != damage) {
 		// Reset visuals when hits changed
-		if co.newCombo || co.shownHits != trueHits {
+		if co.newCombo || co.shownHits != co.trueHits {
 			co.counterShake.restart()
 			co.textShake.restart()
 			for i := range co.counter {
@@ -2673,7 +2528,7 @@ func (co *FightScreenCombo) step(side int, hits, damage int32, percentage float3
 		// Time resets if either hits or damage changed
 		co.resttime = co.displaytime
 		// Update state
-		co.shownHits = trueHits
+		co.shownHits = co.trueHits
 		co.shownDmg = damage
 		co.shownPct = percentage
 		co.newCombo = false
@@ -2708,9 +2563,7 @@ func (co *FightScreenCombo) step(side int, hits, damage int32, percentage float3
 func (co *FightScreenCombo) reset() {
 	co.bg.Reset()
 	co.top.Reset()
-	for _, al := range co.textAnim {
-		al.Reset()
-	}
+	co.trueHits = 0
 	co.shownHits = 0
 	co.shownDmg = 0
 	co.shownPct = 0
@@ -2753,9 +2606,11 @@ func (co *FightScreenCombo) draw(layerno int16, f map[int]*Fnt, side int) {
 			x += co.counterX
 		}
 		// Apply autoalign
-		if co.autoalign && co.counter[cv].fnt != nil {
-			x += float32(co.counter[cv].fnt.TextWidth(counter, co.counter[cv].font[1], 0)) *
-				co.counter[cv].lay.scale[0] * sys.fightScreen.fnt_scale
+		if co.counter[cv].font[0] >= 0 && co.autoalign {
+			if ff := getFont(f, co.counter[cv].font[0]); ff != nil {
+				x += float32(ff.TextWidth(counter, co.counter[cv].font[1], 0)) *
+					co.counter[cv].lay.scale[0] * sys.fightScreen.fnt_scale
+			}
 		}
 	} else {
 		if co.start_x <= 0 {
@@ -2771,7 +2626,7 @@ func (co *FightScreenCombo) draw(layerno int16, f map[int]*Fnt, side int) {
 	var textBlockWidth float32
 	var lineHeight float32
 	var lines []string
-	if co.text[tv].fnt != nil {
+	if co.text[tv].font[0] >= 0 && getFont(f, co.text[tv].font[0]) != nil {
 		// Replace operator with current combo hits
 		text := strings.Replace(co.text[tv].text, "%i", fmt.Sprintf("%v", co.shownHits), 1)
 		// Replace operator with current combo damage
@@ -2795,8 +2650,8 @@ func (co *FightScreenCombo) draw(layerno int16, f map[int]*Fnt, side int) {
 		lines = strings.Split(text, "\\n")
 
 		// Compute text block dimensions
-		ffText = co.text[tv].fnt
-		if ffText := co.text[tv].fnt; ffText != nil {
+		ffText = getFont(f, co.text[tv].font[0])
+		if ffText != nil {
 			lineHeight = float32(ffText.Size[1])*co.text[tv].lay.scale[1]*sys.fightScreen.fnt_scale +
 				float32(ffText.Spacing[1])*co.text[tv].lay.scale[1]*sys.fightScreen.fnt_scale
 			for _, line := range lines {
@@ -2810,19 +2665,18 @@ func (co *FightScreenCombo) draw(layerno int16, f map[int]*Fnt, side int) {
 	}
 
 	// Draw text
-	blockX := x + sys.fightScreen.offsetX
-	blockY := float32(co.pos[1])
-
-	// Apply shake effect
-	textShakeScale := co.textShake.getScale()
-	textShakeOffset := co.textShake.getOffset()
-
-	drawBlockX := (blockX + textShakeOffset[0]) / textShakeScale
-	drawBlockY := (blockY + textShakeOffset[1]) / textShakeScale
-	finalScale := textShakeScale * sys.fightScreen.scale
-
-	co.textAnim[tv].Draw(drawBlockX, drawBlockY, layerno, finalScale)
 	if len(lines) > 0 && ffText != nil {
+		blockX := x + sys.fightScreen.offsetX
+		blockY := float32(co.pos[1])
+
+		// Apply shake effect
+		textShakeScale := co.textShake.getScale()
+		textShakeOffset := co.textShake.getOffset()
+
+		drawBlockX := (blockX + textShakeOffset[0]) / textShakeScale
+		drawBlockY := (blockY + textShakeOffset[1]) / textShakeScale
+		finalScale := textShakeScale * sys.fightScreen.scale
+
 		// Draw each line
 		for i, line := range lines {
 			y := drawBlockY + float32(i)*lineHeight
@@ -2833,11 +2687,11 @@ func (co *FightScreenCombo) draw(layerno int16, f map[int]*Fnt, side int) {
 	}
 
 	// Counter
-	if co.counter[cv].fnt != nil {
+	if co.counter[cv].font[0] >= 0 && getFont(f, co.counter[cv].font[0]) != nil {
 		// Apply autoalign
 		var counterShift float32
 		if side == 0 && co.autoalign {
-			if ff := co.counter[cv].fnt; ff != nil {
+			if ff := getFont(f, co.counter[cv].font[0]); ff != nil {
 				counterShift = float32(ff.TextWidth(counter, co.counter[cv].font[1], 0)) *
 					co.counter[cv].lay.scale[0] * sys.fightScreen.fnt_scale
 			}
@@ -2855,7 +2709,7 @@ func (co *FightScreenCombo) draw(layerno int16, f map[int]*Fnt, side int) {
 		finalScale := shakeScale * sys.fightScreen.scale
 
 		co.counter[cv].lay.DrawText(drawX, drawY, finalScale, layerno,
-			counter, co.counter[cv].fnt, co.counter[cv].font[1], co.counter[cv].font[2],
+			counter, getFont(f, co.counter[cv].font[0]), co.counter[cv].font[1], co.counter[cv].font[2],
 			co.counter[cv].palfx, co.counter[cv].frgba)
 	}
 
@@ -3094,12 +2948,7 @@ func readFightScreenAction(pre string, is IniSection, f map[int]*Fnt) *FightScre
 	is.ReadI32(pre+"spacing", &ac.spacing[0], &ac.spacing[1])
 	is.ReadF32(pre+"start.x", &ac.start_x)
 	if pre == "team2." {
-		startX := ac.start_x
-		ac.start_x = float32(sys.fightScreen.localcoord[0]) - startX
-		// Keep movement enabled when start.x is inside a wider localcoord.
-		if ac.start_x >= 0 {
-			ac.start_x = Min(float32(ac.pos[0])-startX, 0)
-		}
+		ac.start_x = float32(sys.fightScreen.localcoord[0]) - ac.start_x
 	}
 	ac.text = *readFSText(pre+"text.", is, "", 2, f, 0)
 	is.ReadI32(pre+"displaytime", &ac.displaytime)
@@ -3191,6 +3040,11 @@ func (ac *FightScreenAction) draw(layerno int16, f map[int]*Fnt, side int) {
 				if v.fontAlign != IErr {
 					align = v.fontAlign
 				}
+				palfx := ac.text.palfx
+
+				if v.palfx != nil {
+					palfx = v.palfx
+				}
 
 				frgba := ac.text.frgba
 				if v.fontColorSet {
@@ -3203,12 +3057,19 @@ func (ac *FightScreenAction) draw(layerno int16, f map[int]*Fnt, side int) {
 					frgba[1] = float32(g) / 255
 					frgba[2] = float32(b) / 255
 					frgba[3] = float32(a) / 255
+
+					pf := newPalFX()
+					if palfx != nil {
+						*pf = *palfx
+					}
+					pf.setColor(r, g, b)
+					palfx = pf
 				}
 
 				ac.text.lay.DrawText(x+sys.fightScreen.offsetX+float32(k)*float32(ac.spacing[0]),
 					float32(ac.pos[1])+float32(k)*float32(ac.spacing[1]),
 					sys.fightScreen.scale, layerno, v.text, ff, bank, align,
-					v.palfx, frgba)
+					palfx, frgba)
 			}
 		}
 	}
@@ -3250,8 +3111,6 @@ type FightScreenRound struct {
 	ko_sndtime        int32
 	koDisplayTimer    int32
 	koDisplayPhase    int32
-	outroStarted      bool
-	outroFrameAcc     float32
 	dko_time          int32
 	dko_sndtime       int32
 	dko_showdraw      bool
@@ -3318,9 +3177,8 @@ func newFightScreenRound(snd *Snd) *FightScreenRound {
 	}
 }
 
-func readLbFade(pre string, is IniSection, sff *Sff, at AnimationTable, snd *Snd) *Fade {
+func readLbFade(pre string, is IniSection, sff *Sff, at AnimationTable) *Fade {
 	fp := newFade()
-	fp.sndSource = snd
 	is.ReadI32(pre+"time", &fp.time)
 	is.ReadI32(pre+"col", &fp.col[0], &fp.col[1], &fp.col[2])
 	fp.colEncoded = uint32(fp.col[0]&0xff<<16 | fp.col[1]&0xff<<8 | fp.col[2]&0xff)
@@ -3545,8 +3403,8 @@ func readFightScreenRound(is IniSection,
 	ro.winType[WT_Teammate+WT_NumTypes] = readFSBgTextSnd("p2.teammate.", is, sff, at, 0, f)
 	ro.winType[WT_Perfect+WT_NumTypes] = readFSBgTextSnd("p2.perfect.", is, sff, at, 0, f)
 	ro.winType[WT_Clutch+WT_NumTypes] = readFSBgTextSnd("p2.clutch.", is, sff, at, 0, f)
-	ro.fadeIn = readLbFade("fadein.", is, sff, at, snd)
-	ro.fadeOut = readLbFade("fadeout.", is, sff, at, snd)
+	ro.fadeIn = readLbFade("fadein.", is, sff, at)
+	ro.fadeOut = readLbFade("fadeout.", is, sff, at)
 	is.ReadI32("shutter.time", &ro.shutter_time)
 	is.ReadI32("clutch.threshold", &ro.clutch_threshold)
 	var col [3]int32
@@ -3563,11 +3421,6 @@ func (ro *FightScreenRound) overTime() int32 {
 
 // Check is sys.intro timer should step
 func (ro *FightScreenRound) act() bool {
-	// Allow a pause-menu match exit to finish the regular fight fade.
-	if sys.endMatch && ro.fadeOut.isActive() {
-		ro.fadeOut.step()
-		return false
-	}
 	// Early exits
 	if (sys.paused && !sys.frameStepFlag) || sys.gsf(GSF_roundfreeze) {
 		return false
@@ -3578,7 +3431,7 @@ func (ro *FightScreenRound) act() bool {
 	} else if ro.fadeIn.isActive() {
 		ro.fadeIn.step()
 	}
-	if ro.shutterTimer > 0 && sys.tickNextFrame() {
+	if ro.shutterTimer > 0 {
 		// Signal system to skip intros when shutter is about to be fully closed
 		// This ensures the intros will skip even if/when the shutter updates at a different rate than characters
 		// https://github.com/ikemen-engine/Ikemen-GO/issues/2720
@@ -3587,24 +3440,6 @@ func (ro *FightScreenRound) act() bool {
 			ro.fadeIn.timeRemaining = 0
 		}
 		ro.shutterTimer--
-	}
-	// Keep round outro animations independent of gameplay slowdown.
-	if ro.outroStarted && sys.intro < 0 && !sys.motif.di.active && ro.shutterTimer <= 0 {
-		step := float32(1)
-		if !sys.frameStepFlag {
-			step = float32(sys.gameLogicSpeed()) / float32(sys.gameRenderSpeed())
-			if sys.nextAddTime > 1 {
-				step /= sys.nextAddTime
-			}
-		}
-		ro.outroFrameAcc += step
-		for ro.outroFrameAcc >= 1 {
-			ro.handleRoundOutro()
-			ro.outroFrameAcc--
-		}
-	}
-	if sys.intro < 0 && !sys.tickFrame() {
-		return false
 	}
 
 	// Pre-intro
@@ -3625,10 +3460,7 @@ func (ro *FightScreenRound) act() bool {
 		}
 		// Outro
 		if ro.fightDisplayPhase == 2 && sys.intro < 0 && (sys.finishType != FT_NotYet || sys.curRoundTime == 0) {
-			if !ro.outroStarted {
-				ro.outroStarted = true
-				ro.handleRoundOutro()
-			}
+			ro.handleRoundOutro()
 		} else {
 			return ro.fightDisplayPhase > 0
 		}
@@ -3666,7 +3498,7 @@ func (ro *FightScreenRound) handleRoundIntro() {
 
 	// Round call
 	if ro.roundDisplayPhase < 2 {
-		roundNum := sys.roundNo
+		roundNum := sys.round
 		if sys.sel.gameParams.PersistRounds {
 			roundNum = sys.persistRoundCount
 		}
@@ -3757,10 +3589,6 @@ func (ro *FightScreenRound) handleRoundIntro() {
 	// Skip fight call
 	// Cannot be skipped unless round call is finished or also skipped
 	if ro.roundDisplayPhase == 2 && sys.gsf(GSF_skipfightdisplay) {
-		if ro.fightDisplayPhase == 0 {
-			sys.timerCount = append(sys.timerCount, sys.matchTime)
-			ro.timerActive = true
-		}
 		ro.fightDisplayPhase = 2
 		if sys.intro > 1 {
 			sys.intro = 1 // Skip ctrl waiting time
@@ -3808,11 +3636,11 @@ func (ro *FightScreenRound) handleRoundIntro() {
 // Consists of KO screen and winner messages
 func (ro *FightScreenRound) handleRoundOutro() {
 	if ro.timerActive {
-		if sys.matchTime-sys.timerCount[sys.roundNo-1] > 0 {
-			sys.timerCount[sys.roundNo-1] = sys.matchTime - sys.timerCount[sys.roundNo-1]
+		if sys.matchTime-sys.timerCount[sys.round-1] > 0 {
+			sys.timerCount[sys.round-1] = sys.matchTime - sys.timerCount[sys.round-1]
 			sys.timerRounds = append(sys.timerRounds, sys.timeElapsed())
 		} else {
-			sys.timerCount[sys.roundNo-1] = 0
+			sys.timerCount[sys.round-1] = 0
 		}
 		ro.timerActive = false
 	}
@@ -4024,8 +3852,6 @@ func (ro *FightScreenRound) reset() {
 	ro.roundDisplayTimer = 0
 	ro.fightDisplayTimer = 0
 	ro.koDisplayTimer = 0
-	ro.outroStarted = false
-	ro.outroFrameAcc = 0
 	ro.winDisplayTimer = 0
 	ro.roundDisplayPhase = 0
 	ro.fightDisplayPhase = 0
@@ -4052,7 +3878,7 @@ func (ro *FightScreenRound) draw(layerno int16, f map[int]*Fnt) {
 
 		// Check round number
 		var round_ref AnimTextSnd
-		roundNum := sys.roundNo
+		roundNum := sys.round
 		if sys.sel.gameParams.PersistRounds {
 			roundNum = sys.persistRoundCount
 		}
@@ -4390,7 +4216,8 @@ func (tr *FightScreenTimer) bgDraw(layerno int16) {
 }
 
 func (tr *FightScreenTimer) draw(layerno int16, f map[int]*Fnt) {
-	if tr.active && sys.curFramesPerCount > 0 && tr.text.fnt != nil {
+	if tr.active && sys.curFramesPerCount > 0 &&
+		tr.text.font[0] >= 0 && getFont(f, tr.text.font[0]) != nil {
 		text := tr.text.text
 		totalSec := float64(sys.timeTotal()) / 60
 		h := math.Floor(totalSec / 3600)
@@ -4411,23 +4238,24 @@ func (tr *FightScreenTimer) draw(layerno int16, f map[int]*Fnt) {
 		text = strings.Replace(text, "%s", ss, 1)
 		text = strings.Replace(text, "%x", xs, 1)
 		tr.text.lay.DrawText(float32(tr.pos[0])+sys.fightScreen.offsetX, float32(tr.pos[1]), sys.fightScreen.scale, layerno,
-			text, tr.text.fnt, tr.text.font[1], tr.text.font[2], tr.text.palfx, tr.text.frgba)
+			text, getFont(f, tr.text.font[0]), tr.text.font[1], tr.text.font[2], tr.text.palfx, tr.text.frgba)
 		tr.top.Draw(float32(tr.pos[0])+sys.fightScreen.offsetX, float32(tr.pos[1]), layerno, sys.fightScreen.scale)
 	}
 }
 
 type FightScreenScore struct {
-	pos       [2]int32
-	text      FSText
-	bg        AnimLayout
-	top       AnimLayout
-	separator [2]string
-	pad       int32
-	places    int32
-	min       float32
-	max       float32
-	enabled   map[string]bool
-	active    bool
+	pos         [2]int32
+	text        FSText
+	bg          AnimLayout
+	top         AnimLayout
+	separator   [2]string
+	pad         int32
+	places      int32
+	min         float32
+	max         float32
+	scorePoints float32
+	enabled     map[string]bool
+	active      bool
 }
 
 func newFightScreenScore() *FightScreenScore {
@@ -4468,6 +4296,7 @@ func (sc *FightScreenScore) step() {
 func (sc *FightScreenScore) reset() {
 	sc.bg.Reset()
 	sc.top.Reset()
+	sc.scorePoints = 0
 }
 
 func (sc *FightScreenScore) bgDraw(layerno int16) {
@@ -4477,7 +4306,7 @@ func (sc *FightScreenScore) bgDraw(layerno int16) {
 }
 
 func (sc *FightScreenScore) draw(layerno int16, f map[int]*Fnt, side int) {
-	if sc.active && sc.text.fnt != nil {
+	if sc.active && sc.text.font[0] >= 0 && getFont(f, sc.text.font[0]) != nil {
 		text := sc.text.text
 		total := sys.chars[side][0].scoreTotal()
 		if total == 0 && sc.pad == 0 {
@@ -4510,7 +4339,7 @@ func (sc *FightScreenScore) draw(layerno int16, f map[int]*Fnt, side int) {
 		// replace %s with formatted string
 		text = strings.Replace(text, "%s", s[0]+ds+s[1], 1)
 		sc.text.lay.DrawText(float32(sc.pos[0])+sys.fightScreen.offsetX, float32(sc.pos[1]), sys.fightScreen.scale, layerno,
-			text, sc.text.fnt, sc.text.font[1], sc.text.font[2], sc.text.palfx, sc.text.frgba)
+			text, getFont(f, sc.text.font[0]), sc.text.font[1], sc.text.font[2], sc.text.palfx, sc.text.frgba)
 		sc.top.Draw(float32(sc.pos[0])+sys.fightScreen.offsetX, float32(sc.pos[1]), layerno, sys.fightScreen.scale)
 	}
 }
@@ -4565,11 +4394,11 @@ func (ma *FightScreenMatch) bgDraw(layerno int16) {
 }
 
 func (ma *FightScreenMatch) draw(layerno int16, f map[int]*Fnt) {
-	if ma.active && ma.text.fnt != nil {
+	if ma.active && ma.text.font[0] >= 0 && getFont(f, ma.text.font[0]) != nil {
 		text := ma.text.text
-		text = strings.Replace(text, "%s", fmt.Sprintf("%v", sys.matchNo), 1)
+		text = strings.Replace(text, "%s", fmt.Sprintf("%v", sys.match), 1)
 		ma.text.lay.DrawText(float32(ma.pos[0])+sys.fightScreen.offsetX, float32(ma.pos[1]), sys.fightScreen.scale, layerno,
-			text, ma.text.fnt, ma.text.font[1], ma.text.font[2], ma.text.palfx, ma.text.frgba)
+			text, getFont(f, ma.text.font[0]), ma.text.font[1], ma.text.font[2], ma.text.palfx, ma.text.frgba)
 		ma.top.Draw(float32(ma.pos[0])+sys.fightScreen.offsetX, float32(ma.pos[1]), layerno, sys.fightScreen.scale)
 	}
 }
@@ -4628,7 +4457,7 @@ func (ai *FightScreenAiLevel) bgDraw(layerno int16) {
 }
 
 func (ai *FightScreenAiLevel) draw(layerno int16, f map[int]*Fnt, ailv float32) {
-	if ai.active && ailv > 0 && ai.text.fnt != nil {
+	if ai.active && ailv > 0 && ai.text.font[0] >= 0 && getFont(f, ai.text.font[0]) != nil {
 		text := ai.text.text
 		// split float value
 		s := strings.Split(fmt.Sprintf("%f", ailv), ".")
@@ -4647,7 +4476,7 @@ func (ai *FightScreenAiLevel) draw(layerno int16, f map[int]*Fnt, ailv float32) 
 		p := ailv / 8 * 100
 		text = strings.Replace(text, "%p", fmt.Sprintf("%.0f", p), 1)
 		ai.text.lay.DrawText(float32(ai.pos[0])+sys.fightScreen.offsetX, float32(ai.pos[1]), sys.fightScreen.scale, layerno,
-			text, ai.text.fnt, ai.text.font[1], ai.text.font[2], ai.text.palfx, ai.text.frgba)
+			text, getFont(f, ai.text.font[0]), ai.text.font[1], ai.text.font[2], ai.text.palfx, ai.text.frgba)
 		ai.top.Draw(float32(ai.pos[0])+sys.fightScreen.offsetX, float32(ai.pos[1]), layerno, sys.fightScreen.scale)
 	}
 }
@@ -4703,14 +4532,13 @@ func (wc *FightScreenWinCount) bgDraw(layerno int16) {
 }
 
 func (wc *FightScreenWinCount) draw(layerno int16, f map[int]*Fnt, side int) {
-	if !wc.active || wc.text.fnt == nil {
-		return
+	if wc.active && wc.text.font[0] >= 0 && getFont(f, wc.text.font[0]) != nil {
+		text := wc.text.text
+		text = strings.Replace(text, "%s", fmt.Sprintf("%v", wc.wins), 1)
+		wc.text.lay.DrawText(float32(wc.pos[0])+sys.fightScreen.offsetX, float32(wc.pos[1]), sys.fightScreen.scale, layerno,
+			text, getFont(f, wc.text.font[0]), wc.text.font[1], wc.text.font[2], wc.text.palfx, wc.text.frgba)
+		wc.top.Draw(float32(wc.pos[0])+sys.fightScreen.offsetX, float32(wc.pos[1]), layerno, sys.fightScreen.scale)
 	}
-	text := wc.text.text
-	text = strings.Replace(text, "%s", fmt.Sprintf("%v", wc.wins), 1)
-	wc.text.lay.DrawText(float32(wc.pos[0])+sys.fightScreen.offsetX, float32(wc.pos[1]), sys.fightScreen.scale, layerno,
-		text, wc.text.fnt, wc.text.font[1], wc.text.font[2], wc.text.palfx, wc.text.frgba)
-	wc.top.Draw(float32(wc.pos[0])+sys.fightScreen.offsetX, float32(wc.pos[1]), layerno, sys.fightScreen.scale)
 }
 
 type FightScreenMode struct {
@@ -4758,9 +4586,9 @@ func (mo *FightScreenMode) bgDraw(layerno int16) {
 }
 
 func (mo *FightScreenMode) draw(layerno int16, f map[int]*Fnt) {
-	if sys.fightScreen.mode && mo.text.fnt != nil {
+	if sys.fightScreen.mode && mo.text.font[0] >= 0 && getFont(f, mo.text.font[0]) != nil {
 		mo.text.lay.DrawText(float32(mo.pos[0])+sys.fightScreen.offsetX, float32(mo.pos[1]), sys.fightScreen.scale, layerno,
-			mo.text.text, mo.text.fnt, mo.text.font[1], mo.text.font[2], mo.text.palfx, mo.text.frgba)
+			mo.text.text, getFont(f, mo.text.font[0]), mo.text.font[1], mo.text.font[2], mo.text.palfx, mo.text.frgba)
 		mo.top.Draw(float32(mo.pos[0])+sys.fightScreen.offsetX, float32(mo.pos[1]), layerno, sys.fightScreen.scale)
 	}
 }
@@ -4773,12 +4601,13 @@ type FightScreen struct {
 	authorLow     string
 	localcoord    [2]int32
 	ikemenver     [3]uint16
+	ikemenverF    float32
 	mugenver      [2]uint16
+	mugenverF     float32
 	offsetX       float32
 	offsetY       float32
 	scale         float32
 	portraitScale float32
-	coordRatio    float32 // Lifebar localcoord relative to 320, for defaults written in 320 units
 	animTable     AnimationTable
 	sff           *Sff
 	snd           *Snd
@@ -4881,9 +4710,9 @@ func loadFightScreen(def string) (*FightScreen, error) {
 		}
 	}
 
-	fs.animTable = ReadAnimationTable(def, fs.sff, &fs.sff.palList, str, true)
-
 	lines, lnidx := SplitAndTrim(str, "\n"), 0
+	fs.animTable = ReadAnimationTable(def, fs.sff, &fs.sff.palList, lines, &lnidx, true)
+	lnidx = 0
 	filesflg := true
 
 	// Pre-scan [info] to initialize fight screen localcoord/scale before any FightFX load
@@ -4903,7 +4732,6 @@ func loadFightScreen(def string) (*FightScreen, error) {
 	sys.fightScreen.offsetX = fs.offsetX
 	sys.fightScreen.scale = fs.scale
 	sys.fightScreen.portraitScale = fs.portraitScale
-	sys.fightScreen.coordRatio = fs.coordRatio
 
 	// Prepare fight screen FightFX
 	ffx := newFightFx()
@@ -4928,8 +4756,14 @@ func loadFightScreen(def string) (*FightScreen, error) {
 			fs.nameLow = strings.ToLower(fs.name)
 			fs.author, _, _ = is.getText("author")
 			fs.authorLow = strings.ToLower(fs.author)
-			fs.mugenver = ParseMugenVersion(is["mugenversion"])
-			fs.ikemenver = ParseIkemenVersion(is["ikemenversion"])
+			// Read MugenVersion
+			if str, ok := is["mugenversion"]; ok {
+				fs.mugenver, fs.mugenverF = ParseMugenVersion(str)
+			}
+			// Read IkemenVersion
+			if str, ok := is["ikemenversion"]; ok {
+				fs.ikemenver, fs.ikemenverF = ParseIkemenVersion(str)
+			}
 			var b bool
 			is.ReadBool("doubleres", &b)
 			if b {
@@ -4941,7 +4775,7 @@ func loadFightScreen(def string) (*FightScreen, error) {
 				filesflg = false
 				if is.LoadFile("sff", []string{def, sys.motif.Def, "", "data/"}, "",
 					func(filename string) error {
-						s, err := loadSff(filename, SffTypeLifeBar, true, false)
+						s, err := loadSff(filename, false, true, false)
 						if err != nil {
 							return err
 						}
@@ -4963,7 +4797,7 @@ func loadFightScreen(def string) (*FightScreen, error) {
 				}
 				if is.LoadFile("fightfx.sff", []string{def, sys.motif.Def, "", "data/"}, "",
 					func(filename string) error {
-						s, err := loadSff(filename, SffTypeOther, true, false)
+						s, err := loadSff(filename, false, true, false)
 						if err != nil {
 							return err
 						}
@@ -4978,7 +4812,8 @@ func loadFightScreen(def string) (*FightScreen, error) {
 						if err != nil {
 							return err
 						}
-						ffx.animTable = ReadAnimationTable(filename, ffx.sff, &ffx.sff.palList, str, true)
+						lines, i := SplitAndTrim(str, "\n"), 0
+						ffx.animTable = ReadAnimationTable(filename, ffx.sff, &ffx.sff.palList, lines, &i, true)
 						return nil
 					}); err != nil {
 					return nil, err
@@ -5528,23 +5363,10 @@ func loadFightScreen(def string) (*FightScreen, error) {
 }
 
 func (fs *FightScreen) reload() error {
-	// Unload common FX belonging to FightScreen so the reloaded ones won't hit the cache mechanism
-	sys.loadMutex.Lock()
-	for prefix, ffx := range sys.ffx {
-		if ffx == nil || ffx.isCharFX {
-			continue
-		}
-		delete(sys.ffx, prefix)
-	}
-	sys.loadMutex.Unlock()
-
-	// Load the new instance
 	new, err := loadFightScreen(fs.def)
 	if err != nil {
 		return err
 	}
-
-	// Restore some variables from the old instance
 	new.time.framespercount = fs.time.framespercount
 	//new.round.match_wins = fs.round.match_wins
 	//new.round.match_maxdrawgames = fs.round.match_maxdrawgames
@@ -5620,7 +5442,7 @@ func (fs *FightScreen) step() {
 		}
 	}
 	for i := range fs.combos {
-		fs.combos[i].step(i, cb[i], cd[i], cp[i]) // Combo hits, combo damage, combo damage percentage
+		fs.combos[i].step(cb[i], cd[i], cp[i]) // Combo hits, combo damage, combo damage percentage
 	}
 	// Action
 	for i := range fs.actions {
@@ -5759,7 +5581,7 @@ func (fs *FightScreen) visible() bool {
 		!sys.lifebarHide &&
 		!(sys.dialogueHideBars || sys.motif.di.active) &&
 		!(sys.motif.me.active && sys.motif.PauseMenu["pause_menu"].HideBars &&
-			sys.motif.me.state != ME_ClosingIn)
+			(!sys.motif.me.closeRequested || sys.paused))
 }
 
 func (fs *FightScreen) draw(layerno int16) {
@@ -5787,7 +5609,7 @@ func (fs *FightScreen) draw(layerno int16) {
 					if c.asf(ASF_nolifebardisplay) {
 						continue
 					}
-					fs.lifeBars[layout][barpn].bgDraw(layerno, barpn)
+					fs.lifeBars[layout][barpn].bgDraw(layerno)
 					fs.lifeBars[layout][barpn].draw(layerno, charpn, fs.lifeBars[layout][charpn], fs.fnt)
 				}
 			}
@@ -5831,7 +5653,7 @@ func (fs *FightScreen) draw(layerno int16) {
 					if !c.guardBreakEnabled() || c.asf(ASF_noguardbardisplay) {
 						continue
 					}
-					fs.guardBars[layout][barpn].bgDraw(layerno, barpn)
+					fs.guardBars[layout][barpn].bgDraw(layerno)
 					fs.guardBars[layout][barpn].draw(layerno, charpn, fs.guardBars[layout][charpn], fs.fnt)
 				}
 			}
@@ -5851,7 +5673,7 @@ func (fs *FightScreen) draw(layerno int16) {
 					if !c.dizzyEnabled() || c.asf(ASF_nostunbardisplay) {
 						continue
 					}
-					fs.stunBars[layout][barpn].bgDraw(layerno, barpn)
+					fs.stunBars[layout][barpn].bgDraw(layerno)
 					fs.stunBars[layout][barpn].draw(layerno, charpn, fs.stunBars[layout][charpn], fs.fnt)
 				}
 			}
@@ -5988,18 +5810,17 @@ func (fs *FightScreen) setScale() {
 	calcScale := float32(viewport[2]) / localW
 	calcOffsetX := (float32(viewport43[2]) - localW*calcScale) / 2
 
-	fs.offsetX = calcOffsetX / calcScale
+	fs.offsetX = float32(calcOffsetX * calcScale)
 	fs.scale = 320.0 / float32(viewport43[2]) * calcScale
 	fs.portraitScale = localW / float32(viewport43[2]) * calcScale
-	fs.coordRatio = float32(viewport43[2]) / 320
 }
 
-func readMotifFightInfo(def string) (fight string, localcoord [2]int32) {
-	localcoord = [2]int32{320, 240}
+func readMotifFightFromDef(def string) string {
 	if def == "" {
-		return
+		return ""
 	}
 	tmp := def
+	var fight string
 	// Use existing path resolution logic.
 	_ = LoadFile(&tmp, []string{tmp, "", "data/"}, "", func(filename string) error {
 		if filename == "" {
@@ -6009,41 +5830,38 @@ func readMotifFightInfo(def string) (fight string, localcoord [2]int32) {
 		if err != nil {
 			return err
 		}
-		// Minimal parse: scan sections until both [Info] and [Files] are read.
+		// Minimal parse: scan sections until [Files], then grab "fight".
 		lines := SplitAndTrim(NormalizeNewlines(str), "\n")
 		i := 0
-		var infoFound, filesFound bool
-		for i < len(lines) && !(infoFound && filesFound) {
+		for i < len(lines) {
 			is, name, _ := ReadIniSection(lines, &i)
 			if len(name) == 0 {
 				break
 			}
-			if !infoFound && strings.EqualFold(name, "Info") {
-				infoFound = true
-				is.ReadI32("localcoord", &localcoord[0], &localcoord[1])
-			} else if !filesFound && strings.EqualFold(name, "Files") {
-				filesFound = true
+			if strings.EqualFold(name, "Files") {
 				if v, ok := is["fight"]; ok {
 					fight = strings.TrimSpace(v)
 				}
+				break
 			}
 		}
 		return nil
 	})
-	return
+	return fight
 }
 
 func (fs *FightScreen) resolvePath() {
-	var motifFight string
-	if sys.motif.Files.Fight == "" {
-		sys.motif.resolvePath()
-		motifFight, sys.motif.Info.Localcoord = readMotifFightInfo(sys.motif.Def)
-	}
 	var v string
 	if x, ok := sys.cmdFlags["-fight"]; ok {
 		v = x
-	} else if v = sys.motif.Files.Fight; v == "" {
-		v = motifFight
+	} else {
+		// Prefer already-parsed value.
+		v = sys.motif.Files.Fight
+		// If motif.Files.Fight is not set yet, resolve motif path and read only the [Files] fight entry from sys.motif.Def.
+		if v == "" {
+			sys.motif.resolvePath()
+			v = readMotifFightFromDef(sys.motif.Def)
+		}
 	}
 	v = filepath.ToSlash(v)
 	if v == "" {
@@ -6168,7 +5986,7 @@ func (fs *FightScreen) appendAction(c *Char, msg *FSMsg, refresh int32) {
 			// Use the character
 			sff = sys.cgi[c.playerNo].sff
 			at = sys.cgi[c.playerNo].animTable
-			alscale = float32(fs.localcoord[0]) / 320 * sys.chars[c.playerNo][0].baselocalscl
+			alscale = float32(fs.localcoord[0]) / float32(sys.chars[c.playerNo][0].localcoord)
 		} else if sys.ffx[msg.anim_ffx] != nil {
 			// Use common FX
 			fx := sys.ffx[msg.anim_ffx]
@@ -6198,7 +6016,7 @@ func (fs *FightScreen) addComboHits(side int, n int32) {
 	if side < 0 || side >= len(fs.combos) {
 		return
 	}
-	sys.comboCount[side] += n
+	fs.combos[side].trueHits += n
 }
 
 // Update team order based on the actual character member numbers

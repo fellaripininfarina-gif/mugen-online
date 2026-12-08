@@ -1,0 +1,53 @@
+# Compila el motor a WebAssembly, arma web/ y lo publica en la rama gh-pages.
+# Además deja el sitio como artifact descargable en cada ejecución.
+#
+# Si el sitio da 404 después de la primera ejecución en verde:
+# Settings -> Pages -> Build and deployment -> Source: "Deploy from a branch"
+# -> Branch: gh-pages / (root).
+name: Publicar juego web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: engine/go.sum
+
+      - name: Compilar wasm + contenido
+        run: bash build/wasm.sh
+
+      - name: Subir sitio como artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mugen-online-web-${{ github.run_number }}
+          path: web
+          retention-days: 14
+
+      - name: Publicar en gh-pages
+        run: |
+          cd web
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

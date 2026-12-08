@@ -6,8 +6,6 @@ import (
 	"hash/crc32"
 	"log"
 	"math"
-	"math/rand/v2"
-	"net"
 	"os"
 	"strings"
 	"time"
@@ -23,20 +21,18 @@ type RollbackSystem struct {
 }
 
 type RollbackProperties struct {
-	Port                  int  `ini:"Port"`
-	FrameDelay            int  `ini:"FrameDelay" sync:"host"`
-	DisconnectNotifyStart int  `ini:"DisconnectNotifyStart" sync:"host"`
-	DisconnectTimeout     int  `ini:"DisconnectTimeout" sync:"host"`
-	StateLogsEnabled      bool `ini:"StateLogsEnabled" sync:"host"`
-	GgpoLogsEnabled       bool `ini:"GgpoLogsEnabled" sync:"host"`
-	SaveStageData         bool `ini:"SaveStageData" sync:"host"`
-	DesyncTest            bool `ini:"DesyncTest" sync:"host"`
-	DesyncTestFrames      int  `ini:"DesyncTestFrames" sync:"host"`
-	DesyncTestAI          bool `ini:"DesyncTestAI" sync:"host"`
+	FrameDelay            int  `ini:"FrameDelay"`
+	DisconnectNotifyStart int  `ini:"DisconnectNotifyStart"`
+	DisconnectTimeout     int  `ini:"DisconnectTimeout"`
+	LogsEnabled           bool `ini:"LogsEnabled"`
+	SaveStageData         bool `ini:"SaveStageData"`
+	DesyncTest            bool `ini:"DesyncTest"`
+	DesyncTestFrames      int  `ini:"DesyncTestFrames"`
+	DesyncTestAI          bool `ini:"DesyncTestAI"`
 }
 
 // TODO: Merge with system.go
-func (rs *RollbackSystem) hijackRunMatch() bool {
+func (rs *RollbackSystem) hijackRunMatch(s *System) bool {
 	// Shared part up until this point already handled by sys.runMatch()
 
 	// Reset variables
@@ -44,59 +40,43 @@ func (rs *RollbackSystem) hijackRunMatch() bool {
 	rs.ggpoAnalogInputs = make([][6]int8, 2)
 
 	// Initialize rollback network session and synchronize state
-	if err := rs.preMatchSetup(); err != nil {
-		rs.session.Close()
-		sys.netConnection.fail(err)
-		return false
-	}
-	syncDeadline := time.Now().Add(time.Duration(sys.cfg.Netplay.SyncTimeout) * time.Millisecond)
+	rs.preMatchSetup()
 
 	var running bool
 
 	// Loop until end of match
-	// Not "sys.keepMatchRunning()" because rollback loop ends earlier than local loop
-	for !sys.endMatch {
+	for !s.endMatch {
 		rs.session.now = time.Now().UnixMilli()
 		err := rs.session.backend.Idle(
 			int(math.Max(0, float64(rs.session.next-rs.session.now-1))))
 		if err != nil {
 			panic(err)
 		}
-		// GGPO's disconnect timeout only runs after initial synchronization.
-		if rs.netConnection != nil && !rs.session.synchronized && time.Now().After(syncDeadline) {
-			rs.netConnection.fail(fmt.Errorf("Timed out establishing rollback connection to %s (local UDP port %d).\nCheck UDP forwarding and firewall settings on both peers.",
-				net.JoinHostPort(rs.session.remoteIp, fmt.Sprint(rs.netConnection.rollbackRemotePort)), rs.netConnection.rollbackLocalPort))
-			break
-		}
 
 		// Desync/disconnect callbacks may request a session abort outside the normal input path.
-		if sys.esc {
+		if s.esc {
 			break
 		}
 
 		// Sync speculative inputs and run a speculative frame
-		running = rs.runFrame()
+		running = rs.runFrame(s)
 
-		if sys.fightLoopEnd && !sys.postMatchFlg {
+		if s.fightLoopEnd && !s.postMatchFlg {
 			break
 		}
 
 		rs.session.next = rs.session.now + 1000/60
 
-		if sys.esc || !running {
+		if s.esc || !running {
 			break
 		}
 
-		// These are outside runFrame(), so they won't be needlessly executed during a rollback
-		sys.startNextMatchPreload()
-		sys.tickSound()
-		sys.cueDraw()
-		sys.renderFrame()
+		s.renderFrame()
 
 		//rs.session.loopTimer.usToWaitThisLoop()
-		running = sys.presentFrame()
+		running = s.update()
 
-		if sys.esc || !running {
+		if s.esc || !running {
 			break
 		}
 	}
@@ -106,51 +86,29 @@ func (rs *RollbackSystem) hijackRunMatch() bool {
 	return false
 }
 
-func (rs *RollbackSystem) preMatchSetup() error {
+func (rs *RollbackSystem) preMatchSetup() {
 	if rs.session != nil && sys.netConnection != nil {
-		if !sys.netConnection.IsConnected() || sys.netConnection.isClosing() || sys.esc || sys.gameEnd {
-			return Error("Rollback connection was closed before startup")
-		}
-		// Use the actual TCP peer address (also resolves client-side hostnames).
-		remoteIP := sys.netConnection.conn.RemoteAddr().(*net.TCPAddr).IP
-		localIP := sys.netConnection.conn.LocalAddr().(*net.TCPAddr).IP
-		if remoteIP.To4() == nil {
-			return Error("Rollback currently requires an IPv4 peer address")
-		}
-
-		localPort := sys.netConnection.rollbackLocalPort
-		remotePort := sys.netConnection.rollbackRemotePort
-
-		if localPort < 1 || localPort > 65535 || remotePort < 1 || remotePort > 65535 {
-			return Error("Rollback UDP ports were not negotiated")
-		}
-
-		// A local/proxy peer needs different UDP ports or packets loop back into our own rollback socket.
-		if (remoteIP.IsLoopback() || remoteIP.Equal(localIP)) && localPort == remotePort {
-			return fmt.Errorf("Cannot use UDP port %d for both rollback players on the same machine.\nUse 127.0.0.1 for automatic guest port selection, or configure different Rollback.Port values.", localPort)
-		}
-
-		rs.session.remoteIp = remoteIP.String()
-		log.Printf("Rollback startup: TCP local=%s peer=%s; UDP local=0.0.0.0:%d peer=%s",
-			sys.netConnection.conn.LocalAddr(), sys.netConnection.conn.RemoteAddr(), localPort,
-			net.JoinHostPort(rs.session.remoteIp, fmt.Sprint(remotePort)))
-		var err error
 		if rs.session.host != "" {
 			// Initialize client as P2
-			err = rs.session.InitP2(2, localPort, remotePort, rs.session.remoteIp)
+			rs.session.InitP2(2, 7550, 7600, rs.session.host)
 			rs.session.playerNo = 2
 		} else {
 			// Initialize host as P1
-			err = rs.session.InitP1(2, localPort, remotePort, rs.session.remoteIp)
+			rs.session.InitP1(2, 7600, 7550, rs.session.remoteIp)
 			rs.session.playerNo = 1
-		}
-		if err != nil {
-			return fmt.Errorf("Cannot start rollback on UDP port %d: %w", localPort, err)
 		}
 
 		// Synchronize matchTime at match start
 		sys.matchTime = rs.session.netTime //s.time = rs.session.netTime // Old typo?
 		sys.preMatchTime = sys.netConnection.preMatchTime
+
+		// Wait until both peers have fully synchronized?
+		//if !rs.session.IsConnected() {
+		//	for !rs.session.synchronized {
+		//		rs.session.backend.Idle(0)
+		//	}
+		//}
+		//sys.netConnection.Close()
 
 		// Borrow netConnection replay recording
 		rs.session.recording = sys.netConnection.recording
@@ -168,7 +126,6 @@ func (rs *RollbackSystem) preMatchSetup() error {
 
 	// Reset rollback session timer
 	rs.session.netTime = 0
-	return nil
 }
 
 func (rs *RollbackSystem) postMatchSetup() {
@@ -177,7 +134,6 @@ func (rs *RollbackSystem) postMatchSetup() {
 	// sys.esc = true
 
 	sys.netConnection = rs.netConnection
-	rs.netConnection = nil
 	rs.session.backend.Close()
 
 	// Prep for the next match.
@@ -196,19 +152,19 @@ func (rs *RollbackSystem) postMatchSetup() {
 
 // Called once per frame by the main game loop
 // Responsible for collecting local inputs and driving the GGPO backend forward
-func (rs *RollbackSystem) runFrame() bool {
+func (rs *RollbackSystem) runFrame(s *System) bool {
 	var buffer []byte
 	var ggpoerr error
 
-	if sys.esc {
+	if s.esc {
 		return false
 	}
 
 	if rs.session.syncTest && rs.session.netTime == 0 {
 		if rs.session.config.DesyncTestAI {
-			buffer = rs.session.testAIInput(0)
+			buffer = getAIInputs(0)
 			ggpoerr = rs.session.backend.AddLocalInput(ggpo.PlayerHandle(0), buffer, len(buffer))
-			buffer = rs.session.testAIInput(1)
+			buffer = getAIInputs(1)
 			ggpoerr = rs.session.backend.AddLocalInput(ggpo.PlayerHandle(1), buffer, len(buffer))
 		} else {
 			buffer = rs.getInputs(0)
@@ -238,14 +194,23 @@ func (rs *RollbackSystem) runFrame() bool {
 			}
 
 			// Commit this frame to GGPO even if this frame exits gameplay.
-			keepRunning := rs.simulateFrame()
+			keepRunning := rs.simulateFrame(s)
 
-			defer rs.session.reportAdvancePanic()
+			defer func() {
+				if re := recover(); re != nil {
+					if rs.session.config.DesyncTest {
+						rs.session.log.updateStateLogs()
+						rs.session.log.saveStateLogs()
+						panic("RaiseDesyncError")
+					}
+				}
+			}()
+
 			err := rs.session.backend.AdvanceFrame(rs.session.LiveChecksum())
 			if err != nil {
 				panic(err)
 			}
-			if sys.esc || !keepRunning {
+			if s.esc || !keepRunning {
 				return false
 			}
 		}
@@ -256,48 +221,77 @@ func (rs *RollbackSystem) runFrame() bool {
 
 // Contains the logic for a single frame of the game
 // Called by both runFrame for speculative execution, and AdvanceFrame for confirmed execution
-func (rs *RollbackSystem) simulateFrame() bool {
-	// frameCounter is saved state, so replayed frames must advance it too.
-	defer func() { sys.frameCounter++ }()
-	sys.frameStepFlag = false
+func (rs *RollbackSystem) simulateFrame(s *System) bool {
+	s.frameStepFlag = false
 
-	// Above 60 FPS game speed, one input can need more than one game tick.
-	for {
-		// If next round
-		if !sys.runNextRound() {
-			return false
-		}
-
-		// Update game state
-		sys.action()
-
-		// Update motif state
-		sys.uiAction()
-
-		frameDone := sys.addFrameTime(sys.turbo)
-
-		// Break if finished
-		if sys.fightLoopEnd && !sys.postMatchFlg {
-			return false
-		}
-
-		// If end match selected from menu/end of attract mode match/etc
-		if sys.endMatch {
-			sys.esc = true
-			return false
-		} else if sys.esc {
-			sys.endMatch = sys.netConnection != nil
-			return false
-		}
-
-		if frameDone {
-			return true
-		}
+	// If next round
+	if !sys.runNextRound() {
+		return false
 	}
+
+	// Update game state
+	s.action()
+
+	// if rs.handleFlags(s) {
+	//	return true
+	// }
+
+	if !rs.updateEvents(s) {
+		return false
+	}
+
+	// Break if finished
+	if s.fightLoopEnd && !s.postMatchFlg {
+		return false
+	}
+
+	// Update system; break if update returns false (game ended)
+	//if !s.update() {
+	//	return false
+	//}
+
+	// If end match selected from menu/end of attract mode match/etc
+	if s.endMatch {
+		s.esc = true
+		return false
+	} else if s.esc {
+		s.endMatch = s.netConnection != nil
+		return false
+	}
+	return true
 }
 
-func (rs *RollbackSession) testAIInput(player int) []byte {
-	return append(encodeInputs(InputBits(rs.testAIButtons(player))), make([]byte, 6)...)
+func (rs *RollbackSystem) updateEvents(s *System) bool {
+	if !s.addFrameTime(s.turbo) {
+		if !s.eventUpdate() {
+			return false
+		}
+		return false
+	}
+	return true
+}
+
+func getAIInputs(player int) []byte {
+	var ib InputBits
+	ib.SetInputAI(player)
+	return writeI32(int32(ib))
+}
+
+func (ib *InputBits) SetInputAI(in int) {
+	*ib = InputBits(Btoi(sys.aiInput[in].U()) |
+		Btoi(sys.aiInput[in].D())<<1 |
+		Btoi(sys.aiInput[in].L())<<2 |
+		Btoi(sys.aiInput[in].R())<<3 |
+		Btoi(sys.aiInput[in].a())<<4 |
+		Btoi(sys.aiInput[in].b())<<5 |
+		Btoi(sys.aiInput[in].c())<<6 |
+		Btoi(sys.aiInput[in].x())<<7 |
+		Btoi(sys.aiInput[in].y())<<8 |
+		Btoi(sys.aiInput[in].z())<<9 |
+		Btoi(sys.aiInput[in].s())<<10 |
+		Btoi(sys.aiInput[in].d())<<11 |
+		Btoi(sys.aiInput[in].w())<<12 |
+		Btoi(sys.aiInput[in].m())<<13)
 }
 
 func readI16(b []byte) int16 {
@@ -390,11 +384,10 @@ func (rs *RollbackSystem) anyButton() bool {
 	return false
 }
 
-// Logs are sized for the worst case scenario, where every frame of the buffer carries a max rollback
 type RollbackLogger struct {
 	filename   string
 	currentLog strings.Builder
-	logs       [(MaxSaveStates + 2) * (MaxSaveStates + 1)]string
+	logs       [(MaxSaveStates * 2) + 3]string
 }
 
 func NewRollbackLogger(timestamp string) RollbackLogger {
@@ -416,47 +409,6 @@ func (g *RollbackLogger) logState(action string, stateIdx int, state *GameState)
 	fmt.Fprintf(&g.currentLog, "%s\n", state.String())
 }
 
-func (g *RollbackLogger) logRoundSkipCheck(fadeoutStart int32, anyButton, roundnotskip, skipEligible, matchEndDialogue bool) {
-	if sys.rollback.session == nil || !sys.rollback.session.config.StateLogsEnabled {
-		return
-	}
-	var inputs [2]InputBits
-	copy(inputs[:], sys.rollback.ggpoInputs)
-	fadeoutActive := false
-	fadeoutRemain := int32(0)
-	if sys.fightScreen.round != nil && sys.fightScreen.round.fadeOut != nil {
-		fadeoutActive = sys.fightScreen.round.fadeOut.isActive()
-		fadeoutRemain = sys.fightScreen.round.fadeOut.timeRemaining
-	}
-	fmt.Fprintf(&g.currentLog,
-		"RoundSkipCheck MatchTime:%d InRollback:%t RoundState:%d Inputs:[%d/0x%04x %d/0x%04x] "+
-			"Intro:%d WinPoseTime:%d WinWaitTime:%d WinSkipped:%t AnyButton:%t "+
-			"RoundNotSkip:%t RoundNotOver:%t MatchEndDialogue:%t FadeoutStart:%d "+
-			"FadeOutActive:%t FadeOutRemaining:%d SkipEligible:%t\n",
-		sys.matchTime, sys.inRollback(), sys.roundState(),
-		int16(inputs[0]), uint16(inputs[0]), int16(inputs[1]), uint16(inputs[1]),
-		sys.intro, sys.winposetime, sys.winwaittime, sys.winskipped, anyButton,
-		roundnotskip, sys.gsf(GSF_roundnotover), matchEndDialogue, fadeoutStart,
-		fadeoutActive, fadeoutRemain, skipEligible)
-}
-
-func (g *RollbackLogger) logRoundAdvanceCheck(roundOver, tickFrame, motifEndActive, fightLoopEnd, holdPostMatch, canAdvance bool) {
-	if sys.rollback.session == nil || !sys.rollback.session.config.StateLogsEnabled {
-		return
-	}
-	fmt.Fprintf(&g.currentLog,
-		"RoundAdvanceCheck MatchTime:%d InRollback:%t RoundState:%d Intro:%d "+
-			"RoundOver:%t TickFrame:%t MotifEndActive:%t FightLoopEnd:%t "+
-			"HoldPostMatch:%t CanAdvance:%t "+
-			"TickCount:%d OldTickCount:%d TickCountF:%v NextAddTime:%v "+
-			"FrameStep:%t Paused:%t RoundFreeze:%t DialogueActive:%t\n",
-		sys.matchTime, sys.inRollback(), sys.roundState(), sys.intro,
-		roundOver, tickFrame, motifEndActive, fightLoopEnd, holdPostMatch, canAdvance,
-		sys.tickCount, sys.oldTickCount, sys.tickCountF, sys.nextAddTime,
-		sys.frameStepFlag, sys.paused, sys.gsf(GSF_roundfreeze),
-		sys.motif.di.active)
-}
-
 func (g *RollbackLogger) Write(p []byte) (n int, err error) {
 	g.currentLog.WriteString(string(p))
 	return len(p), nil
@@ -473,9 +425,8 @@ func (g *RollbackLogger) updateStateLogs() {
 }
 
 func (g *RollbackLogger) saveStateLogs() {
-	// Header indicating the number of entries captured
-	// Each save and each load writes one, so this is not quite a frame count
-	fullLog := fmt.Sprintf("Writing save state data from the last %d entries.\n\n", len(g.logs))
+	// Header indicating the number of frames captured
+	fullLog := fmt.Sprintf("Writing save state data from the last %d frames.\n\n", len(g.logs))
 	// Collect all the logs in the buffer
 	for i := range g.logs {
 		fullLog += g.logs[i]
@@ -510,8 +461,6 @@ type RollbackSession struct {
 	inputs              map[int][MaxPlayerNo]InputBits
 	analogInputs        map[int][MaxPlayerNo][6]int8
 	config              RollbackProperties
-	testAI              [2]AiInput
-	testRandom          *rand.Rand
 	log                 RollbackLogger
 	timestamp           string
 	netTime             int32
@@ -676,23 +625,30 @@ func (r *RollbackSession) SaveGameState(stateIdx int) int {
 	sys.savePool.curStateID = stateIdx
 	sys.rollbackStateID = stateIdx
 	oldest := (stateIdx + 1) % (MaxSaveStates + 2)
-	// These slots are no longer restorable; drop their snapshots before freeing pooled data.
-	delete(r.saveStates, oldest)
-	delete(r.saveStates, stateIdx)
+	if _, ok := sys.arenaSaveMap[oldest]; ok {
+		sys.arenaSaveMap[oldest].Free()
+		sys.arenaSaveMap[oldest] = nil
+		delete(sys.arenaSaveMap, oldest)
+	}
 	sys.savePool.Free(oldest)
+	if _, ok := sys.arenaSaveMap[stateIdx]; ok {
+		sys.arenaSaveMap[stateIdx].Free()
+		sys.arenaSaveMap[stateIdx] = nil
+		delete(sys.arenaSaveMap, stateIdx)
+	}
 	sys.savePool.Free(stateIdx)
 
 	r.saveStates[stateIdx] = sys.statePool.gameStatePool.Get().(*GameState)
 	r.saveStates[stateIdx].SaveState(stateIdx)
 
 	if r.config.DesyncTest {
-		if r.config.StateLogsEnabled {
+		if r.config.LogsEnabled {
 			r.log.logState("Saving", stateIdx, r.saveStates[stateIdx])
 			r.log.updateStateLogs()
 		}
 		return r.saveStates[stateIdx].Checksum()
 	} else {
-		if r.config.StateLogsEnabled {
+		if r.config.LogsEnabled {
 			r.log.logState("Saving", stateIdx, r.saveStates[stateIdx])
 			r.log.updateStateLogs()
 		}
@@ -700,19 +656,33 @@ func (r *RollbackSession) SaveGameState(stateIdx int) int {
 	}
 }
 
+var lastLoadedFrame int = -1
+
 func (r *RollbackSession) LoadGameState(stateIdx int) {
 	sys.loadPool.curStateID = stateIdx
+	if _, ok := sys.arenaLoadMap[stateIdx]; ok {
+		sys.arenaLoadMap[stateIdx].Free()
+		sys.arenaLoadMap[stateIdx] = nil
+		delete(sys.arenaLoadMap, stateIdx)
+	}
+	for sid := range sys.arenaLoadMap {
+		if sid != lastLoadedFrame {
+			sys.arenaLoadMap[sid].Free()
+			sys.arenaLoadMap[sid] = nil
+			delete(sys.arenaLoadMap, sid)
+		}
+	}
 	sys.loadPool.Free(stateIdx)
 
 	r.saveStates[stateIdx].LoadState(stateIdx)
 
-	if r.config.DesyncTest && r.config.StateLogsEnabled {
+	if r.config.DesyncTest && r.config.LogsEnabled {
 		r.log.logState("Loading", stateIdx, r.saveStates[stateIdx])
 	}
 
-	// Drop the entry alongside the Put, or a later Get can hand out a GameState this map still points at
 	sys.statePool.gameStatePool.Put(r.saveStates[stateIdx])
-	delete(r.saveStates, stateIdx)
+
+	lastLoadedFrame = stateIdx
 }
 
 // Called when the GGPO backend needs the game to simulate a single frame
@@ -739,8 +709,17 @@ func (r *RollbackSession) AdvanceFrame(flags int) {
 			r.netTime++
 		}
 		// As in runFrame(): commit rollback re-simulated frames to GGPO even if this frame exits gameplay.
-		_ = sys.rollback.simulateFrame()
-		defer r.reportAdvancePanic()
+		_ = sys.rollback.simulateFrame(&sys)
+		defer func() {
+			if re := recover(); re != nil {
+				if r.config.DesyncTest {
+					r.log.updateStateLogs()
+					r.log.saveStateLogs()
+					panic("RaiseDesyncError")
+				}
+			}
+		}()
+
 		// Notify GGPO that frame has advanced
 		err := r.backend.AdvanceFrame(r.LiveChecksum())
 		if err != nil {
@@ -764,7 +743,7 @@ func (r *RollbackSession) OnEvent(info *ggpo.Event) {
 		if sys.postMatchFlg {
 			return
 		}
-		if r.config.StateLogsEnabled {
+		if r.config.LogsEnabled {
 			r.log.saveStateLogs()
 		}
 		fmt.Println("EventCodeDisconnectedFromPeer")
@@ -777,7 +756,7 @@ func (r *RollbackSession) OnEvent(info *ggpo.Event) {
 		fmt.Printf("EventCodeTimeSync: FramesAhead %f TimeSyncPeriodInFrames: %d\n", info.FramesAhead, info.TimeSyncPeriodInFrames)
 		r.loopTimer.OnGGPOTimeSyncEvent(info.FramesAhead)
 	case ggpo.EventCodeDesync:
-		if r.config.StateLogsEnabled {
+		if r.config.LogsEnabled {
 			r.log.saveStateLogs()
 		}
 		fmt.Println("EventCodeDesync")
@@ -790,24 +769,6 @@ func (r *RollbackSession) OnEvent(info *ggpo.Event) {
 	case ggpo.EventCodeConnectionResumed:
 		fmt.Println("EventCodeconnectionInterrupted")
 	}
-}
-
-// Generate the offline test inputs without advancing the match's random state.
-func (rs *RollbackSession) testAIButtons(player int) uint16 {
-	if rs.testRandom == nil {
-		rs.testRandom = rand.New(rand.NewPCG(uint64(uint32(sys.randseed)), 1))
-	}
-	ai := &rs.testAI[player]
-	ai.update(float32(sys.cfg.Options.Difficulty), func(min, max int32) int32 {
-		return min + rs.testRandom.Int32N(max-min+1)
-	})
-	var buttons uint16
-	for i, down := range ai.Buttons() {
-		if down {
-			buttons |= 1 << uint(i)
-		}
-	}
-	return buttons
 }
 
 func NewRollbackSession(config RollbackProperties) RollbackSession {
@@ -831,26 +792,11 @@ func encodeInputs(inputs InputBits) []byte {
 	return writeI16(int16(inputs))
 }
 
-// Keep the original GGPO error after saving any requested state logs.
-func (rs *RollbackSession) reportAdvancePanic() {
-	if failure := recover(); failure != nil {
-		if rs.config.DesyncTest {
-			rs.log.updateStateLogs()
-			rs.log.saveStateLogs()
-		}
-		panic(failure)
-	}
-}
-
 func (rs *RollbackSession) LiveChecksum() uint32 {
 	// System variables. Check always
 	buf := writeI32(sys.randseed)
 	buf = append(buf, writeI32(sys.matchTime)...)
 	buf = append(buf, writeI32(sys.curRoundTime)...)
-	for i := range sys.scorePoints {
-		buf = binary.BigEndian.AppendUint32(buf, math.Float32bits(sys.scorePoints[i]))
-		buf = binary.BigEndian.AppendUint32(buf, uint32(sys.comboCount[i]))
-	}
 
 	// Round start checks. Ensure both players have the same selection
 	if sys.roundState() == 1 {
@@ -914,15 +860,8 @@ func (rs *RollbackSession) AnyButton() bool {
 	return false
 }
 
-// Both games on one PC can start in the same second, so name the logs after the player too.
-func (rs *RollbackSession) setLogPlayer(player int) {
-	rs.timestamp = fmt.Sprintf("%s_P%d", rs.timestamp, player)
-	rs.log = NewRollbackLogger(rs.timestamp)
-}
-
-func (rs *RollbackSession) InitP1(numPlayers int, localPort int, remotePort int, remoteIp string) error {
-	rs.setLogPlayer(1)
-	if rs.config.GgpoLogsEnabled {
+func (rs *RollbackSession) InitP1(numPlayers int, localPort int, remotePort int, remoteIp string) {
+	if rs.config.LogsEnabled {
 		logFileName := fmt.Sprintf("save/logs/Rollback-%s.log", rs.timestamp)
 		f, err := os.OpenFile(logFileName, os.O_CREATE|os.O_RDWR, 0666)
 		if err != nil {
@@ -945,9 +884,7 @@ func (rs *RollbackSession) InitP1(numPlayers int, localPort int, remotePort int,
 	peer := ggpo.NewPeer(rs, localPort, numPlayers, inputSize)
 	rs.backend = &peer
 
-	if err := peer.InitializeConnection(); err != nil {
-		return err
-	}
+	peer.InitializeConnection()
 
 	var handle ggpo.PlayerHandle
 	result := peer.AddPlayer(&player, &handle)
@@ -970,12 +907,10 @@ func (rs *RollbackSession) InitP1(numPlayers int, localPort int, remotePort int,
 	peer.SetFrameDelay(handle, rs.config.FrameDelay)
 
 	peer.Start()
-	return nil
 }
 
-func (rs *RollbackSession) InitP2(numPlayers int, localPort int, remotePort int, remoteIp string) error {
-	rs.setLogPlayer(2)
-	if rs.config.GgpoLogsEnabled {
+func (rs *RollbackSession) InitP2(numPlayers int, localPort int, remotePort int, remoteIp string) {
+	if rs.config.LogsEnabled {
 		logFileName := fmt.Sprintf("save/logs/Rollback-%s.log", rs.timestamp)
 		f, err := os.OpenFile(logFileName, os.O_CREATE|os.O_RDWR, 0666)
 		if err != nil {
@@ -998,9 +933,7 @@ func (rs *RollbackSession) InitP2(numPlayers int, localPort int, remotePort int,
 	peer := ggpo.NewPeer(rs, localPort, numPlayers, inputSize)
 	rs.backend = &peer
 
-	if err := peer.InitializeConnection(); err != nil {
-		return err
-	}
+	peer.InitializeConnection()
 
 	var handle ggpo.PlayerHandle
 	result := peer.AddPlayer(&player, &handle)
@@ -1023,12 +956,11 @@ func (rs *RollbackSession) InitP2(numPlayers int, localPort int, remotePort int,
 	peer.SetFrameDelay(handle2, rs.config.FrameDelay)
 
 	peer.Start()
-	return nil
 }
 
 func (rs *RollbackSession) InitSyncTest(numPlayers int) {
 	rs.syncTest = true
-	if rs.config.GgpoLogsEnabled {
+	if rs.config.LogsEnabled {
 		logFileName := fmt.Sprintf("save/logs/Rollback-Desync-Test-%s.log", rs.timestamp)
 		f, err := os.OpenFile(logFileName, os.O_CREATE|os.O_RDWR, 0666)
 		if err != nil {

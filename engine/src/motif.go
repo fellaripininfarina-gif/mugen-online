@@ -40,15 +40,12 @@ type PalFxProperties struct {
 	Time        int32    `ini:"time" default:"-1"`
 	Color       float32  `ini:"color" default:"256"`
 	Hue         float32  `ini:"hue"`
-	Scroll      float32  `ini:"scroll"`
 	Add         [3]int32 `ini:"add"`
 	Mul         [3]int32 `ini:"mul" default:"256,256,256"`
 	SinAdd      [4]int32 `ini:"sinadd"`
 	SinMul      [4]int32 `ini:"sinmul"`
 	SinColor    [2]int32 `ini:"sincolor"`
 	SinHue      [2]int32 `ini:"sinhue"`
-	SinScroll   [2]int32 `ini:"sinscroll"`
-	Waveform    string   `ini:"waveform"`
 	InvertAll   bool     `ini:"invertall"`
 	InvertBlend int32    `ini:"invertblend"`
 	PalFxData   *PalFX
@@ -116,14 +113,12 @@ type AnimationProperties struct {
 	Offset      [2]float32 `ini:"offset"`
 	Facing      int32      `ini:"facing" default:"1"`
 	Scale       [2]float32 `ini:"scale" default:"1,1"`
-	Trans       string     `ini:"trans" default:"default"`
-	Alpha       []int32    `ini:"alpha"`
 	Xshear      float32    `ini:"xshear"`
 	Angle       float32    `ini:"angle"`
 	XAngle      float32    `ini:"xangle"`
 	YAngle      float32    `ini:"yangle"`
 	Projection  string     `ini:"projection" default:"orthographic"`
-	Focallength float32    `ini:"focallength"`
+	Focallength float32    `ini:"focallength" default:"2048"`
 	Layerno     int16      `ini:"layerno"`
 	Window      [4]int32   `ini:"window"`
 	Localcoord  [2]int32   `ini:"localcoord"`
@@ -142,40 +137,18 @@ type AnimationTextProperties struct {
 	TextSpriteData *TextSprite
 }
 
-type AnimationCharProperties struct {
-	Anim        []int32    `ini:"anim" default:"-1"`  // list, spr is the fallback
-	Spr         []int32    `ini:"spr" default:"-1,0"` // list of group, index pairs
-	Offset      [2]float32 `ini:"offset"`
-	Facing      int32      `ini:"facing" default:"1"`
-	Scale       [2]float32 `ini:"scale" default:"1,1"`
-	Trans       string     `ini:"trans" default:"default"`
-	Alpha       []int32    `ini:"alpha"`
-	Xshear      float32    `ini:"xshear"`
-	Angle       float32    `ini:"angle"`
-	XAngle      float32    `ini:"xangle"`
-	YAngle      float32    `ini:"yangle"`
-	Projection  string     `ini:"projection" default:"orthographic"`
-	Focallength float32    `ini:"focallength"`
-	Layerno     int16      `ini:"layerno"`
-	Window      [4]int32   `ini:"window"`
-	Localcoord  [2]int32   `ini:"localcoord"`
-	AnimData    *Anim
-}
-
 type AnimationCharPreloadProperties struct {
-	Anim        []int32    `ini:"anim" default:"-1" preload:"char"`  // list, spr is the fallback
-	Spr         []int32    `ini:"spr" default:"-1,0" preload:"char"` // list of group, index pairs
+	Anim        int32      `ini:"anim" default:"-1" preload:"char"`
+	Spr         [2]int32   `ini:"spr" default:"-1,0" preload:"char"`
 	Offset      [2]float32 `ini:"offset"`
 	Facing      int32      `ini:"facing" default:"1"`
 	Scale       [2]float32 `ini:"scale" default:"1,1"`
-	Trans       string     `ini:"trans" default:"default"`
-	Alpha       []int32    `ini:"alpha"`
 	Xshear      float32    `ini:"xshear"`
 	Angle       float32    `ini:"angle"`
 	XAngle      float32    `ini:"xangle"`
 	YAngle      float32    `ini:"yangle"`
 	Projection  string     `ini:"projection" default:"orthographic"`
-	Focallength float32    `ini:"focallength"`
+	Focallength float32    `ini:"focallength" default:"2048"`
 	Layerno     int16      `ini:"layerno"`
 	Window      [4]int32   `ini:"window"`
 	Localcoord  [2]int32   `ini:"localcoord"`
@@ -185,19 +158,17 @@ type AnimationCharPreloadProperties struct {
 }
 
 type AnimationStagePreloadProperties struct {
-	Anim        []int32    `ini:"anim" default:"-1" preload:"stage"`  // list, spr is the fallback
-	Spr         []int32    `ini:"spr" default:"-1,0" preload:"stage"` // list of group, index pairs
+	Anim        int32      `ini:"anim" default:"-1" preload:"stage"`
+	Spr         [2]int32   `ini:"spr" default:"-1,0" preload:"stage"`
 	Offset      [2]float32 `ini:"offset"`
 	Facing      int32      `ini:"facing" default:"1"`
 	Scale       [2]float32 `ini:"scale" default:"1,1"`
-	Trans       string     `ini:"trans" default:"default"`
-	Alpha       []int32    `ini:"alpha"`
 	Xshear      float32    `ini:"xshear"`
 	Angle       float32    `ini:"angle"`
 	XAngle      float32    `ini:"xangle"`
 	YAngle      float32    `ini:"yangle"`
 	Projection  string     `ini:"projection" default:"orthographic"`
-	Focallength float32    `ini:"focallength"`
+	Focallength float32    `ini:"focallength" default:"2048"`
 	Layerno     int16      `ini:"layerno"`
 	Window      [4]int32   `ini:"window"`
 	Localcoord  [2]int32   `ini:"localcoord"`
@@ -208,14 +179,12 @@ type TextProperties struct {
 	Font           [8]int32   `ini:"font" default:"-1,0,0,255,255,255,255,-1"`
 	Offset         [2]float32 `ini:"offset"`
 	Scale          [2]float32 `ini:"scale" default:"1,1"`
-	Trans          string     `ini:"trans" default:"default"`
-	Alpha          []int32    `ini:"alpha"`
 	Xshear         float32    `ini:"xshear"`
 	Angle          float32    `ini:"angle"`
 	XAngle         float32    `ini:"xangle"`
 	YAngle         float32    `ini:"yangle"`
 	Projection     string     `ini:"projection" default:"orthographic"`
-	Focallength    float32    `ini:"focallength"`
+	Focallength    float32    `ini:"focallength" default:"2048"`
 	Text           string     `ini:"text"`
 	Layerno        int16      `ini:"layerno"`
 	Window         [4]int32   `ini:"window"`
@@ -227,14 +196,12 @@ type TextMapProperties struct {
 	Font           [8]int32          `ini:"font" default:"-1,0,0,255,255,255,255,-1"`
 	Offset         [2]float32        `ini:"offset"`
 	Scale          [2]float32        `ini:"scale" default:"1,1"`
-	Trans          string            `ini:"trans" default:"default"`
-	Alpha          []int32           `ini:"alpha"`
 	Xshear         float32           `ini:"xshear"`
 	Angle          float32           `ini:"angle"`
 	XAngle         float32           `ini:"xangle"`
 	YAngle         float32           `ini:"yangle"`
 	Projection     string            `ini:"projection" default:"orthographic"`
-	Focallength    float32           `ini:"focallength"`
+	Focallength    float32           `ini:"focallength" default:"2048"`
 	Text           map[string]string `ini:"text" keyfirst:"true"`
 	Layerno        int16             `ini:"layerno"`
 	Window         [4]int32          `ini:"window"`
@@ -245,7 +212,6 @@ type TextMapProperties struct {
 type BoxBgProperties struct {
 	Visible    bool     `ini:"visible"`
 	Col        [3]int32 `ini:"col"`
-	Trans      string   `ini:"trans" default:"default"`
 	Alpha      [2]int32 `ini:"alpha" default:"0,255"`
 	Layerno    int16    `ini:"layerno"`
 	Localcoord [2]int32 `ini:"localcoord"`
@@ -264,7 +230,6 @@ type BoxCursorProperties struct {
 	Visible    bool     `ini:"visible"`
 	Coords     [4]int32 `ini:"coords"`
 	Col        [3]int32 `ini:"col"`
-	Trans      string   `ini:"trans" default:"default"`
 	Layerno    int16    `ini:"layerno"`
 	Localcoord [2]int32 `ini:"localcoord"`
 	Pulse      [3]int32 `ini:"pulse"`
@@ -276,7 +241,6 @@ type BoxCursorProperties struct {
 
 type OverlayProperties struct {
 	Col        [3]int32 `ini:"col"`
-	Trans      string   `ini:"trans" default:"default"`
 	Alpha      [2]int32 `ini:"alpha" default:"0,255"`
 	Layerno    int16    `ini:"layerno"`
 	Window     [4]int32 `ini:"window"`
@@ -289,7 +253,6 @@ type BgDefProperties struct {
 	BGDef          *BGDef
 	Spr            string   `ini:"spr"`
 	BgClearColor   [3]int32 `ini:"bgclearcolor" default:"-1,0,0"`
-	BgClearTrans   string   `ini:"bgcleartrans" default:"default"`
 	BgClearAlpha   [2]int32 `ini:"bgclearalpha" default:"255,0"`
 	BgClearLayerno int16    `ini:"bgclearlayerno" default:"0"`
 	StartLayer     int32    `ini:"startlayer" default:"0"`
@@ -312,7 +275,7 @@ type GlyphProperties struct {
 }
 
 type MenuProperties struct {
-	Pos   [2]float32      `ini:"pos"`
+	Pos   [2]float32      `ini:"pos" default:"1000,900"`
 	Tween TweenProperties `ini:"tween"`
 	Item  struct {
 		TextProperties
@@ -340,7 +303,7 @@ type MenuProperties struct {
 		Delete struct { // only used by [Title Info], [Replay Info]
 			KeyCode string `ini:"keycode"`
 		} `ini:"delete"`
-		Rename struct { // only used by [Title Info], [Replay Info]
+		Rename struct { // only used by [Replay Info]
 			KeyCode string `ini:"keycode"`
 		} `ini:"rename"`
 	} `ini:"item"`
@@ -386,11 +349,8 @@ type MenuProperties struct {
 }
 
 type InfoBoxProperties struct {
-	Title TextProperties `ini:"title"`
-	Text  struct {
-		TextProperties
-		TextWrap string `ini:"textwrap" default:"w"`
-	} `ini:"text"`
+	Title   TextProperties    `ini:"title"`
+	Text    TextProperties    `ini:"text"`
 	Overlay OverlayProperties `ini:"overlay"`
 	KeyCode string            `ini:"keycode"`
 }
@@ -398,14 +358,14 @@ type InfoBoxProperties struct {
 type CellOverrideProperties struct {
 	Offset      [2]float32 `ini:"offset"`
 	Spacing     [2]float32 `ini:"spacing"`
-	Facing      int32      `ini:"facing"`
+	Facing      int32      `ini:"facing" default:"1"`
 	Skip        bool       `ini:"skip"`
 	Scale       [2]float32 `ini:"scale"`
 	XShear      float32    `ini:"xshear"`
 	Angle       float32    `ini:"angle"`
 	XAngle      float32    `ini:"xangle"`
 	YAngle      float32    `ini:"yangle"`
-	Projection  string     `ini:"projection"`
+	Projection  string     `ini:"projection" default:"orthographic"`
 	FocalLength float32    `ini:"focallength"`
 }
 
@@ -457,7 +417,6 @@ type FaceProperties struct {
 	} `ini:"done"`
 	Random   AnimationProperties `ini:"random"`  // only used by [Select Info]
 	Loading  AnimationProperties `ini:"loading"` // only used by [Select Info] and [VS Screen]
-	Slot     AnimationProperties `ini:"slot"`    // only used by [Select Info]
 	Velocity [2]float32          `ini:"velocity"`
 	MaxDist  [2]float32          `ini:"maxdist"`
 	Accel    [2]float32          `ini:"accel"`
@@ -485,9 +444,9 @@ type PlayerSelectProperties struct {
 			Text string `ini:"text"`
 		} `ini:"random"`
 	} `ini:"name"`
-	Slot struct {
+	Swap struct {
 		Snd [2]int32 `ini:"snd" default:"-1,0"`
-	} `ini:"slot"`
+	} `ini:"swap"`
 	Select struct {
 		Snd [2]int32 `ini:"snd" default:"-1,0"`
 	} `ini:"select"`
@@ -518,9 +477,6 @@ type PlayerSelectProperties struct {
 			Key []string `ini:"key"`
 			Snd [2]int32 `ini:"snd" default:"-1,0"`
 		} `ini:"done"`
-		Cancel struct {
-			Key []string `ini:"key"`
-		} `ini:"cancel"`
 		Next struct {
 			Key []string `ini:"key"`
 		} `ini:"next"`
@@ -562,10 +518,9 @@ type PlayerSelectProperties struct {
 			AnimationCharPreloadProperties `skipinit:"true"`
 			Snd                            [2]int32 `ini:"snd" default:"-1,0"`
 		} `ini:"preview"`
-		Preview2 AnimationCharPreloadProperties `ini:"preview2" skipinit:"true"`
-		Number   TextProperties                 `ini:"number"`
-		Text     TextProperties                 `ini:"text"`
-		Bg       AnimationProperties            `ini:"bg"`
+		Number TextProperties      `ini:"number"`
+		Text   TextProperties      `ini:"text"`
+		Bg     AnimationProperties `ini:"bg"`
 	} `ini:"palmenu"`
 }
 
@@ -640,8 +595,8 @@ type PlayerResultsProperties struct {
 type PlayerDialogueProperties struct {
 	Bg   AnimationProperties `ini:"bg"`
 	Face struct {
-		AnimationCharProperties
-		Active AnimationCharProperties `ini:"active"`
+		AnimationProperties
+		Active AnimationProperties `ini:"active"`
 	} `ini:"face" skipinit:"true"`
 	Name TextProperties `ini:"name"`
 	Text struct {
@@ -736,15 +691,6 @@ type SelectInfoProperties struct {
 			SwitchTime int32 `ini:"switchtime"`
 		} `ini:"random"`
 		MapCell map[string]*CellOverrideProperties `ini:"map:^[0-9*]+-[0-9*]+$" lua:""`
-		Slot    struct {
-			AnimationProperties
-			Next struct {
-				Key []string `ini:"key"`
-			} `ini:"next"`
-			Previous struct {
-				Key []string `ini:"key"`
-			} `ini:"previous"`
-		} `ini:"slot"`
 	} `ini:"cell"`
 	P1      PlayerSelectProperties `ini:"p1"`
 	P2      PlayerSelectProperties `ini:"p2"`
@@ -786,30 +732,12 @@ type SelectInfoProperties struct {
 		Move struct {
 			Snd [2]int32 `ini:"snd" default:"-1,0"`
 		} `ini:"move"`
-		Slot struct {
-			Snd [2]int32 `ini:"snd" default:"-1,0"`
-		} `ini:"slot"`
 		Portrait struct {
 			AnimationStagePreloadProperties `skipinit:"true"`
 			Bg                              AnimationProperties `ini:"bg"`
 			Random                          AnimationProperties `ini:"random"`
 			Loading                         AnimationProperties `ini:"loading"`
-			Slot                            AnimationProperties `ini:"slot"`
 		} `ini:"portrait"`
-		Previous struct {
-			Key []string `ini:"key"`
-		} `ini:"previous"`
-		Next struct {
-			Key []string `ini:"key"`
-		} `ini:"next"`
-		Skip struct {
-			Previous struct {
-				Key []string `ini:"key"`
-			} `ini:"previous"`
-			Next struct {
-				Key []string `ini:"key"`
-			} `ini:"next"`
-		} `ini:"skip"`
 	} `ini:"stage"`
 	Done struct {
 		Key []string `ini:"key"`
@@ -832,7 +760,6 @@ type SelectInfoProperties struct {
 	} `ini:"teammenu"`
 	Timer         TimerProperties `ini:"timer"`
 	PaletteSelect int32           `ini:"paletteselect"`
-	CoopQueue     bool            `ini:"coopqueue" default:"false"`
 }
 
 type VsScreenProperties struct {
@@ -900,8 +827,7 @@ type DemoModeProperties struct {
 	} `ini:"intro"`
 	DebugInfo bool `ini:"debuginfo"`
 	Select    struct {
-		Enabled bool   `ini:"enabled"`
-		Title   string `ini:"title"`
+		Enabled bool `ini:"enabled"`
 	} `ini:"select"`
 	VsScreen struct {
 		Enabled bool `ini:"enabled"`
@@ -1355,11 +1281,8 @@ type HiscoreInfoProperties struct {
 }
 
 type WarningInfoProperties struct {
-	Title TextProperties `ini:"title"`
-	Text  struct {
-		TextMapProperties
-		TextWrap string `ini:"textwrap" default:"w"`
-	} `ini:"text"`
+	Title   TextProperties    `ini:"title"`
+	Text    TextMapProperties `ini:"text"`
 	Overlay OverlayProperties `ini:"overlay"`
 	Cancel  struct {
 		Snd [2]int32 `ini:"snd" default:"-1,0"`
@@ -1446,70 +1369,90 @@ func hasUserKey(iniFile *ini.File, section, key string) bool {
 func preprocessINIContent(input string) string {
 	// go-ini rejects malformed empty quoted values like """, so collapse quote-only garbage to an empty string.
 	input = regexp.MustCompile(`(?m)^([ \t]*[^;\r\n\[\]=][^=\r\n]*=[ \t]*)"{3,}([ \t]*(?:;.*)?$)`).ReplaceAllString(input, `${1}""${2}`)
-	// Convert raw Infobox Text sections to regular localized InfoBox sections.
-	infoboxRegex := regexp.MustCompile(`(?is)\[\s*((?:[a-z]{2}\.)?)infobox\s+text\s*\][ \t]*(?:[;#][^\n]*)?\n(.*?)(\n\s*\[|$)`)
-	for {
-		match := infoboxRegex.FindStringSubmatchIndex(input)
-		if match == nil {
-			break
-		}
-		langPrefix := input[match[2]:match[3]]
-		processedText := strings.TrimSpace(input[match[4]:match[5]])
-		processedText = strings.ReplaceAll(processedText, "\n", `\n`)
-		processedText = strings.Replace(processedText, "%s", Version, 1)
-		processedText = strings.Replace(processedText, "%s", BuildTime, 1)
-		replacement := fmt.Sprintf("[%sInfoBox]\n\ttext.text = %s\n", langPrefix, processedText)
-		input = input[:match[0]] + replacement + input[match[6]:]
+	// Define a regex to find the [Infobox Text] section
+	infoboxRegex := regexp.MustCompile(`(?is)\[\s*infobox\s+text\s*\]\s*\n(.*?)(\n\s*\[|$)`)
+	// Extract the content of [Infobox Text]
+	matches := infoboxRegex.FindStringSubmatch(input)
+	if len(matches) < 3 {
+		// If the section is not found, return the original input
+		return input
 	}
-	return input
+	infoboxTextContent := matches[1]
+	// Process the extracted text
+	processedText := strings.TrimSpace(infoboxTextContent)
+	processedText = strings.ReplaceAll(processedText, "\n", `\n`)
+	// Resolve first two %s placeholders to Version and BuildTime
+	processedText = strings.Replace(processedText, "%s", Version, 1)
+	processedText = strings.Replace(processedText, "%s", BuildTime, 1)
+	// Create the new text.text line with an added newline at the end
+	newTextLine := fmt.Sprintf("\ttext.text = %s\n\n", processedText)
+	// Remove the [Infobox Text] section from the input
+	output := infoboxRegex.ReplaceAllString(input, "$2")
+	// Define a regex to find the [InfoBox] section header
+	infoBoxHeaderRegex := regexp.MustCompile(`(?im)(^\[(?i:infobox)\]\s*\n)`)
+	// Insert the new text.text line right after the [InfoBox] header.
+	if infoBoxHeaderRegex.MatchString(output) {
+		output = infoBoxHeaderRegex.ReplaceAllString(output, "${1}"+newTextLine)
+	} else {
+		if !strings.HasSuffix(output, "\n") {
+			output += "\n"
+		}
+		output += "[InfoBox]\n" + newTextLine
+	}
+	return output
 }
 
 // applyCustomDefaults injects custom defaults.
 func applyCustomDefaults(m *Motif, iniFile *ini.File) {
 	// Copy the first spacing value into the second one when only a single value is defined in system.def.
+	sec := "Select Info"
 	// Only act if the user actually set the key in their system.def
-	if s, err := iniFile.GetSection("Select Info"); err == nil && s != nil {
-		if k, err := s.GetKey("cell.spacing"); err == nil {
-			raw := strings.TrimSpace(k.Value())
-			// If user specified a single value (no comma/&), duplicate it into the second slot.
-			if raw != "" && !strings.Contains(raw, ",") && !strings.Contains(raw, "&") {
-				// At this point, the first component has already been parsed into the struct.
-				// Just mirror it to the second component.
-				m.SelectInfo.Cell.Spacing[1] = m.SelectInfo.Cell.Spacing[0]
-			}
-		}
+	s, err := iniFile.GetSection(sec)
+	if err != nil || s == nil {
+		return
+	}
+	k, err := s.GetKey("cell.spacing")
+	if err != nil {
+		return
+	}
+	raw := strings.TrimSpace(k.Value())
+	// If user specified a single value (no comma/&), duplicate it into the second slot.
+	if raw != "" && !strings.Contains(raw, ",") && !strings.Contains(raw, "&") {
+		// At this point, the first component has already been parsed into the struct.
+		// Just mirror it to the second component.
+		m.SelectInfo.Cell.Spacing[1] = m.SelectInfo.Cell.Spacing[0]
 	}
 
 	// Inject computed defaults based on system.def localcoord when specific keys in system.def are not defined.
 	w := int(m.Info.Localcoord[0])
 	h := int(m.Info.Localcoord[1])
-	sec := "Title Info"
+	sec = "Title Info"
 
-	// loading.offset
+	// loading.offset = (W - 1 - 10*H/320, H - 8)
 	if !hasUserKey(iniFile, sec, "loading.offset") {
 		x := w - 1 - (10*h)/320
-		y := h - 6
+		y := h - 8
 		_ = SetValue(m, "title_info.loading.offset", fmt.Sprintf("%d, %d", x, y))
 	}
 
-	// footer.title.offset
+	// footer.title.offset = (2*W/320, H)
 	if !hasUserKey(iniFile, sec, "footer.title.offset") {
 		x := (2 * w) / 320
-		y := h - 2
+		y := h
 		_ = SetValue(m, "title_info.footer.title.offset", fmt.Sprintf("%d, %d", x, y))
 	}
 
-	// footer.info.offset
+	// footer.info.offset = (W/2, H)
 	if !hasUserKey(iniFile, sec, "footer.info.offset") {
 		x := w / 2
-		y := h - 2
+		y := h
 		_ = SetValue(m, "title_info.footer.info.offset", fmt.Sprintf("%d, %d", x, y))
 	}
 
-	// footer.version.offset
+	// footer.version.offset = (W - 1 - 2*W/320, H)
 	if !hasUserKey(iniFile, sec, "footer.version.offset") {
 		x := w - 1 - (2*w)/320
-		y := h - 2
+		y := h
 		_ = SetValue(m, "title_info.footer.version.offset", fmt.Sprintf("%d, %d", x, y))
 	}
 
@@ -1518,19 +1461,20 @@ func applyCustomDefaults(m *Motif, iniFile *ini.File) {
 		_ = SetValue(m, "title_info.footer.version.text", fmt.Sprintf("%s - %s", Version, BuildTime))
 	}
 
-	// footer.overlay.window
+	// footer.overlay.window = (0, H - 7, W, H)
 	if !hasUserKey(iniFile, sec, "footer.overlay.window") {
 		x1, y1, x2, y2 := 0, h-7, w, h
 		_ = SetValue(m, "title_info.footer.overlay.window", fmt.Sprintf("%d, %d, %d, %d", x1, y1, x2, y2))
 	}
 }
 
-// Reserves the [Files] font slots. Inline fonts with the same file and height reuse them.
-func reserveFontSlots(m *Motif) {
-	if m == nil || m.IniFile == nil {
+// reserveUserFontSlots marks user-specified [Files] font indices as taken so
+// resolveInlineFonts won't auto-assign inline fonts to those slots.
+func reserveUserFontSlots(m *Motif) {
+	if m == nil || m.UserIniFile == nil {
 		return
 	}
-	sec, err := m.IniFile.GetSection("Files")
+	sec, err := m.UserIniFile.GetSection("Files")
 	if err != nil || sec == nil {
 		return
 	}
@@ -1538,35 +1482,13 @@ func reserveFontSlots(m *Motif) {
 	for _, k := range sec.Keys() {
 		name := k.Name()
 		match := re.FindStringSubmatch(name)
-		if len(match) != 2 {
-			continue
-		}
-		path := strings.Trim(strings.TrimSpace(k.Value()), `"`)
-		if path == "" {
-			continue
-		}
-		idx := int(Atoi(match[1]))
-		if _, exists := m.Fnt[idx]; !exists {
-			m.Fnt[idx] = nil // placeholder to block ensureFontIndex from using this slot
-		}
-		resolved := m.resolveFontFile(path)
-		height := int32(-1)
-		if hk, err := sec.GetKey(name + ".height"); err == nil && IsInt(strings.TrimSpace(hk.Value())) {
-			height = Atoi(strings.TrimSpace(hk.Value()))
-		}
-		if _, taken := m.fntIndexByKey[fontKey(resolved, height)]; !taken {
-			registerFontIndex(m.fntIndexByKey, resolved, height, idx)
+		if len(match) == 2 {
+			idx := int(Atoi(match[1]))
+			if _, exists := m.Fnt[idx]; !exists {
+				m.Fnt[idx] = nil // placeholder to block ensureFontIndex from using this slot
+			}
 		}
 	}
-}
-
-// Finds a font file the same way ensureFontIndex does.
-func (m *Motif) resolveFontFile(path string) string {
-	path = strings.Trim(strings.TrimSpace(path), `"`)
-	if resolved := SearchFile(path, []string{m.Def, "", "data/"}, "font/"); resolved != "" {
-		return resolved
-	}
-	return path
 }
 
 // returns a stable-sorted list of files named "+system.def" located anywhere under the given root (e.g. external/mods), including nested subdirs.
@@ -1903,7 +1825,7 @@ func loadMotif(def string) (*Motif, error) {
 	}
 
 	// Resolve inline fonts early, so TitleInfo.Loading can get a real font index.
-	reserveFontSlots(&m)
+	reserveUserFontSlots(&m)
 	resolveInlineFonts(m.IniFile, m.Def, m.Fnt, m.fntIndexByKey, m.SetValueUpdate)
 	syncFontsMap(&m.Files.Font, m.Fnt, m.fntIndexByKey)
 	sys.keepAlive()
@@ -1916,11 +1838,12 @@ func loadMotif(def string) (*Motif, error) {
 	m.loadFiles()
 	sys.keepAlive()
 
-	m.AnimTable = ReadAnimationTable(m.Def, m.Sff, &m.Sff.palList, motifText, true)
+	lines, i := SplitAndTrim(motifText, "\n"), 0
+	m.AnimTable = ReadAnimationTable(m.Def, m.Sff, &m.Sff.palList, lines, &i, true)
+	i = 0
 
 	m.overrideParams()
 	m.fixLocalcoordOverrides()
-	m.inheritCursorCellOverrides()
 	m.applyGlyphDefaultsFromMovelist()
 	m.populateDataPointers()
 	m.applyPostParsePosAdjustments()
@@ -2093,6 +2016,11 @@ func (m *Motif) mergeWithInheritance(specs []InheritSpec) {
 	defs := m.DefaultOnlyIni
 	merged := m.IniFile
 
+	isPreviewAnim := func(dstKey string) bool {
+		l := strings.ToLower(dstKey)
+		return strings.HasSuffix(l, ".palmenu.preview.anim")
+	}
+
 	get := func(f *ini.File, sec, key string) (string, bool) {
 		if f == nil {
 			return "", false
@@ -2115,25 +2043,6 @@ func (m *Motif) mergeWithInheritance(specs []InheritSpec) {
 	shouldSkip := func(fullKeyLower string) bool {
 		// Avoid inheriting dotted item/valuename lists which are consumed elsewhere.
 		return strings.Contains(fullKeyLower, ".itemname.") || strings.Contains(fullKeyLower, ".valuename.")
-	}
-
-	shouldSkipAnimSpr := func(dstPrefix, suf string) bool {
-		// Avoid inheriting anim/spr for parameters that represent optional independent elements.
-		if !strings.EqualFold(suf, "anim") && !strings.EqualFold(suf, "spr") {
-			return false
-		}
-
-		lowerPrefix := strings.ToLower(dstPrefix)
-		// Loading variants use screenpack sprites, so skip char/stage anim and spr.
-		if strings.HasSuffix(lowerPrefix, ".loading.") {
-			return true
-		}
-		for _, prefix := range []string{".face.random.", ".face2.random.", ".face.slot.", ".face2.slot.", ".palmenu.preview.", ".palmenu.preview2."} {
-			if strings.Contains(lowerPrefix, prefix) {
-				return true
-			}
-		}
-		return false
 	}
 
 	// Ensure a section exists in the user ini when we need to mirror
@@ -2196,9 +2105,6 @@ func (m *Motif) mergeWithInheritance(specs []InheritSpec) {
 		for suf := range suffixes {
 			dstKey := sp.DstPrefix + suf
 			srcKey := sp.SrcPrefix + suf
-			if shouldSkipAnimSpr(sp.DstPrefix, suf) {
-				continue
-			}
 			lowerFull := strings.ToLower(dstKey)
 			if shouldSkip(lowerFull) {
 				continue
@@ -2215,43 +2121,53 @@ func (m *Motif) mergeWithInheritance(specs []InheritSpec) {
 				}
 			}
 
+			// palmenu.preview only inherits when palmenu.preview.anim is defined
+			if isPreviewAnim(dstKey) {
+				if v, ok := get(user, sp.DstSec, dstKey); ok {
+					tv := strings.TrimSpace(v)
+					if !IsInt(tv) || Atoi(tv) < 0 {
+						continue
+					}
+				} else {
+					continue
+				}
+			}
+
 			var (
 				val string
 				src valueSource
 			)
 
 			// Priority: user dst > user src > default dst > default src
-			fromSec, fromKey := sp.DstSec, dstKey
-			if _, ok := get(user, sp.DstSec, dstKey); ok {
-				src = srcUserDst
-			} else if _, ok := get(user, sp.SrcSec, srcKey); ok {
-				fromSec, fromKey, src = sp.SrcSec, srcKey, srcUserSrc
-			} else if _, ok := get(defs, sp.DstSec, dstKey); ok {
-				src = srcDefDst
-			} else if _, ok := get(defs, sp.SrcSec, srcKey); ok {
-				fromSec, fromKey, src = sp.SrcSec, srcKey, srcDefSrc
+			if v, ok := get(user, sp.DstSec, dstKey); ok {
+				val, src = v, srcUserDst
+			} else if v, ok := get(user, sp.SrcSec, srcKey); ok {
+				val, src = v, srcUserSrc
+			} else if v, ok := get(defs, sp.DstSec, dstKey); ok {
+				val, src = v, srcDefDst
+			} else if v, ok := get(defs, sp.SrcSec, srcKey); ok {
+				val, src = v, srcDefSrc
 			} else {
 				continue
 			}
-			// Read the value from the merged INI: font file names are already resolved
-			// to font indices there, while the user and default INIs hold the raw names.
-			val, _ = get(merged, fromSec, fromKey)
 
 			// Write into the merged ini & struct.
 			secPath := strings.ReplaceAll(sp.DstSec, " ", "_")
 			query := strings.ToLower(secPath + "." + dstKey)
 			if err := m.SetValueUpdate(query, val); err != nil {
 				//fmt.Printf("Warning: inheritance set failed for %s = %q: %v\n", query, val, err)
-				continue
 			}
 
-			// Remember only values that were actually inherited into the destination.
+			// Remember only anim/spr values that were actually inherited into the destination.
 			// Direct destination values from system.def must keep warning on missing sprites.
-			switch src {
-			case srcUserSrc, srcDefSrc:
-				m.inheritedKeys[query] = true
-			default:
-				delete(m.inheritedKeys, query)
+			switch strings.ToLower(suf) {
+			case "anim", "spr":
+				switch src {
+				case srcUserSrc, srcDefSrc:
+					m.inheritedKeys[query] = true
+				default:
+					delete(m.inheritedKeys, query)
+				}
 			}
 
 			// If a value comes from the user INI (directly or via src), copy it into m.UserIniFile
@@ -2312,25 +2228,15 @@ func (m *Motif) overrideParams() {
 		{SrcSec: "Option Info", SrcPrefix: "menu.", DstSec: "Option Info", DstPrefix: "keymenu."},
 		// [Select Info]
 		{SrcSec: "Select Info", SrcPrefix: "p1.face.", DstSec: "Select Info", DstPrefix: "p1.face.done."},
-		{SrcSec: "Select Info", SrcPrefix: "p1.face.", DstSec: "Select Info", DstPrefix: "p1.face.random."},
-		{SrcSec: "Select Info", SrcPrefix: "p1.face.", DstSec: "Select Info", DstPrefix: "p1.face.slot."},
 		{SrcSec: "Select Info", SrcPrefix: "p1.face.", DstSec: "Select Info", DstPrefix: "p1.face.loading."},
 		{SrcSec: "Select Info", SrcPrefix: "p1.face2.", DstSec: "Select Info", DstPrefix: "p1.face2.done."},
-		{SrcSec: "Select Info", SrcPrefix: "p1.face2.", DstSec: "Select Info", DstPrefix: "p1.face2.random."},
-		{SrcSec: "Select Info", SrcPrefix: "p1.face2.", DstSec: "Select Info", DstPrefix: "p1.face2.slot."},
 		{SrcSec: "Select Info", SrcPrefix: "p1.face2.", DstSec: "Select Info", DstPrefix: "p1.face2.loading."},
 		{SrcSec: "Select Info", SrcPrefix: "p2.face.", DstSec: "Select Info", DstPrefix: "p2.face.done."},
-		{SrcSec: "Select Info", SrcPrefix: "p2.face.", DstSec: "Select Info", DstPrefix: "p2.face.random."},
-		{SrcSec: "Select Info", SrcPrefix: "p2.face.", DstSec: "Select Info", DstPrefix: "p2.face.slot."},
 		{SrcSec: "Select Info", SrcPrefix: "p2.face.", DstSec: "Select Info", DstPrefix: "p2.face.loading."},
 		{SrcSec: "Select Info", SrcPrefix: "p2.face2.", DstSec: "Select Info", DstPrefix: "p2.face2.done."},
-		{SrcSec: "Select Info", SrcPrefix: "p2.face2.", DstSec: "Select Info", DstPrefix: "p2.face2.random."},
-		{SrcSec: "Select Info", SrcPrefix: "p2.face2.", DstSec: "Select Info", DstPrefix: "p2.face2.slot."},
 		{SrcSec: "Select Info", SrcPrefix: "p2.face2.", DstSec: "Select Info", DstPrefix: "p2.face2.loading."},
 		{SrcSec: "Select Info", SrcPrefix: "p1.face.", DstSec: "Select Info", DstPrefix: "p1.palmenu.preview."},
 		{SrcSec: "Select Info", SrcPrefix: "p2.face.", DstSec: "Select Info", DstPrefix: "p2.palmenu.preview."},
-		{SrcSec: "Select Info", SrcPrefix: "p1.face2.", DstSec: "Select Info", DstPrefix: "p1.palmenu.preview2."},
-		{SrcSec: "Select Info", SrcPrefix: "p2.face2.", DstSec: "Select Info", DstPrefix: "p2.palmenu.preview2."},
 		{SrcSec: "Select Info", SrcPrefix: "p1.teammenu.item.", DstSec: "Select Info", DstPrefix: "p1.teammenu.item.active."},
 		{SrcSec: "Select Info", SrcPrefix: "p1.teammenu.item.", DstSec: "Select Info", DstPrefix: "p1.teammenu.item.active2."},
 		{SrcSec: "Select Info", SrcPrefix: "p2.teammenu.item.", DstSec: "Select Info", DstPrefix: "p2.teammenu.item.active."},
@@ -2414,76 +2320,6 @@ func (m *Motif) overrideParams() {
 	m.mergeWithInheritance(specs)
 }
 
-// Propagate p<n>.cursor.<state> parameters into their per cell "<col>-<row>" variants (wildcards included)
-func (m *Motif) inheritCursorCellOverrides() {
-	if m == nil || m.IniFile == nil {
-		return
-	}
-	sec, err := m.IniFile.GetSection("Select Info")
-	if err != nil || sec == nil {
-		return
-	}
-	re := regexp.MustCompile(`(?i)^(p[1-8]\.cursor\.(?:active|done|preview))\.([0-9*]+-[0-9*]+)\.(.+)$`)
-	variants := map[string]map[string]map[string]bool{}
-	for _, k := range sec.Keys() {
-		mt := re.FindStringSubmatch(k.Name())
-		if mt == nil {
-			continue
-		}
-		state, cell, param := strings.ToLower(mt[1]), strings.ToLower(mt[2]), strings.ToLower(mt[3])
-		if variants[state] == nil {
-			variants[state] = map[string]map[string]bool{}
-		}
-		if variants[state][cell] == nil {
-			variants[state][cell] = map[string]bool{}
-		}
-		variants[state][cell][param] = true
-	}
-	si := reflect.ValueOf(&m.SelectInfo).Elem()
-	for state, cells := range variants {
-		mapVal := si
-		for _, part := range strings.Split(state, ".") {
-			fieldVal, _, found := findFieldByINITag(mapVal, part)
-			if !found {
-				mapVal = reflect.Value{}
-				break
-			}
-			mapVal = fieldVal
-		}
-		if !mapVal.IsValid() || mapVal.Kind() != reflect.Map ||
-			mapVal.Type().Elem().Kind() != reflect.Ptr {
-			continue
-		}
-		def := mapVal.MapIndex(reflect.ValueOf("default"))
-		if !def.IsValid() || def.IsNil() {
-			continue
-		}
-		for _, key := range mapVal.MapKeys() {
-			params := cells[strings.ToLower(key.String())]
-			if params == nil {
-				continue
-			}
-			cur := mapVal.MapIndex(key)
-			if !cur.IsValid() || cur.IsNil() {
-				continue
-			}
-			merged := reflect.New(mapVal.Type().Elem().Elem())
-			merged.Elem().Set(def.Elem())
-			for param := range params {
-				if i := strings.Index(param, "."); i >= 0 {
-					param = param[:i]
-				}
-				dst, _, ok := findFieldByINITag(merged.Elem(), param)
-				src, _, found := findFieldByINITag(cur.Elem(), param)
-				if ok && found {
-					dst.Set(src)
-				}
-			}
-			mapVal.SetMapIndex(key, merged)
-		}
-	}
-}
-
 func (m *Motif) customPauseMenuSections() []string {
 	if m == nil || m.IniFile == nil {
 		return nil
@@ -2535,7 +2371,7 @@ func (m *Motif) loadBgDefProperties(bgDef *BgDefProperties, bgname, spr string) 
 		LoadFile(&bgDef.Spr, []string{bgDef.Spr, m.Def, "", "data/"}, "", func(filename string) error {
 			if filename != "" {
 				var err error
-				bgDef.Sff, err = loadSff(filename, SffTypeOther, true, false)
+				bgDef.Sff, err = loadSff(filename, false, true, false)
 				if err != nil {
 					LogMessage("Failed to load %v: %v", filename, err)
 				}
@@ -2563,13 +2399,13 @@ func (m *Motif) loadFiles() {
 	LoadFile(&m.Files.Spr, []string{m.Files.Spr}, "", func(filename string) error {
 		if filename != "" {
 			var err error
-			m.Sff, err = loadSff(filename, SffTypeOther, true, false)
+			m.Sff, err = loadSff(filename, false, true, false)
 			if err != nil {
 				LogMessage("Failed to load %v: %v", filename, err)
 			}
 		}
 		if m.Sff == nil {
-			m.Sff = newSff(SffTypeOther)
+			m.Sff = newSff()
 		}
 		return nil
 	})
@@ -2578,13 +2414,13 @@ func (m *Motif) loadFiles() {
 	LoadFile(&m.Files.Glyphs, []string{m.Files.Glyphs}, "", func(filename string) error {
 		if filename != "" {
 			var err error
-			m.GlyphsSff, err = loadSff(filename, SffTypeFont, true, false)
+			m.GlyphsSff, err = loadSff(filename, false, true, false)
 			if err != nil {
 				LogMessage("Failed to load %v: %v", filename, err)
 			}
 		}
 		if m.GlyphsSff == nil {
-			m.GlyphsSff = newSff(SffTypeFont)
+			m.GlyphsSff = newSff()
 		}
 		return nil
 	})
@@ -2674,8 +2510,6 @@ func (m *Motif) loadFiles() {
 		if m.Snd == nil {
 			m.Snd = newSnd()
 		}
-		// Holding a direction in a menu replays its sound faster than it ends.
-		m.Snd.restart = true
 		return nil
 	})
 	sys.keepAlive()
@@ -2828,10 +2662,6 @@ func (m *Motif) applyPostParsePosAdjustments() {
 		// Face.Random and Face2.Random
 		offsetAnims(ps.Face.Pos[0], ps.Face.Pos[1], ps.Face.Random.AnimData)
 		offsetAnims(ps.Face2.Pos[0], ps.Face2.Pos[1], ps.Face2.Random.AnimData)
-
-		// Face.Slot and Face2.Slot
-		offsetAnims(ps.Face.Pos[0], ps.Face.Pos[1], ps.Face.Slot.AnimData)
-		offsetAnims(ps.Face2.Pos[0], ps.Face2.Pos[1], ps.Face2.Slot.AnimData)
 	}
 
 	// Select Screen: Players
@@ -2845,7 +2675,7 @@ func (m *Motif) applyPostParsePosAdjustments() {
 	// Select Screen: Stage
 	{
 		st := &m.SelectInfo.Stage
-		offsetAnims(st.Pos[0], st.Pos[1], st.Portrait.Bg.AnimData, st.Portrait.Random.AnimData, st.Portrait.Slot.AnimData)
+		offsetAnims(st.Pos[0], st.Pos[1], st.Portrait.Bg.AnimData, st.Portrait.Random.AnimData)
 		offsetTexts(st.Pos[0], st.Pos[1], st.TextSpriteData, st.Active.TextSpriteData, st.Active2.TextSpriteData, st.Done.TextSpriteData)
 	}
 
@@ -2966,28 +2796,26 @@ func (m *Motif) drawLoading() {
 	ts.Reset()
 
 	sys.mainThreadTask <- func() {
-		if !sys.window.renderingPaused {
-			// End previous frame
-			gfx.EndFrame()
+		// End previous frame
+		gfx.EndFrame()
 
-			// Start a one-off frame
-			gfx.BeginFrame(true)
+		// Start a one-off frame
+		gfx.BeginFrame(true)
 
-			FillRect(sys.scrrect, 0x000000, [2]int32{255, 0}, nil)
+		FillRect(sys.scrrect, 0x000000, [2]int32{255, 0}, nil)
 
-			ts.Draw(ts.layerno)
+		ts.Draw(ts.layerno)
 
-			// Submit and present
-			gfx.EndFrame()
-			if strings.HasPrefix(gfx.GetName(), "OpenGL") {
-				sys.window.SwapBuffers()
-			} else {
-				gfx.Await()
-			}
-
-			// Prepare a fresh frame for whatever comes next (no clear)
-			gfx.BeginFrame(false)
+		// Submit and present
+		gfx.EndFrame()
+		if strings.HasPrefix(gfx.GetName(), "OpenGL") {
+			sys.window.SwapBuffers()
+		} else {
+			gfx.Await()
 		}
+
+		// Prepare a fresh frame for whatever comes next (no clear)
+		gfx.BeginFrame(false)
 	}
 	sys.runMainThreadTask()
 }
@@ -3011,7 +2839,7 @@ func (mo *Motif) processStateChange(c *Char, states []int32) bool {
 	if len(states) == 0 {
 		for _, ch := range sys.chars[c.playerNo] {
 			if ch != nil {
-				ch.setSCF(SCF_disabled, true)
+				ch.setSCF(SCF_disabled)
 			}
 		}
 		return true
@@ -3025,7 +2853,7 @@ func (mo *Motif) processStateChange(c *Char, states []int32) bool {
 			// If the player slot was previously disabled, re-enable its loaded chars.
 			for _, ch := range sys.chars[c.playerNo] {
 				if ch != nil && ch.scf(SCF_disabled) {
-					ch.setSCF(SCF_disabled, false)
+					ch.unsetSCF(SCF_disabled)
 				}
 			}
 			c.changeState(stateNo, -1, -1, "")
@@ -3132,14 +2960,6 @@ func (m *Motif) reset() {
 }
 
 func (m *Motif) step() {
-	if !m.me.active && (!sys.paused || sys.frameStepFlag) &&
-		!(sys.fightScreen.round.fadeOut.isActive() || sys.fightScreen.round.fadeIn.isActive()) {
-		if m.fadeOut.isActive() {
-			m.fadeOut.step()
-		} else if m.fadeIn.isActive() {
-			m.fadeIn.step()
-		}
-	}
 	if m.me.active {
 		m.me.step(m)
 	} else if sys.escExit() {
@@ -3181,16 +3001,49 @@ func (m *Motif) step() {
 
 // drawAspectBars renders black bars when the fight aspect and motif aspect differ.
 func (m *Motif) drawAspectBars() {
-	viewport, ok := sys.fightDrawClip()
-	if !ok {
+	if !sys.shouldPersistMotifAspect() {
 		return
 	}
-	screen := sys.scrrect
-	rects := [4][4]int32{
-		{screen[0], screen[1], viewport[0] - screen[0], screen[3]},
-		{viewport[0] + viewport[2], screen[1], screen[0] + screen[2] - viewport[0] - viewport[2], screen[3]},
-		{viewport[0], screen[1], viewport[2], viewport[1] - screen[1]},
-		{viewport[0], viewport[1] + viewport[3], viewport[2], screen[1] + screen[3] - viewport[1] - viewport[3]},
+	fightAspect := sys.getFightAspect()
+	motifAspect := sys.getMotifAspect()
+
+	if fightAspect <= 0 || motifAspect <= 0 || fightAspect == motifAspect {
+		return
+	}
+
+	sw := sys.scrrect[2]
+	sh := sys.scrrect[3]
+
+	// Collect up to two bar rectangles (pillarbox or letterbox).
+	var rects [][4]int32
+
+	if fightAspect < motifAspect {
+		// Fight view is narrower than the motif (e.g. 4:3 fight on 16:9 motif):
+		// add vertical bars on the left and right.
+		contentWidth := int32(float32(sh) * fightAspect)
+		if contentWidth > 0 && contentWidth < sw {
+			offsetX := (sw - contentWidth) / 2
+			leftBar := [4]int32{0, 0, offsetX, sh}
+			rightBarWidth := sw - (offsetX + contentWidth)
+			if rightBarWidth < 0 {
+				rightBarWidth = 0
+			}
+			rightBar := [4]int32{offsetX + contentWidth, 0, rightBarWidth, sh}
+			rects = append(rects, leftBar, rightBar)
+		}
+	} else if fightAspect > motifAspect {
+		// Fight view is wider than the motif: add horizontal bars top and bottom.
+		contentHeight := int32(float32(sw) / fightAspect)
+		if contentHeight > 0 && contentHeight < sh {
+			offsetY := (sh - contentHeight) / 2
+			topBar := [4]int32{0, 0, sw, offsetY}
+			bottomBarHeight := sh - (offsetY + contentHeight)
+			if bottomBarHeight < 0 {
+				bottomBarHeight = 0
+			}
+			bottomBar := [4]int32{0, offsetY + contentHeight, sw, bottomBarHeight}
+			rects = append(rects, topBar, bottomBar)
+		}
 	}
 
 	for _, r := range rects {
@@ -3215,16 +3068,14 @@ func (m *Motif) shouldScopeMotifAspect() bool {
 }
 
 func (m *Motif) draw(layerno int16) {
-	// Match effects use the fight viewport, even when motif overlays change aspect.
-	sys.matchStoryboards.draw(layerno)
 	if m.shouldScopeMotifAspect() {
 		prev := sys.captureAspectState()
 		sys.setGameSize(sys.scrrect[2], sys.scrrect[3])
 		defer sys.restoreAspectState(prev)
 	}
 	// Draw black bars if fight aspect and motif aspect differ.
-	if layerno == 1 && sys.shouldComposeFullResolution() &&
-		(!sys.middleOfMatch() || sys.motifOverlayActive()) {
+	if layerno == 1 && sys.shouldPersistMotifAspect() &&
+		(!sys.middleOfMatch() || m.me.active || m.di.active) {
 		m.drawAspectBars()
 	}
 	if m.ch.active {
@@ -3254,19 +3105,13 @@ func (m *Motif) draw(layerno int16) {
 	if m.me.active {
 		m.me.draw(m, layerno)
 	}
-}
-
-func (m *Motif) drawFade() {
-	sys.matchStoryboards.drawFade()
-	if m.shouldScopeMotifAspect() {
-		prev := sys.captureAspectState()
-		sys.setGameSize(sys.scrrect[2], sys.scrrect[3])
-		defer sys.restoreAspectState(prev)
-	}
-	if m.fadeOut.isActive() {
-		m.fadeOut.draw()
-	} else if m.fadeIn.isActive() {
-		m.fadeIn.draw()
+	// Screen fading
+	if layerno == 3 {
+		if m.fadeOut.isActive() {
+			m.fadeOut.draw()
+		} else if m.fadeIn.isActive() {
+			m.fadeIn.draw()
+		}
 	}
 }
 
@@ -3333,7 +3178,7 @@ func (m *Motif) act() {
 
 		// Dialogue
 		// Normal start: right before "Fight" in round 1, or at match end.
-		introStart := sys.roundNo == 1 && sys.intro == sys.fightScreen.round.ctrl_time
+		introStart := sys.round == 1 && sys.intro == sys.fightScreen.round.ctrl_time
 		matchEndStart := sys.shouldStartMatchEndDialogue()
 		normalStart := introStart || matchEndStart
 		// Forced start: ignore normal timing.
@@ -3431,28 +3276,21 @@ func (mo *Motif) sprintf(format string, args ...interface{}) string {
 	return fmt.Sprintf(fs, args...)
 }
 
-type MenuState int32
-
-const (
-	ME_OpeningOut MenuState = iota
-	ME_OpeningIn
-	ME_Open
-	ME_ClosingOut
-	ME_ClosingIn
-)
-
 type MotifMenu struct {
-	enabled     bool
-	active      bool
-	initialized bool
-	state       MenuState
-	reopenLock  bool
+	enabled        bool
+	active         bool
+	initialized    bool
+	counter        int32
+	endTimer       int32
+	closeRequested bool
+	reopenLock     bool
 }
 
 func (me *MotifMenu) reset(m *Motif) {
 	me.active = false
 	me.initialized = false
-	me.state = ME_OpeningOut
+	me.endTimer = -1
+	me.closeRequested = false
 	if err := sys.luaLState.DoString("menuReset()"); err != nil {
 		sys.luaLState.RaiseError("Error executing Lua code: %v\n", err.Error())
 	}
@@ -3465,20 +3303,19 @@ func (me *MotifMenu) menuOpenInputHeld(m *Motif) bool {
 		return true
 	}
 	// Also respect configured menu cancel/open bindings
-	if pm := me.pauseMenu(m); pm != nil && pm.Enabled {
-		return sys.uiRawInput(pm.Menu.Cancel.Key, -1)
+	if m != nil && m.PauseMenu != nil {
+		if pm := m.PauseMenu["pause_menu"]; pm != nil && pm.Enabled {
+			if sys.uiRawInput(pm.Menu.Cancel.Key, -1) {
+				return true
+			}
+		}
 	}
 	return false
 }
 
-func (me *MotifMenu) pauseMenu(m *Motif) *MenuInfoProperties {
+func (me *MotifMenu) pauseMenuBase(m *Motif) *MenuInfoProperties {
 	if m == nil || m.PauseMenu == nil {
 		return nil
-	}
-	if mode := strings.Join(strings.Fields(strings.ToLower(sys.gameMode)), "_"); mode != "" {
-		if pm := m.PauseMenu[mode+"_pause_menu"]; pm != nil {
-			return pm
-		}
 	}
 	if pm := m.PauseMenu["pause_menu"]; pm != nil {
 		return pm
@@ -3492,17 +3329,21 @@ func (me *MotifMenu) pauseMenu(m *Motif) *MenuInfoProperties {
 }
 
 func (me *MotifMenu) requestClose(m *Motif) {
-	if !me.active || me.state >= ME_ClosingOut {
+	if me.endTimer != -1 {
 		return
 	}
-	if pm := me.pauseMenu(m); pm != nil {
-		pm.FadeOut.FadeData.init(m.fadeOut, false)
+	me.closeRequested = true
+	if !m.di.active {
+		sys.leaveMotifAspect()
 	}
-	me.state = ME_ClosingOut
+	if pm := me.pauseMenuBase(m); pm != nil {
+		startFadeOut(pm.FadeOut.FadeData, m.fadeOut, false, m.fadePolicy)
+	}
+	me.endTimer = me.counter + m.fadeOut.timeRemaining
 }
 
 func (me *MotifMenu) init(m *Motif) {
-	pm := me.pauseMenu(m)
+	pm := me.pauseMenuBase(m)
 	if pm == nil || !pm.Enabled || !me.enabled {
 		me.initialized = true
 		return
@@ -3533,80 +3374,51 @@ func (me *MotifMenu) init(m *Motif) {
 		sys.endMatch = true
 		return
 	}
+	// If nothing requested opening, do nothing.
 	if !openPressed {
 		return
 	}
+	sys.enterMotifAspect()
 
-	// Freeze the match first, then fade it to black before initializing the menu.
-	sys.paused = true
-	pm.FadeOut.FadeData.init(m.fadeOut, false)
+	if err := sys.luaLState.DoString("menuInit()"); err != nil {
+		sys.luaLState.RaiseError("Error executing Lua code: %v\n", err.Error())
+	}
+
+	pm.FadeIn.FadeData.init(m.fadeIn, true)
+	me.counter = 0
 	me.active = true
 	me.initialized = true
-	me.state = ME_OpeningOut
+	me.closeRequested = false
+	me.endTimer = -1
 }
 
 func (me *MotifMenu) step(m *Motif) {
-	// Round state does not advance motif fades while the match is paused.
-	if m.fadeOut.isActive() {
-		m.fadeOut.step()
-	} else if m.fadeIn.isActive() {
-		m.fadeIn.step()
+	// Close only when requested by Lua (menuRun() returned false) or when ending the match.
+	if me.endTimer == -1 && (me.closeRequested || sys.endMatch) {
+		me.requestClose(m)
 	}
 
-	// Drive the fightscreen's fade when quitting since sys.action() is paused
-	// TODO: Maybe we should be using the motif's fadeout here. Would require no workarounds
-	if sys.endMatch && me.state == ME_ClosingOut {
-		sys.fightScreen.round.fadeOut.step()
-	}
-
-	pm := me.pauseMenu(m)
-	switch me.state {
-	case ME_OpeningOut:
-		if m.fadeOut.isActive() {
-			return
+	// Check if the sequence has ended
+	if me.endTimer != -1 && me.counter >= me.endTimer {
+		if m.fadeOut != nil {
+			m.fadeOut.reset()
 		}
-		if err := sys.luaLState.DoString("menuInit()"); err != nil {
-			sys.luaLState.RaiseError("Error executing Lua code: %v\n", err.Error())
-		}
-		if pm != nil {
-			pm.FadeIn.FadeData.init(m.fadeIn, true)
-		}
-		me.state = ME_OpeningIn
-	case ME_OpeningIn:
-		if !m.fadeIn.isActive() {
-			me.state = ME_Open
-		}
-	case ME_ClosingOut:
-		// If exiting match from the pause menu
-		if sys.endMatch {
-			if sys.fightScreen.round.fadeOut.isActive() {
-				return
-			}
-			me.reopenLock = true
-			me.reset(m)
-			return
-		}
-		if m.fadeOut.isActive() {
-			return
-		}
-		if pm != nil {
-			pm.FadeIn.FadeData.init(m.fadeIn, true)
-		}
-		me.state = ME_ClosingIn
-	case ME_ClosingIn:
-		if m.fadeIn.isActive() {
-			return
-		}
+		me.active = false
+		me.closeRequested = false
 		me.reopenLock = true
 		me.reset(m)
 		sys.paused = false
+		return
 	}
+
+	// Increment counter
+	me.counter++
 }
 
 // runLua executes the pause-menu Lua loop.
 func (me *MotifMenu) runLua(m *Motif) {
-	// Draw the menu during its fade-in and fade-out, but not while the match is on screen.
-	if me.state == ME_OpeningOut || me.state == ME_ClosingIn {
+	// Once closing has started, stop running the Lua menu loop so it can't keep drawing/flickering.
+	if me.endTimer != -1 {
 		return
 	}
 	if ok, err := ExecFunc(sys.luaLState, "menuRun"); err != nil {
@@ -3633,14 +3445,11 @@ type MotifChallenger struct {
 }
 
 func (ch *MotifChallenger) reset(m *Motif) {
-	// Shift+F4 can restart the match during the challenger screen, which hides the fight screen
-	if ch.active {
-		sys.fightScreen.active = ch.lifebarActive
-	}
 	ch.active = false
 	ch.initialized = false
 	ch.endTimer = -1
 	ch.controllerNo = -1
+	//sys.leaveMotifAspect()
 }
 
 func (ch *MotifChallenger) init(m *Motif) {
@@ -3649,15 +3458,12 @@ func (ch *MotifChallenger) init(m *Motif) {
 		return
 	}
 
-	if m.AttractMode.Enabled && sys.credits == 0 {
-		return
-	}
-
 	controllerNo := sys.buttonController(m.ChallengerInfo.Key)
 	if controllerNo == -1 || sys.uiControllerKey(controllerNo) == sys.uiControllerKey(0) {
 		return
 	}
 	ch.controllerNo = controllerNo
+	//sys.enterMotifAspect()
 
 	if err := sys.luaLState.DoString("hook.run('game.challenger_init')"); err != nil {
 		sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.challenger_init", err.Error())
@@ -3680,7 +3486,6 @@ func (ch *MotifChallenger) init(m *Motif) {
 }
 
 func (ch *MotifChallenger) step(m *Motif) {
-	m.ChallengerBgDef.BGDef.step()
 	if ch.counter > 0 {
 		if err := sys.luaLState.DoString("hook.run('game.challenger')"); err != nil {
 			sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.challenger", err.Error())
@@ -3690,16 +3495,11 @@ func (ch *MotifChallenger) step(m *Motif) {
 		startFadeOut(m.ChallengerInfo.FadeOut.FadeData, m.fadeOut, false, m.fadePolicy)
 		ch.endTimer = ch.counter + m.fadeOut.timeRemaining
 	}
-
-	// These were a convenience. Motif should block these things directly or with system flags instead
-	//sys.setGSF(GSF_nobardisplay, true) // They already hide without this
-	//sys.setGSF(GSF_nomusic, true) // Checked in tickSound()
-	//sys.setGSF(GSF_timerfreeze, true) // Now redundant because game pauses
-
+	sys.setGSF(GSF_nobardisplay)
+	sys.setGSF(GSF_nomusic)
+	sys.setGSF(GSF_timerfreeze)
 	if ch.counter == m.ChallengerInfo.Pause.Time {
-		// Motif shouldn't touch game variables
-		// https://github.com/ikemen-engine/Ikemen-GO/issues/3684
-		//sys.pausetime = m.ChallengerInfo.Time + m.ChallengerInfo.FadeOut.FadeData.duration()
+		sys.pausetime = m.ChallengerInfo.Time + m.ChallengerInfo.FadeOut.FadeData.duration()
 		sys.stopAllCharSounds()
 	}
 	if ch.counter == m.ChallengerInfo.Snd.Time {
@@ -3776,6 +3576,7 @@ func (co *MotifContinue) reset(m *Motif) {
 	co.endTimer = -1
 	co.waitTimer = 0
 	co.showEndAnim = false
+	sys.leaveMotifAspect()
 }
 
 func (co *MotifContinue) extractAndSortKeysDescending(m *Motif) []string {
@@ -3810,6 +3611,7 @@ func (co *MotifContinue) init(m *Motif) {
 		co.initialized = true
 		return
 	}
+	sys.enterMotifAspect()
 	if err := sys.luaLState.DoString("hook.run('game.continue_init')"); err != nil {
 		sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.continue_init", err.Error())
 	}
@@ -3913,7 +3715,6 @@ func (co *MotifContinue) playCounterSounds(m *Motif) {
 }
 
 func (co *MotifContinue) step(m *Motif) {
-	m.ContinueBgDef.BGDef.step()
 	if co.counter > 0 {
 		if err := sys.luaLState.DoString("hook.run('game.continue')"); err != nil {
 			sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.continue", err.Error())
@@ -4080,9 +3881,8 @@ func (de *MotifDemo) init(m *Motif) {
 
 	de.counter = 0
 
-	sys.fightScreen.round.fadeIn.reset()
-	sys.fightScreen.round.fadeOut.reset()
-	m.DemoMode.FadeIn.FadeData.init(m.fadeIn, true)
+	// Override lifebar fading
+	m.DemoMode.FadeIn.FadeData.init(sys.fightScreen.round.fadeIn, true)
 
 	de.active = true
 	de.initialized = true
@@ -4092,15 +3892,16 @@ func (de *MotifDemo) step(m *Motif) {
 	if de.endTimer == -1 {
 		cancel := (m.AttractMode.Enabled && sys.credits > 0) || (!m.AttractMode.Enabled && sys.uiRawInput(m.DemoMode.Cancel.Key, -1))
 		if de.counter == m.DemoMode.Fight.EndTime || cancel {
-			m.fadeIn.reset()
-			startFadeOut(m.DemoMode.FadeOut.FadeData, m.fadeOut, false, m.fadePolicy)
-			de.endTimer = de.counter + m.fadeOut.timeRemaining
+			startFadeOut(m.DemoMode.FadeOut.FadeData, sys.fightScreen.round.fadeOut, false, m.fadePolicy)
+			de.endTimer = de.counter + sys.fightScreen.round.fadeOut.timeRemaining
 		}
 	}
 
 	// Check if the sequence has ended
 	if de.endTimer != -1 && de.counter >= de.endTimer {
-		m.fadeOut.reset()
+		if sys.fightScreen.round.fadeOut != nil {
+			sys.fightScreen.round.fadeOut.reset()
+		}
 		de.active = false
 		sys.endMatch = true
 		return
@@ -4310,6 +4111,7 @@ func (di *MotifDialogue) parseLine(line string) DialogueParsedLine {
 		finalText.WriteString(substr)
 		offset += utf8.RuneCountInString(substr)
 	}
+	//fmt.Printf("[Dialogue] parseLine: side=%d text=%q tokens=%v\n", side, strings.TrimSpace(finalText.String()), tokensMap)
 	return DialogueParsedLine{
 		side:     side,
 		text:     strings.TrimSpace(finalText.String()),
@@ -4422,6 +4224,8 @@ func (di *MotifDialogue) reset(m *Motif) {
 			pn:  -1,
 		}
 	}
+
+	//sys.leaveMotifAspect()
 }
 
 func (di *MotifDialogue) clear(m *Motif) {
@@ -4441,6 +4245,7 @@ func (di *MotifDialogue) clear(m *Motif) {
 	if m.DialogueInfo.P2.Face.Active.AnimData != nil {
 		m.DialogueInfo.P2.Face.Active.AnimData.anim = nil
 	}
+	sys.leaveMotifAspect()
 }
 
 func (di *MotifDialogue) initDefaults(m *Motif) {
@@ -4458,8 +4263,8 @@ func (di *MotifDialogue) initDefaults(m *Motif) {
 
 		// Default face (same as pXface); "side" must be 1 or 2.
 		var faceCfg *struct {
-			AnimationCharProperties
-			Active AnimationCharProperties `ini:"active"`
+			AnimationProperties
+			Active AnimationProperties `ini:"active"`
 		}
 		if side == 1 {
 			faceCfg = &m.DialogueInfo.P1.Face
@@ -4469,9 +4274,17 @@ func (di *MotifDialogue) initDefaults(m *Motif) {
 			return
 		}
 
-		// Default face: the first anim or spr found.
-		for _, p := range portraitLookups(faceCfg.Anim, faceCfg.Spr) {
-			grp, idx := int(p[0]), int(p[1])
+		// For defaults, prefer Anim over Spr. If Anim < 0, fall back to Spr.
+		grp, idx := -1, -1
+		if faceCfg.Anim >= 0 {
+			grp = int(faceCfg.Anim)
+			idx = -1 // treat as animation number
+		} else if faceCfg.Spr[0] >= 0 {
+			grp = int(faceCfg.Spr[0])
+			idx = int(faceCfg.Spr[1])
+		}
+
+		if grp >= 0 {
 			if anim := di.setFace(m, side, pn, grp, idx); anim != nil {
 				if side == 1 {
 					m.DialogueInfo.P1.Face.AnimData = anim
@@ -4479,19 +4292,27 @@ func (di *MotifDialogue) initDefaults(m *Motif) {
 					m.DialogueInfo.P2.Face.AnimData = anim
 				}
 				di.faceParams[side-1] = FaceParams{grp: grp, idx: idx, pn: pn}
-				break
 			}
 		}
 
 		// Default active face (same as <pXfaceactive>)
-		for _, p := range portraitLookups(faceCfg.Active.Anim, faceCfg.Active.Spr) {
-			if anim := di.setFaceActive(m, side, pn, int(p[0]), int(p[1])); anim != nil {
+		activeCfg := &faceCfg.Active
+		grp, idx = -1, -1
+		if activeCfg.Anim >= 0 {
+			grp = int(activeCfg.Anim)
+			idx = -1
+		} else if activeCfg.Spr[0] >= 0 {
+			grp = int(activeCfg.Spr[0])
+			idx = int(activeCfg.Spr[1])
+		}
+
+		if grp >= 0 {
+			if anim := di.setFaceActive(m, side, pn, grp, idx); anim != nil {
 				if side == 1 {
 					m.DialogueInfo.P1.Face.Active.AnimData = anim
 				} else if side == 2 {
 					m.DialogueInfo.P2.Face.Active.AnimData = anim
 				}
-				break
 			}
 		}
 
@@ -4521,6 +4342,7 @@ func (di *MotifDialogue) init(m *Motif, matchEnd bool) {
 	if matchEnd && sys.fightScreen.round.fadeOut.isActive() {
 		sys.fightScreen.round.fadeOut.reset()
 	}
+	sys.enterMotifAspect()
 
 	lines, pn, _ := di.getDialogueLines()
 	di.char = sys.chars[pn-1][0]
@@ -4529,6 +4351,16 @@ func (di *MotifDialogue) init(m *Motif, matchEnd bool) {
 	di.parsed = di.parseAll(lines)
 
 	di.initDefaults(m)
+
+	/*for i, line := range di.parsed {
+		fmt.Printf("\nLine %d, side=%d\nText: %q\nTokens:\n", i+1, line.side, line.text)
+		for textPos, tokens := range line.tokens {
+			for _, t := range tokens {
+				fmt.Printf("  atPos=%d  -> Param=%q Side=%d Redir=%q Pn=%d Value=%v\n",
+					textPos, t.param, t.side, t.redirection, t.pn, t.value)
+			}
+		}
+	}*/
 
 	di.active = true
 	di.initialized = true
@@ -4579,7 +4411,7 @@ func (di *MotifDialogue) resetPortraitIdle(a *Anim) {
 
 // buildFaceAnim is a shared helper used by setFace / setFaceActive to build
 // a portrait animation from either a character anim number or a raw sprite.
-func (di *MotifDialogue) buildFaceAnim(m *Motif, side, pn, grp, idx int, faceCfg *AnimationCharProperties) *Anim {
+func (di *MotifDialogue) buildFaceAnim(m *Motif, side, pn, grp, idx int, faceCfg *AnimationProperties) *Anim {
 	if pn < 1 || pn > len(sys.chars) || len(sys.chars[pn-1]) == 0 {
 		return nil
 	}
@@ -4665,7 +4497,7 @@ func (di *MotifDialogue) buildFaceAnim(m *Motif, side, pn, grp, idx int, faceCfg
 
 // setFaceActive changes the active face anim for the given side. This is used for the "talking" variant of the portrait.
 func (di *MotifDialogue) setFaceActive(m *Motif, side, pn, grp, idx int) *Anim {
-	var faceCfg *AnimationCharProperties
+	var faceCfg *AnimationProperties
 	switch side {
 	case 1:
 		faceCfg = &m.DialogueInfo.P1.Face.Active
@@ -4679,12 +4511,12 @@ func (di *MotifDialogue) setFaceActive(m *Motif, side, pn, grp, idx int) *Anim {
 
 // setFace changes the idle/normal face anim for the given side.
 func (di *MotifDialogue) setFace(m *Motif, side, pn, grp, idx int) *Anim {
-	var faceCfg *AnimationCharProperties
+	var faceCfg *AnimationProperties
 	switch side {
 	case 1:
-		faceCfg = &m.DialogueInfo.P1.Face.AnimationCharProperties
+		faceCfg = &m.DialogueInfo.P1.Face.AnimationProperties
 	case 2:
-		faceCfg = &m.DialogueInfo.P2.Face.AnimationCharProperties
+		faceCfg = &m.DialogueInfo.P2.Face.AnimationProperties
 	default:
 		return nil
 	}
@@ -4755,6 +4587,7 @@ func (di *MotifDialogue) applyToken(m *Motif, line *DialogueParsedLine, token Di
 		}
 		return true
 	case "name":
+		//fmt.Printf("[Dialogue] applyToken name: pn=%d side=%d redir=%q value=%v\n", token.pn, token.side, token.redirection, token.value)
 		// 1) If we have a valid player number, use that character's display name.
 		if token.pn != -1 && di.isValidPlayerNo(token.pn) {
 			name := sys.chars[token.pn-1][0].gi().displayname
@@ -4794,7 +4627,7 @@ func (di *MotifDialogue) applyToken(m *Motif, line *DialogueParsedLine, token Di
 			}
 			params := newPlaySndParams()
 			c := sys.chars[token.pn-1][0]
-			params.sourceID = c.id
+			params.xPos = &c.pos[0]
 			params.localScale = c.localscl
 			params.log = false
 
@@ -4846,12 +4679,12 @@ func (di *MotifDialogue) applyToken(m *Motif, line *DialogueParsedLine, token Di
 				stateNo := int32(v)
 				if stateNo == -1 {
 					for _, ch := range sys.chars[token.pn-1] {
-						ch.setSCF(SCF_disabled, true)
+						ch.setSCF(SCF_disabled)
 					}
 				} else if sys.chars[token.pn-1][0].selfStatenoExist(BytecodeInt(stateNo)) == BytecodeBool(true) {
 					for _, ch := range sys.chars[token.pn-1] {
 						if ch.scf(SCF_disabled) {
-							ch.setSCF(SCF_disabled, false)
+							ch.unsetSCF(SCF_disabled)
 						}
 					}
 					sys.chars[token.pn-1][0].changeState(int32(stateNo), -1, -1, "")
@@ -4866,17 +4699,8 @@ func (di *MotifDialogue) applyToken(m *Motif, line *DialogueParsedLine, token Di
 				return true
 			}
 			mapName, ok1 := token.value[0].(string)
-			if !ok1 {
-				return false
-			}
-			// Typed from the token: numeric values stay numeric, strings are stored as text
-			var mv TypedValue
-			switch v := token.value[1].(type) {
-			case float32:
-				mv = TypedValue{Type: VT_Float, Num: float64(v)}
-			case string:
-				mv = TypedValue{Type: VT_String, Str: v}
-			default:
+			mapVal, ok2 := token.value[1].(float32)
+			if !ok1 || !ok2 {
 				return false
 			}
 			mapOp := int32(0)
@@ -4885,7 +4709,7 @@ func (di *MotifDialogue) applyToken(m *Motif, line *DialogueParsedLine, token Di
 					mapOp = 1
 				}
 			}
-			sys.chars[token.pn-1][0].mapSetValue(mapName, mv, mapOp)
+			sys.chars[token.pn-1][0].mapSet(mapName, mapVal, mapOp)
 		}
 		return true
 	default:
@@ -4943,6 +4767,7 @@ func (di *MotifDialogue) step(m *Motif) {
 
 	// We have a valid line to render
 	currentLine := &di.parsed[di.textNum]
+	//fmt.Printf("[Dialogue] step: textNum=%d side=%d typedCnt=%d text=%q\n", di.textNum, currentLine.side, currentLine.typedCnt, currentLine.text)
 	di.activeSide = currentLine.side
 	prevLineFullyRendered := di.lineFullyRendered
 
@@ -5294,8 +5119,7 @@ func (hi *MotifHiscore) init(m *Motif, mode string, place, endTime int32, noFade
 	hi.noFade = noFade
 	hi.noBgs = noBgs
 	hi.noOverlay = noOverlay
-	// In netplay place 0 means only the other player placed, so enter a name in step too
-	hi.input = place > 0 || (place == 0 && sys.netplay())
+	hi.input = (place > 0)
 	if hi.input {
 		// Start with one letter selected
 		hi.letters = []int{1}
@@ -5555,9 +5379,6 @@ func (hi *MotifHiscore) init(m *Motif, mode string, place, endTime int32, noFade
 }
 
 func (hi *MotifHiscore) step(m *Motif) {
-	if !hi.noBgs {
-		m.HiscoreBgDef.BGDef.step()
-	}
 	if hi.counter > 0 {
 		if err := sys.luaLState.DoString("hook.run('game.hiscore')"); err != nil {
 			sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.hiscore", err.Error())
@@ -5594,97 +5415,92 @@ func (hi *MotifHiscore) step(m *Motif) {
 	}
 
 	// Name input & timer (only for highlighted row)
-	var row *rankingRow
 	if hi.place > 0 {
-		if idx := int(hi.place - 1); idx >= 0 && idx < len(hi.rows) {
-			row = &hi.rows[idx]
-		}
-	} else if hi.input {
-		// Netplay peer that didn't place: same input and timer as the other one, nothing shown or saved
-		row = &rankingRow{}
-	}
-	if row != nil {
-		// Timer tick — only if enabled and input active
-		if hi.input && m.HiscoreInfo.Timer.Count != -1 {
-			if hi.timerFrames > 0 {
-				hi.timerFrames--
-			} else {
-				if hi.timerCount > 0 {
-					hi.timerCount--
-				}
-				hi.timerFrames = m.HiscoreInfo.Timer.Framespercount
-			}
-			// Update timer text each step
-			if m.HiscoreInfo.Timer.TextSpriteData != nil {
-				ts := m.HiscoreInfo.Timer.Text
-				ts = m.replaceFormatSpecifiers(ts)
-				m.HiscoreInfo.Timer.TextSpriteData.text = fmt.Sprintf(ts, hi.timerCount)
-			}
-			// When time runs out, auto-finish input
-			if hi.timerCount <= 0 {
-				m.Snd.play(m.HiscoreInfo.Done.Snd, 100, 0, 0, 0, 0)
-				hi.input = false
-				// Give a short tail
-				hi.counter = hi.endTime - m.HiscoreInfo.Done.Time
-				hi.finalizeAndSave()
-			}
-		}
-
-		// Handle name glyph entry while input is active
-		if hi.input {
-			controller := -1 // TODO: proper controller
-			maxLen := initialsWidth(m.HiscoreInfo.Item.Name.Text["default"])
-			glyphCount := len(m.HiscoreInfo.Glyphs)
-			// Previous glyph
-			if sys.uiRawInput(m.HiscoreInfo.Previous.Key, controller) {
-				m.Snd.play(m.HiscoreInfo.Move.Snd, 100, 0, 0, 0, 0)
-				if len(hi.letters) == 0 {
-					hi.letters = []int{1}
+		idx := int(hi.place - 1)
+		if idx >= 0 && idx < len(hi.rows) {
+			row := &hi.rows[idx]
+			// Timer tick — only if enabled and input active
+			if hi.input && m.HiscoreInfo.Timer.Count != -1 {
+				if hi.timerFrames > 0 {
+					hi.timerFrames--
 				} else {
-					last := len(hi.letters) - 1
-					hi.letters[last]--
-					if hi.letters[last] <= 0 {
-						hi.letters[last] = glyphCount
+					if hi.timerCount > 0 {
+						hi.timerCount--
 					}
+					hi.timerFrames = m.HiscoreInfo.Timer.Framespercount
 				}
-				updateRowNameFromLetters(m, row, hi.letters)
-				// Next glyph
-			} else if sys.uiRawInput(m.HiscoreInfo.Next.Key, controller) {
-				m.Snd.play(m.HiscoreInfo.Move.Snd, 100, 0, 0, 0, 0)
-				if len(hi.letters) == 0 {
-					hi.letters = []int{1}
-				} else {
-					last := len(hi.letters) - 1
-					hi.letters[last]++
-					if hi.letters[last] > glyphCount {
-						hi.letters[last] = 1
-					}
+				// Update timer text each step
+				if m.HiscoreInfo.Timer.TextSpriteData != nil {
+					ts := m.HiscoreInfo.Timer.Text
+					ts = m.replaceFormatSpecifiers(ts)
+					m.HiscoreInfo.Timer.TextSpriteData.text = fmt.Sprintf(ts, hi.timerCount)
 				}
-				updateRowNameFromLetters(m, row, hi.letters)
-				// Confirm / Add / Backspace
-			} else if sys.uiRawInput(m.HiscoreInfo.Done.Key, controller) {
-				// Current glyph meaning
-				curGlyph := currentGlyph(m, hi.letters)
-				if curGlyph == "<" {
-					// Backspace
-					m.Snd.play(m.HiscoreInfo.Cancel.Snd, 100, 0, 0, 0, 0)
-					if len(hi.letters) > 1 {
-						hi.letters = hi.letters[:len(hi.letters)-1]
-					} else {
-						hi.letters = []int{1}
-					}
-					updateRowNameFromLetters(m, row, hi.letters)
-				} else if len(hi.letters) < maxLen {
-					m.Snd.play(m.HiscoreInfo.Done.Snd, 100, 0, 0, 0, 0)
-					lastIdx := hi.letters[len(hi.letters)-1]
-					hi.letters = append(hi.letters, lastIdx)
-					updateRowNameFromLetters(m, row, hi.letters)
-				} else {
-					// Finalize
+				// When time runs out, auto-finish input
+				if hi.timerCount <= 0 {
 					m.Snd.play(m.HiscoreInfo.Done.Snd, 100, 0, 0, 0, 0)
 					hi.input = false
+					// Give a short tail
 					hi.counter = hi.endTime - m.HiscoreInfo.Done.Time
 					hi.finalizeAndSave()
+				}
+			}
+
+			// Handle name glyph entry while input is active
+			if hi.input {
+				controller := -1 // TODO: proper controller
+				maxLen := initialsWidth(m.HiscoreInfo.Item.Name.Text["default"])
+				glyphCount := len(m.HiscoreInfo.Glyphs)
+				// Previous glyph
+				if sys.uiRawInput(m.HiscoreInfo.Previous.Key, controller) {
+					m.Snd.play(m.HiscoreInfo.Move.Snd, 100, 0, 0, 0, 0)
+					if len(hi.letters) == 0 {
+						hi.letters = []int{1}
+					} else {
+						last := len(hi.letters) - 1
+						hi.letters[last]--
+						if hi.letters[last] <= 0 {
+							hi.letters[last] = glyphCount
+						}
+					}
+					updateRowNameFromLetters(m, row, hi.letters)
+					// Next glyph
+				} else if sys.uiRawInput(m.HiscoreInfo.Next.Key, controller) {
+					m.Snd.play(m.HiscoreInfo.Move.Snd, 100, 0, 0, 0, 0)
+					if len(hi.letters) == 0 {
+						hi.letters = []int{1}
+					} else {
+						last := len(hi.letters) - 1
+						hi.letters[last]++
+						if hi.letters[last] > glyphCount {
+							hi.letters[last] = 1
+						}
+					}
+					updateRowNameFromLetters(m, row, hi.letters)
+					// Confirm / Add / Backspace
+				} else if sys.uiRawInput(m.HiscoreInfo.Done.Key, controller) {
+					// Current glyph meaning
+					curGlyph := currentGlyph(m, hi.letters)
+					if curGlyph == "<" {
+						// Backspace
+						m.Snd.play(m.HiscoreInfo.Cancel.Snd, 100, 0, 0, 0, 0)
+						if len(hi.letters) > 1 {
+							hi.letters = hi.letters[:len(hi.letters)-1]
+						} else {
+							hi.letters = []int{1}
+						}
+						updateRowNameFromLetters(m, row, hi.letters)
+					} else if len(hi.letters) < maxLen {
+						m.Snd.play(m.HiscoreInfo.Done.Snd, 100, 0, 0, 0, 0)
+						lastIdx := hi.letters[len(hi.letters)-1]
+						hi.letters = append(hi.letters, lastIdx)
+						updateRowNameFromLetters(m, row, hi.letters)
+					} else {
+						// Finalize
+						m.Snd.play(m.HiscoreInfo.Done.Snd, 100, 0, 0, 0, 0)
+						hi.input = false
+						hi.counter = hi.endTime - m.HiscoreInfo.Done.Time
+						hi.finalizeAndSave()
+					}
 				}
 			}
 		}
@@ -5847,12 +5663,14 @@ func hiscorePortraitAnim(defKey string, m *Motif, x, y float32) *Anim {
 		if !matchDef(sc.def, defKey) {
 			continue
 		}
-		// Use the first anim or spr found.
+		// Prefer explicit anim number if configured, else sprite tuple.
 		var animCopy *Animation
-		for _, p := range portraitLookups(m.HiscoreInfo.Item.Face.Anim, m.HiscoreInfo.Item.Face.Spr) {
-			if animCopy = sc.anims.get(p[0], p[1]); animCopy != nil {
-				break
-			}
+		if m.HiscoreInfo.Item.Face.Anim >= 0 {
+			animCopy = sc.anims.get(m.HiscoreInfo.Item.Face.Anim, -1)
+		} else if m.HiscoreInfo.Item.Face.Spr[0] >= 0 {
+			grp := m.HiscoreInfo.Item.Face.Spr[0]
+			idx := m.HiscoreInfo.Item.Face.Spr[1]
+			animCopy = sc.anims.get(grp, idx)
 		}
 		if animCopy == nil {
 			// Not preloaded; fall back to unknown handled by caller.
@@ -6030,6 +5848,7 @@ func (vi *MotifVictory) reset(m *Motif) {
 	m.VictoryScreen.WinQuote.TextSpriteData.textDelay = 0
 	vi.endTimer = -1
 	vi.clear(m)
+	sys.leaveMotifAspect()
 }
 
 func (vi *MotifVictory) clearProps(props *PlayerVictoryProperties) {
@@ -6056,6 +5875,8 @@ func (vi *MotifVictory) getVictoryQuote(m *Motif, p *Char) string {
 	quoteIndex := int(p.winquote)
 	playerQuotes := sys.cgi[p.playerNo].quotes
 
+	//fmt.Printf("[Victory] Winner team=%d playerNo=%d initialWinquote=%d\n", sys.winnerTeam(), p.playerNo, quoteIndex)
+
 	// Check if the quote index is out of range
 	if quoteIndex < 0 || quoteIndex >= MaxQuotes {
 		// Collect available quote indices
@@ -6076,6 +5897,7 @@ func (vi *MotifVictory) getVictoryQuote(m *Motif, p *Char) string {
 	}
 
 	// Return the selected quote if valid, otherwise fall back to the default
+	//fmt.Printf("[Victory] Using quoteIndex=%d (MaxQuotes=%d). Fallback text present=%v\n", quoteIndex, MaxQuotes, m.VictoryScreen.WinQuote.Text != "")
 	if quoteIndex != -1 && len(playerQuotes) == MaxQuotes {
 		return playerQuotes[quoteIndex]
 	}
@@ -6089,10 +5911,12 @@ func (vi *MotifVictory) getVictoryQuote(m *Motif, p *Char) string {
 func (vi *MotifVictory) buildSideOrder(side int, allowKO bool, maxNum int) []victoryEntry {
 	winnerSide := int(sys.winnerTeam() - 1)
 	if maxNum <= 0 {
+		//fmt.Printf("[Victory] buildSideOrder side=%d allowKO=%v maxNum=%d winnerSide=%d -> SKIP (num=0)\n", side, allowKO, maxNum, winnerSide)
 		return nil
 	}
 	out := make([]victoryEntry, 0, maxNum)
 	usedMember := map[int]bool{}
+	//fmt.Printf("[Victory] buildSideOrder side=%d allowKO=%v maxNum=%d winnerSide=%d\n", side, allowKO, maxNum, winnerSide)
 
 	// Helper to push a loaded char
 	pushLoaded := func(c *Char) {
@@ -6111,6 +5935,7 @@ func (vi *MotifVictory) buildSideOrder(side int, allowKO bool, maxNum int) []vic
 			c:        c,
 		})
 		usedMember[mn] = true
+		//fmt.Printf("[Victory] -> pushLoaded: side=%d memberNo=%d cn=%d pal=%d alive=%v leader=%v\n", side, mn, int(c.selectNo), int(c.gi().palno), c.alive(), len(out) == 1)
 	}
 
 	// 1) Choose leader
@@ -6186,6 +6011,7 @@ func (vi *MotifVictory) buildSideOrder(side int, allowKO bool, maxNum int) []vic
 		}
 	}
 	if len(out) > maxNum {
+		//fmt.Printf("[Victory] Truncating out to %d (had %d)\n", maxNum, len(out))
 		out = out[:maxNum]
 	}
 	return out
@@ -6206,6 +6032,7 @@ func (vi *MotifVictory) applyEntry(m *Motif, dst *PlayerVictoryProperties, e vic
 			dst.Name.TextSpriteData.text = name
 		}
 	}
+	//fmt.Printf("[Victory] applyEntry slot=%s side=%d memberNo=%d cn=%d pal=%d loaded=%v name=%q\n", slotName, e.side, e.memberNo, e.cn, e.pal, e.c != nil, dst.Name.TextSpriteData.text)
 	// Resolve SelectChar (for portraits)
 	sc := sys.sel.GetChar(e.cn)
 
@@ -6218,28 +6045,20 @@ func (vi *MotifVictory) applyEntry(m *Motif, dst *PlayerVictoryProperties, e vic
 	face2Brightness := int32(256)
 
 	if isLoser {
-		if len(sprList(dst.Lose.Spr)) > 0 {
+		if dst.Lose.Spr[0] != -1 {
 			targetSpr = dst.Lose.Spr
 		}
-		if animListSet(dst.Lose.Anim) {
+		if dst.Lose.Anim != -1 {
 			targetAnim = dst.Lose.Anim
 		}
-		if len(sprList(dst.Face2.Lose.Spr)) > 0 {
+		if dst.Face2.Lose.Spr[0] != -1 {
 			targetFace2Spr = dst.Face2.Lose.Spr
 		}
-		if animListSet(dst.Face2.Lose.Anim) {
+		if dst.Face2.Lose.Anim != -1 {
 			targetFace2Anim = dst.Face2.Lose.Anim
 		}
 		faceBrightness = dst.Lose.Brightness
 		face2Brightness = dst.Face2.Lose.Brightness
-	}
-	// Like MUGEN, fall back to 9000,1 if the main portrait is missing.
-	if animListSet(targetAnim) || len(sprList(targetSpr)) > 0 {
-		sprs := make([]int32, 0, len(targetSpr)+2)
-		for _, p := range sprList(targetSpr) {
-			sprs = append(sprs, p[0], p[1])
-		}
-		targetSpr = append(sprs, 9000, 1)
 	}
 	memberIdx := float32(e.memberNo)
 	// Main face
@@ -6274,6 +6093,9 @@ func (vi *MotifVictory) applyEntry(m *Motif, dst *PlayerVictoryProperties, e vic
 		dst.Face2.ApplyPal || e.c == nil,
 		e.pal, face2Brightness, e.c,
 	)
+	if dst.AnimData == nil && dst.Face2.AnimData == nil {
+		//fmt.Printf("[Victory] slot=%s -> WARNING: both main and face2 animations are nil\n", slotName)
+	}
 }
 
 func (vi *MotifVictory) isEnabled() bool {
@@ -6313,6 +6135,10 @@ func (vi *MotifVictory) init(m *Motif) {
 		}
 	}
 
+	sys.enterMotifAspect()
+
+	//fmt.Printf("[Victory] init: enabled=%v winnerTeam=%d cpu.enabled=%v p1.num=%d p2.num=%d\n", m.VictoryScreen.Enabled, sys.winnerTeam(), m.VictoryScreen.Cpu.Enabled, m.VictoryScreen.P1.Num, m.VictoryScreen.P2.Num)
+
 	// Apply to motif slots: winners -> P1,P3,P5,P7 ; losers -> P2,P4,P6,P8
 	wSlots := []*PlayerVictoryProperties{&m.VictoryScreen.P1, &m.VictoryScreen.P3, &m.VictoryScreen.P5, &m.VictoryScreen.P7}
 	lSlots := []*PlayerVictoryProperties{&m.VictoryScreen.P2, &m.VictoryScreen.P4, &m.VictoryScreen.P6, &m.VictoryScreen.P8}
@@ -6341,6 +6167,8 @@ func (vi *MotifVictory) init(m *Motif) {
 	}
 	m.VictoryBgDef.BGDef.Reset()
 
+	//fmt.Printf("[Victory] init done. Winners=%d entries, Losers=%d entries. WinQuote=%q\n", len(wEntries), len(lEntries), vi.text)
+
 	if sys.winnerTeam() == 1 {
 		m.processStateTransitions(
 			[4][]int32{m.VictoryScreen.P1.State, m.VictoryScreen.P3.State, m.VictoryScreen.P5.State, m.VictoryScreen.P7.State},
@@ -6358,7 +6186,9 @@ func (vi *MotifVictory) init(m *Motif) {
 		sys.noCharSoundFlg = true
 	}
 
-	// Match victory music (stage or select.def) keeps playing; otherwise use the char's victory.bgm, then the motif's
+	// If match/stage/select.def defines victory.music, it should keep playing
+	// into the victory screen. Only fall back to motif victory BGM when the
+	// match has no victory entry at all.
 	pn := -1
 	if leader != nil {
 		pn = leader.playerNo
@@ -6381,15 +6211,9 @@ func (vi *MotifVictory) init(m *Motif) {
 			}
 		}
 	}
-
-	// Play character or motif victory BGM only if the stage has none
-	// Attached chars aren't in the select list, so only selectable slots are checked
-	if sys.stage == nil || sys.stage.bgmState < BGMStateVictory {
-		if pn >= 0 && pn < MaxSimul*2 && len(sys.chars[pn]) > 0 && sys.chars[pn][0].si().defMusic.HasPrefix("victory") {
-			sys.chars[pn][0].si().defMusic.Play("victory", sys.cgi[pn].def)
-		} else {
-			m.Music.Play("victory", sys.motif.Def)
-		}
+	matchHasVictory := pn >= 0 && pn < len(sys.cgi) && sys.cgi[pn].music.HasPrefix("victory")
+	if !matchHasVictory {
+		m.Music.Play("victory", sys.motif.Def)
 	}
 
 	m.VictoryScreen.FadeIn.FadeData.init(m.fadeIn, true)
@@ -6399,7 +6223,6 @@ func (vi *MotifVictory) init(m *Motif) {
 }
 
 func (vi *MotifVictory) step(m *Motif) {
-	m.VictoryBgDef.BGDef.step()
 	if vi.counter > 0 {
 		if err := sys.luaLState.DoString("hook.run('game.victory')"); err != nil {
 			sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.victory", err.Error())
@@ -6408,6 +6231,7 @@ func (vi *MotifVictory) step(m *Motif) {
 	cancelPressed := sys.esc || sys.uiRawInput(m.VictoryScreen.Cancel.Key, -1)
 	skipPressed := sys.uiRawInput(m.VictoryScreen.Skip.Key, -1)
 	prevLineFullyRendered := vi.lineFullyRendered
+	//fmt.Printf("[Victory] step: counter=%d time=%d endTimer=%d typedCnt=%d lineFullyRendered=%v cancel=%v skip=%v\n", vi.counter, m.VictoryScreen.Time, vi.endTimer, vi.typedCnt, vi.lineFullyRendered, cancelPressed, skipPressed)
 
 	m.VictoryScreen.P1.AnimData.Update(false)
 	m.VictoryScreen.P2.AnimData.Update(false)
@@ -6437,6 +6261,7 @@ func (vi *MotifVictory) step(m *Motif) {
 			vi.typedCnt = totalRunes
 			vi.lineFullyRendered = true
 			vi.charDelayCounter = 0
+			//fmt.Printf("[Victory] Skip pressed -> fast-forward winquote (totalRunes=%d)\n", totalRunes)
 		}
 
 		// While we haven't finished typing the quote, keep revealing characters
@@ -6475,6 +6300,7 @@ func (vi *MotifVictory) step(m *Motif) {
 		if userInterrupt || timeUp {
 			startFadeOut(m.VictoryScreen.FadeOut.FadeData, m.fadeOut, false, m.fadePolicy)
 			vi.endTimer = vi.counter + m.fadeOut.timeRemaining
+			//fmt.Printf("[Victory] Starting fadeout: counter=%d time=%d endTimer=%d userInterrupt=%v timeUp=%v\n", vi.counter, m.VictoryScreen.Time, vi.endTimer, userInterrupt, timeUp)
 		}
 	}
 
@@ -6568,39 +6394,6 @@ func buildSingleFrameFromSFF(sff *Sff, grp, idx int32) *Animation {
 	return anim
 }
 
-// portraitLookups returns the anims to try, in order, followed by the sprites.
-// Anims are returned as {anim, -1}.
-func portraitLookups(anims []int32, sprs []int32) [][2]int32 {
-	out := make([][2]int32, 0, len(anims)+len(sprs)/2)
-	for _, a := range anims {
-		if a >= 0 {
-			out = append(out, [2]int32{a, -1})
-		}
-	}
-	return append(out, sprList(sprs)...)
-}
-
-// sprList returns the group, index pairs from a spr list. A trailing value without a pair is ignored.
-func sprList(sprs []int32) [][2]int32 {
-	out := make([][2]int32, 0, len(sprs)/2)
-	for i := 0; i+1 < len(sprs); i += 2 {
-		if sprs[i] >= 0 && sprs[i+1] >= 0 {
-			out = append(out, [2]int32{sprs[i], sprs[i+1]})
-		}
-	}
-	return out
-}
-
-// animListSet reports if the anim list has any anim.
-func animListSet(anims []int32) bool {
-	for _, a := range anims {
-		if a >= 0 {
-			return true
-		}
-	}
-	return false
-}
-
 // tryGetPortrait tries a sequence of (group,index) pairs first from preloaded
 // SelectChar anims, then by building a single-frame Animation from the owner SFF.
 // Returns the first non-nil *Animation and a label describing where it came from.
@@ -6623,34 +6416,64 @@ func tryGetPortrait(sc *SelectChar, ownerC *Char, pairs [][2]int32) (anim *Anima
 
 // victoryPortraitAnim builds a *Anim for a character select entry and positions it.
 // It uses per-character preloaded animations (sys.sel.charlist[cn].anims).
-// If no anim or spr is found, nothing is drawn.
+// If the requested anim/spr is missing, it falls back to (9000,1) then (9000,0).
 func victoryPortraitAnim(m *Motif, sc *SelectChar, slot string,
-	anims []int32, sprs []int32,
+	animNo int32, spr [2]int32,
 	localcoord [2]int32, layerno int16, facing int32,
 	scale [2]float32, xshear float32, angle float32, xangle float32,
 	yangle float32, projection string, fLength float32,
 	velocity [2]float32, maxDist [2]float32, accel [2]float32, friction [2]float32,
 	window [4]int32, x, y float32, applyPal bool, pal int, brightness int32, ownerC *Char) *Anim {
 
+	//fmt.Printf("[Victory] buildPortrait slot=%s scNil=%v animNo=%d spr=(%d,%d) pos=(%.1f,%.1f) scale=(%.3f,%.3f) localcoord=(%d,%d) window=(%d,%d,%d,%d) applyPal=%v pal=%d\n", slot, sc == nil, animNo, spr[0], spr[1], x, y, scale[0], scale[1], localcoord[0], localcoord[1], window[0], window[1], window[2], window[3], applyPal, pal)
+
 	a := NewAnim(nil, "")
 
 	var animCopy *Animation
-	if sc != nil {
-		// Try preloaded data first, then the char SFF.
-		animCopy, _ = tryGetPortrait(sc, ownerC, portraitLookups(anims, sprs))
+	if sc != nil && animNo >= 0 {
+		// First: explicit animation number
+		animCopy = sc.anims.get(animNo, -1)
+		if animCopy == nil {
+			// if the specific anim is missing, try default big portrait
+			if a, _ /*from*/ := tryGetPortrait(sc, ownerC, [][2]int32{{9000, 1} /*, {9000, 0}*/}); a != nil {
+				animCopy = a
+				//fmt.Printf("[Victory] slot=%s -> fallback from anim %d to %s\n", slot, animNo/*, from*/)
+			}
+		}
+	} else if sc != nil && spr[0] >= 0 {
+		// Try requested (grp,idx) first (preloaded or SFF-build), then fall back to 9000,1
+		want := [][2]int32{{spr[0], spr[1]}, {9000, 1} /*, {9000, 0}*/}
+		if a, _ /*from*/ := tryGetPortrait(sc, ownerC, want); a != nil {
+			animCopy = a
+		} else {
+			// Detailed failure logs for the first requested pair
+			if ownerC != nil && ownerC.playerNo >= 0 && ownerC.playerNo < len(sys.cgi) && sys.cgi[ownerC.playerNo].sff != nil {
+				if sys.cgi[ownerC.playerNo].sff.GetSprite(uint16(spr[0]), uint16(spr[1])) == nil {
+					//fmt.Printf("[Victory] slot=%s -> FAILED to build 1-frame anim: sprite not in SFF (spr=%d,%d)\n", slot, spr[0], spr[1])
+				}
+			} else {
+				//fmt.Printf("[Victory] slot=%s -> owner SFF is nil; cannot build 1-frame anim (spr=%d,%d)\n", slot, spr[0], spr[1])
+			}
+		}
 	}
 	if animCopy != nil {
 		a.anim = animCopy
+	} else {
+		//fmt.Printf("[Victory] slot=%s -> animCopy=nil (animNo=%d spr=%d,%d). Check if your portraits are defined as an ANIM or plain SPR.\n", slot, animNo, spr[0], spr[1])
 	}
 	// Localcoord / window / layer / facing
 	//a.SetLocalcoord(float32(localcoord[0]), float32(localcoord[1]))
 	if localcoord[0] > 0 && localcoord[1] > 0 {
 		a.SetLocalcoord(float32(localcoord[0]), float32(localcoord[1]))
+	} else {
+		//fmt.Printf("[Victory] slot=%s -> skip SetLocalcoord (0,0); using default engine localcoord\n", slot)
 	}
 	a.layerno = layerno
 	//a.SetWindow([4]float32{float32(window[0]), float32(window[1]), float32(window[2]), float32(window[3])})
 	if window[2] > window[0] && window[3] > window[1] {
 		a.SetWindow([4]float32{float32(window[0]), float32(window[1]), float32(window[2]), float32(window[3])})
+	} else {
+		//fmt.Printf("[Victory] slot=%s -> skip SetWindow (no clipping)\n", slot)
 	}
 	// Position
 	a.SetPos(x, y)
@@ -6664,6 +6487,9 @@ func victoryPortraitAnim(m *Motif, sc *SelectChar, slot string,
 	}
 	a.SetScale(sx, sy)
 	a.facing = float32(facing)
+	if sx == 0 || sy == 0 {
+		//fmt.Printf("[Victory] slot=%s -> WARNING: zero scale sx=%.4f sy=%.4f (check portraitscale/localcoord)\n", slot, sx, sy)
+	}
 	// Transformations
 	a.xshear = xshear
 	a.rot.angle = angle
@@ -6695,21 +6521,11 @@ func victoryPortraitAnim(m *Motif, sc *SelectChar, slot string,
 		if len(a.anim.sff.palList.paletteMap) > 0 {
 			a = a.Copy()
 			isCopied = true
-			if idx, ok := a.anim.sff.palList.PalTable[[2]uint16{1, uint16(pal)}]; ok {
-				a.anim.sff.palList.paletteMap[0] = idx
-				// SFFv1 can preload a duplicate of the base palette at index 1
-				if a.anim.sff.header.Version[0] == 1 && len(a.anim.sff.palList.paletteMap) > 1 {
-					for _, spr := range a.anim.sff.sprites {
-						if spr != nil && spr.sffv1BasePal {
-							a.anim.sff.palList.paletteMap[1] = idx
-							break
-						}
-					}
-				}
-			}
+			a.anim.sff.palList.paletteMap[0] = pal - 1
 		}
+		//fmt.Printf("[Victory] slot=%s -> applied palette %d\n", slot, pal)
 	}
-	// Apply pn.lose.brightness
+
 	if brightness > 0 && brightness < 256 && a.anim != nil && a.anim.sff != nil {
 		if !isCopied {
 			a = a.Copy()
@@ -6758,6 +6574,7 @@ type MotifWin struct {
 func (wi *MotifWin) assignStates(p1States, p2States [4][]int32) {
 	wi.p1States = p1States
 	wi.p2States = p2States
+	sys.leaveMotifAspect()
 }
 
 func (wi *MotifWin) reset(m *Motif) {
@@ -6807,6 +6624,7 @@ func (wi *MotifWin) init(m *Motif) {
 		wi.initialized = true
 		return
 	}
+	sys.enterMotifAspect()
 
 	if !wi.soundsEnabled {
 		sys.clearAllSound()
@@ -6865,7 +6683,7 @@ func (wi *MotifWin) initResultsVariant(m *Motif, sectionName string) bool {
 			tal := tallyRun()
 			rs.WinsText.TextSpriteData.text = m.sprintf(rs.WinsText.Text, tal.winP1, tal.loseP1)
 		}
-		if wouldPlace && rs.RoundsToWin > 0 && sys.matchNo >= rs.RoundsToWin {
+		if wouldPlace && rs.RoundsToWin > 0 && sys.match >= rs.RoundsToWin {
 			wi.assignStates(
 				[4][]int32{rs.P1.Win.State, rs.P3.Win.State, rs.P5.Win.State, rs.P7.Win.State},
 				[4][]int32{rs.P2.Win.State, rs.P4.Win.State, rs.P6.Win.State, rs.P8.Win.State},
@@ -6967,13 +6785,6 @@ func (wi *MotifWin) initWinScreen(m *Motif) bool {
 
 // Process the step logic for MotifWin
 func (wi *MotifWin) step(m *Motif) {
-	if wi.resultsScreen != nil {
-		if wi.resultsBgDef != nil && wi.resultsBgDef.BGDef != nil {
-			wi.resultsBgDef.BGDef.step()
-		}
-	} else {
-		m.WinBgDef.BGDef.step()
-	}
 	if wi.counter > 0 {
 		if err := sys.luaLState.DoString("hook.run('game.result')"); err != nil {
 			sys.luaLState.RaiseError("Error executing Lua hook: %s\n%v", "game.result", err.Error())

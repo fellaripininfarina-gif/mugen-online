@@ -12,20 +12,25 @@ import (
 // This file contains the parsing code for the function in ZSS and CNS, also called State Controllers.
 
 func (c *CharCompiler) hitBySub(is IniSection, sc *StateControllerBase, sctrlName string) error {
+	attr := int32(-1)
 	var err error
 	var any, new, old bool
 
 	// New syntax with attr and slots
 	if err = c.stateParam(is, "attr", false, func(data string) error {
 		any, new = true, true
-		return c.parseAttrExpression(sc, hitBy_attr, data, false)
+		attr, err = c.attr(data, false)
+		if err != nil {
+			return err
+		}
+		sc.add(hitBy_attr, sc.iToExp(attr))
+		return nil // When running a "sub" function we can't just return sc.add
 	}); err != nil {
 		return err
 	}
 	if err := c.stateParam(is, "playerno", false, func(data string) error {
 		any, new = true, true
 		c.scAdd(sc, hitBy_playerno, data, VT_Int, 1)
-		// When running a "sub" function we can't just return sc.add
 		return nil
 	}); err != nil {
 		return err
@@ -51,19 +56,6 @@ func (c *CharCompiler) hitBySub(is IniSection, sc *StateControllerBase, sctrlNam
 	}); err != nil {
 		return err
 	}
-	if _, ok := is["clsn.group"]; ok {
-		new = true
-	}
-	if err := c.paramClsnType(is, sc, "clsn.group", hitBy_clsn_group); err != nil {
-		return err
-	}
-	if err := c.stateParam(is, "clsn.index", false, func(data string) error {
-		new = true
-		c.scAdd(sc, hitBy_clsn_index, data, VT_Int, 1)
-		return nil
-	}); err != nil {
-		return err
-	}
 
 	// Shared parameters
 	if err := c.paramValue(is, sc, "time", hitBy_time, VT_Int, 1, false); err != nil {
@@ -74,24 +66,32 @@ func (c *CharCompiler) hitBySub(is IniSection, sc *StateControllerBase, sctrlNam
 	// Must be placed after time
 	if err = c.stateParam(is, "value", false, func(data string) error {
 		any, old = true, true
+		attr, err = c.attr(data, false)
+		if err != nil {
+			return err
+		}
 		sc.add(hitBy_slot, sc.iToExp(0))
-		return c.parseAttrExpression(sc, hitBy_attr, data, false)
+		sc.add(hitBy_attr, sc.iToExp(attr))
+		return nil
 	}); err != nil {
 		return err
 	}
 	if !any { // In Mugen if both values are used then value2 will be ignored
 		if err = c.stateParam(is, "value2", false, func(data string) error {
 			any, old = true, true
+			attr, err = c.attr(data, false)
+			if err != nil {
+				return err
+			}
 			sc.add(hitBy_slot, sc.iToExp(1))
-			return c.parseAttrExpression(sc, hitBy_attr, data, false)
+			sc.add(hitBy_attr, sc.iToExp(attr))
+			return nil
 		}); err != nil {
 			return err
 		}
 	}
 
 	// Cannot mix old and new syntax
-	// Technically, we could allow value with clsn.group for instance, but it's better to start clean with the new syntax
-	// TODO: Perhaps only blocking value + attr/slot would make this function a bit cleaner
 	if old && new {
 		msg := "Cannot mix old and new syntaxes in " + sctrlName
 		if c.zssMode {
@@ -135,7 +135,6 @@ func (c *CharCompiler) assertSpecial(is IniSection, sc *StateControllerBase) (St
 			assertSpecial_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		// "enabled: 0" reads like "disabled" but "enable: 0" would read like "do not enable"
 		if err := c.paramValue(is, sc, "enabled",
 			assertSpecial_enabled, VT_Bool, 1, false); err != nil {
 			return err
@@ -361,7 +360,11 @@ func (c *CharCompiler) playSnd(is IniSection, sc *StateControllerBase) (StateCon
 			playSnd_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "value", playSnd_value, 2, true, false); err != nil {
+		if err := c.stateParam(is, "value", true, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, playSnd_value, data, VT_Int, 2,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "channel",
@@ -443,7 +446,11 @@ func (c *CharCompiler) changeStateSub(is IniSection,
 		changeState_ctrl, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "anim", changeState_anim, 1, false, false); err != nil {
+	if err := c.stateParam(is, "anim", false, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		return c.scAdd(sc, changeState_anim, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "continue",
@@ -454,15 +461,12 @@ func (c *CharCompiler) changeStateSub(is IniSection,
 		changeState_readplayerid, VT_Int, 1, false); err != nil {
 		return err
 	}
-
-	// None of this is still used
-	//if c.block != nil && c.stateNo >= 0 && c.block.ignorehitpause == -1 {
-	// Assign a unique index to ignorehitpause for this controller
-	//c.block.ignorehitpause = sys.cgi[c.playerNo].hitPauseToggleFlagCount
-	// Increment the count of hitPauseExecutionToggleFlags
-	//sys.cgi[c.playerNo].hitPauseToggleFlagCount++
-	//}
-
+	if c.block != nil && c.stateNo >= 0 && c.block.ignorehitpause == -1 {
+		// Assign a unique index to ignorehitpause for this controller
+		c.block.ignorehitpause = sys.cgi[c.playerNo].hitPauseToggleFlagCount
+		// Increment the count of hitPauseExecutionToggleFlags
+		//sys.cgi[c.playerNo].hitPauseToggleFlagCount++
+	}
 	return nil
 }
 
@@ -512,12 +516,10 @@ func (c *CharCompiler) tagIn(is IniSection, sc *StateControllerBase) (StateContr
 		}
 		return nil
 	})
-
 	//if c.block != nil && c.block.ignorehitpause == -1 {
 	//	c.block.ignorehitpause = sys.cgi[c.playerNo].hitPauseToggleFlagCount
 	//	sys.cgi[c.playerNo].hitPauseToggleFlagCount++
 	//}
-
 	return *ret, err
 }
 
@@ -544,12 +546,10 @@ func (c *CharCompiler) tagOut(is IniSection, sc *StateControllerBase) (StateCont
 		}
 		return nil
 	})
-
 	//if c.block != nil && c.block.ignorehitpause == -1 {
 	//	c.block.ignorehitpause = sys.cgi[c.playerNo].hitPauseToggleFlagCount
 	//	sys.cgi[c.playerNo].hitPauseToggleFlagCount++
 	//}
-
 	return *ret, err
 }
 
@@ -602,7 +602,11 @@ func (c *CharCompiler) changeAnimSub(is IniSection,
 		changeAnim_elemtime, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "value", changeAnim_value, 1, true, false); err != nil {
+	if err := c.stateParam(is, "value", true, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		return c.scAdd(sc, changeAnim_value, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
 	return nil
@@ -656,7 +660,17 @@ func (c *CharCompiler) helper(is IniSection, sc *StateControllerBase) (StateCont
 			helper_clsnproxy, VT_Bool, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValueLoose(is, sc, "name", helper_name, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "name", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				if c.zssMode {
+					return Error("Helper name not enclosed in \"")
+				}
+				sys.appendToConsole(c.charWarn() + "Helper name not enclosed in \"")
+				return nil
+			}
+			sc.add(helper_name, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramPostype(is, sc, helper_postype); err != nil {
@@ -797,31 +811,25 @@ func (c *CharCompiler) helper(is IniSection, sc *StateControllerBase) (StateCont
 			return err
 		}
 
-		// Handle the "map." parameters. Must be placed after extendsmap or that
-		// operation may write over these maps. Sort keys because parameter
-		// expressions are evaluated in the generated controller order and may
-		// consume deterministic state such as Random.
-		mapParams := make([]string, 0)
-		for k := range is {
-			if strings.HasPrefix(strings.ToLower(k), "map.") {
-				mapParams = append(mapParams, k)
+		// Handle the "map." parameters
+		// Must be placed after extendsmap or that operation may write over these maps
+		for k, data := range is {
+			lowK := strings.ToLower(k)
+			if strings.HasPrefix(lowK, "map.") {
+				mapKey := k[4:]
+				if mapKey == "" {
+					return Error("Empty map key in helper parameters")
+				}
+				// Compile value expression
+				mapValBes, err := c.exprs(data, VT_Float, 1)
+				if err != nil {
+					return err
+				}
+				// String hack like with most name parameters
+				mapKeyBes := sc.beToExp(BytecodeExp(mapKey))
+				sc.add(helper_map, append(mapKeyBes, mapValBes...))
+				delete(is, k)
 			}
-		}
-		sort.Strings(mapParams)
-		for _, k := range mapParams {
-			mapKey := k[4:]
-			if mapKey == "" {
-				return Error("Empty map key in helper parameters")
-			}
-			// Compile value expression
-			mapValBes, err := c.exprs(is[k], VT_Float, 1)
-			if err != nil {
-				return err
-			}
-			// String hack like with most name parameters
-			mapKeyBes := c.stringToExp(mapKey)
-			sc.add(helper_map, append(mapKeyBes, mapValBes...))
-			delete(is, k)
 		}
 
 		return nil
@@ -840,42 +848,6 @@ func (c *CharCompiler) ctrlSet(is IniSection, sc *StateControllerBase) (StateCon
 	return *ret, err
 }
 
-func (c *CharCompiler) guardDef(is IniSection, sc *StateControllerBase) (StateController, error) {
-	ret, err := (*guardDef)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid",
-			guardDef_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.stateParam(is, "guardflag", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, guardDef_flags, data)
-		}); err != nil {
-			return err
-		}
-		return c.paramValue(is, sc, "stateno", guardDef_stateno, VT_Int, 1, false)
-	})
-	return *ret, err
-}
-
-func (c *CharCompiler) runState(is IniSection, sc *StateControllerBase) (StateController, error) {
-	// State +1 needs a special case, since internally it's state -10
-	// Only the literal form is translated. Inside an expression, like "ifelse(x, +1, 200)", it still means state 1
-	if v, ok := is["value"]; ok && strings.Join(strings.Fields(v), "") == "+1" {
-		is["value"] = "-10"
-	}
-	ret, err := (*runState)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid",
-			runState_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "playerno",
-			runState_playerno, VT_Int, 1, false); err != nil {
-			return err
-		}
-		return c.paramValue(is, sc, "value", runState_value, VT_Int, 1, true)
-	})
-	return *ret, err
-}
-
 func (c *CharCompiler) explodSub(is IniSection, sc *StateControllerBase) error {
 	if err := c.paramValue(is, sc, "remappal",
 		explod_remappal, VT_Int, 2, false); err != nil {
@@ -889,7 +861,7 @@ func (c *CharCompiler) explodSub(is IniSection, sc *StateControllerBase) error {
 	if err := c.paramPostype(is, sc, explod_postype); err != nil {
 		return err
 	}
-	if err := c.paramSpace(is, sc, explod_space, false); err != nil {
+	if err := c.paramSpace(is, sc, explod_space); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "facing",
@@ -950,22 +922,10 @@ func (c *CharCompiler) explodSub(is IniSection, sc *StateControllerBase) error {
 		explod_syncid, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, "shader.playerno", explod_shader_playerno, VT_Int, 1, false); err != nil {
+	if err := c.paramValue(is, sc, "shadertime", explod_shadertime, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.shaderSub(is, sc, explod_shader, "shader."); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.time", explod_shadertime, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.shadow", explod_shader_shadow, VT_Bool, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.reflection", explod_shader_reflection, VT_Bool, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.afterimage", explod_shader_afterimage, VT_Bool, 1, false); err != nil {
+	if err := c.shaderSub(is, sc, explod_shader, ""); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "bindid",
@@ -1054,7 +1014,11 @@ func (c *CharCompiler) explodSub(is IniSection, sc *StateControllerBase) error {
 		explod_spriteplayerno, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "anim", explod_anim, 1, false, false); err != nil {
+	if err := c.stateParam(is, "anim",
+		false, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, explod_anim, data, VT_Int, 1, sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "animelem",
@@ -1116,15 +1080,7 @@ func (c *CharCompiler) explodInterpolate(is IniSection,
 		return err
 	}
 	if err := c.paramValue(is, sc, "interpolation.angle",
-		explod_interpolation_angle, VT_Float, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "interpolation.xangle",
-		explod_interpolation_xangle, VT_Float, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "interpolation.yangle",
-		explod_interpolation_yangle, VT_Float, 1, false); err != nil {
+		explod_interpolation_angle, VT_Float, 3, false); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "interpolation.alpha",
@@ -1159,10 +1115,6 @@ func (c *CharCompiler) explodInterpolate(is IniSection,
 		explod_interpolation_pfx_hue, VT_Float, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, "interpolation.palfx.scroll",
-		explod_interpolation_pfx_scroll, VT_Float, 1, false); err != nil {
-		return err
-	}
 	return nil
 }
 
@@ -1183,14 +1135,19 @@ func (c *CharCompiler) explod(is IniSection, sc *StateControllerBase) (StateCont
 func (c *CharCompiler) modifyExplod(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*modifyExplod)(sc), c.stateSec(is, func() error {
 		if err := c.paramValue(is, sc, "redirectid",
-			modifyExplod_redirectid, VT_Int, 1, false); err != nil {
+			modifyexplod_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "index",
-			modifyExplod_index, VT_Int, 1, false); err != nil {
+			modifyexplod_index, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.explodSub(is, sc); err != nil {
+			return err
+		}
+		// TODO: Undocumented. Possibly a leftover
+		if err := c.paramValue(is, sc, "interpolation",
+			explod_interpolation, VT_Bool, 1, false); err != nil {
 			return err
 		}
 		return nil
@@ -1218,7 +1175,14 @@ func (c *CharCompiler) gameMakeAnim(is IniSection, sc *StateControllerBase) (Sta
 		}
 
 		// Previously, Ikemen accepted either "value" or "anim" here. Turns out Mugen only accepts "value"
-		if err := c.paramPrefixValue(is, sc, "value", gameMakeAnim_anim, 1, false, true); err != nil {
+		anim := func(data string) error {
+			prefix := c.getDataPrefix(&data, true)
+			return c.scAdd(sc, gameMakeAnim_anim, data, VT_Int, 1,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}
+		if err := c.stateParam(is, "value", false, func(data string) error {
+			return anim(data)
+		}); err != nil {
 			return err
 		}
 
@@ -1313,7 +1277,11 @@ func (c *CharCompiler) modifyShadow(is IniSection, sc *StateControllerBase) (Sta
 			modifyShadow_spriteplayerno, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "anim", modifyShadow_anim, 1, false, false); err != nil {
+		if err := c.stateParam(is, "anim", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, modifyShadow_anim, data, VT_Int, 1,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "animelem",
@@ -1372,16 +1340,7 @@ func (c *CharCompiler) modifyShadow(is IniSection, sc *StateControllerBase) (Sta
 			modifyShadow_projection); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "shader.playerno", modifyShadow_shader_playerno, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.shaderSub(is, sc, modifyShadow_shader, "shader."); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "shader.time", modifyShadow_shader_time, VT_Int, 1, false); err != nil {
-			return err
-		}
-		return nil
+		return c.posSetSub(is, sc)
 	})
 	return *ret, err
 }
@@ -1400,7 +1359,11 @@ func (c *CharCompiler) modifyReflection(is IniSection, sc *StateControllerBase) 
 			modifyReflection_spriteplayerno, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "anim", modifyReflection_anim, 1, false, false); err != nil {
+		if err := c.stateParam(is, "anim", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, modifyReflection_anim, data, VT_Int, 1,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "animelem",
@@ -1459,16 +1422,7 @@ func (c *CharCompiler) modifyReflection(is IniSection, sc *StateControllerBase) 
 			modifyReflection_projection); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "shader.playerno", modifyReflection_shader_playerno, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.shaderSub(is, sc, modifyReflection_shader, "shader."); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "shader.time", modifyReflection_shader_time, VT_Int, 1, false); err != nil {
-			return err
-		}
-		return nil
+		return c.posSetSub(is, sc)
 	})
 	return *ret, err
 }
@@ -1485,10 +1439,6 @@ func (c *CharCompiler) palFXSub(is IniSection,
 	}
 	if err := c.paramValue(is, sc, prefix+"hue",
 		palFX_hue, VT_Float, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, prefix+"scroll",
-		palFX_scroll, VT_Float, 1, false); err != nil {
 		return err
 	}
 	if err := c.stateParam(is, prefix+"add", false, func(data string) error {
@@ -1569,22 +1519,6 @@ func (c *CharCompiler) palFXSub(is IniSection,
 	}); err != nil {
 		return err
 	}
-	if err := c.stateParam(is, prefix+"sinscroll", false, func(data string) error {
-		bes, err := c.exprs(data, VT_Int, 2)
-		if err != nil {
-			return err
-		}
-		if len(bes) < 2 {
-			return Error(prefix + "sinscroll - not enough arguments")
-		}
-		sc.add(palFX_sinscroll, bes)
-		return nil
-	}); err != nil {
-		return err
-	}
-	if err := c.paramWaveform(is, sc, prefix+"waveform", palFX_waveform); err != nil {
-		return err
-	}
 	if err := c.paramValue(is, sc, prefix+"invertall",
 		palFX_invertall, VT_Bool, 1, false); err != nil {
 		return err
@@ -1594,34 +1528,6 @@ func (c *CharCompiler) palFXSub(is IniSection,
 		return err
 	}
 	return nil
-}
-
-// Parses a PalFX waveform. Like ForceFeedback, it takes a bare keyword or a string expression
-func (c *CharCompiler) paramWaveform(is IniSection, sc *StateControllerBase, name string, id byte) error {
-	return c.stateParam(is, name, false, func(data string) error {
-		data = strings.TrimSpace(data)
-		if len(data) == 0 {
-			return Error(name + " not specified")
-		}
-		if _, ok := palFXWaveform(data); ok {
-			sc.add(id, c.stringToExp(strings.ToLower(data)))
-			return nil
-		}
-		bes, err := c.exprs(data, VT_String, 1)
-		if err != nil {
-			return err
-		}
-		// Constant strings can be validated now. Dynamic ones are checked at runtime
-		if be := bes[0]; len(be) == 5 && be[0] == OC_string {
-			i := 1
-			s := sys.stringPool[c.playerNo].List[be.ReadIntAt(&i)]
-			if _, ok := palFXWaveform(s); !ok {
-				return Error("Invalid waveform: " + s)
-			}
-		}
-		sc.add(id, bes)
-		return nil
-	})
 }
 
 func (c *CharCompiler) palFX(is IniSection, sc *StateControllerBase) (StateController, error) {
@@ -1692,10 +1598,6 @@ func (c *CharCompiler) afterImageSub(is IniSection, sc *StateControllerBase, pre
 		afterImage_palhue, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, prefix+"palscroll",
-		afterImage_palscroll, VT_Int, 1, false); err != nil {
-		return err
-	}
 	if err := c.paramValue(is, sc, prefix+"palinvertall",
 		afterImage_palinvertall, VT_Bool, 1, false); err != nil {
 		return err
@@ -1726,13 +1628,6 @@ func (c *CharCompiler) afterImageSub(is IniSection, sc *StateControllerBase, pre
 	}
 	if err := c.paramValue(is, sc, prefix+"ignorehitpause",
 		afterImage_ignorehitpause, VT_Bool, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, prefix+"shader.playerno",
-		afterImage_shader_playerno, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.shaderSub(is, sc, afterImage_shader, prefix+"shader."); err != nil {
 		return err
 	}
 	return nil
@@ -1774,140 +1669,52 @@ func (c *CharCompiler) afterImageTime(is IniSection, sc *StateControllerBase) (S
 	return *ret, err
 }
 
-func (c *CharCompiler) parseAttrExpression(sc *StateControllerBase, id byte, data string, hitdef bool) error {
-	// Parse literals strictly first, before trying to compile the value as a string expression
-	if attr, err := attrMask(data, hitdef, true, nil); err == nil {
-		sc.add(id, sc.iToExp(attr))
-		return nil
-	}
-	rest := data
-	cc := *c
-	be, err := cc.fullExpression(&rest, VT_String)
-	if err != nil {
-		attr, parseErr := c.attr(data, hitdef)
-		if parseErr != nil {
-			return parseErr
-		}
-		sc.add(id, sc.iToExp(attr))
-		return nil
-	}
-	// A second expression marks a dynamic string attr
-	sc.add(id, []BytecodeExp{be, sc.iToExp(1)[0]})
-	return nil
-}
-
 func (c *CharCompiler) parseHitFlag(sc *StateControllerBase, id byte, data string) error {
-	sc.add(id, sc.iToExp(hitFlagMask(data)))
+	var flg int32
+	for _, c := range data {
+		switch c {
+		case 'H', 'h':
+			flg |= int32(HF_H)
+		case 'L', 'l':
+			flg |= int32(HF_L)
+		case 'M', 'm':
+			flg |= int32(HF_H | HF_L)
+		case 'A', 'a':
+			flg |= int32(HF_A)
+		case 'F', 'f':
+			flg |= int32(HF_F)
+		case 'D', 'd':
+			flg |= int32(HF_D)
+		case 'P', 'p':
+			flg |= int32(HF_P)
+		case '-':
+			flg |= int32(HF_MNS)
+		case '+':
+			flg |= int32(HF_PLS)
+		}
+	}
+	sc.add(id, sc.iToExp(flg))
 	return nil
-}
-
-func (c *CharCompiler) parseHitFlagExpression(sc *StateControllerBase, id byte, data string) error {
-	// Try the conventional syntax first, so expressions can't shadow them
-	if strings.Trim(data, "HLMAFDPhlmafdp+- \t") == "" {
-		return c.parseHitFlag(sc, id, data)
-	}
-	// Look for a string expression
-	rest := data
-	cc := *c
-	be, err := cc.fullExpression(&rest, VT_String)
-	if err == nil {
-		sc.add(id, []BytecodeExp{be, sc.iToExp(1)[0]})
-		return nil
-	}
-	// Try the conventional flags again in case a bad flag bypassed the first check
-	if !c.zssMode && sys.ignoreMostErrors {
-		return c.parseHitFlag(sc, id, data)
-	}
-	return err
-}
-
-var winMugenVelocityLiteral = regexp.MustCompile(`^\s*(-\s*(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*(,|$)`)
-
-func (c *CharCompiler) hitVelocityExprs(data string) ([]BytecodeExp, error) {
-	legacy := c.targetGi != nil && c.targetGi.mugenver[0] != 1 &&
-		c.targetGi.ikemenver[0] == 0 && c.targetGi.ikemenver[1] == 0
-	var result []BytecodeExp
-	for i := 0; i < 3; i++ {
-		var be BytecodeExp
-		in := data
-		keep := false
-		if strings.EqualFold(c.tokenizer(&in), "n") {
-			c.token = c.tokenizer(&in)
-			if c.token != "" && c.token != "," {
-				return nil, Error("Invalid hit velocity after n: " + c.token)
-			}
-			keep = true
-		} else if legacy && !c.zssMode {
-			if m := winMugenVelocityLiteral.FindStringSubmatch(data); m != nil {
-				literal := "-" + strings.TrimSpace(m[1][1:])
-				if v, err := strconv.ParseFloat(literal, 64); err == nil && v == -32760 {
-					keep = true
-					c.token = m[2]
-					in = data[len(m[0]):]
-				}
-			}
-		}
-		if keep {
-			if i == 2 && c.token != "" {
-				return nil, Error("Too many hit velocity components")
-			}
-			data = in
-			be.appendValue(BytecodeFloat(hitDefKeepVelocity))
-			if c.token == "," && strings.TrimSpace(data) == "" {
-				c.token = ""
-			}
-		} else {
-			var err error
-			if i < 2 {
-				be, err = c.argExpression(&data, VT_Float)
-			} else {
-				be, err = c.fullExpression(&data, VT_Float)
-			}
-			if err != nil {
-				return nil, err
-			}
-		}
-		result = append(result, be)
-		if c.token != "," {
-			break
-		}
-	}
-	return result, nil
-}
-
-func (c *CharCompiler) paramHitVelocity(is IniSection, sc *StateControllerBase, name string, ids ...byte) error {
-	return c.stateParam(is, name, false, func(data string) error {
-		if sys.ignoreMostErrors && !c.zssMode && strings.TrimSpace(data) == "" {
-			return nil
-		}
-		bes, err := c.hitVelocityExprs(data)
-		if err != nil {
-			return err
-		}
-		if len(ids) == 1 {
-			sc.add(ids[0], bes)
-		} else {
-			for i, be := range bes {
-				sc.add(ids[i], sc.beToExp(be))
-			}
-		}
-		return nil
-	})
 }
 
 func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 	if err := c.stateParam(is, "attr", false, func(data string) error {
-		return c.parseAttrExpression(sc, hitDef_attr, data, true)
+		attr, err := c.attr(data, true)
+		if err != nil {
+			return err
+		}
+		sc.add(hitDef_attr, sc.iToExp(attr))
+		return nil
 	}); err != nil {
 		return err
 	}
 	if err := c.stateParam(is, "guardflag", false, func(data string) error {
-		return c.parseHitFlagExpression(sc, hitDef_guardflag, data)
+		return c.parseHitFlag(sc, hitDef_guardflag, data)
 	}); err != nil {
 		return err
 	}
 	if err := c.stateParam(is, "hitflag", false, func(data string) error {
-		return c.parseHitFlagExpression(sc, hitDef_hitflag, data)
+		return c.parseHitFlag(sc, hitDef_hitflag, data)
 	}); err != nil {
 		return err
 	}
@@ -2002,14 +1809,22 @@ func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 		hitDef_numhits, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "hitsound", hitDef_hitsound, 2, false, true); err != nil {
+	hsnd := func(id byte, data string) error {
+		prefix := c.getDataPrefix(&data, true)
+		return c.scAdd(sc, id, data, VT_Int, 2, sc.beToExp(BytecodeExp(prefix))...)
+	}
+	if err := c.stateParam(is, "hitsound", false, func(data string) error {
+		return hsnd(hitDef_hitsound, data)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "hitsound.channel",
 		hitDef_hitsound_channel, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "guardsound", hitDef_guardsound, 2, false, true); err != nil {
+	if err := c.stateParam(is, "guardsound", false, func(data string) error {
+		return hsnd(hitDef_guardsound, data)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "guardsound.channel",
@@ -2110,14 +1925,23 @@ func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 		hitDef_fall_recovertime, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "sparkno", hitDef_sparkno, 1, false, true); err != nil {
+	sprk := func(id byte, data string) error {
+		prefix := c.getDataPrefix(&data, true)
+		return c.scAdd(sc, id, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}
+	if err := c.stateParam(is, "sparkno", false, func(data string) error {
+		return sprk(hitDef_sparkno, data)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "sparkangle",
 		hitDef_sparkangle, VT_Float, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "guard.sparkno", hitDef_guard_sparkno, 1, false, true); err != nil {
+	if err := c.stateParam(is, "guard.sparkno", false, func(data string) error {
+		return sprk(hitDef_guard_sparkno, data)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "guard.sparkangle",
@@ -2168,10 +1992,6 @@ func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 		hitDef_air_fall, VT_Bool, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, "air.cornerpush.velmul",
-		hitDef_air_cornerpush_velmul, VT_Float, 1, false); err != nil {
-		return err
-	}
 	if err := c.paramValue(is, sc, "air.cornerpush.veloff",
 		hitDef_air_cornerpush_veloff, VT_Float, 1, false); err != nil {
 		return err
@@ -2180,11 +2000,8 @@ func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 		hitDef_down_bounce, VT_Bool, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramHitVelocity(is, sc, "down.velocity", hitDef_down_velocity); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "down.cornerpush.velmul",
-		hitDef_down_cornerpush_velmul, VT_Float, 1, false); err != nil {
+	if err := c.paramValue(is, sc, "down.velocity",
+		hitDef_down_velocity, VT_Float, 3, false); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "down.cornerpush.veloff",
@@ -2223,10 +2040,12 @@ func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 		hitDef_guard_pausetime, VT_Int, 2, false); err != nil {
 		return err
 	}
-	if err := c.paramHitVelocity(is, sc, "air.velocity", hitDef_air_velocity); err != nil {
+	if err := c.paramValue(is, sc, "air.velocity",
+		hitDef_air_velocity, VT_Float, 3, false); err != nil { // This one also accepts "n" in Mugen, like ground.velocity
 		return err
 	}
-	if err := c.paramHitVelocity(is, sc, "airguard.velocity", hitDef_airguard_velocity); err != nil {
+	if err := c.paramValue(is, sc, "airguard.velocity",
+		hitDef_airguard_velocity, VT_Float, 3, false); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "ground.slidetime",
@@ -2245,30 +2064,69 @@ func (c *CharCompiler) hitDefSub(is IniSection, sc *StateControllerBase) error {
 		hitDef_airguard_ctrltime, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramHitVelocity(is, sc, "ground.velocity", hitDef_ground_velocity_x, hitDef_ground_velocity_y, hitDef_ground_velocity_z); err != nil {
+	if err := c.stateParam(is, "ground.velocity", false, func(data string) error {
+		in := data
+		// This parameter accepts "n" as a value in Mugen. Documented in WinMugen updates.txt
+		// In Mugen, supposedly every velocity parameter should accept "n", but that makes most of them crash
+		// It's also not in the HitDef documentation, so it seems to have been dropped halfway through its implementation
+		// "n" is supposed to not change the enemy's velocity. In Ikemen it just sets velocity to 0, 0, 0
+		// TODO: Should we implement this feature anyway? Few or no characters seem to use it
+		if c.token = c.tokenizer(&in); c.token == "n" {
+			if c.token = c.tokenizer(&in); len(c.token) > 0 && c.token != "," {
+				return Error("Invalid ground.velocity value: " + c.token)
+			}
+		} else {
+			in = data
+			be, err := c.argExpression(&in, VT_Float)
+			if err != nil {
+				return err
+			}
+			sc.add(hitDef_ground_velocity_x, sc.beToExp(be))
+		}
+		if c.token == "," {
+			oldin := in
+			if c.token = c.tokenizer(&in); c.token == "n" {
+				if c.token = c.tokenizer(&in); len(c.token) > 0 {
+					return Error("Invalid ground.velocity value: " + c.token)
+				}
+			} else {
+				in = oldin
+				be, err := c.argExpression(&in, VT_Float)
+				if err != nil {
+					return err
+				}
+				sc.add(hitDef_ground_velocity_y, sc.beToExp(be))
+			}
+		}
+		if c.token == "," {
+			oldin := in
+			if c.token = c.tokenizer(&in); c.token == "n" {
+				if c.token = c.tokenizer(&in); len(c.token) > 0 {
+					return Error("Invalid ground.velocity: " + c.token)
+				}
+			} else {
+				in = oldin
+				be, err := c.fullExpression(&in, VT_Float)
+				if err != nil {
+					return err
+				}
+				sc.add(hitDef_ground_velocity_z, sc.beToExp(be))
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
-	if err := c.paramHitVelocity(is, sc, "guard.velocity", hitDef_guard_velocity); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "ground.cornerpush.velmul",
-		hitDef_ground_cornerpush_velmul, VT_Float, 1, false); err != nil {
+	if err := c.paramValue(is, sc, "guard.velocity",
+		hitDef_guard_velocity, VT_Float, 3, false); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "ground.cornerpush.veloff",
 		hitDef_ground_cornerpush_veloff, VT_Float, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, "guard.cornerpush.velmul",
-		hitDef_guard_cornerpush_velmul, VT_Float, 1, false); err != nil {
-		return err
-	}
 	if err := c.paramValue(is, sc, "guard.cornerpush.veloff",
 		hitDef_guard_cornerpush_veloff, VT_Float, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "airguard.cornerpush.velmul",
-		hitDef_airguard_cornerpush_velmul, VT_Float, 1, false); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "airguard.cornerpush.veloff",
@@ -2432,28 +2290,30 @@ func (c *CharCompiler) modifyHitDef(is IniSection, sc *StateControllerBase) (Sta
 
 func (c *CharCompiler) reversalDef(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*reversalDef)(sc), c.stateSec(is, func() error {
+		attr := int32(-1)
 		var err error
 		if err = c.paramValue(is, sc, "redirectid",
 			reversalDef_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		attrSet := false
 		if err = c.stateParam(is, "reversal.attr", false, func(data string) error {
-			attrSet = true
-			return c.parseAttrExpression(sc, reversalDef_reversal_attr, data, false)
+			attr, err = c.attr(data, false)
+			return err
 		}); err != nil {
 			return err
 		}
-		if !attrSet {
+		if attr == -1 {
 			return Error("ReversalDef reversal.attr not specified")
+		} else {
+			sc.add(reversalDef_reversal_attr, sc.iToExp(attr))
 		}
 		if err := c.stateParam(is, "reversal.guardflag", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, reversalDef_reversal_guardflag, data)
+			return c.parseHitFlag(sc, reversalDef_reversal_guardflag, data)
 		}); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "reversal.guardflag.not", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, reversalDef_reversal_guardflag_not, data)
+			return c.parseHitFlag(sc, reversalDef_reversal_guardflag_not, data)
 		}); err != nil {
 			return err
 		}
@@ -2470,17 +2330,22 @@ func (c *CharCompiler) modifyReversalDef(is IniSection, sc *StateControllerBase)
 			return err
 		}
 		if err = c.stateParam(is, "reversal.attr", false, func(data string) error {
-			return c.parseAttrExpression(sc, modifyReversalDef_reversal_attr, data, false)
+			attr, err := c.attr(data, true)
+			if err != nil {
+				return err
+			}
+			sc.add(modifyReversalDef_reversal_attr, sc.iToExp(attr))
+			return nil
 		}); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "reversal.guardflag", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, modifyReversalDef_reversal_guardflag, data)
+			return c.parseHitFlag(sc, modifyReversalDef_reversal_guardflag, data)
 		}); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "reversal.guardflag.not", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, modifyReversalDef_reversal_guardflag_not, data)
+			return c.parseHitFlag(sc, modifyReversalDef_reversal_guardflag_not, data)
 		}); err != nil {
 			return err
 		}
@@ -2529,13 +2394,25 @@ func (c *CharCompiler) projectileSub(is IniSection, sc *StateControllerBase) err
 		projectile_projpriority, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "projhitanim", projectile_projhitanim, 1, false, false); err != nil {
+	if err := c.stateParam(is, "projhitanim", false, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		return c.scAdd(sc, projectile_projhitanim, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "projremanim", projectile_projremanim, 1, false, false); err != nil {
+	if err := c.stateParam(is, "projremanim", false, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		return c.scAdd(sc, projectile_projremanim, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "projcancelanim", projectile_projcancelanim, 1, false, false); err != nil {
+	if err := c.stateParam(is, "projcancelanim", false, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		return c.scAdd(sc, projectile_projcancelanim, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "velocity",
@@ -2627,7 +2504,11 @@ func (c *CharCompiler) projectileSub(is IniSection, sc *StateControllerBase) err
 		projectile_projdepthbound, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "projanim", projectile_projanim, 1, false, false); err != nil {
+	if err := c.stateParam(is, "projanim", false, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		return c.scAdd(sc, projectile_projanim, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "supermovetime",
@@ -2649,22 +2530,10 @@ func (c *CharCompiler) projectileSub(is IniSection, sc *StateControllerBase) err
 	if err := c.afterImageSub(is, sc, "afterimage."); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, "shader.playerno", projectile_shader_playerno, VT_Int, 1, false); err != nil {
+	if err := c.paramValue(is, sc, "shadertime", projectile_shadertime, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.shaderSub(is, sc, projectile_shader, "shader."); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.time", projectile_shadertime, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.shadow", projectile_shader_shadow, VT_Bool, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.reflection", projectile_shader_reflection, VT_Bool, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.afterimage", projectile_shader_afterimage, VT_Bool, 1, false); err != nil {
+	if err := c.shaderSub(is, sc, projectile_shader, ""); err != nil {
 		return err
 	}
 	return nil
@@ -3403,18 +3272,28 @@ func (c *CharCompiler) screenBound(is IniSection, sc *StateControllerBase) (Stat
 			screenBound_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "value",
-			screenBound_value, VT_Bool, 2, false); err != nil {
+		b := false
+		if err := c.stateParam(is, "value", false, func(data string) error {
+			b = true
+			return c.scAdd(sc, screenBound_value, data, VT_Bool, 1)
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "movecamera",
-			screenBound_movecamera, VT_Bool, 2, false); err != nil {
+		if !b {
+			sc.add(screenBound_value, sc.iToExp(0)) // In Mugen everything defaults to 0/false if you don't specify any parameters
+		}
+		b = false
+		if err := c.stateParam(is, "movecamera", false, func(data string) error {
+			b = true
+			return c.scAdd(sc, screenBound_movecamera, data, VT_Bool, 2)
+		}); err != nil {
 			return err
 		}
-		// Deprecated. This parameter is now attached to "value"
-		// No-op for now so that ZSS files won't crash from an unrecognized parameter
+		if !b {
+			sc.add(screenBound_movecamera, append(sc.iToExp(0), sc.iToExp(0)...))
+		}
 		if err := c.stateParam(is, "stagebound", false, func(data string) error {
-			return nil
+			return c.scAdd(sc, screenBound_stagebound, data, VT_Bool, 1)
 		}); err != nil {
 			return err
 		}
@@ -3490,7 +3369,12 @@ func (c *CharCompiler) hitOverride(is IniSection, sc *StateControllerBase) (Stat
 			return err
 		}
 		if err := c.stateParam(is, "attr", false, func(data string) error {
-			return c.parseAttrExpression(sc, hitOverride_attr, data, false)
+			attr, err := c.attr(data, false)
+			if err != nil {
+				return err
+			}
+			sc.add(hitOverride_attr, sc.iToExp(attr))
+			return nil
 		}); err != nil {
 			return err
 		}
@@ -3514,21 +3398,17 @@ func (c *CharCompiler) hitOverride(is IniSection, sc *StateControllerBase) (Stat
 			hitOverride_keepstate, VT_Bool, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "allowpalfx",
-			hitOverride_allowpalfx, VT_Bool, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "forceguard",
 			hitOverride_forceguard, VT_Bool, 1, false); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "guardflag", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, hitOverride_guardflag, data)
+			return c.parseHitFlag(sc, hitOverride_guardflag, data)
 		}); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "guardflag.not", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, hitOverride_guardflag_not, data)
+			return c.parseHitFlag(sc, hitOverride_guardflag_not, data)
 		}); err != nil {
 			return err
 		}
@@ -3574,15 +3454,15 @@ func (c *CharCompiler) superPause(is IniSection, sc *StateControllerBase) (State
 			superPause_time, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValueLoose(is, sc, "movetime",
+		if err := c.paramValue(is, sc, "movetime",
 			superPause_movetime, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValueLoose(is, sc, "pausebg",
+		if err := c.paramValue(is, sc, "pausebg",
 			superPause_pausebg, VT_Bool, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValueLoose(is, sc, "endcmdbuftime",
+		if err := c.paramValue(is, sc, "endcmdbuftime",
 			superPause_endcmdbuftime, VT_Int, 1, false); err != nil {
 			return err
 		}
@@ -3594,7 +3474,11 @@ func (c *CharCompiler) superPause(is IniSection, sc *StateControllerBase) (State
 			superPause_brightness, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "anim", superPause_anim, 1, false, true); err != nil {
+		if err := c.stateParam(is, "anim", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, true)
+			return c.scAdd(sc, superPause_anim, data, VT_Int, 1,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "pos",
@@ -3613,7 +3497,11 @@ func (c *CharCompiler) superPause(is IniSection, sc *StateControllerBase) (State
 			superPause_unhittable, VT_Bool, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "sound", superPause_sound, 2, false, true); err != nil {
+		if err := c.stateParam(is, "sound", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, true)
+			return c.scAdd(sc, superPause_sound, data, VT_Int, 2,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
 		return nil
@@ -3683,54 +3571,6 @@ func (c *CharCompiler) playerPush(is IniSection, sc *StateControllerBase) (State
 	return *ret, err
 }
 
-// Bare letters are the legacy syntax. Anything else is a string expression
-// Returns either a constant or, if dynamic, a non-nil expression
-func (c *CharCompiler) typeExpression(data, name, validLetters string,
-	conv func(string) (int32, bool)) (int32, BytecodeExp, error) {
-	data = strings.TrimSpace(data)
-	if len(data) == 0 {
-		return 0, nil, Error(name + " not specified")
-	}
-	legacy := func() (int32, BytecodeExp, error) {
-		v, ok := conv(data)
-		if !ok {
-			return 0, nil, Error("Invalid " + name + ": " + data)
-		}
-		return v, nil, nil
-	}
-	// Try the conventional syntax first, so expressions can't shadow it
-	if strings.Trim(data, validLetters) == "" {
-		return legacy()
-	}
-	// Look for a string expression
-	rest := data
-	cc := *c
-	be, err := cc.fullExpression(&rest, VT_String)
-	if err == nil {
-		return 0, be, nil
-	}
-	// Mugen only reads the first letter, so tolerate trailing garbage in CNS
-	if !c.zssMode && sys.ignoreMostErrors {
-		return legacy()
-	}
-	return 0, nil, err
-}
-
-func (c *CharCompiler) parseTypeExpression(sc *StateControllerBase, id byte, data, name, validLetters string,
-	conv func(string) (int32, bool)) error {
-	v, be, err := c.typeExpression(data, name, validLetters, conv)
-	if err != nil {
-		return err
-	}
-	if be != nil {
-		// A second expression marks the dynamic string form
-		sc.add(id, []BytecodeExp{be, sc.iToExp(1)[0]})
-	} else {
-		sc.add(id, sc.iToExp(v))
-	}
-	return nil
-}
-
 func (c *CharCompiler) stateTypeSet(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*stateTypeSet)(sc), c.stateSec(is, func() error {
 		if err := c.paramValue(is, sc, "redirectid",
@@ -3738,7 +3578,24 @@ func (c *CharCompiler) stateTypeSet(is IniSection, sc *StateControllerBase) (Sta
 			return err
 		}
 		statetype := func(data string) error {
-			return c.parseTypeExpression(sc, stateTypeSet_statetype, data, "statetype", "SCALUscalu", stateTypeValue)
+			if len(data) == 0 {
+				return Error("statetype not specified")
+			}
+			var st StateType
+			switch strings.ToLower(data)[0] {
+			case 's':
+				st = ST_S
+			case 'c':
+				st = ST_C
+			case 'a':
+				st = ST_A
+			case 'l':
+				st = ST_L
+			default:
+				return Error("Invalid statetype: " + data)
+			}
+			sc.add(stateTypeSet_statetype, sc.iToExp(int32(st)))
+			return nil
 		}
 		b := false
 		if err := c.stateParam(is, "statetype", false, func(data string) error {
@@ -3755,12 +3612,44 @@ func (c *CharCompiler) stateTypeSet(is IniSection, sc *StateControllerBase) (Sta
 			}
 		}
 		if err := c.stateParam(is, "movetype", false, func(data string) error {
-			return c.parseTypeExpression(sc, stateTypeSet_movetype, data, "movetype", "IAHUiahu", moveTypeValue)
+			if len(data) == 0 {
+				return Error("movetype not specified")
+			}
+			var mt MoveType
+			switch strings.ToLower(data)[0] {
+			case 'i':
+				mt = MT_I
+			case 'a':
+				mt = MT_A
+			case 'h':
+				mt = MT_H
+			default:
+				return Error("Invalid movetype: " + data)
+			}
+			sc.add(stateTypeSet_movetype, sc.iToExp(int32(mt)))
+			return nil
 		}); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "physics", false, func(data string) error {
-			return c.parseTypeExpression(sc, stateTypeSet_physics, data, "physics type", "SCANUscanu", physicsTypeValue)
+			if len(data) == 0 {
+				return Error("physics not specified")
+			}
+			var st StateType
+			switch strings.ToLower(data)[0] {
+			case 's':
+				st = ST_S
+			case 'c':
+				st = ST_C
+			case 'a':
+				st = ST_A
+			case 'n':
+				st = ST_N
+			default:
+				return Error("Invalid physics type: " + data)
+			}
+			sc.add(stateTypeSet_physics, sc.iToExp(int32(st)))
+			return nil
 		}); err != nil {
 			return err
 		}
@@ -3789,10 +3678,6 @@ func (c *CharCompiler) angleDraw(is IniSection, sc *StateControllerBase) (StateC
 		}
 		if err := c.paramValue(is, sc, "scale",
 			angleDraw_scale, VT_Float, 2, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "pivot",
-			angleDraw_pivot, VT_Float, 2, false); err != nil {
 			return err
 		}
 		return nil
@@ -4157,9 +4042,12 @@ func (c *CharCompiler) hitFallSet(is IniSection, sc *StateControllerBase) (State
 		if !b {
 			sc.add(hitFallSet_value, sc.iToExp(-1))
 		}
-		// Mugen docs describe "xvel" and "yvel" parameters, but in reality it uses "velocity"
-		if err := c.paramValue(is, sc, "velocity",
-			hitFallSet_velocity, VT_Float, 3, false); err != nil {
+		if err := c.paramValue(is, sc, "xvel",
+			hitFallSet_xvel, VT_Float, 1, false); err != nil {
+			return err
+		}
+		if err := c.paramValue(is, sc, "yvel",
+			hitFallSet_yvel, VT_Float, 1, false); err != nil {
 			return err
 		}
 		return nil
@@ -4327,33 +4215,6 @@ func (c *CharCompiler) bindToRoot(is IniSection, sc *StateControllerBase) (State
 	return *ret, err
 }
 
-func (c *CharCompiler) bindToPlayer(is IniSection, sc *StateControllerBase) (StateController, error) {
-	ret, err := (*bindToPlayer)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid",
-			bindToPlayer_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "id",
-			bindToPlayer_id, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "time",
-			bindToPlayer_time, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "facing",
-			bindToPlayer_facing, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "pos",
-			bindToPlayer_pos, VT_Float, 3, false); err != nil {
-			return err
-		}
-		return nil
-	})
-	return *ret, err
-}
-
 func (c *CharCompiler) removeExplod(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*removeExplod)(sc), c.stateSec(is, func() error {
 		if err := c.paramValue(is, sc, "redirectid",
@@ -4511,35 +4372,26 @@ func (c *CharCompiler) forceFeedback(is IniSection, sc *StateControllerBase) (St
 			return err
 		}
 		if err := c.stateParam(is, "waveform", false, func(data string) error {
-			isValidWaveform := func(s string) bool {
-				switch s {
-				case "sine", "square", "sinesquare", "off":
-					return true
-				}
-				return false
-			}
-			data = strings.TrimSpace(data)
 			if len(data) == 0 {
 				return Error("waveform not specified")
 			}
-			// Legacy syntax: bare keyword
-			if kw := strings.ToLower(data); isValidWaveform(kw) {
-				sc.add(forceFeedback_waveform, c.stringToExp(kw))
-				return nil
+			if data[0] == '"' {
+				data = data[1 : len(data)-1]
 			}
-			bes, err := c.exprs(data, VT_String, 1)
-			if err != nil {
-				return err
+			var wf int32
+			switch strings.ToLower(data) {
+			case "sine":
+				wf = 0
+			case "square":
+				wf = 1
+			case "sinesquare":
+				wf = 2
+			case "off":
+				wf = -1
+			default:
+				return Error("Invalid waveform: " + data)
 			}
-			// Constant strings can be validated now. Dynamic ones are checked at runtime
-			if be := bes[0]; len(be) == 5 && be[0] == OC_string {
-				i := 1
-				s := sys.stringPool[c.playerNo].List[be.ReadIntAt(&i)]
-				if !isValidWaveform(strings.ToLower(s)) {
-					return Error("Invalid waveform: " + s)
-				}
-			}
-			sc.add(forceFeedback_waveform, bes)
+			sc.add(forceFeedback_waveform, sc.iToExp(wf))
 			return nil
 		}); err != nil {
 			return err
@@ -4612,10 +4464,6 @@ func (c *CharCompiler) assertInput(is IniSection, sc *StateControllerBase) (Stat
 	ret, err := (*assertInput)(sc), c.stateSec(is, func() error {
 		if err := c.paramValue(is, sc, "redirectid",
 			assertInput_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "enabled",
-			assertInput_enabled, VT_Bool, 1, false); err != nil {
 			return err
 		}
 		foo := func(data string) error {
@@ -4725,8 +4573,13 @@ func (c *CharCompiler) dialogue(is IniSection, sc *StateControllerBase) (StateCo
 		}
 		sort.Ints(keys)
 		for _, key := range keys {
-			if err := c.paramValue(is, sc, fmt.Sprintf("text%v", key),
-				dialogue_text, VT_String, 1, false); err != nil {
+			if err := c.stateParam(is, fmt.Sprintf("text%v", key), false, func(data string) error {
+				if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+					return Error("Not enclosed in \"")
+				}
+				sc.add(dialogue_text, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+				return nil
+			}); err != nil {
 				return err
 			}
 		}
@@ -4835,17 +4688,34 @@ func (c *CharCompiler) lifebarAction(is IniSection, sc *StateControllerBase) (St
 			lifebarAction_time, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "anim", lifebarAction_anim, 1, false, false); err != nil {
+		if err := c.stateParam(is, "anim", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, lifebarAction_anim, data, VT_Int, 1,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "spr", lifebarAction_spr, 2, false, false); err != nil {
+		if err := c.stateParam(is, "spr", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, lifebarAction_spr, data, VT_Int, 2,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
-		if err := c.paramPrefixValue(is, sc, "snd", lifebarAction_snd, 2, false, false); err != nil {
+		if err := c.stateParam(is, "snd", false, func(data string) error {
+			prefix := c.getDataPrefix(&data, false)
+			return c.scAdd(sc, lifebarAction_snd, data, VT_Int, 2,
+				sc.beToExp(BytecodeExp(prefix))...)
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "text",
-			lifebarAction_text, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "text", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Text not enclosed in \"")
+			}
+			sc.add(lifebarAction_text, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "font.no",
@@ -4890,13 +4760,6 @@ func (c *CharCompiler) mapSetSub(is IniSection, sc *StateControllerBase) error {
 		assign := false
 		var mapParam, mapName, value string
 
-		// For string expressions used as name
-		var nameExp []BytecodeExp
-
-		// Index for indexed maps, as text or already parsed along with the name
-		var index string
-		var indexExp []BytecodeExp
-
 		if err := c.paramValue(is, sc, "redirectid",
 			mapSet_redirectid, VT_Int, 1, false); err != nil {
 			return err
@@ -4925,15 +4788,6 @@ func (c *CharCompiler) mapSetSub(is IniSection, sc *StateControllerBase) error {
 			value = is[mapKey]
 			delete(is, mapKey)
 
-			// map(x, i) = y. Names can't contain commas, so the first one starts the index
-			if ic := strings.Index(mapName, ","); ic >= 0 {
-				index = strings.TrimSpace(mapName[ic+1:])
-				mapName = strings.TrimSpace(mapName[:ic])
-				if index == "" {
-					return Error("Missing map index")
-				}
-			}
-
 			if mapName == "" {
 				return Error("Missing map name")
 			}
@@ -4948,15 +4802,16 @@ func (c *CharCompiler) mapSetSub(is IniSection, sc *StateControllerBase) error {
 				mapParam = data
 
 				// CNS: See if map parameter is INI-style or if it's an assign
-				// Only when it starts with "map", since a string expression may contain "="
 				ia := strings.Index(mapParam, "=")
-				if ia > 0 && strings.HasPrefix(strings.ToLower(mapParam), "map") {
+				if ia > 0 {
 					if strings.ToLower(SplitAndTrim(mapParam, "=")[0]) == "map" {
 						mapParam = strings.TrimSpace(mapParam[ia+1:])
 					} else {
 						mapParam = strings.TrimSpace(mapParam[3:])
 						assign = true
 					}
+				} else if !strings.HasPrefix(mapParam, "\"") {
+					return Error("Missing '='")
 				}
 				return nil
 			}); err != nil {
@@ -4970,17 +4825,6 @@ func (c *CharCompiler) mapSetSub(is IniSection, sc *StateControllerBase) error {
 					}
 					mapName = c.token
 					c.token = c.tokenizer(&mapParam)
-					// map = map(x, i) := y
-					if c.token == "," {
-						c.token = c.tokenizer(&mapParam)
-						var be BytecodeExp
-						iv, err := c.expBoolOr(&be, &mapParam)
-						if err != nil {
-							return err
-						}
-						be.appendValue(iv)
-						indexExp = []BytecodeExp{be}
-					}
 					if err := c.checkClosingParenthesis(); err != nil {
 						return err
 					}
@@ -4999,25 +4843,11 @@ func (c *CharCompiler) mapSetSub(is IniSection, sc *StateControllerBase) error {
 					}); err != nil {
 						return err
 					}
-					if err := c.stateParam(is, "index", false, func(data string) error {
-						index = data
-						return nil
-					}); err != nil {
-						return err
-					}
 					if b {
-						bes, err := c.exprs(mapParam, VT_String, 1)
-						if err != nil {
-							return err
+						if len(mapParam) < 2 || mapParam[0] != '"' || mapParam[len(mapParam)-1] != '"' {
+							return Error("Not enclosed in \"")
 						}
-						nameExp = bes
-						// Constant names can still be checked for emptiness below
-						if be := bes[0]; len(be) == 5 && be[0] == OC_string {
-							i := 1
-							mapName = sys.stringPool[c.playerNo].List[be.ReadIntAt(&i)]
-						} else {
-							mapName = mapParam
-						}
+						mapName = mapParam[1 : len(mapParam)-1]
 					}
 				}
 			}
@@ -5041,20 +4871,9 @@ func (c *CharCompiler) mapSetSub(is IniSection, sc *StateControllerBase) error {
 
 		// Only add the bytecode if both are OK
 		if len(mapName) > 0 && len(value) > 0 {
-			if nameExp == nil {
-				nameExp = c.stringToExp(mapName)
-			}
-			sc.add(mapSet_mapArray, nameExp)
-			// VT_None keeps the value's own type, since maps are auto-typed
-			if err := c.scAdd(sc, mapSet_value, value, VT_None, 1); err != nil {
+			sc.add(mapSet_mapArray, sc.beToExp(BytecodeExp(mapName)))
+			if err := c.scAdd(sc, mapSet_value, value, VT_Float, 1); err != nil {
 				return err
-			}
-			if indexExp != nil {
-				sc.add(mapSet_index, indexExp)
-			} else if index != "" {
-				if err := c.scAdd(sc, mapSet_index, index, VT_Int, 1); err != nil {
-					return err
-				}
 			}
 		}
 
@@ -5167,7 +4986,11 @@ func (c *CharCompiler) mapReset(is IniSection, sc *StateControllerBase) (StateCo
 		}
 
 		addExclude := func(data string) error {
-			return c.scAdd(sc, mapReset_exclude, data, VT_String, 1)
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Exclude not enclosed in \"")
+			}
+			sc.add(mapReset_exclude, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
 		}
 
 		// Exclude
@@ -5197,40 +5020,85 @@ func (c *CharCompiler) matchRestart(is IniSection, sc *StateControllerBase) (Sta
 			matchRestart_reload, VT_Bool, MaxPlayerNo, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "stagedef",
-			matchRestart_stagedef, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "stagedef", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Stagedef not enclosed in \"")
+			}
+			sc.add(matchRestart_stagedef, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p1def",
-			matchRestart_p1def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p1def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P1def not enclosed in \"")
+			}
+			sc.add(matchRestart_p1def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p2def",
-			matchRestart_p2def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p2def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P2def not enclosed in \"")
+			}
+			sc.add(matchRestart_p2def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p3def",
-			matchRestart_p3def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p3def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P3def not enclosed in \"")
+			}
+			sc.add(matchRestart_p3def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p4def",
-			matchRestart_p4def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p4def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P4def not enclosed in \"")
+			}
+			sc.add(matchRestart_p4def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p5def",
-			matchRestart_p5def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p5def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P5def not enclosed in \"")
+			}
+			sc.add(matchRestart_p5def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p6def",
-			matchRestart_p6def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p6def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P6def not enclosed in \"")
+			}
+			sc.add(matchRestart_p6def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p7def",
-			matchRestart_p7def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p7def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P7def not enclosed in \"")
+			}
+			sc.add(matchRestart_p7def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "p8def",
-			matchRestart_p8def, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "p8def", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("P8def not enclosed in \"")
+			}
+			sc.add(matchRestart_p8def, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "preservevars",
@@ -5324,13 +5192,18 @@ func (c *CharCompiler) playBgm(is IniSection, sc *StateControllerBase) (StateCon
 				return Error("Invalid source: " + parts[0])
 			}
 			// Send 2 values: number (MusicSource) + remaining string
-			sc.add(playBgm_source, append(sc.iToExp(int32(ms)), c.stringToExp(rest)...))
+			sc.add(playBgm_source, append(sc.iToExp(int32(ms)), sc.beToExp(BytecodeExp(rest))...))
 			return nil
 		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "bgm",
-			playBgm_bgm, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "bgm", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("BGM not enclosed in \"")
+			}
+			sc.add(playBgm_bgm, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "volume",
@@ -5420,10 +5293,6 @@ func (c *CharCompiler) modifyBGCtrl(is IniSection, sc *StateControllerBase) (Sta
 			modifyBGCtrl_sinhue, VT_Int, 2, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "sinscroll",
-			modifyBGCtrl_sinscroll, VT_Int, 2, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "invertall",
 			modifyBGCtrl_invertall, VT_Int, 1, false); err != nil {
 			return err
@@ -5440,19 +5309,8 @@ func (c *CharCompiler) modifyBGCtrl(is IniSection, sc *StateControllerBase) (Sta
 			modifyBGCtrl_hue, VT_Float, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "scroll",
-			modifyBGCtrl_scroll, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramWaveform(is, sc, "waveform", modifyBGCtrl_waveform); err != nil {
-			return err
-		}
-		if err := c.shaderSub(is, sc, modifyBGCtrl_shader, "shader."); err != nil {
-			return err
-		}
 		return nil
 	})
-	sys.cgi[c.playerNo].canMutateStage = true
 	return *ret, err
 }
 
@@ -5472,7 +5330,6 @@ func (c *CharCompiler) modifyBGCtrl3d(is IniSection, sc *StateControllerBase) (S
 		}
 		return nil
 	})
-	sys.cgi[c.playerNo].canMutateStage = true
 	return *ret, err
 }
 
@@ -5557,10 +5414,6 @@ func (c *CharCompiler) modifyBgm(is IniSection, sc *StateControllerBase) (StateC
 			modifyBgm_loopend, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "loopcount",
-			modifyBgm_loopcount, VT_Int, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "freqmul",
 			modifyBgm_freqmul, VT_Float, 1, false); err != nil {
 			return err
@@ -5621,8 +5474,13 @@ func (c *CharCompiler) remapSprite(is IniSection, sc *StateControllerBase) (Stat
 			remapSprite_reset, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "preset",
-			remapSprite_preset, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "preset", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Preset not enclosed in \"")
+			}
+			sc.add(remapSprite_preset, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "source",
@@ -5668,8 +5526,13 @@ func (c *CharCompiler) saveLoadFileSub(is IniSection, sc *StateControllerBase) e
 	if err := c.paramValue(is, sc, "redirectid", saveFile_redirectid, VT_Int, 1, false); err != nil {
 		return err
 	}
-	if err := c.paramValue(is, sc, "path",
-		saveFile_path, VT_String, 1, true); err != nil {
+	if err := c.stateParam(is, "path", true, func(data string) error {
+		if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+			return Error("Path not enclosed in \"")
+		}
+		sc.add(saveFile_path, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+		return nil
+	}); err != nil {
 		return err
 	}
 	if err := c.paramSaveData(is, sc, saveFile_savedata); err != nil {
@@ -5725,86 +5588,28 @@ func (c *CharCompiler) shaderSet(is IniSection, sc *StateControllerBase) (StateC
 		if err := c.paramValue(is, sc, "redirectid", shaderSet_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		// playerno should be placed before name
-		if err := c.paramValue(is, sc, "playerno", shaderSet_playerno, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.shaderSub(is, sc, shaderSet_shader, ""); err != nil {
-			return err
-		}
-		// time should be placed after name, since changing shader resets it
 		if err := c.paramValue(is, sc, "time", shaderSet_time, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "shadow", shaderSet_shadow, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "reflection", shaderSet_reflection, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "afterimage", shaderSet_afterimage, VT_Bool, 1, false); err != nil {
+		if err := c.shaderSub(is, sc, shaderSet_shader, ""); err != nil {
 			return err
 		}
 		return nil
 	})
 	return *ret, err
 }
-
-func (c *CharCompiler) storyboardSub(is IniSection, sc *StateControllerBase) error {
-	if err := c.paramValue(is, sc, "id", storyboard_id, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramSpace(is, sc, storyboard_space, true); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "pos", storyboard_pos, VT_Float, 2, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "scale", storyboard_scale, VT_Float, 2, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "facing", storyboard_facing, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "bindid", storyboard_bindid, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "bindtime", storyboard_bindtime, VT_Int, 1, false); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (c *CharCompiler) storyboard(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*storyboard)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid", storyboard_redirectid, VT_Int, 1, false); err != nil {
+		if err := c.stateParam(is, "path", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Not enclosed in \"")
+			}
+			sc.add(storyboard_path, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "path",
-			storyboard_path, VT_String, 1, true); err != nil {
-			return err
-		}
-		return c.storyboardSub(is, sc)
-	})
-	return *ret, err
-}
-
-func (c *CharCompiler) modifyStoryboard(is IniSection, sc *StateControllerBase) (StateController, error) {
-	ret, err := (*modifyStoryboard)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid", modifyStoryboard_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		return c.storyboardSub(is, sc)
-	})
-	return *ret, err
-}
-
-func (c *CharCompiler) removeStoryboard(is IniSection, sc *StateControllerBase) (StateController, error) {
-	ret, err := (*removeStoryboard)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid", removeStoryboard_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		return c.paramValue(is, sc, "id", removeStoryboard_id, VT_Int, 1, false)
+		return nil
 	})
 	return *ret, err
 }
@@ -5940,7 +5745,15 @@ func (c *CharCompiler) textSub(is IniSection, sc *StateControllerBase) error {
 	}); err != nil {
 		return err
 	}
-	if err := c.paramPrefixValue(is, sc, "font", text_font, 1, false, false); err != nil {
+	if err := c.stateParam(is, "font", false, func(data string) error {
+		prefix := c.getDataPrefix(&data, false)
+		// Only "f" (lifebar) or "m" (motif) are meaningful for Text/ModifyText.
+		if prefix != "f" && prefix != "m" {
+			prefix = ""
+		}
+		return c.scAdd(sc, text_font, data, VT_Int, 1,
+			sc.beToExp(BytecodeExp(prefix))...)
+	}); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "localcoord",
@@ -5985,15 +5798,6 @@ func (c *CharCompiler) textSub(is IniSection, sc *StateControllerBase) error {
 	}
 	if err := c.paramValue(is, sc, "scale",
 		text_scale, VT_Float, 2, false); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.playerno", text_shader_playerno, VT_Int, 1, false); err != nil {
-		return err
-	}
-	if err := c.shaderSub(is, sc, text_shader, "shader."); err != nil {
-		return err
-	}
-	if err := c.paramValue(is, sc, "shader.time", text_shadertime, VT_Int, 1, false); err != nil {
 		return err
 	}
 	if err := c.paramValue(is, sc, "angle",
@@ -6047,11 +5851,11 @@ func (c *CharCompiler) text(is IniSection, sc *StateControllerBase) (StateContro
 func (c *CharCompiler) modifyText(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*modifyText)(sc), c.stateSec(is, func() error {
 		if err := c.paramValue(is, sc, "redirectid",
-			modifyText_redirectid, VT_Int, 1, false); err != nil {
+			modifytext_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "index",
-			modifyText_index, VT_Int, 1, false); err != nil {
+			modifytext_index, VT_Int, 1, false); err != nil {
 			return err
 		}
 		return c.textSub(is, sc)
@@ -6098,9 +5902,19 @@ func (c *CharCompiler) createPlatform(is IniSection, sc *StateControllerBase) (S
 			return err
 		}
 
-		if err = c.paramValue(
-			is, sc, "name",
-			createPlatform_name, VT_String, 1, false,
+		// Here we check if the string is enclosed in quotes.
+		// (Because CNS has no real string support)
+		if err = c.stateParam(
+			is, "name", false,
+			func(data string) error {
+				if data[0] != '"' || data[len(data)-1] != '"' {
+					return Error(`[name] value in [createPlatform] not enclosed in quotation marks.` +
+						"\n" + "Value provided: [" + data + "]",
+					)
+				}
+				sc.add(helper_name, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+				return nil
+			},
 		); err != nil {
 			return err
 		}
@@ -6168,14 +5982,6 @@ func (c *CharCompiler) modifyStageVar(is IniSection, sc *StateControllerBase) (S
 			modifyStageVar_camera_boundlow, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "camera.zboundtop",
-			modifyStageVar_camera_zboundtop, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "camera.zboundbot",
-			modifyStageVar_camera_zboundbot, VT_Int, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "camera.verticalfollow",
 			modifyStageVar_camera_verticalfollow, VT_Float, 1, false); err != nil {
 			return err
@@ -6196,16 +6002,8 @@ func (c *CharCompiler) modifyStageVar(is IniSection, sc *StateControllerBase) (S
 			modifyStageVar_camera_tension, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "camera.ztension",
-			modifyStageVar_camera_ztension, VT_Int, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "camera.tensionvel",
 			modifyStageVar_camera_tensionvel, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "camera.ztensionvel",
-			modifyStageVar_camera_ztensionvel, VT_Float, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "camera.cuthigh",
@@ -6250,10 +6048,6 @@ func (c *CharCompiler) modifyStageVar(is IniSection, sc *StateControllerBase) (S
 		}
 		if err := c.paramValue(is, sc, "camera.autocenter",
 			modifyStageVar_camera_autocenter, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "camera.zautocenter",
-			modifyStageVar_camera_zautocenter, VT_Bool, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "camera.lowestcap",
@@ -6332,14 +6126,6 @@ func (c *CharCompiler) modifyStageVar(is IniSection, sc *StateControllerBase) (S
 			modifyStageVar_bound_screenright, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "bound.zscreentop",
-			modifyStageVar_bound_zscreentop, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "bound.zscreenbottom",
-			modifyStageVar_bound_zscreenbottom, VT_Float, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "stageinfo.autoturn",
 			modifyStageVar_stageinfo_autoturn, VT_Bool, 1, false); err != nil {
 			return err
@@ -6416,9 +6202,6 @@ func (c *CharCompiler) modifyStageVar(is IniSection, sc *StateControllerBase) (S
 			modifyStageVar_shadow_window, VT_Float, 4, false); err != nil {
 			return err
 		}
-		if err := c.shaderSub(is, sc, modifyStageVar_shadow_shader, "shadow.shader."); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "reflection.intensity",
 			modifyStageVar_reflection_intensity, VT_Int, 1, false); err != nil {
 			return err
@@ -6469,9 +6252,6 @@ func (c *CharCompiler) modifyStageVar(is IniSection, sc *StateControllerBase) (S
 		}
 		if err := c.paramValue(is, sc, "reflection.window",
 			modifyStageVar_reflection_window, VT_Float, 4, false); err != nil {
-			return err
-		}
-		if err := c.shaderSub(is, sc, modifyStageVar_reflection_shader, "reflection.shader."); err != nil {
 			return err
 		}
 		return nil
@@ -6564,25 +6344,6 @@ func (c *CharCompiler) depth(is IniSection, sc *StateControllerBase) (StateContr
 	return *ret, err
 }
 
-func (c *CharCompiler) depthBound(is IniSection, sc *StateControllerBase) (StateController, error) {
-	ret, err := (*depthBound)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid",
-			depthBound_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "value",
-			depthBound_value, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "movecamera",
-			depthBound_movecamera, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		return nil
-	})
-	return *ret, err
-}
-
 func (c *CharCompiler) modifyPlayer(is IniSection, sc *StateControllerBase) (StateController, error) {
 	ret, err := (*modifyPlayer)(sc), c.stateSec(is, func() error {
 		if err := c.paramValue(is, sc, "redirectid",
@@ -6609,16 +6370,31 @@ func (c *CharCompiler) modifyPlayer(is IniSection, sc *StateControllerBase) (Sta
 			modifyPlayer_teamside, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "displayname",
-			modifyPlayer_displayname, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "displayname", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Displayname not enclosed in \"")
+			}
+			sc.add(modifyPlayer_displayname, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "lifebarname",
-			modifyPlayer_lifebarname, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "lifebarname", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Lifebarname not enclosed in \"")
+			}
+			sc.add(modifyPlayer_lifebarname, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "helpername",
-			modifyPlayer_helpername, VT_String, 1, false); err != nil {
+		if err := c.stateParam(is, "helpername", false, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Helpername not enclosed in \"")
+			}
+			sc.add(modifyPlayer_helpername, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "helpervar.id",
@@ -6684,8 +6460,13 @@ func (c *CharCompiler) assertCommand(is IniSection, sc *StateControllerBase) (St
 			assertCommand_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "name",
-			assertCommand_name, VT_String, 1, true); err != nil {
+		if err := c.stateParam(is, "name", true, func(data string) error {
+			if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+				return Error("Command name not enclosed in \"")
+			}
+			sc.add(assertCommand_name, sc.beToExp(BytecodeExp(data[1:len(data)-1])))
+			return nil
+		}); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "buffer.time",
@@ -6703,34 +6484,6 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "air.animtype",
-			getHitVarSet_air_animtype, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "air.velocity.x",
-			getHitVarSet_air_velocity_x, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "air.velocity.y",
-			getHitVarSet_air_velocity_y, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "air.velocity.z",
-			getHitVarSet_air_velocity_z, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "airguard.velocity.x",
-			getHitVarSet_airguard_velocity_x, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "airguard.velocity.y",
-			getHitVarSet_airguard_velocity_y, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "airguard.velocity.z",
-			getHitVarSet_airguard_velocity_z, VT_Float, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "airtype",
 			getHitVarSet_airtype, VT_Int, 1, false); err != nil {
 			return err
@@ -6739,9 +6492,8 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_animtype, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.stateParam(is, "attr", false, func(data string) error {
-			return c.parseAttrExpression(sc, getHitVarSet_attr, data, false)
-		}); err != nil {
+		if err := c.paramValue(is, sc, "attr",
+			getHitVarSet_attr, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "chainid",
@@ -6749,7 +6501,7 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			return err
 		}
 		if err := c.paramValue(is, sc, "crouch.friction",
-			getHitVarSet_crouch_friction, VT_Float, 1, false); err != nil {
+			getHitVarSet_crouchfriction, VT_Float, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "ctrltime",
@@ -6772,28 +6524,8 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_down_recovertime, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "down.velocity.x",
-			getHitVarSet_down_velocity_x, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "down.velocity.y",
-			getHitVarSet_down_velocity_y, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "down.velocity.z",
-			getHitVarSet_down_velocity_z, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "facing",
-			getHitVarSet_facing, VT_Int, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "fall",
 			getHitVarSet_fall, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "fall.animtype",
-			getHitVarSet_fall_animtype, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "fall.damage",
@@ -6844,10 +6576,6 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_fall_recovertime, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "fall.time",
-			getHitVarSet_fall_time, VT_Int, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "fall.xvel",
 			getHitVarSet_fall_xvel, VT_Float, 1, false); err != nil {
 			return err
@@ -6864,81 +6592,24 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_fallcount, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "ground.animtype",
-			getHitVarSet_ground_animtype, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "ground.velocity.x",
-			getHitVarSet_ground_velocity_x, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "ground.velocity.y",
-			getHitVarSet_ground_velocity_y, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "ground.velocity.z",
-			getHitVarSet_ground_velocity_z, VT_Float, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "groundtype",
 			getHitVarSet_groundtype, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "guard.velocity.x",
-			getHitVarSet_guard_velocity_x, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "guard.velocity.y",
-			getHitVarSet_guard_velocity_y, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "guard.velocity.z",
-			getHitVarSet_guard_velocity_z, VT_Float, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "guardcount",
 			getHitVarSet_guardcount, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "guarddamage",
-			getHitVarSet_guarddamage, VT_Int, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "guarded",
 			getHitVarSet_guarded, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.stateParam(is, "guardflag", false, func(data string) error {
-			return c.parseHitFlagExpression(sc, getHitVarSet_guardflag, data)
-		}); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "guardko",
-			getHitVarSet_guardko, VT_Bool, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "guardpoints",
 			getHitVarSet_guardpoints, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "guardpower",
-			getHitVarSet_guardpower, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "hit",
-			getHitVarSet_hit, VT_Bool, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "hitcount",
-			getHitVarSet_hitcount, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "hitdamage",
-			getHitVarSet_hitdamage, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "hitpower",
-			getHitVarSet_hitpower, VT_Int, 1, false); err != nil {
+			getHitVarSet_hittime, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "hitshaketime",
@@ -6949,28 +6620,12 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_hittime, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "keepstate",
-			getHitVarSet_keepstate, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "kill",
-			getHitVarSet_kill, VT_Bool, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "playerid",
 			getHitVarSet_playerid, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "playerno",
 			getHitVarSet_playerno, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "power",
-			getHitVarSet_power, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "priority",
-			getHitVarSet_priority, VT_Int, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "projid",
@@ -6981,24 +6636,8 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_redlife, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "reversed",
-			getHitVarSet_reversed, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "score",
-			getHitVarSet_score, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "sparkx",
-			getHitVarSet_sparkx, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "sparky",
-			getHitVarSet_sparky, VT_Float, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "stand.friction",
-			getHitVarSet_stand_friction, VT_Float, 1, false); err != nil {
+			getHitVarSet_standfriction, VT_Float, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "slidetime",
@@ -7009,24 +6648,8 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 			getHitVarSet_teamside, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramValue(is, sc, "xoff",
-			getHitVarSet_xoff, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "yoff",
-			getHitVarSet_yoff, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "zoff",
-			getHitVarSet_zoff, VT_Float, 1, false); err != nil {
-			return err
-		}
 		if err := c.paramValue(is, sc, "xvel",
 			getHitVarSet_xvel, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "xveladd",
-			getHitVarSet_xveladd, VT_Float, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "xaccel",
@@ -7043,10 +6666,6 @@ func (c *CharCompiler) getHitVarSet(is IniSection, sc *StateControllerBase) (Sta
 		}
 		if err := c.paramValue(is, sc, "yvel",
 			getHitVarSet_yvel, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "yveladd",
-			getHitVarSet_yveladd, VT_Float, 1, false); err != nil {
 			return err
 		}
 		if err := c.paramValue(is, sc, "zvel",
@@ -7094,27 +6713,21 @@ func (c *CharCompiler) transformClsn(is IniSection, sc *StateControllerBase) (St
 			transformClsn_redirectid, VT_Int, 1, false); err != nil {
 			return err
 		}
-		if err := c.paramClsnType(is, sc, "group", transformClsn_group); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "index",
-			transformClsn_index, VT_Int, 1, false); err != nil {
-			return err
-		}
+		any := false
 		if err := c.stateParam(is, "scale", false, func(data string) error {
+			any = true
 			return c.scAdd(sc, transformClsn_scale, data, VT_Float, 2)
 		}); err != nil {
 			return err
 		}
 		if err := c.stateParam(is, "angle", false, func(data string) error {
+			any = true
 			return c.scAdd(sc, transformClsn_angle, data, VT_Float, 1)
 		}); err != nil {
 			return err
 		}
-		if err := c.stateParam(is, "pivot", false, func(data string) error {
-			return c.scAdd(sc, transformClsn_pivot, data, VT_Float, 2)
-		}); err != nil {
-			return err
+		if !any {
+			return Error("Must specify at least one TransformClsn parameter")
 		}
 		return nil
 	})
@@ -7291,16 +6904,6 @@ func (c *CharCompiler) modifyStageBG(is IniSection, sc *StateControllerBase) (St
 				return err
 			}
 		}
-		n := len(*sc)
-		if err := c.palFXSub(is, sc, "palfx."); err != nil {
-			return err
-		}
-		if err := c.shaderSub(is, sc, modifyStageBG_shader, "shader."); err != nil {
-			return err
-		}
-		if len(*sc) > n {
-			any = true
-		}
 		if !any {
 			return Error("Must specify at least one ModifyStageBG parameter")
 		}
@@ -7318,23 +6921,25 @@ func (c *CharCompiler) shaderSub(is IniSection, sc *StateControllerBase, baseOp 
 	opTex2Anim := baseOp + 4
 	opTex2Spr := baseOp + 5
 
-	if err := c.paramValue(is, sc, prefix+"name",
-		opShader, VT_String, 1, false); err != nil {
+	if err := c.stateParam(is, prefix+"shader", false, func(data string) error {
+		if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
+			return Error("Shader name not enclosed in \"")
+		}
+		shaderName := strings.ToLower(data[1 : len(data)-1])
+		sc.add(opShader, sc.beToExp(BytecodeExp(shaderName)))
+		return nil
+	}); err != nil {
 		return err
 	}
 
 	var shaderParams []BytecodeExp
 	var paramIndices []int
 	for k, v := range is {
-		if strings.HasPrefix(strings.ToLower(k), prefix+"param") {
-			numStr := k[len(prefix+"param"):]
-			// Keys like "params" are left to the regular unknown parameter handling
-			if numStr == "" || strings.Trim(numStr, "0123456789") != "" {
-				continue
-			}
+		if strings.HasPrefix(strings.ToLower(k), prefix+"shaderparam.p") {
+			numStr := k[len(prefix+"shaderparam.p"):]
 			idx, err := strconv.Atoi(numStr)
-			if err != nil || idx > 15 {
-				return Error("Invalid shader parameter: " + k + " (must be param0 to param15)")
+			if err != nil || idx < 0 || idx > 15 {
+				return Error("Invalid shader parameter: " + k + " (must be p0 to p15)")
 			}
 
 			valStr := v
@@ -7363,7 +6968,7 @@ func (c *CharCompiler) shaderSub(is IniSection, sc *StateControllerBase, baseOp 
 	}
 
 	// tex1.anim
-	if err := c.stateParam(is, prefix+"tex1.anim", false, func(data string) error {
+	if err := c.stateParam(is, prefix+"shadertex1.anim", false, func(data string) error {
 		be, err := c.argExpression(&data, VT_Int)
 		if err != nil {
 			return err
@@ -7375,7 +6980,7 @@ func (c *CharCompiler) shaderSub(is IniSection, sc *StateControllerBase, baseOp 
 	}
 
 	// tex1.spr
-	if err := c.stateParam(is, prefix+"tex1.spr", false, func(data string) error {
+	if err := c.stateParam(is, prefix+"shadertex1.spr", false, func(data string) error {
 		be, err := c.exprs(data, VT_Int, 2)
 		if err != nil {
 			return err
@@ -7387,7 +6992,7 @@ func (c *CharCompiler) shaderSub(is IniSection, sc *StateControllerBase, baseOp 
 	}
 
 	// tex2.anim
-	if err := c.stateParam(is, prefix+"tex2.anim", false, func(data string) error {
+	if err := c.stateParam(is, prefix+"shadertex2.anim", false, func(data string) error {
 		be, err := c.argExpression(&data, VT_Int)
 		if err != nil {
 			return err
@@ -7399,7 +7004,7 @@ func (c *CharCompiler) shaderSub(is IniSection, sc *StateControllerBase, baseOp 
 	}
 
 	// tex2.spr
-	if err := c.stateParam(is, prefix+"tex2.spr", false, func(data string) error {
+	if err := c.stateParam(is, prefix+"shadertex2.spr", false, func(data string) error {
 		be, err := c.exprs(data, VT_Int, 2)
 		if err != nil {
 			return err
@@ -7505,49 +7110,6 @@ func (c *CharCompiler) overrideClsn(is IniSection, sc *StateControllerBase) (Sta
 		}
 		if err := c.paramValue(is, sc, "rect",
 			overrideClsn_rect, VT_Float, 4, false); err != nil {
-			return err
-		}
-		return nil
-	})
-	return *ret, err
-}
-
-func (c *CharCompiler) customBoundSet(is IniSection, sc *StateControllerBase) (StateController, error) {
-	ret, err := (*customBoundSet)(sc), c.stateSec(is, func() error {
-		if err := c.paramValue(is, sc, "redirectid", customBoundSet_redirectid, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "left", customBoundSet_left, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "right", customBoundSet_right, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "ztop", customBoundSet_ztop, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "zbottom", customBoundSet_zbottom, VT_Float, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "time", customBoundSet_time, VT_Int, 1, false); err != nil {
-			return err
-		}
-		if err := c.paramValue(is, sc, "camerabound", customBoundSet_camerabound, VT_Bool, 1, false); err != nil {
-			return err
-		}
-		if err := c.stateParam(is, "postype", false, func(data string) error {
-			var mode int32
-			switch strings.ToLower(strings.TrimSpace(data)) {
-			case "none", `"none"`:
-				mode = 0
-			case "stage", `"stage"`:
-				mode = 1
-			default:
-				return Error("Invalid CustomBoundSet postype: " + data)
-			}
-			sc.add(customBoundSet_postype, sc.iToExp(mode))
-			return nil
-		}); err != nil {
 			return err
 		}
 		return nil

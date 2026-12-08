@@ -4,10 +4,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag (e.g. v1.0.0-rc.1). Leave empty to build the selected branch; develop builds nightly.'
+        description: 'Tag for the new release. Use semantic versioning e.g. v1.0.0. Leave empty to only update the nightly build.'
         type: string
         required: false
         default: ''
+      prerelease:
+        description: 'Set as a pre-release.'
+        type: boolean
+        required: false
+        default: false
+      makeLatest:
+        description: 'Set as the latest release.'
+        type: boolean
+        required: false
+        default: true
       draft:
         description: 'Set as a draft release.'
         type: boolean
@@ -23,19 +33,15 @@ on:
         type: boolean
         required: false
         default: true
-      screenpackBranch:
-        description: 'Ikemen-GO-Screenpack branch to bundle. Leave empty for master.'
-        type: string
-        required: false
-        default: ''
 
 permissions:
+  checks: write
   contents: write
 
 name: releases
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || 'nightly' }}
   cancel-in-progress: true
 
 jobs:
@@ -46,138 +52,64 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       releaseTag: ${{ steps.meta.outputs.releaseTag }}
-      releaseName: ${{ steps.meta.outputs.releaseName }}
       releaseKind: ${{ steps.meta.outputs.releaseKind }}
-      artifactVersion: ${{ steps.meta.outputs.artifactVersion }}
-      prerelease: ${{ steps.meta.outputs.prerelease }}
-      makeLatest: ${{ steps.meta.outputs.makeLatest }}
-      previousTag: ${{ steps.meta.outputs.previousTag }}
       buildTime: ${{ steps.meta.outputs.buildTime }}
+      #previousTag: ${{ steps.previousTag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      #- name: Get previous tag
+      #  id: previousTag
+      #  uses: actions-ecosystem/action-get-latest-tag@v1
+      #  with:
+      #    semver_only: true
+
       - name: Set version
         id: meta
         shell: bash
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
 
-          ref_name="$GITHUB_REF_NAME"
-          input_tag="${INPUT_TAG:-}"
-          previous_tag=""
-          release_name=""
+          ref_name="${GITHUB_REF_NAME}"
 
-          if [ -n "$input_tag" ]; then
-            tag_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.([1-9][0-9]*))?$'
-            if [[ ! "$input_tag" =~ $tag_pattern ]]; then
-              echo "Invalid release tag: $input_tag" >&2
-              echo "Use vX.Y.Z or vX.Y.Z-rc.N." >&2
-              exit 1
-            fi
-
-            release_major="${BASH_REMATCH[1]}"
-            release_minor="${BASH_REMATCH[2]}"
-            release_patch="${BASH_REMATCH[3]}"
-            release_branch="release/${release_major}.${release_minor}"
-            if [ "$ref_name" != "$release_branch" ]; then
-              echo "Run $input_tag from the $release_branch branch." >&2
-              exit 1
-            fi
-            if git ls-remote --exit-code --tags origin "refs/tags/$input_tag" >/dev/null 2>&1; then
-              echo "Tag $input_tag already exists and will not be replaced." >&2
-              exit 1
-            fi
-
-            git fetch --force --tags origin
-
-            # Order -rc.N before its stable release, as semver requires. Without
-            # this, git's version sort places v1.0.0 before v1.0.0-rc.1.
-            git config versionsort.suffix -rc.
-
-            latest_stable="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Ev -- '-' | sed -n '1p' || true)"
-            if [[ "$input_tag" == *-rc.* ]]; then
-              base_tag="${input_tag%-rc.*}"
-              previous_tag="$(git tag --list "${base_tag}-rc.*" --sort=-v:refname | sed -n '1p')"
-            fi
-            if [ -z "$previous_tag" ]; then
-              # Patch releases compare against their own line first, so v1.0.1
-              # follows v1.0.0 rather than the newest release overall.
-              if [ "$release_patch" -gt 0 ]; then
-                previous_tag="$(git tag --list "v${release_major}.${release_minor}.*" --sort=-v:refname | grep -Ev -- '-' | sed -n '1p' || true)"
-              fi
-            fi
-            if [ -z "$previous_tag" ]; then
-              # Fall back to the newest stable overall. Reached by X.Y.0 releases,
-              # and by a patch whose own line has no stable tag yet.
-              previous_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Ev -- '-' | sed -n '1p' || true)"
-            fi
-            if [ -z "$previous_tag" ]; then
-              # First ever release: fall back to the root commit so the changelog
-              # covers the whole history instead of coming out empty.
-              previous_tag="$(git rev-list --max-parents=0 HEAD | tail -1)"
-            fi
-            if [ -z "$previous_tag" ]; then
-              echo "Could not determine a previous tag for $input_tag." >&2
-              exit 1
-            fi
-
-            version="$input_tag"
-            release_tag="$input_tag"
-            artifact_version="$input_tag"
+          if [ "${{ github.event.inputs.tag }}" != "" ]; then
+            version="${{ github.event.inputs.tag }}"
+            release_tag="${{ github.event.inputs.tag }}"
             release_kind="tagged"
-            if [[ "$input_tag" == *-rc.* ]]; then
-              prerelease="false"
-              make_latest="true"
-            else
-              prerelease="false"
-              # Both operands are stable tags here (the -rc. case returns above),
-              # so sort -V is safe: it only misorders prerelease suffixes.
-              if [ -z "$latest_stable" ] || [ "$(printf '%s\n%s\n' "$latest_stable" "$input_tag" | sort -V | sed -n '$p')" = "$input_tag" ]; then
-                make_latest="true"
-              else
-                make_latest="false"
-              fi
-            fi
-          elif [ "$ref_name" = "ci-test" ]; then
-            version="ci-test"
-            release_tag="ci-test"
-            artifact_version="ci-test"
-            release_kind="ci-test"
-            prerelease="true"
-            make_latest="false"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
-               [ "$ref_name" != "develop" ]; then
+               [ "$ref_name" != "develop" ] && \
+               [ "$ref_name" != "ci-test" ]; then
             version="$ref_name"
-            artifact_version="$(printf '%s' "$ref_name" | sed 's#[^A-Za-z0-9._-]#-#g')"
-            # Prefix the tag so it can never collide with the branch it was built from.
-            release_tag="branch-$artifact_version"
-            release_name="$ref_name"
+            release_tag="$ref_name"
             release_kind="branch"
-            prerelease="true"
-            make_latest="false"
           else
             version="nightly"
             release_tag="nightly"
-            artifact_version="nightly"
             release_kind="nightly"
-            prerelease="true"
-            make_latest="false"
           fi
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "releaseTag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "releaseName=${release_name:-$release_tag}" >> "$GITHUB_OUTPUT"
           echo "releaseKind=$release_kind" >> "$GITHUB_OUTPUT"
-          echo "artifactVersion=$artifact_version" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
-          echo "makeLatest=$make_latest" >> "$GITHUB_OUTPUT"
-          echo "previousTag=$previous_tag" >> "$GITHUB_OUTPUT"
-          echo "buildTime=$(date -u '+%Y.%m.%d')" >> "$GITHUB_OUTPUT"
+          echo "buildTime=$(date '+%Y.%m.%d')" >> "$GITHUB_OUTPUT"
+
+      - name: Move nightly tag to this commit
+        if: ${{ steps.meta.outputs.releaseKind == 'nightly' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          tag="${{ steps.meta.outputs.releaseTag }}"
+
+          git fetch --force --tags origin
+          git tag -fa "$tag" "$GITHUB_SHA" -m "$tag: $GITHUB_SHA"
+          git push --force origin "refs/tags/$tag:refs/tags/$tag"
 
   build:
     name: prepare release
@@ -191,34 +123,33 @@ jobs:
             goos: windows
             goarch: amd64
             bin: Ikemen_GO.exe
+            glibc: ''
+            target: ''
             build_target: Win64
           - runner_os: linux
-            os: ubuntu-24.04
+            os: ubuntu-22.04
             goos: linux
             goarch: amd64
             bin: Ikemen_GO_Linux
+            glibc: '2.13'
+            target: ''
             build_target: Linux
           - runner_os: macos
-            os: macos-15
+            os: macos-14 # macos-13
             goos: darwin
             goarch: arm64 # amd64
             bin: Ikemen_GO_MacOSARM # Ikemen_GO_MacOS
-            # Minimum macOS for the binary. Go 1.27 needs 13+, arm64 needs 11+.
-            macos_min: '13.0'
+            glibc: ''
+            target: '10.7'
             build_target: MacOSARM # MacOS
           - runner_os: android
-            os: ubuntu-24.04
+            os: ubuntu-22.04
             goos: android
             goarch: arm64
             bin: ikemen-go.apk
+            glibc: ''
+            target: ''
             build_target: Android
-          - runner_os: ios
-            # The ikemen-ios Xcode project needs Xcode 26 (default on macos-26).
-            os: macos-26
-            goos: ios
-            goarch: arm64
-            bin: ikemen-go.ipa
-            build_target: iOS
     runs-on: ${{ matrix.cfg.os }}
     steps:
       - uses: actions/checkout@v7
@@ -226,9 +157,9 @@ jobs:
           ref: ${{ github.sha }}
 
       - name: Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v6
         with:
-          go-version: '1.27.x'
+          go-version: '1.20.x'
           cache: true
           cache-dependency-path: |
             go.sum
@@ -238,23 +169,22 @@ jobs:
         if: ${{ matrix.cfg.runner_os == 'windows' }}
         uses: msys2/setup-msys2@v2
         with:
-          msystem: UCRT64
+          msystem: MINGW64
           update: true
           path-type: inherit
           install: >-
             git
             make
             diffutils
-            mingw-w64-ucrt-x86_64-pkg-config
-            mingw-w64-ucrt-x86_64-toolchain
-            mingw-w64-ucrt-x86_64-bzip2
-            mingw-w64-ucrt-x86_64-nasm
-            mingw-w64-ucrt-x86_64-tools
-            mingw-w64-ucrt-x86_64-SDL2
-            mingw-w64-ucrt-x86_64-libxmp
+            mingw-w64-x86_64-pkg-config
+            mingw-w64-x86_64-toolchain
+            mingw-w64-x86_64-bzip2
+            mingw-w64-x86_64-nasm
+            mingw-w64-x86_64-tools-git
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-yasm
+            mingw-w64-x86_64-libxmp
       - name: Prepare Vulkan SDK
-        # iOS uses the headers bundled with the Vulkan bindings and MoltenVK from its release.
-        if: ${{ matrix.cfg.runner_os != 'ios' }}
         uses: humbletim/setup-vulkan-sdk@v1.2.1
         with:
           vulkan-query-version: 1.4.304.1
@@ -266,31 +196,19 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev xorg-dev libgtk-3-dev \
-              build-essential pkg-config git yasm nasm curl ca-certificates libxmp-dev libsdl2-dev \
-              cmake ninja-build libpulse-dev libudev-dev libwayland-dev wayland-protocols libxkbcommon-dev \
-              libdrm-dev libgbm-dev libdecor-0-dev libibus-1.0-dev
+              build-essential pkg-config git yasm nasm curl ca-certificates libxmp-dev libsdl2-dev
           fi
           if [ "$RUNNER_OS" = "macOS" ]; then
-            # iOS builds libxmp/FFmpeg/SDL2 for the device and takes MoltenVK from
-            # its release, so it only needs the host tools.
-            if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-              pkgs="pkg-config git nasm"
-            else
-              pkgs="pkg-config git nasm libxmp sdl2 molten-vk"
-            fi
             # Avoid update, disable analytics, prefer taps over API, and retry.
             export HOMEBREW_NO_ANALYTICS=1
             export HOMEBREW_NO_AUTO_UPDATE=1
             export HOMEBREW_NO_INSTALL_FROM_API=1
             brew update-reset || true
-            ( brew install --quiet $pkgs ) || (
+            ( brew install --quiet pkg-config git nasm libxmp sdl2 molten-vk ) || (
               echo "First attempt failed; retrying with API mode..." >&2
               unset HOMEBREW_NO_INSTALL_FROM_API
-              brew install --quiet $pkgs
+              brew install --quiet pkg-config git nasm libxmp sdl2 molten-vk
             )
-          fi
-          if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-            xcodebuild -version
           fi
 
       - name: Generate LICENSES.txt
@@ -301,20 +219,15 @@ jobs:
           # One LICENSES.txt for ALL platforms (including Android).
           # Must exist BEFORE Android Docker Compose runs so it is visible in the bind-mounted workspace.
           FFMPEG_REV="${FFMPEG_REV:-release/7.1}"
-          LIBVPX_REV="${LIBVPX_REV:-v1.15.2}"
 
-          SCREENPACK_BRANCH="${{ github.event.inputs.screenpackBranch || 'master' }}"
-          SCREENPACK_LIC="https://raw.githubusercontent.com/ikemen-engine/Ikemen-GO-Screenpack/${SCREENPACK_BRANCH}/LICENCE.txt"
+          SCREENPACK_LIC="https://raw.githubusercontent.com/ikemen-engine/Ikemen-GO-Screenpack/master/LICENCE.txt"
 
           FFMPEG_LGPL="https://raw.githubusercontent.com/FFmpeg/FFmpeg/${FFMPEG_REV}/COPYING.LGPLv2.1"
           FFMPEG_LICENSE_MD="https://raw.githubusercontent.com/FFmpeg/FFmpeg/${FFMPEG_REV}/LICENSE.md"
           FFMPEG_CREDITS="https://raw.githubusercontent.com/FFmpeg/FFmpeg/${FFMPEG_REV}/CREDITS"
-          LIBVPX_LICENSE="https://raw.githubusercontent.com/webmproject/libvpx/${LIBVPX_REV}/LICENSE"
 
           LIBXMP_README="https://raw.githubusercontent.com/libxmp/libxmp/master/README"
-          SDL2_LICENSE="https://raw.githubusercontent.com/libsdl-org/SDL/SDL2/LICENSE.txt"
-          SDL3_LICENSE="https://raw.githubusercontent.com/libsdl-org/SDL/main/LICENSE.txt"
-          SDL2_COMPAT_LICENSE="https://raw.githubusercontent.com/libsdl-org/sdl2-compat/main/LICENSE.txt"
+          SDL2_LICENSE="https://raw.githubusercontent.com/libsdl-org/SDL/main/LICENSE.txt"
 
           {
             echo "============================="
@@ -333,13 +246,7 @@ jobs:
             echo
             echo "Section 3: FFmpeg (LGPL v2.1) and Notices"
             echo "-----------------------------------------"
-            if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-              echo "This program statically links FFmpeg under the GNU Lesser General Public License v2.1."
-              echo "The complete source of Ikemen GO and of the iOS app (ikemen-ios) is public, so the"
-              echo "application can be rebuilt and relinked against a modified FFmpeg."
-            else
-              echo "This program dynamically links FFmpeg under the GNU Lesser General Public License v2.1."
-            fi
+            echo "This program dynamically links FFmpeg under the GNU Lesser General Public License v2.1."
             echo "The exact corresponding FFmpeg source is attached to the release page as:"
             echo "  src_ffmpeg.tar.gz"
             echo
@@ -355,14 +262,7 @@ jobs:
             echo "-------------------"
             curl -fsSL "$FFMPEG_CREDITS"
             echo
-            echo "Section 4: libvpx and Notices"
-            echo "-----------------------------"
-            echo "libvpx is statically linked into the bundled FFmpeg libraries."
-            echo "Upstream: https://github.com/webmproject/libvpx"
-            echo
-            curl -fsSL "$LIBVPX_LICENSE"
-            echo
-            echo "Section 5: libxmp and Notices"
+            echo "Section 4: libxmp and Notices"
             echo "-----------------------------"
             echo "Upstream: https://github.com/libxmp/libxmp"
             echo
@@ -370,110 +270,33 @@ jobs:
             echo "-------------------------------------"
             curl -fsSL "$LIBXMP_README"
             echo
-            echo "Section 6: SDL and Notices"
-            echo "--------------------------"
+            echo "Section 5: SDL2 and Notices"
+            echo "---------------------------"
             echo "Upstream: https://github.com/libsdl-org/SDL"
             echo
-            if [ "${{ matrix.cfg.runner_os }}" = "windows" ] || [ "${{ matrix.cfg.runner_os }}" = "macos" ]; then
-              echo "The bundled SDL2 library is sdl2-compat (https://github.com/libsdl-org/sdl2-compat),"
-              echo "which provides the SDL2 API on top of the bundled SDL3 library."
-              echo
-              echo "6.1 SDL3 LICENSE (zlib):"
-              echo "------------------------"
-              curl -fsSL "$SDL3_LICENSE"
-              echo
-              echo "6.2 sdl2-compat LICENSE (zlib):"
-              echo "-------------------------------"
-              curl -fsSL "$SDL2_COMPAT_LICENSE"
-              echo
-            else
-              echo "SDL2 LICENSE (zlib):"
-              echo "--------------------"
-              curl -fsSL "$SDL2_LICENSE"
-              echo
-            fi
+            echo "SDL2 LICENSE (zlib):"
+            echo "--------------------"
+            curl -fsSL "$SDL2_LICENSE"
+            echo
           } > LICENSES.txt
-
-          if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-            # Same defaults build.sh uses, so the notices match what gets bundled.
-            bdef() { python3 -c 'import re,sys;print(re.search(r"^%s=\"\$\{%s:-(.*?)\}\"" % (sys.argv[1],sys.argv[1]), open("build/build.sh").read(), re.M).group(1))' "$1"; }
-            ios_repo="$(bdef IOS_APP_REPO)"; ios_repo="${ios_repo#https://github.com/}"; ios_repo="${ios_repo%.git}"
-            ios_ref="$(bdef IOS_APP_REF)"
-            mvk_rev="$(bdef MOLTENVK_REV)"
-            ios_raw="https://raw.githubusercontent.com/${ios_repo}/${ios_ref}"
-            zip_rev="$(curl -fsSL "$ios_raw/I.K.E.M.E.N-Go.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" \
-              | python3 -c 'import json,sys;print(next(p["state"]["revision"] for p in json.load(sys.stdin)["pins"] if p["identity"]=="ziparchive"))')"
-            {
-              echo
-              echo "Section 7: iOS app components"
-              echo "-----------------------------"
-              echo "7.1 ikemen-ios wrapper (https://github.com/${ios_repo}):"
-              echo
-              curl -fsSL "$ios_raw/LICENSE.txt"
-              echo
-              echo "7.2 MoltenVK ${mvk_rev} (https://github.com/KhronosGroup/MoltenVK):"
-              echo
-              curl -fsSL "https://raw.githubusercontent.com/KhronosGroup/MoltenVK/${mvk_rev}/LICENSE"
-              echo
-              echo "7.3 ZipArchive (https://github.com/ZipArchive/ZipArchive):"
-              echo
-              curl -fsSL "https://raw.githubusercontent.com/ZipArchive/ZipArchive/${zip_rev}/LICENSE.txt"
-              echo
-            } >> LICENSES.txt
-          fi
 
       - name: Build (POSIX)
         if: ${{ runner.os != 'Windows' && matrix.cfg.runner_os != 'android' }}
         shell: bash
         env:
           BUILD_FFMPEG: "yes"
-          # Linux only: keeps the archive off the runner's glibc.
-          BUILD_SDL2: ${{ matrix.cfg.runner_os == 'linux' && 'yes' || 'no' }}
           GOOS: ${{ matrix.cfg.goos }}
           GOARCH: ${{ matrix.cfg.goarch }}
           CGO_ENABLED: "1"
+          GOEXPERIMENT: "arenas"
           APP_VERSION: ${{ needs.tag.outputs.version }}
           APP_BUILDTIME: ${{ needs.tag.outputs.buildTime }}
-          # iOS: monotonically increasing CFBundleVersion so AltStore/SideStore detect updates.
-          IOS_BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          # Pin the deployment target: cgo means external linking, so ld64 writes
-          # LC_BUILD_VERSION and honours MACOSX_DEPLOYMENT_TARGET (Go's -macos does not).
-          if [ "$RUNNER_OS" = "macOS" ] && [ -n "${{ matrix.cfg.macos_min }}" ]; then
-            export MACOSX_DEPLOYMENT_TARGET="${{ matrix.cfg.macos_min }}"
-            echo "MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
-          fi
           go env -w GO111MODULE=on
           go mod download
           ./build/build.sh ${{ matrix.cfg.build_target }}
-          if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-            test -f bin/libikemen.a
-            test -f "bin/${{ matrix.cfg.bin }}"
-            ls -lah bin/
-            echo "==> iOS minimum version recorded in app:"
-            unzip -p "bin/${{ matrix.cfg.bin }}" 'Payload/*.app/Info.plist' > /tmp/ios-Info.plist
-            /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' /tmp/ios-Info.plist
-          fi
-          if [ "${{ matrix.cfg.runner_os }}" = "macos" ]; then
+          if [ "$RUNNER_OS" = "macOS" ]; then
             make appbundle BINNAME=bin/${{ matrix.cfg.bin }}
-          fi
-          # Report the minimum OS actually recorded in the built binary.
-          if [ "${{ matrix.cfg.runner_os }}" = "macos" ]; then
-            echo "==> macOS minimum version recorded in binary:"
-            otool -l "bin/${{ matrix.cfg.bin }}" 2>/dev/null \
-              | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print "  minos "$2; exit}' \
-              || echo "  (otool unavailable)"
-          fi
-          # Report the highest glibc version actually required by the shipped ELFs.
-          # The Linux binary lands in ./ (macOS uses bin/), so check both.
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            echo "==> glibc requirements of shipped binaries:"
-            for f in "${{ matrix.cfg.bin }}" "bin/${{ matrix.cfg.bin }}" lib/*.so*; do
-              [ -f "$f" ] || continue
-              max=$(objdump -T "$f" 2>/dev/null | grep -oE "GLIBC_2\.[0-9]+(\.[0-9]+)?" \
-                | sort -uV | tail -1)
-              echo "  $f -> ${max:-none}"
-            done
           fi
 
       - name: Build Android (Docker Compose)
@@ -507,6 +330,7 @@ jobs:
           GOOS: ${{ matrix.cfg.goos }}
           GOARCH: ${{ matrix.cfg.goarch }}
           CGO_ENABLED: "1"
+          GOEXPERIMENT: "arenas"
           APP_VERSION: ${{ needs.tag.outputs.version }}
           APP_BUILDTIME: ${{ needs.tag.outputs.buildTime }}
         run: |
@@ -553,35 +377,11 @@ jobs:
               ARTIFACT_NAME=Ikemen_GO-dev-android.zip
               echo "artifact=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
             else
-              ARTIFACT_NAME=Ikemen_GO-${{ needs.tag.outputs.artifactVersion }}-android.zip
+              ARTIFACT_NAME=Ikemen_GO-${{ needs.tag.outputs.releaseTag }}-android.zip
               echo "artifact=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
             fi
             zip -r ../$ARTIFACT_NAME *
             echo "Successfully prepared Android assets for deployment"
-            exit 0
-          fi
-
-          if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-            # Shipped as a bare IPA (like other sideloaded iOS apps): AltStore/SideStore
-            # install directly from its URL. README and LICENSES.txt are inside the app.
-            echo "==> Preparing iOS release artifact"
-            if [ "${{ needs.tag.outputs.releaseKind }}" = "nightly" ]; then
-              ARTIFACT_NAME=Ikemen_GO-dev-ios.ipa
-            else
-              ARTIFACT_NAME=Ikemen_GO-${{ needs.tag.outputs.artifactVersion }}-ios.ipa
-            fi
-            cp -v "bin/${{ matrix.cfg.bin }}" "$ARTIFACT_NAME"
-            echo "artifact=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
-
-            release_tag="${{ needs.tag.outputs.releaseTag }}"
-            python3 .github/scripts/generate_altstore_source.py \
-              --ipa "$ARTIFACT_NAME" \
-              --download-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${release_tag}/${ARTIFACT_NAME}" \
-              --repo "$GITHUB_REPOSITORY" \
-              --kind "${{ needs.tag.outputs.releaseKind }}" \
-              --release-tag "$release_tag" \
-              --output altstore-source.json
-            echo "Successfully prepared iOS assets for deployment"
             exit 0
           fi
 
@@ -601,8 +401,7 @@ jobs:
           fi
 
           # 2) Bring in runtime assets
-          SCREENPACK_BRANCH="${{ github.event.inputs.screenpackBranch || 'master' }}"
-          git clone --branch "$SCREENPACK_BRANCH" --single-branch https://github.com/ikemen-engine/Ikemen-GO-Screenpack.git
+          git clone https://github.com/ikemen-engine/Ikemen-GO-Screenpack.git
           cp -r data font external \
                 Ikemen-GO-Screenpack/chars \
                 Ikemen-GO-Screenpack/data \
@@ -611,14 +410,6 @@ jobs:
                 Ikemen-GO-Screenpack/stages \
                 Ikemen-GO-Screenpack/video \
                 deploy/
-
-          # Pack editable Screenpack sources as a separate release asset.
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            (
-              cd Ikemen-GO-Screenpack
-              zip -9 -rq ../work.zip work
-            )
-          fi
 
           # 3) Include readme
           cp README.md deploy/
@@ -660,7 +451,7 @@ jobs:
             ARTIFACT_NAME=Ikemen_GO-dev-${{ matrix.cfg.runner_os }}.zip
             echo "artifact=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
           else
-            ARTIFACT_NAME=Ikemen_GO-${{ needs.tag.outputs.artifactVersion }}-${{ matrix.cfg.runner_os }}.zip
+            ARTIFACT_NAME=Ikemen_GO-${{ needs.tag.outputs.releaseTag }}-${{ matrix.cfg.runner_os }}.zip
             echo "artifact=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
           fi
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -685,14 +476,6 @@ jobs:
             cp -v "${{ steps.artifacts_ffmpeg.outputs.artifact_ffsrc }}" release-files/
           fi
 
-          if [ "${{ matrix.cfg.runner_os }}" = "linux" ]; then
-            cp -v work.zip release-files/
-          fi
-
-          if [ "${{ matrix.cfg.runner_os }}" = "ios" ]; then
-            cp -v altstore-source.json release-files/
-          fi
-
       - name: Upload release artifacts
         if: ${{ steps.artifacts.outputs.artifact != '' }}
         uses: actions/upload-artifact@v7
@@ -707,25 +490,6 @@ jobs:
     needs: [tag, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source for rolling tag update
-        if: ${{ needs.tag.outputs.releaseKind == 'nightly' || needs.tag.outputs.releaseKind == 'ci-test' }}
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          path: source
-
-      - name: Check out source for release notes
-        if: ${{ needs.tag.outputs.releaseKind == 'tagged' }}
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          # Full history and tags are required to walk the range between the
-          # previous tag and this commit.
-          fetch-depth: 0
-          fetch-tags: true
-          path: notes-source
-
       - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
@@ -739,131 +503,75 @@ jobs:
           set -euo pipefail
           find release-assets -maxdepth 1 -type f -print -exec ls -lh {} \;
 
-      - name: Generate checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
-
-      - name: Move rolling tag to this commit
-        if: ${{ needs.tag.outputs.releaseKind == 'nightly' || needs.tag.outputs.releaseKind == 'ci-test' }}
-        working-directory: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          tag="${{ needs.tag.outputs.releaseTag }}"
-          git fetch --force --tags origin
-          git tag -fa "$tag" "$GITHUB_SHA" -m "$tag: $GITHUB_SHA"
-          git push --force origin "refs/tags/$tag:refs/tags/$tag"
-
-      - name: Recreate rolling release metadata
-        if: ${{ needs.tag.outputs.releaseKind == 'nightly' || needs.tag.outputs.releaseKind == 'ci-test' }}
+      - name: Recreate nightly release metadata
+        if: ${{ needs.tag.outputs.releaseKind == 'nightly' }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.IKEMEN_TOKEN }}
         run: |
           set -euo pipefail
 
-          # The rolling tag has already been force-moved after all builds succeeded.
-          # Delete only the GitHub Release object so it is recreated with fresh metadata.
-          # Do not use --cleanup-tag, because that would delete the moved tag too.
-          tag="${{ needs.tag.outputs.releaseTag }}"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes
+          # The nightly tag has already been force-moved in the prepare tag job.
+          # Delete only the GitHub Release object so GitHub republishes it with fresh metadata.
+          # Do NOT pass --cleanup-tag here, because that would delete the moved nightly tag too.
+          if gh release view nightly --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete nightly --repo "$GITHUB_REPOSITORY" --yes
           fi
 
-      - name: Prepare nightly release notes
+      - name: Update dev release
         if: ${{ needs.tag.outputs.releaseKind == 'nightly' }}
-        shell: bash
-        run: |
-          cat > nightly-release.md <<'EOF'
-          The nightly release is generated after each commit to `develop` and contains the newest engine and screenpack files. It is intended for testing and may contain regressions or changes not yet covered by the stable documentation.
-          EOF
-
-      - name: Prepare RC release notes
-        if: ${{ needs.tag.outputs.releaseKind == 'tagged' && needs.tag.outputs.prerelease == 'false' && contains(needs.tag.outputs.releaseTag, '-rc.') }}
-        shell: bash
-        run: |
-          cat > rc-prefix.md <<'EOF'
-          ## What is a Release Candidate?
-
-          **RC** stands for **Release Candidate**. This version has undergone testing and is considered nearly ready for the final stable release. The purpose of an RC is to identify regressions and stabilize the build before the final release.
-
-          ## How to Help Test
-
-          - **Report bugs** on the [Issues](https://github.com/ikemen-engine/Ikemen-GO/issues) page
-          - **Check if the bug existed in the previous stable release** (e.g., v0.99.0) — this helps us determine priority
-          - **Regressions** (bugs introduced since the last stable release) are blockers and receive the `regression` label
-          - Bugs that existed in previous versions are lower priority and may be deferred to future releases
-
-          ---
-
-          EOF
-
-      - name: Generate tagged release notes
-        if: ${{ needs.tag.outputs.releaseKind == 'tagged' }}
-        shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.IKEMEN_TOKEN }}
-        working-directory: notes-source
-        run: |
-          set -euo pipefail
-          prefix=""
-          if [ -f "$GITHUB_WORKSPACE/rc-prefix.md" ]; then
-            prefix="$GITHUB_WORKSPACE/rc-prefix.md"
-          fi
-          python3 .github/scripts/generate_release_notes.py \
-            --repo "$GITHUB_REPOSITORY" \
-            --previous-tag "${{ needs.tag.outputs.previousTag }}" \
-            --tag "${{ needs.tag.outputs.releaseTag }}" \
-            --head "$GITHUB_SHA" \
-            --output "$GITHUB_WORKSPACE/release-notes.md" \
-            --prefix "$prefix"
-
-      - name: Publish release
-        uses: ncipollo/release-action@v1.21.0
+        uses: ncipollo/release-action@v1
         with:
           token: ${{ secrets.IKEMEN_TOKEN }}
-
+          allowUpdates: true
           artifactErrorsFailBuild: true
           artifacts: "release-assets/*"
           commit: ${{ github.sha }}
-          tag: ${{ needs.tag.outputs.releaseTag }}
-          name: ${{ needs.tag.outputs.releaseName }}
-
-          # Rolling and temporary releases may be updated.
-          # Tagged RC/stable releases are immutable.
-          allowUpdates: ${{ needs.tag.outputs.releaseKind != 'tagged' }}
-          replacesArtifacts: ${{ needs.tag.outputs.releaseKind != 'tagged' }}
-          immutableCreate: ${{ needs.tag.outputs.releaseKind == 'tagged' && !inputs.draft }}
-
-          prerelease: ${{ needs.tag.outputs.prerelease }}
-          makeLatest: ${{ needs.tag.outputs.makeLatest }}
-
-          # Notes for tagged releases are generated by
-          # .github/scripts/generate_release_notes.py, which resolves cherry-picked
-          # commits back to their original pull requests. GitHub's built-in
-          # generator cannot do that and produces empty notes on release branches.
+          body: |
+            The nightly release, or more precisely, the latest development version, is generated after each commit and always represents the most up-to-date iteration of the source code. It features the newest development version of the engine and screenpack files, making it ready for testing straightaway. Using it can eliminate the need to compile the source code for the latest, cutting-edge updates. However, as a consequence, it may sometimes contain regressions that were not yet discovered and/or outpace the documentation that corresponds to stable releases with version numbers like v x.x.x.
+          discussionCategory: ""
+          draft: false
           generateReleaseNotes: false
-
-          # Nightly uses a custom body; tagged releases use the generated notes
-          # (with the RC preamble already prepended by the generator).
-          bodyFile: ${{ needs.tag.outputs.releaseKind == 'nightly' && 'nightly-release.md' || (needs.tag.outputs.releaseKind == 'tagged' && 'release-notes.md') || '' }}
-
-          # These settings apply only to manually dispatched temporary or
-          # versioned releases. They evaluate to empty/false for rolling builds.
-          discussionCategory: ${{ (needs.tag.outputs.releaseKind == 'branch' || needs.tag.outputs.releaseKind == 'tagged') && inputs.discussionCategory || '' }}
-          draft: ${{ (needs.tag.outputs.releaseKind == 'branch' || needs.tag.outputs.releaseKind == 'tagged') && inputs.draft }}
-
-          # Preserve manually edited rolling/temporary release metadata when
-          # updating an existing release.
-          omitBodyDuringUpdate: ${{ needs.tag.outputs.releaseKind == 'branch' }}
-          omitDraftDuringUpdate: ${{ needs.tag.outputs.releaseKind != 'tagged' }}
-          omitNameDuringUpdate: ${{ needs.tag.outputs.releaseKind != 'tagged' }}
-          omitPrereleaseDuringUpdate: ${{ needs.tag.outputs.releaseKind != 'tagged' }}
-
+          makeLatest: true
+          name: nightly
+          omitBody: false
+          omitBodyDuringUpdate: false
+          omitDraftDuringUpdate: true
+          omitName: false
+          omitNameDuringUpdate: true
+          omitPrereleaseDuringUpdate: true
+          prerelease: false
           removeArtifacts: false
+          replacesArtifacts: true
           skipIfReleaseExists: false
+          tag: nightly
+          updateOnlyUnreleased: false
+
+      - name: Create Release
+        if: ${{ needs.tag.outputs.releaseKind != 'nightly' }}
+        uses: ncipollo/release-action@v1
+        with:
+          token: ${{ secrets.IKEMEN_TOKEN }}
+          allowUpdates: true
+          artifactErrorsFailBuild: true
+          artifacts: "release-assets/*"
+          commit: ${{ github.sha }}
+          # body: |
+          #   ${{ needs.tag.outputs.changelog }}
+          discussionCategory: ${{ github.event.inputs.discussionCategory }}
+          draft: ${{ github.event.inputs.draft }}
+          generateReleaseNotes: ${{ needs.tag.outputs.releaseKind == 'tagged' }}
+          makeLatest: ${{ needs.tag.outputs.releaseKind == 'tagged' && github.event.inputs.makeLatest }}
+          name: ${{ needs.tag.outputs.releaseTag }}
+          omitBody: false
+          omitBodyDuringUpdate: true
+          omitDraftDuringUpdate: true
+          omitName: false
+          omitNameDuringUpdate: true
+          omitPrereleaseDuringUpdate: true
+          prerelease: ${{ needs.tag.outputs.releaseKind == 'branch' || github.event.inputs.prerelease }}
+          removeArtifacts: false
+          replacesArtifacts: true
+          skipIfReleaseExists: false
+          tag: ${{ needs.tag.outputs.releaseTag }}
           updateOnlyUnreleased: false

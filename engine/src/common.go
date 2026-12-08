@@ -7,10 +7,8 @@ import (
 	"io"
 	"math"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,12 +17,7 @@ import (
 
 	"gopkg.in/ini.v1"
 
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/encoding/korean"
-	"golang.org/x/text/encoding/simplifiedchinese"
-	"golang.org/x/text/encoding/traditionalchinese"
 	"golang.org/x/text/transform"
 )
 
@@ -132,23 +125,6 @@ func Abs[T int | int32 | int64 | float32 | float64](val T) (res T) {
 }
 
 func Pow(x, y float32) float32 {
-	// Fast path for the hottest cases
-	switch y {
-	case 0:
-		return 1
-	case 1:
-		return x
-	case 2:
-		return x * x
-	case 3:
-		p := float64(x)
-		return float32(p * p * p)
-	case 4:
-		p := float64(x)
-		p *= p
-		return float32(p * p)
-	}
-	// General-purpose fallback
 	return float32(math.Pow(float64(x), float64(y)))
 }
 
@@ -204,17 +180,12 @@ func Atoi(str string) int32 {
 		} else {
 			a = str
 		}
-		// Negative side allows one more (-2147483648 is a valid int32)
-		limit := int64(math.MaxInt32)
-		if str[0] == '-' {
-			limit++
-		}
 		for i := range a {
 			if a[i] < '0' || '9' < a[i] {
 				break
 			}
 			n = n*10 + int64(a[i]-'0')
-			if n > limit {
+			if n > 2147483647 {
 				sys.appendToConsole(fmt.Sprintf("WARNING: Atoi conversion outside int32 range: %v", a[:i+1]))
 				LogMessage("Atoi conversion outside int32 range: %v", a[:i+1])
 				if str[0] == '-' {
@@ -294,153 +265,68 @@ func Itoa(n int) string {
 	return fmt.Sprintf("%d", n)
 }
 
-func RectRotate(rect [4]float32, pivot [2]float32, angle float32) [4][2]float32 {
-	x1, y1, x2, y2 := rect[0], rect[1], rect[2], rect[3]
-	corners := [4][2]float32{
-		{x1, y1},
-		{x2, y1},
-		{x2, y2},
-		{x1, y2},
+func RectRotate(x, y, w, h, cx, cy, angle float32) [][2]float32 {
+	rp := make([][2]float32, 4)
+	corners := [][2]float32{
+		{x, y},
+		{x + w, y},
+		{x + w, y + h},
+		{x, y + h},
 	}
-
-	rad := angle * math.Pi / 180.0
-	s, c := Sin(rad), Cos(rad)
-
-	var rotated [4][2]float32
-	for i, p := range corners {
-		tx := p[0] - pivot[0]
-		ty := p[1] - pivot[1]
-		rotated[i] = [2]float32{
-			c*tx - s*ty + pivot[0],
-			s*tx + c*ty + pivot[1],
-		}
+	for i := 0; i < 4; i++ {
+		p := corners[i]
+		tx := p[0] - cx
+		ty := p[1] - cy
+		newX := Cos(angle)*tx - Sin(angle)*ty + cx
+		newY := Sin(angle)*tx + Cos(angle)*ty + cy
+		rp[i] = [2]float32{newX, newY}
 	}
-	return rotated
+	return rp
 }
 
-// Checks two rectangles (like Clsn) for intersection
-// TODO: Return overlap in world coordinates ([4]float32) so it can be used for more things
-func RectIntersect(rect1, rect2 [4]float32, angle1, angle2 float32, pivot1, pivot2 [2]float32) (bool, float32, float32) {
-	if angle1 == 0 && angle2 == 0 {
-		return RectIntersectAABB(rect1, rect2)
-	}
-	return RectIntersectSAT(rect1, rect2, pivot1, pivot2, angle1, angle2)
-}
-
-// Fast path for no rotation
-func RectIntersectAABB(rect1, rect2 [4]float32) (bool, float32, float32) {
-	left1, top1, right1, bottom1 := rect1[0], rect1[1], rect1[2], rect1[3]
-	left2, top2, right2, bottom2 := rect2[0], rect2[1], rect2[2], rect2[3]
-
-	// Standard AABB overlap.
-	overlapX := Min(right1, right2) - Max(left1, left2)
-	overlapY := Min(bottom1, bottom2) - Max(top1, top2)
-
-	// Zero-width case
-	// These are still a valid overlap in Mugen. A point can also intersect with a box
-	if overlapX == 0 && (left1 == right1 || left2 == right2) {
-		halfW1 := (right1 - left1) * 0.5
-		halfW2 := (right2 - left2) * 0.5
-		centerX1 := (left1 + right1) * 0.5
-		centerX2 := (left2 + right2) * 0.5
-		overlapX = (halfW1 + halfW2) - Abs(centerX1-centerX2)
-	}
-
-	// Zero‑height case
-	if overlapY == 0 && (top1 == bottom1 || top2 == bottom2) {
-		halfH1 := (bottom1 - top1) * 0.5
-		halfH2 := (bottom2 - top2) * 0.5
-		centerY1 := (top1 + bottom1) * 0.5
-		centerY2 := (top2 + bottom2) * 0.5
-		overlapY = (halfH1 + halfH2) - Abs(centerY1-centerY2)
-	}
-
-	if overlapX >= 0 && overlapY >= 0 {
-		return true, overlapX, overlapY
-	}
-
-	return false, 0, 0
-}
-
-// Slow path for rotated rectangles
-func RectIntersectSAT(rect1, rect2 [4]float32, pivot1, pivot2 [2]float32, angle1, angle2 float32) (bool, float32, float32) {
-	r1 := RectRotate(rect1, pivot1, angle1)
-	r2 := RectRotate(rect2, pivot2, angle2)
-
-	// SAT projection helper
-	projectionRange := func(rect [4][2]float32, nx, ny float32) (min, max float32) {
+// Check if two rotated rectangles intersect.
+func RectIntersect(x1, y1, w1, h1, x2, y2, w2, h2, cx1, cy1, cx2, cy2, angle1, angle2 float32) bool {
+	rect1 := RectRotate(x1, y1, w1, h1, cx1, cy1, angle1)
+	rect2 := RectRotate(x2, y2, w2, h2, cx2, cy2, angle2)
+	projectionRange := func(rect [][2]float32, normal [2]float32) (min float32, max float32) {
 		min = math.MaxFloat32
 		max = -math.MaxFloat32
 		for _, p := range rect {
-			proj := nx*p[0] + ny*p[1]
-			if proj < min {
-				min = proj
+			projected := normal[0]*p[0] + normal[1]*p[1]
+			if projected < min {
+				min = projected
 			}
-			if proj > max {
-				max = proj
+			if projected > max {
+				max = projected
 			}
 		}
 		return
 	}
-
-	// Check a single axis
-	checkAxis := func(nx, ny float32) bool {
-		minA, maxA := projectionRange(r1, nx, ny)
-		minB, maxB := projectionRange(r2, nx, ny)
+	for i1 := 0; i1 < len(rect1); i1++ {
+		i2 := (i1 + 1) % len(rect1)
+		p1 := rect1[i1]
+		p2 := rect1[i2]
+		nx := p2[1] - p1[1]
+		ny := p1[0] - p2[0]
+		minA, maxA := projectionRange(rect1, [2]float32{nx, ny})
+		minB, maxB := projectionRange(rect2, [2]float32{nx, ny})
 		if maxA < minB || maxB < minA {
 			return false
 		}
-		return true
 	}
-
-	// Check axes of rect1
-	for i := range r1 {
-		p1 := r1[i]
-		p2 := r1[(i+1)%4]
-		if !checkAxis(p2[1]-p1[1], p1[0]-p2[0]) {
-			return false, 0, 0
+	for i1 := 0; i1 < len(rect2); i1++ {
+		i2 := (i1 + 1) % len(rect2)
+		p1 := rect2[i1]
+		p2 := rect2[i2]
+		nx := p2[1] - p1[1]
+		ny := p1[0] - p2[0]
+		minA, maxA := projectionRange(rect1, [2]float32{nx, ny})
+		minB, maxB := projectionRange(rect2, [2]float32{nx, ny})
+		if maxA < minB || maxB < minA {
+			return false
 		}
 	}
-
-	// Check axes of rect2
-	for i := range r2 {
-		p1 := r2[i]
-		p2 := r2[(i+1)%4]
-		if !checkAxis(p2[1]-p1[1], p1[0]-p2[0]) {
-			return false, 0, 0
-		}
-	}
-
-	// If we get here, the rectangles do overlap
-	// Compute AABB of the rotated rectangles
-	getBounds := func(rect [4][2]float32) (minX, maxX, minY, maxY float32) {
-		minX, maxX = math.MaxFloat32, -math.MaxFloat32
-		minY, maxY = math.MaxFloat32, -math.MaxFloat32
-		for _, p := range rect {
-			if p[0] < minX {
-				minX = p[0]
-			}
-			if p[0] > maxX {
-				maxX = p[0]
-			}
-			if p[1] < minY {
-				minY = p[1]
-			}
-			if p[1] > maxY {
-				maxY = p[1]
-			}
-		}
-		return
-	}
-
-	minX1, maxX1, minY1, maxY1 := getBounds(r1)
-	minX2, maxX2, minY2, maxY2 := getBounds(r2)
-
-	// Return overlap as distances. TODO: Return as rectangle
-	overlapX := Min(maxX1, maxX2) - Max(minX1, minX2)
-	overlapY := Min(maxY1, maxY2) - Max(minY1, minY2)
-
-	return true, overlapX, overlapY
+	return true
 }
 
 // Prevent overflow errors when converting float64 to int32
@@ -703,7 +589,10 @@ func SearchFile(file string, dirs []string, defaultDirs ...string) string {
 		return FileExist(candidate)
 	}
 	join := func(base, name string) string {
-		return joinSearchPath(base, name)
+		if base == "" {
+			return filepath.ToSlash(name)
+		}
+		return filepath.ToSlash(filepath.Join(base, name))
 	}
 	rootBases := func(root string) []string {
 		root = filepath.ToSlash(strings.TrimSpace(root))
@@ -758,30 +647,7 @@ func SearchFile(file string, dirs []string, defaultDirs ...string) string {
 	if found := try(file); found != "" {
 		return found
 	}
-	// Names that aren't UTF-8 are bytes in the code page of the author's system. Each decoding gives
-	// a different name, so the one that exists is the right one
-	if !utf8.ValidString(file) {
-		for _, cp := range fileNameCodePages() {
-			if name, err := cp.NewDecoder().String(file); err == nil {
-				if found := SearchFile(name, dirs, defaultDirs...); FileExist(found) != "" {
-					return found
-				}
-			}
-		}
-	}
 	return file
-}
-
-// Lists the code pages file names in non-UTF-8 text files can be written in:
-// the system's own first, then the ones Windows used for other languages
-func fileNameCodePages() []encoding.Encoding {
-	cps := []encoding.Encoding{japanese.ShiftJIS, charmap.Windows1252, charmap.Windows1250, charmap.Windows1251,
-		charmap.Windows1253, charmap.Windows1254, charmap.Windows1255, charmap.Windows1256, charmap.Windows1257,
-		charmap.Windows1258, charmap.Windows874, simplifiedchinese.GBK, traditionalchinese.Big5, korean.EUCKR}
-	if sys := systemCodePage(); sys != nil {
-		cps = append([]encoding.Encoding{sys}, slices.DeleteFunc(cps, func(cp encoding.Encoding) bool { return cp == sys })...)
-	}
-	return cps
 }
 
 func LoadFile(file *string, dirs []string, defaultDir string, load func(string) error) error {
@@ -957,7 +823,8 @@ func sliceMove[T any](array []T, srcIndex int, dstIndex int) []T {
 	return append(array[:dstIndex], append([]T{value}, array[dstIndex:]...)...)
 }
 
-func ParseIkemenVersion(versionStr string) [3]uint16 {
+// We save an array for precise checking, and a float for triggers
+func ParseIkemenVersion(versionStr string) ([3]uint16, float32) {
 	var ver [3]uint16
 	parts := SplitAndTrim(versionStr, ".")
 	for i, s := range parts {
@@ -970,11 +837,28 @@ func ParseIkemenVersion(versionStr string) [3]uint16 {
 			break
 		}
 	}
-	return ver
+
+	// Convert into a float for triggers
+	re := regexp.MustCompile(`[^0-9.]`)
+	cleanStr := re.ReplaceAllString(versionStr, "")
+	// Keep only the first decimal point
+	strParts := strings.Split(cleanStr, ".")
+	if len(strParts) > 1 {
+		cleanStr = strParts[0] + "." + strings.Join(strParts[1:], "")
+	}
+	var verF float32
+	if result, err := strconv.ParseFloat(cleanStr, 32); err == nil {
+		verF = float32(result)
+	}
+
+	return ver, verF
 }
 
-func ParseMugenVersion(versionStr string) [2]uint16 {
+func ParseMugenVersion(versionStr string) ([2]uint16, float32) {
 	var ver [2]uint16
+	var verF float32
+
+	// Parse the string into the array
 	parts := SplitAndTrim(versionStr, ".")
 	for i, s := range parts {
 		if i >= len(ver) {
@@ -983,14 +867,21 @@ func ParseMugenVersion(versionStr string) [2]uint16 {
 		if v, err := strconv.ParseUint(s, 10, 16); err == nil {
 			ver[i] = uint16(v)
 		} else {
-			return [2]uint16{0, 5}
+			ver = [2]uint16{}
+			break
 		}
 	}
-	// Normalize everything except Mugen 1.0 and 1.1 to WinMugen.
-	if ver == [2]uint16{1, 0} || ver == [2]uint16{1, 1} {
-		return ver
+
+	// Turn the array into the versions we know
+	if ver[0] == 1 && ver[1] == 1 {
+		verF = 1.1
+	} else if ver[0] == 1 && ver[1] == 0 {
+		verF = 1.0
+	} else if ver[0] != 0 {
+		verF = 0.5 // Arbitrary value
 	}
-	return [2]uint16{0, 5}
+
+	return ver, verF
 }
 
 type Error string
@@ -1195,29 +1086,6 @@ func (is IniSection) readI32ForStage(name string, out ...*int32) bool {
 	return true
 }
 
-// This version only accepts the parameter if it has enough values
-func (is IniSection) readI32ForStageMinLength(name string, out ...*int32) bool {
-	str := is[name]
-	if len(str) == 0 {
-		return false
-	}
-	parts := strings.Split(is[name], ",")
-	// Also reject empty values
-	n := 0
-	for _, p := range parts {
-		if strings.TrimSpace(p) != "" {
-			n++
-		}
-	}
-	// Mugen is still lenient when it's being strict and won't reject parameters with excessive values
-	if n < len(out) {
-		LogMessage("WARNING: '%s' expected at least %d values but found only %d", name, len(out), n)
-		return false
-	}
-	// Use the normal path after validation
-	return is.readI32ForStage(name, out...)
-}
-
 func (is IniSection) readF32ForStage(name string, out ...*float32) bool {
 	str := is[name]
 	if len(str) == 0 {
@@ -1265,78 +1133,6 @@ func (is IniSection) readF32CsvForStage(name string) (ary []float32) {
 	return
 }
 
-// ReadAutoType reads a scalar INI value as a string, int32, or float32.
-// The bool reports whether the key exists; unquoted non-numeric values are invalid.
-func (is IniSection) ReadAutoType(name string) (any, bool, error) {
-	raw, ok := is[name]
-	if !ok {
-		return nil, false, nil
-	}
-
-	// Helper to print shared error
-	invalidValue := func() error {
-		return Error(fmt.Sprintf("%q value must be a quoted string or number", name))
-	}
-
-	// Get raw value
-	s := strings.TrimSpace(raw)
-
-	// Try string
-	if strings.ContainsRune(s, '"') {
-		if len(s) < 2 || s[0] != '"' || s[len(s)-1] != '"' {
-			return nil, true, invalidValue()
-		}
-		unquoted, err := strconv.Unquote(s)
-		if err != nil {
-			return nil, true, invalidValue()
-		}
-		return unquoted, true, nil
-	}
-
-	// Try int
-	if IsInt(s) {
-		return Atoi(s), true, nil
-	}
-
-	// Try float
-	// Parse like the compiler so a value compares equal to the same CNS literal.
-	if f, err := strconv.ParseFloat(s, 32); err == nil {
-		return float32(f), true, nil
-	}
-
-	// Invalid value
-	return nil, true, invalidValue()
-}
-
-func (is IniSection) ReadAutoTypeMap(dst map[string]TypedValue, kind string) error {
-	for key := range is {
-		// Skip keys with no value like ReadI32 and ReadF32 already did
-		// https://github.com/ikemen-engine/Ikemen-GO/issues/4157
-		if is[key] == "" {
-			sys.appendToConsole(fmt.Sprintf("WARNING: Ignoring %s %q with no value", kind, key))
-			continue
-		}
-		value, ok, err := is.ReadAutoType(key)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		switch value := value.(type) {
-		case string:
-			dst[key] = TypedValue{Type: VT_String, Str: value}
-		case int32:
-			dst[key] = TypedValue{Type: VT_Int, Num: float64(value)}
-		case float32:
-			dst[key] = TypedValue{Type: VT_Float, Num: float64(value)}
-		default:
-			return Error(fmt.Sprintf("unsupported auto-typed value for %s key %q", kind, key))
-		}
-	}
-	return nil
-}
-
 func (is IniSection) getText(name string) (str string, ok bool, err error) {
 	str, ok = is[name]
 	if !ok {
@@ -1370,6 +1166,7 @@ func newLayout(ln int16) *Layout {
 		layerno:    ln,
 		scale:      [2]float32{1, 1},
 		projection: Projection_Orthographic,
+		fLength:    2048,
 	}
 }
 
@@ -1404,10 +1201,6 @@ func (l *Layout) Read(pre string, is IniSection) {
 	is.ReadF32(pre+"yangle", &l.rot.yangle)
 	is.ReadF32(pre+"xshear", &l.xshear)
 	is.ReadF32(pre+"focallength", &l.fLength)
-	if l.fLength <= 0 {
-		// Default focal length, scaled to the localcoord
-		l.fLength = 512 * sys.fightScreen.coordRatio
-	}
 	if str, ok := is[pre+"projection"]; ok {
 		switch strings.ToLower(strings.TrimSpace(str)) {
 		case "orthographic":
@@ -1476,7 +1269,7 @@ func (l *Layout) DrawFaceSprite(x, y float32, ln int16, s *Sprite, fx *PalFX, fs
 
 		s.Draw(x+l.offset[0]*sys.fightScreen.scale-xsoffset, y+l.offset[1]*sys.fightScreen.scale,
 			l.scale[0]*float32(l.facing)*fscale, l.scale[1]*float32(l.vfacing)*fscale,
-			xshear, l.rot, int32(l.projection), l.fLength*sys.fightScreen.scale, fx, drawwindow)
+			xshear, l.rot, int32(l.projection), l.fLength, fx, drawwindow)
 	}
 }
 
@@ -1510,8 +1303,7 @@ func (l *Layout) DrawAnim(r *[4]int32, x, y, scl, xscl, yscl float32, ln int16, 
 		a.Draw(drawwindow, x+l.offset[0]-xsoffset, y+l.offset[1]+float32(sys.gameHeight-240),
 			scl, scl, (l.scale[0]*xscl)*float32(l.facing), (l.scale[0]*xscl)*float32(l.facing),
 			(l.scale[1]*yscl)*float32(l.vfacing), xshear, l.rot,
-			float32(sys.gameWidth-320)/2, [2]float32{0, 0},
-			palfx, 1, [2]float32{1, 1}, int32(l.projection), l.fLength, false, CustomShaderRenderData{})
+			float32(sys.gameWidth-320)/2, palfx, 1, [2]float32{1, 1}, int32(l.projection), l.fLength, 0, false, CustomShaderRenderData{})
 	}
 }
 
@@ -1538,7 +1330,7 @@ func (l *Layout) DrawText(x, y, scl float32, ln int16,
 		f.Print(text, (x+l.offset[0]-xsoffset)*scl, (y+l.offset[1])*scl,
 			l.scale[0]*sys.fightScreen.fnt_scale*float32(l.facing)*scl,
 			l.scale[1]*sys.fightScreen.fnt_scale*float32(l.vfacing)*scl, xshear, l.rot,
-			int32(l.projection), l.fLength*scl, b, a, drawwindow, palfx, frgba)
+			int32(l.projection), l.fLength, b, a, drawwindow, palfx, frgba)
 	}
 }
 
@@ -1603,11 +1395,13 @@ func (al *AnimLayout) Draw(x, y float32, layerno int16, scale float32) {
 	al.lay.DrawAnim(&al.lay.window, x, y, scale, 1, 1, layerno, al.anim, al.palfx)
 }
 
-func ReadPalFX(pre string, is IniSection, pfx *PalFX) {
+func ReadPalFX(pre string, is IniSection, pfx *PalFX) int32 {
 	pfx.clear()
 	pfx.time = -1
-
-	is.ReadI32(pre+"time", &pfx.time)
+	tInit := int32(-1)
+	if is.ReadI32(pre+"time", &pfx.time) {
+		tInit = pfx.time
+	}
 	is.ReadI32(pre+"add", &pfx.add[0], &pfx.add[1], &pfx.add[2])
 	is.ReadI32(pre+"mul", &pfx.mul[0], &pfx.mul[1], &pfx.mul[2])
 	var s [4]int32
@@ -1656,15 +1450,6 @@ func ReadPalFX(pre string, is IniSection, pfx *PalFX) {
 			pfx.cycletime[3] = s2[1]
 		}
 	}
-	if is.ReadI32(pre+"sinscroll", &s2[0], &s2[1]) {
-		if s2[1] < 0 {
-			pfx.sinscroll = -s2[0]
-			pfx.cycletime[4] = -s2[1]
-		} else {
-			pfx.sinscroll = s2[0]
-			pfx.cycletime[4] = s2[1]
-		}
-	}
 	is.ReadBool(pre+"invertall", &pfx.invertall)
 	is.ReadI32(pre+"invertblend", &pfx.invertblend)
 	var n float32
@@ -1674,15 +1459,7 @@ func ReadPalFX(pre string, is IniSection, pfx *PalFX) {
 	if is.ReadF32(pre+"hue", &n) {
 		pfx.hue = n / 512
 	}
-	if is.ReadF32(pre+"scroll", &n) {
-		pfx.scroll = n / 256
-	}
-	if str, ok, _ := is.getText(pre + "waveform"); ok {
-		var valid bool
-		if pfx.waveform, valid = palFXWaveform(str); !valid {
-			sys.appendToConsole("WARNING: Invalid " + pre + "waveform: " + str)
-		}
-	}
+	return tInit
 }
 
 type AnimTextSnd struct {
@@ -1879,24 +1656,6 @@ func (zmfr *zipMemFileReader) Close() error {
 	return zmfr.zipArchive.Close()
 }
 
-// joinSearchPath joins paths used by SearchFile without allowing a relative reference to escape a zip archive.
-func joinSearchPath(base, name string) string {
-	base = filepath.ToSlash(base)
-	name = filepath.ToSlash(name)
-	if isZip, zipFile, pathInZip := IsZipPath(base); isZip {
-		inner := path.Join("/", pathInZip, strings.TrimLeft(name, "/"))
-		inner = strings.TrimPrefix(inner, "/")
-		if inner == "" || inner == "." {
-			return zipFile
-		}
-		return zipFile + "/" + inner
-	}
-	if base == "" {
-		return name
-	}
-	return filepath.ToSlash(filepath.Join(base, name))
-}
-
 // OpenFile opens a regular file or a file within a zip archive.
 // For zip files, it reads the entire entry into memory to ensure full io.Seeker compatibility.
 // It returns an io.ReadSeekCloser that must be closed by the caller.
@@ -1983,14 +1742,6 @@ func SliceDelete[T any](slice []T, i int) []T {
 	return slice[:len(slice)-1]
 }
 
-// Backport of slices.Grow for Go 1.20
-func SliceGrow[T any](slice []T, n int) []T {
-	if n -= cap(slice) - len(slice); n > 0 {
-		slice = append(slice[:cap(slice)], make([]T, n)...)[:len(slice)]
-	}
-	return slice
-}
-
 // Nils out all elements and returns a zero-length slice while preserving the underlying capacity
 // This is better than plain [:0] because we ensure data from previous characters is GC'd
 func PointerSliceReset[T any](slice []*T) []*T {
@@ -2049,29 +1800,4 @@ func SafeGo(f func()) {
 // Simple aspect ratio calculator that casts the inputs itself
 func CalculateAspect[T int | int32 | float32 | float64](w, h T) float32 {
 	return float32(w) / float32(h)
-}
-
-// Ensures a rectangle is represented as "left, top, right, bottom"
-func NormalizeRect[T int | int32 | int64 | float32 | float64](rect [4]T) [4]T {
-	if rect[0] > rect[2] {
-		rect[0], rect[2] = rect[2], rect[0]
-	}
-	if rect[1] > rect[3] {
-		rect[1], rect[3] = rect[3], rect[1]
-	}
-	return rect
-}
-
-// Left edge of a localcoord in game units. Kept fractional, like gameWidth (#1615, #3799).
-func localcoordOffsetX(lx, v float64) float32 {
-	return float32(-(lx*320/v - 320) / 2)
-}
-
-// Window in game units to pixels. Edges are rounded separately to match sprite edges.
-func screenRect(x, y, w, h float32) [4]int32 {
-	x1 := int32(math.Round(float64(x * sys.widthScale)))
-	y1 := int32(math.Round(float64(y * sys.heightScale)))
-	x2 := int32(math.Round(float64((x + w) * sys.widthScale)))
-	y2 := int32(math.Round(float64((y + h) * sys.heightScale)))
-	return [4]int32{x1, y1, x2 - x1, y2 - y1}
 }

@@ -1,13 +1,12 @@
 package main
 
 import (
+	"arena"
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"io"
-	"unsafe"
 
 	//"log"
 	"math"
@@ -15,13 +14,12 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/ikemen-engine/beep/v2"
+	"github.com/gopxl/beep/v2"
 
 	//glfont "github.com/ikemen-engine/glfont"
 	lua "github.com/yuin/gopher-lua"
@@ -32,12 +30,6 @@ const (
 	MaxAttachedChar = 4
 	MaxPlayerNo     = MaxSimul*2 + MaxAttachedChar
 )
-
-// Tracks the ground-level camera view used to limit character movement on the Z axis.
-type zScreen struct {
-	ground        framingState
-	active, ready bool
-}
 
 // The variables placed in this struct will be saved/loaded automatically by game states
 // Note: Still need to deep copy pointers etc like usual
@@ -54,7 +46,6 @@ type SystemStateVars struct {
 	inputRemap [MaxPlayerNo]int
 	aiLevel    [MaxPlayerNo]float32
 	cam        Camera
-	zScreen    zScreen
 
 	pausetime          int32
 	pausebg            bool
@@ -82,8 +73,8 @@ type SystemStateVars struct {
 	brightnessOld           float32
 	maxRoundTime            int32
 	curFramesPerCount       int32 // The mutatable value for the current match
-	matchNo                 int32
-	roundNo                 int32
+	match                   int32
+	round                   int32
 	intro                   int32
 	lastHitter              [2]int
 	winTeam                 int
@@ -102,9 +93,9 @@ type SystemStateVars struct {
 	tickCount               int
 	oldTickCount            int
 	tickCountF              float32
+	lastTick                float32
 	nextAddTime             float32
 	oldNextAddTime          float32
-	uiFrameCounter          int32
 	xmin, xmax              float32
 	zmin, zmax              float32
 	winskipped              bool
@@ -116,8 +107,6 @@ type SystemStateVars struct {
 	reloadCharSlot          [MaxPlayerNo]bool
 	turbo                   float32
 	zoom                    ZoomEffect
-	camBlend, camBlendDraw  cameraBlend
-	drawInterpolation       float32
 	finishType              FinishType
 	winwaittime             int32
 	slowtime                int32
@@ -127,11 +116,8 @@ type SystemStateVars struct {
 	teamLeader              [2]int
 	postMatchFlg            bool
 	scoreStart              [2]float32
-	scorePoints             [2]float32
-	comboCount              [2]int32
 	decisiveRound           [2]bool
 	gameMode                string
-	credits                 int32
 
 	consecutiveWins  [2]int32
 	firstAttack      [3]int
@@ -142,12 +128,12 @@ type SystemStateVars struct {
 	playBgmFlg       bool
 
 	keyInput            Key
-	keyInputFrame       int32
 	keyString           string
 	lastInputController int
 	uiLastInputToken    string
 	uiConsumeInputFrame int32
-	uiRepeatTokens      []menuPress
+	uiRepeatToken       string
+	uiRepeatController  int
 	uiRepeatFrame       int32
 
 	endMatch       bool
@@ -167,11 +153,8 @@ type SystemStateVars struct {
 // The only instance of a System struct.
 // Do not create more than 1.
 var sys = System{
-	soundMixer:       &beep.Mixer{},
-	videoMixer:       &beep.Mixer{},
-	bgm:              *newBgm(),
-	pauseMusicVolume: 100,
-	focusSoundVolume: 100,
+	soundMixer: &beep.Mixer{},
+	bgm:        *newBgm(),
 	//soundChannels: newSoundChannels(16), // Lazy allocation in Request()
 	allPalFX: newPalFX(),
 	bgPalFX:  newPalFX(),
@@ -183,7 +166,7 @@ var sys = System{
 	ignoreMostErrors: true,
 	stageList:        make(map[int32]*Stage),
 	stageLocalcoords: make(map[string][2]int32),
-	terminalLua:      make(chan string),
+	commandLine:      make(chan string),
 	mainThreadTask:   make(chan func(), 65536),
 	workpal:          make([]uint32, 256),
 	saveState:        NewGameState(),
@@ -191,6 +174,8 @@ var sys = System{
 	savePool:         NewGameStatePool(),
 	loadPool:         NewGameStatePool(),
 	commandLists:     make([]*CommandList, 0),
+	arenaSaveMap:     make(map[int]*arena.Arena),
+	arenaLoadMap:     make(map[int]*arena.Arena),
 	debugAccel:       1, // TODO: We probably shouldn't rely on this being initialized to 1
 	charVarsBackup:   make(map[int]CharVarBackup),
 	SystemStateVars: SystemStateVars{
@@ -202,13 +187,14 @@ var sys = System{
 		heightScale:         1,
 		brightness:          1,
 		maxRoundTime:        -1,
-		matchNo:             1,
+		match:               1,
 		numSimul:            [...]int32{2, 2},
 		numTurns:            [...]int32{2, 2},
 		oldNextAddTime:      1,
 		cam:                 *newCamera(),
 		keyInput:            KeyUnknown,
 		lastInputController: -1,
+		uiRepeatController:  -1,
 	},
 }
 
@@ -222,20 +208,6 @@ const (
 	TM_LAST = TM_Tag
 )
 
-func (tm TeamMode) TriggerValue() string {
-	switch tm {
-	case TM_Single:
-		return "single"
-	case TM_Simul:
-		return "simul"
-	case TM_Turns:
-		return "turns"
-	case TM_Tag:
-		return "tag"
-	}
-	return ""
-}
-
 // System struct, holds most of the data that is accessed globally through the program.
 type System struct {
 	SystemStateVars
@@ -245,16 +217,10 @@ type System struct {
 	debugFont           *TextSprite
 	debugDisplay        bool
 	debugRef            [2]int // player number, helper index
+	debugLastID         int32
 	soundMixer          *beep.Mixer
-	videoMixer          *beep.Mixer
 	bgm                 Bgm
-	matchMusicSel       []*bgMusic
-	pauseMusicVolume    int
-	focusSoundVolume    int
-	focusMuted          bool
-	duckingFlag         bool          // Whether charSoundChannels currently carry a non-1 duckMul
-	charSoundsPaused    bool          // Whether charSoundChannels are paused by a silent pause
-	motifDuckingFlag    bool          // Whether soundChannels currently carry a non-1 duckMul
+	pauseVolumeApplied  bool
 	soundChannels       SoundChannels // System sounds. Lifebars etc
 	charSoundChannels   [MaxPlayerNo]SoundChannels
 	allPalFX            *PalFX
@@ -262,7 +228,6 @@ type System struct {
 	fightScreen         FightScreen
 	motif               Motif
 	storyboard          Storyboard
-	matchStoryboards    StoryboardManager
 	cfg                 Config
 	ffx                 map[string]*FightFx
 	sel                 Select
@@ -275,13 +240,9 @@ type System struct {
 	chars               [MaxPlayerNo][]*Char
 	charList            CharList
 	cgi                 [MaxPlayerNo]CharGlobalInfo
+	turnsPreloadMember  [2]int // -1 = none; otherwise selected Turns member index to load into side+2
 	selMutex            sync.RWMutex
 	loadMutex           sync.Mutex
-	turnsPreloadMember  [2]int // -1 = none; otherwise selected Turns member index to load into side+2
-	nextMatchChar       int    // -1 = none; otherwise charlist index of the next opponent to load into P4
-	preloadedChars      [2]*Char
-	preloadedCgi        [2]CharGlobalInfo
-	preloadedCharsMutex sync.Mutex
 	ignoreMostErrors    bool
 	stringPool          [MaxPlayerNo]StringPool
 	bcStack, bcVarStack BytecodeStack
@@ -293,7 +254,7 @@ type System struct {
 	stageLocalcoords    map[string][2]int32
 	wireframeDisplay    bool
 	shortcutScripts     map[ShortcutKey]*ShortcutScript
-	terminalLua         chan string
+	commandLine         chan string
 	debugWC             *Char
 	projs               [MaxPlayerNo][]*Projectile
 	explods             [MaxPlayerNo][]*Explod
@@ -306,15 +267,13 @@ type System struct {
 	debugc1hit          DebugClsn
 	debugc1rev          DebugClsn
 	debugc1not          DebugClsn
-	debugc1stb          DebugClsn
 	debugc2             DebugClsn
 	debugc2hb           DebugClsn
 	debugc2mtk          DebugClsn
 	debugc2grd          DebugClsn
 	debugc2stb          DebugClsn
 	debugcsize          DebugClsn
-	debugcdummy         DebugClsn
-	debugcross          DebugClsn
+	debugch             DebugClsn
 	debugAccel          float32
 	clsnSpr             Sprite
 	clsnDisplay         bool
@@ -326,34 +285,31 @@ type System struct {
 	cmdFlags            map[string]string
 	whitePalTex         Texture
 	usePalette          bool
+	credits             int32
 	gameRunning         bool
-	escPending          bool
-	hitDetectionSort    []*Char
-	hitTradeWinners     [][2]int32 // Winner/opponent ID pairs of hit trades decided this frame
-	projectileTradeSort []*Projectile
-	palTexture          PalTexture
-	SpriteTextureAtlas
 
-	msaa                int32
-	externalShaders     [][][]byte
-	windowMainIcon      []image.Image
-	frameCounter        int32
-	captureNum          int
-	timerRounds         []int32
-	scoreRounds         [][2]float32
-	statsLog            StatsLog
-	maxPowerMode        bool
-	debugClsnText       []DebugClsnText
-	consoleText         []string
-	luaLState           *lua.LState
-	statusLFunc         *lua.LFunction
-	listLFunc           []*lua.LFunction
-	reloadPreserveVars  [MaxPlayerNo]bool
-	charVarsBackup      map[int]CharVarBackup
-	loadedCustomShaders map[string]bool
+	msaa               int32
+	externalShaders    [][][]byte
+	windowMainIcon     []image.Image
+	frameCounter       int32
+	captureNum         int
+	timerRounds        []int32
+	scoreRounds        [][2]float32
+	statsLog           StatsLog
+	maxPowerMode       bool
+	debugClsnText      []DebugClsnText
+	consoleText        []string
+	luaLState          *lua.LState
+	statusLFunc        *lua.LFunction
+	listLFunc          []*lua.LFunction
+	reloadPreserveVars [MaxPlayerNo]bool
+	charVarsBackup     map[int]CharVarBackup
+	shaderRefCount     map[string]int
 
 	statePool       GameStatePool
 	commandLists    []*CommandList
+	arenaSaveMap    map[int]*arena.Arena
+	arenaLoadMap    map[int]*arena.Arena
 	rollbackStateID int
 	savePool        GameStatePool
 	loadPool        GameStatePool
@@ -373,9 +329,6 @@ type System struct {
 
 	// screenshot deferral
 	isTakingScreenshot bool
-	screenshotInFlight bool
-	screenshotSize     [2]int
-	screenshotFile     string
 
 	// keepAlive profiling (debug only)
 	keepAliveProfile bool
@@ -445,7 +398,7 @@ func (s *System) init(w, h int32) *lua.LState {
 		}
 	}
 
-	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+	if runtime.GOOS != "android" {
 		exePath, err := os.Executable()
 		if err != nil {
 			fmt.Println("Error getting executable path:", err)
@@ -512,10 +465,9 @@ func (s *System) init(w, h int32) *lua.LState {
 	gfx.BeginFrame(false)
 
 	// And the audio.
-	speaker = &SDLSpeaker{}
+	speaker = newSpeaker()
 	speaker.Init(beep.SampleRate(sys.cfg.Sound.SampleRate), audioOutLen)
 	speaker.Play(NewNormalizer(s.soundMixer))
-	speaker.Play(s.videoMixer)
 	l := lua.NewState()
 	l.Options.IncludeGoStackTrace = true
 	l.OpenLibs()
@@ -531,14 +483,12 @@ func (s *System) init(w, h int32) *lua.LState {
 	for i := 1; i < 256; i++ {
 		whitepal[i] = 0xffffffff // White (and full alpha)
 	}
-	CreatePalTexture(2048)
-	s.whitePalTex = NewPaletteTexture()
-	s.whitePalTex.SetSubData(pal32ToBytes(whitepal))
-	s.SpriteTextureAtlas.textureSize = 2048
+	s.whitePalTex = gfx.newPaletteTexture()
+	s.whitePalTex.SetData(Pal32ToBytes(whitepal))
 
 	systemScriptInit(l)
 	s.shortcutScripts = make(map[ShortcutKey]*ShortcutScript)
-	s.loadedCustomShaders = make(map[string]bool)
+	s.shaderRefCount = make(map[string]int)
 	if runtime.GOOS != "android" {
 		// So now that we have a window we add an icon.
 		if len(s.cfg.Config.WindowIcon) > 0 {
@@ -567,7 +517,7 @@ func (s *System) init(w, h int32) *lua.LState {
 					LogMessage(err.Error())
 					return
 				}
-				s.terminalLua <- stdin.Text()
+				s.commandLine <- stdin.Text()
 			}
 		})
 	}
@@ -581,12 +531,8 @@ func (s *System) shutdown() {
 	if sys.rollback.session != nil && sys.rollback.session.recording != nil {
 		sys.rollback.session.SaveReplay()
 	}
-	if gfx != nil {
-		gfx.Close()
-	}
-	if s.window != nil {
-		s.window.Close()
-	}
+	gfx.Close()
+	s.window.Close()
 	if speaker != nil {
 		speaker.Close()
 	}
@@ -613,18 +559,16 @@ func getViewport(srcW, srcH, dstW, dstH float64) [4]float64 {
 }
 
 func (s *System) middleOfMatch() bool {
-	// We can't trust matchTime 0 here because it leads to some incorrect math in the first frame of a match
-	// https://github.com/ikemen-engine/Ikemen-GO/issues/3794
-	//return !s.fightLoopEnd && s.matchTime != 0 && !s.postMatchFlg
-	return s.gameRunning && !s.fightLoopEnd && !s.postMatchFlg
+	return !s.fightLoopEnd && s.matchTime != 0 && !s.postMatchFlg
 }
 
 func (s *System) skipMotifScaling() bool {
-	if (s.middleOfMatch() || s.postMatchFlg) && s.stage != nil {
-		// Use the configured fight aspect instead of raw stage localcoord.
-		return s.getFightAspect() > s.getMotifAspect()
+	var lc [2]int32
+	if (!s.middleOfMatch() && !s.postMatchFlg) || s.stage == nil {
+		lc = s.motif.Info.Localcoord
+	} else {
+		lc = s.stage.stageCamera.localcoord
 	}
-	lc := s.motif.Info.Localcoord
 	return CalculateAspect(lc[0], lc[1]) > s.getMotifAspect()
 }
 
@@ -655,40 +599,36 @@ func (s *System) getMotifAspect() float32 {
 }
 
 func (s *System) getCurrentAspect() float32 {
-	if (s.postMatchFlg && s.skipMotifScaling()) ||
-		(s.middleOfMatch() && !s.shouldComposeFullResolution()) {
+	skip := s.skipMotifScaling()
+	if (s.postMatchFlg && skip) || (s.middleOfMatch() && (skip || (!s.motif.me.active && !s.motif.di.active))) {
 		return s.getFightAspect()
 	}
 	return s.getMotifAspect()
 }
 
-func aspectStateForSize(w, h int32) drawAspectState {
+func (s *System) setGameSize(w, h int32) {
+	s.scrrect[2], s.scrrect[3] = w, h
+
 	// TODO: These ought to be system constants maybe
 	baseWidth := int32(320)
 	baseHeight := int32(240)
 
 	screenAspect := CalculateAspect(w, h)
 	targetAspect := CalculateAspect(baseWidth, baseHeight)
-	st := drawAspectState{}
 
 	if screenAspect > targetAspect {
 		// Screen is wider than 4:3 - scale based on height
-		st.gameWidth = float32(baseHeight) * screenAspect
-		st.gameHeight = float32(baseHeight)
+		s.gameWidth = float32(baseHeight) * screenAspect
+		s.gameHeight = float32(baseHeight)
 	} else {
 		// Screen is taller than 4:3 - scale based on width
-		st.gameWidth = float32(baseWidth)
-		st.gameHeight = float32(baseWidth) / screenAspect
+		s.gameWidth = float32(baseWidth)
+		s.gameHeight = float32(baseWidth) / screenAspect
 	}
 
-	st.widthScale = float32(w) / st.gameWidth
-	st.heightScale = float32(h) / st.gameHeight
-	return st
-}
-
-func (s *System) setGameSize(w, h int32) {
-	s.scrrect[2], s.scrrect[3] = w, h
-	s.restoreAspectState(aspectStateForSize(w, h))
+	// Update scale
+	s.widthScale = float32(s.scrrect[2]) / s.gameWidth
+	s.heightScale = float32(s.scrrect[3]) / s.gameHeight
 }
 
 // Change aspect ratio at match start
@@ -748,97 +688,47 @@ func (s *System) restoreAspectState(st drawAspectState) {
 	s.heightScale = st.heightScale
 }
 
-func (s *System) withAspectState(st drawAspectState, fn func()) {
-	prev := s.captureAspectState()
-	s.restoreAspectState(st)
-	defer s.restoreAspectState(prev)
-	fn()
-}
-
 func (s *System) wrapDrawWithAspectState(fn func()) func() {
 	if fn == nil {
 		return nil
 	}
 	st := s.captureAspectState()
 	return func() {
-		drawState := st
-		// Resolve late activation before executing a queued draw.
-		if s.shouldComposeFullResolution() {
-			drawState = aspectStateForSize(s.scrrect[2], s.scrrect[3])
-		}
-		s.withAspectState(drawState, fn)
+		prev := s.captureAspectState()
+		s.restoreAspectState(st)
+		defer s.restoreAspectState(prev)
+		fn()
 	}
 }
 
-func (s *System) canUseFullResolutionAspect() bool {
+func (s *System) shouldPersistMotifAspect() bool {
 	return s.cfg.Video.KeepAspect && !s.skipMotifScaling()
 }
 
-func (s *System) motifOverlayActive() bool {
-	return s.motif.di.active ||
-		s.motif.me.active && s.motif.me.state != ME_OpeningOut && s.motif.me.state != ME_ClosingIn
+func (s *System) enterMotifAspect() {
+	if !s.shouldPersistMotifAspect() {
+		return
+	}
+	s.setGameSize(s.scrrect[2], s.scrrect[3])
 }
 
-func (s *System) shouldComposeFullResolution() bool {
-	return s.canUseFullResolutionAspect() &&
-		(!s.middleOfMatch() || s.motifOverlayActive() || s.debugDisplay)
-}
-
-func (s *System) fightViewport() [4]int32 {
-	viewport := s.scrrect
-	fightAspect := s.getFightAspect()
-	motifAspect := s.getMotifAspect()
-	if fightAspect <= 0 || motifAspect <= 0 || fightAspect == motifAspect {
-		return viewport
+func (s *System) leaveMotifAspect() {
+	if !s.shouldPersistMotifAspect() {
+		return
 	}
-
-	if fightAspect < motifAspect {
-		contentWidth := int32(float32(s.scrrect[3]) * fightAspect)
-		contentWidth = Clamp(contentWidth, int32(0), s.scrrect[2])
-		viewport[0] += (s.scrrect[2] - contentWidth) / 2
-		viewport[2] = contentWidth
-	} else {
-		contentHeight := int32(float32(s.scrrect[2]) / fightAspect)
-		contentHeight = Clamp(contentHeight, int32(0), s.scrrect[3])
-		viewport[1] += (s.scrrect[3] - contentHeight) / 2
-		viewport[3] = contentHeight
-	}
-	return viewport
-}
-
-func intersectRect(a, b [4]int32) [4]int32 {
-	x1 := Max(a[0], b[0])
-	y1 := Max(a[1], b[1])
-	x2 := Min(a[0]+a[2], b[0]+b[2])
-	y2 := Min(a[1]+a[3], b[1]+b[3])
-	if x2 <= x1 || y2 <= y1 {
-		return [4]int32{x1, y1, 0, 0}
-	}
-	return [4]int32{x1, y1, x2 - x1, y2 - y1}
-}
-
-func (s *System) fightDrawClip() ([4]int32, bool) {
-	if !s.shouldComposeFullResolution() {
-		return s.scrrect, false
-	}
-	viewport := s.fightViewport()
-	return viewport, viewport != s.scrrect
+	s.applyFightAspect()
 }
 
 func (s *System) setGameAspect() {
 	sys.applyFightAspect()
-	// RoundXDef stages are preloaded before the fight aspect is applied.
-	for _, stage := range sys.stageList {
-		stage.updateLocalScale(sys.gameWidth)
+	if sys.stage != nil {
+		sys.stage.localscl = float32(sys.gameWidth) / float32(sys.stage.stageCamera.localcoord[0])
+		sys.stage.stageCamera.localscl = sys.stage.localscl
 	}
-	// The active stage may not be registered in stageList.
-	sys.stage.updateLocalScale(sys.gameWidth)
 	for _, p := range sys.chars {
 		if len(p) > 0 {
-			// Raw scale adjusted to the new game width
-			p[0].baselocalscl = p[0].gi().rawlocalscl * (sys.gameWidth / 320)
-			// The scale that will vary in custom states
-			p[0].localscl = p[0].baselocalscl
+			p[0].localcoord = float32(p[0].gi().localcoord[0]) / (float32(sys.gameWidth) / 320)
+			p[0].localscl = 320 / p[0].localcoord
 		}
 	}
 	sys.fightScreen.setScale()
@@ -852,17 +742,6 @@ func (s *System) eventUpdate() bool {
 	s.window.pollEvents()
 	s.gameEnd = s.window.shouldClose()
 	return !s.gameEnd
-}
-
-// Runs one line of Lua typed into the terminal
-func (s *System) runTerminalLua() {
-	select {
-	case cl := <-s.terminalLua:
-		if err := s.luaLState.DoString(cl); err != nil {
-			s.luaLState.RaiseError("Error during terminal Lua execution:\nCode: %s\nDetails: %s", cl, err.Error())
-		}
-	default:
-	}
 }
 
 func (s *System) runMainThreadTask() {
@@ -905,7 +784,7 @@ func (s *System) keepAlive() {
 }
 
 func (s *System) await(fps int) bool {
-	if !s.frameSkip && !s.window.renderingPaused {
+	if !s.frameSkip {
 		// Render the finished frame
 		gfx.EndFrame()
 		if gfx.GetName()[:6] == "OpenGL" {
@@ -914,25 +793,10 @@ func (s *System) await(fps int) bool {
 			gfx.Await()
 		}
 		s.window.UpdateDebugFPS()
-
-		if s.screenshotInFlight || s.isTakingScreenshot {
-			defer func() {
-				if s.screenshotInFlight {
-					size, file := s.screenshotSize, s.screenshotFile
-					data := make([]uint8, 4*size[0]*size[1])
-					if gfx.FinishScreenshot(data, size[0], size[1]) {
-						s.screenshotInFlight = false
-						SafeGo(func() { saveScreenshot(data, size[0], size[1], file) })
-					}
-				}
-				if s.isTakingScreenshot && !s.screenshotInFlight {
-					s.isTakingScreenshot = false
-					requestScreenshot()
-					s.screenshotInFlight = true
-				}
-			}()
+		if s.isTakingScreenshot {
+			defer captureScreen()
+			s.isTakingScreenshot = false
 		}
-
 		// Begin the next frame after events have been processed. Do not clear
 		// the screen if network input is present.
 		defer gfx.BeginFrame(sys.netConnection == nil)
@@ -951,12 +815,6 @@ func (s *System) await(fps int) bool {
 	} else {
 		// Use the given argument
 		waitDuration = time.Second / time.Duration(fps)
-	}
-
-	// Rebase when the old deadline is more than one frame ahead.
-	if diff >= waitDuration+2*time.Millisecond {
-		s.redrawWait.nextTime = now
-		diff = 0
 	}
 
 	// Increment the deadline
@@ -984,27 +842,17 @@ func (s *System) await(fps int) bool {
 	return !s.gameEnd
 }
 
-func (s *System) soundPanView() (view soundPanView) {
-	view.width = s.gameWidth
-	if s.cam.Scale <= 0 {
-		return
-	}
-
-	screenWidth := s.gameWidth / s.cam.Scale
-	view.x = s.cam.ScreenPos[0] + s.cam.Offset[0] + screenWidth/2
-	view.scale = s.cam.Scale
-	return
-}
-
 func (s *System) renderFrame() {
-	// Full-resolution scaling is render-only; gameplay remains in fight space.
-	logicState := s.captureAspectState()
-	if s.shouldComposeFullResolution() {
-		s.restoreAspectState(aspectStateForSize(s.scrrect[2], s.scrrect[3]))
+	if !s.frameSkip {
+		x, y, scl := s.cam.Pos[0], s.cam.Pos[1], s.cam.Scale/s.cam.BaseScale()
+		dx, dy, dscl := s.zoom.apply(x, y, scl)
+		s.draw(dx, dy, dscl)
 	}
-	defer s.restoreAspectState(logicState)
 
-	if s.frameSkip {
+	// Lua
+	if !s.frameSkip {
+		s.luaFlushDrawQueue()
+	} else {
 		// Keep pause-menu logic responsive even when this render frame is skipped.
 		// Any queued draw ops are discarded below because this frame is not being rendered.
 		if s.motif.me.active {
@@ -1012,51 +860,23 @@ func (s *System) renderFrame() {
 		}
 		// On skipped frames, discard queued draws to avoid buildup.
 		s.luaDiscardDrawQueue()
-		return
 	}
-
-	x, y, scl := s.cam.Pos[0], s.cam.Pos[1], s.cam.Scale/s.cam.BaseScale()
-	// Between game ticks the camera is blended like the characters' positions, then restored for the game logic
-	if b := s.camBlendDraw; b.valid && s.cfg.Config.TickInterpolation && s.cameraPerTick() && !s.zoom.active {
-		f := s.drawInterpolation
-		bx, by, bscl := b.from[0]+(b.to[0]-b.from[0])*f, b.from[1]+(b.to[1]-b.from[1])*f, b.from[2]+(b.to[2]-b.from[2])*f
-		s.cam.Update(bscl, bx, by)
-		defer s.cam.Update(scl, x, y)
-		x, y, scl = bx, by, bscl
-	}
-	dx, dy, dscl := s.zoom.drawCamera(x, y, scl)
-	s.draw(dx, dy, dscl)
-
-	// Lua
-	s.luaFlushDrawQueue()
-	// Fullscreen fades are the final scene pass, after all deferred Lua UI.
-	s.fightScreen.drawFade()
-	s.motif.drawFade()
 
 	// Render top elements
-	s.drawTop()
+	if !s.frameSkip {
+		s.drawTop()
+	}
 
 	// Render debug elements
-	if s.debugDisplay {
-		// Re-mask fight-only frames before drawing full-resolution debug panels.
-		if s.middleOfMatch() && !s.motifOverlayActive() {
-			s.motif.drawAspectBars()
-		}
-		s.drawDebugText(logicState)
+	if !s.frameSkip && s.debugDisplay {
+		s.drawDebugText()
 	}
 }
 
 func (s *System) update() bool {
 	s.frameCounter++
-	return s.presentFrame()
-}
 
-// Like update, but rollback advances frameCounter in simulateFrame.
-func (s *System) presentFrame() bool {
-	// preMatchTime normally follows the local UI clock until gameplay begins.
-	// Preserve the synchronized prematch time while rollback waits for its first frame.
-	rollbackMatchStarting := s.rollback.session != nil && s.rollback.netConnection != nil
-	if s.matchTime == 0 && !rollbackMatchStarting && s.replayFile == nil {
+	if s.matchTime == 0 {
 		s.preMatchTime = s.frameCounter
 	}
 
@@ -1113,93 +933,44 @@ func (s *System) presentFrame() bool {
 }
 
 func (s *System) tickSound() {
-	view := s.soundPanView()
-	s.soundChannels.Tick(view)
+	s.soundChannels.Tick()
 	if !s.noCharSoundFlg {
 		for i := range sys.charSoundChannels {
-			sys.charSoundChannels[i].Tick(view)
+			sys.charSoundChannels[i].Tick()
 		}
 	}
 
-	s.applyPauseFocusVolume()
+	// Always pause if noMusic flag set, pause master volume is 0, or freqmul is 0.
+	s.bgm.SetPaused(s.nomusic || (s.paused && s.cfg.Sound.PauseMasterVolume == 0) || (s.bgm.freqmul == 0))
 
-	// Stage video audio follows character muting, including post-match sounds.enabled.
-	if s.stage != nil {
-		for _, b := range s.stage.bg {
-			if b != nil && b.video != nil {
-				b.video.muted = s.noCharSoundFlg || s.nomusic
-				b.video.updateAudioVolume()
-			}
+	if s.paused {
+		// Apply BGM pause volume once per pause, even when the original BGM volume is 0.
+		// volRestore cannot be used as the latch because 0 is a valid volume.
+		if !s.bgm.pauseVolumeApplied {
+			s.bgm.volRestore = s.bgm.bgmVolume
+			s.bgm.bgmVolume = int(s.cfg.Sound.PauseMasterVolume * s.bgm.bgmVolume / 100.0)
+			s.bgm.UpdateVolume()
+			s.bgm.pauseVolumeApplied = true
 		}
+
+		// Run every paused tick so sounds started while paused are also softened.
+		s.pauseVolumeApplied = true
+		s.softenAllSound()
+	} else if s.pauseVolumeApplied || s.bgm.pauseVolumeApplied {
+		s.restorePauseVolume()
 	}
 }
 
-func (s *System) applyPauseFocusVolume() {
-	// The window losing focus applies its own volume percentage, independent of the pause menu
-	s.focusMuted = s.cfg.Sound.FocusLossVolume < 100 && s.window != nil && !s.window.Focused()
-
-	// Use the pause flag directly, since matchPaused() briefly reads as unpaused during and right after frame steps
-	paused := s.paused || s.motifPauseGame()
-	pauseSilence := paused && s.cfg.Sound.PauseMasterVolume == 0
-
-	// Check pause and focus loss volume levels
-	// If both are active at once, the quieter one wins
-	// Music volume is kept in a field because the music reads it whenever its volume is refreshed, while char sounds only get theirs here
-	s.pauseMusicVolume = 100
-	if paused {
-		s.pauseMusicVolume = Min(s.pauseMusicVolume, s.cfg.Sound.PauseMasterVolume)
+func (s *System) restorePauseVolume() {
+	if s.bgm.pauseVolumeApplied {
+		s.bgm.bgmVolume = s.bgm.volRestore
+		s.bgm.volRestore = 0
+		s.bgm.pauseVolumeApplied = false
+		s.bgm.UpdateVolume()
 	}
-	if s.focusMuted {
-		s.pauseMusicVolume = Min(s.pauseMusicVolume, s.cfg.Sound.FocusLossVolume)
-	}
-
-	bgmPause := s.nomusic || pauseSilence || s.bgm.freqmul == 0 || s.motifPauseMusic()
-	s.bgm.SetPaused(bgmPause)
-	s.bgm.UpdateVolume()
-
-	// Update char sounds
-	// In a silent pause they're paused instead of muted, so sounds started by a frame step can still be heard
-	pauseSoundVolume := s.pauseMusicVolume
-	if pauseSilence {
-		pauseSoundVolume = 100
-		if s.focusMuted {
-			pauseSoundVolume = s.cfg.Sound.FocusLossVolume
-		}
-	}
-	ducking := pauseSoundVolume < 100
-	if ducking || s.duckingFlag {
-		duckMul := float32(pauseSoundVolume) / 100
-		for i := range s.charSoundChannels {
-			s.charSoundChannels[i].Duck(duckMul)
-		}
-		s.duckingFlag = ducking
-	}
-
-	// Pause only when the silent pause starts and resume when it ends, so sounds started in between keep playing
-	if pauseSilence != s.charSoundsPaused {
-		for i := range s.charSoundChannels {
-			s.charSoundChannels[i].SetGamePaused(pauseSilence)
-		}
-		s.charSoundsPaused = pauseSilence
-	}
-
-	// Frame steps resume the paused sounds too, so they play along with the new ones
-	if pauseSilence && s.frameStepFlag {
-		for i := range s.charSoundChannels {
-			s.charSoundChannels[i].SetGamePaused(false)
-		}
-	}
-
-	// Update system sounds
-	// TODO: FightScreen sounds should probably respect pauses unlike motif sounds
-	s.focusSoundVolume = 100
-	if s.focusMuted {
-		s.focusSoundVolume = s.cfg.Sound.FocusLossVolume
-	}
-	motifDucking := s.focusSoundVolume < 100
-	if motifDucking || s.motifDuckingFlag {
-		s.soundChannels.Duck(float32(s.focusSoundVolume) / 100)
-		s.motifDuckingFlag = motifDucking
+	if s.pauseVolumeApplied {
+		s.restoreAllVolume()
+		s.pauseVolumeApplied = false
 	}
 }
 
@@ -1210,77 +981,14 @@ func (s *System) resetRemapInput() {
 }
 
 func (s *System) loaderReset() {
-	s.roundNo, s.wins, s.roundsExisted, s.decisiveRound = 1, [2]int32{}, [2]int32{}, [2]bool{}
+	s.round, s.wins, s.roundsExisted, s.decisiveRound = 1, [2]int32{}, [2]int32{}, [2]bool{}
 	s.turnsPreloadMember = [2]int{-1, -1}
-	s.nextMatchChar = -1
 	s.loader.reset()
 }
 
 func (s *System) loadStart() {
-	// Keep the opponent loaded during the previous match
-	var next *Char
-	var nextGi CharGlobalInfo
-	if s.nextMatchChar >= 0 {
-		next, nextGi = s.getPreloadedCharAndCgi(1)
-	}
 	s.loaderReset()
-	if next != nil {
-		s.setPreloadedChar(1, next, nextGi)
-	}
 	s.loader.runTread()
-}
-
-// Release char FFX belonging to reloading slots so that they can be reloaded without hitting cache
-func (s *System) releaseReloadingCharFx() {
-	s.loadMutex.Lock()
-	defer s.loadMutex.Unlock()
-
-	// Fast path
-	// Nothing to release if no char FFX is loaded at all
-	hasCharFfx := false
-	for _, ffx := range s.ffx {
-		if ffx != nil && ffx.isCharFX {
-			hasCharFfx = true
-			break
-		}
-	}
-	if !hasCharFfx {
-		return
-	}
-
-	// Check each reloading slot
-	// MatchRestart sctrl can reload only specific chars
-	// We don't want to release FFX that will still be needed
-	for i, reload := range s.reloadCharSlot {
-		if !reload {
-			continue
-		}
-		for _, fxPath := range s.cgi[i].fxPath {
-			stillNeeded := false
-			for j := range s.cgi {
-				if s.reloadCharSlot[j] {
-					continue // Reloading slots don't count as still needing it
-				}
-				for _, otherPath := range s.cgi[j].fxPath {
-					if otherPath == fxPath {
-						stillNeeded = true
-						break
-					}
-				}
-				if stillNeeded {
-					break
-				}
-			}
-			if stillNeeded {
-				continue
-			}
-			for prefix, ffx := range s.ffx {
-				if ffx != nil && ffx.isCharFX && ffx.fileName == fxPath {
-					delete(s.ffx, prefix)
-				}
-			}
-		}
-	}
 }
 
 // Drop everything that might have been partially produced by the pre-match async loader.
@@ -1331,7 +1039,7 @@ func (s *System) loadCancel() {
 
 func (s *System) synchronize() error {
 	if s.replayFile != nil {
-		return s.replayFile.Synchronize()
+		s.replayFile.Synchronize()
 	} else if s.netConnection != nil {
 		return s.netConnection.Synchronize()
 	}
@@ -1447,23 +1155,13 @@ func (s *System) uiControllerKey(controllerIdx int) int {
 	return controllerIdx
 }
 
-type menuPress struct {
-	controller int
-	token      string
-}
-
-func (s *System) uiConsumeTokenThisFrame(controller int, token string) bool {
-	if s.uiRepeatFrame != s.frameCounter {
-		s.uiRepeatFrame = s.frameCounter
-		s.uiRepeatTokens = nil
+func (s *System) uiConsumeTokenThisFrame(controller int, tok string) bool {
+	if s.uiRepeatFrame == s.frameCounter && s.uiRepeatController == controller && s.uiRepeatToken == tok {
+		return true
 	}
-	for _, press := range s.uiRepeatTokens {
-		if press.controller == controller && strings.EqualFold(press.token, token) {
-			return true
-		}
-	}
-	// Rollback snapshots share this slice. Leave earlier presses intact.
-	s.uiRepeatTokens = append(slices.Clip(s.uiRepeatTokens), menuPress{controller, token})
+	s.uiRepeatFrame = s.frameCounter
+	s.uiRepeatController = controller
+	s.uiRepeatToken = tok
 	return false
 }
 
@@ -1765,24 +1463,8 @@ func (s *System) uiEnsureCommandLists(total int) error {
 	return nil
 }
 
-// Lua menus keep the connection in System. Rollback moves it during a match.
-func (s *System) inputConnection() *NetConnection {
-	if s.netConnection != nil {
-		return s.netConnection
-	}
-	return s.rollback.netConnection
-}
-
 func (s *System) netplay() bool {
 	return s.rollback.session != nil || s.netConnection != nil || s.replayFile != nil
-}
-
-func (s *System) usesRollbackMatch() bool {
-	if s.replayFile != nil {
-		return false
-	}
-	return s.rollback.session != nil ||
-		(s.netConnection == nil && s.cfg.Netplay.Rollback.DesyncTestFrames > 0)
 }
 
 func (s *System) escExit() bool {
@@ -1940,8 +1622,6 @@ func (s *System) palfxvar2(x int32, y int32) float32 {
 			n = pfx.eColor
 		case 2:
 			n = pfx.eHue
-		case 3:
-			n = pfx.eScroll
 		default:
 			n = 0
 		}
@@ -2064,7 +1744,7 @@ func (s *System) roundStateTicks() int32 {
 
 // Check if the match consists of a single round
 func (s *System) roundIsSingle() bool {
-	return !s.sel.gameParams.PersistRounds && s.roundNo == 1 && s.decisiveRound[0] && s.decisiveRound[1]
+	return !s.sel.gameParams.PersistRounds && s.round == 1 && s.decisiveRound[0] && s.decisiveRound[1]
 }
 
 func (s *System) maxDrawsReached(team int) bool {
@@ -2079,7 +1759,7 @@ func (s *System) roundIsFinal() bool {
 		return false
 	}
 	// The first round is never already final
-	if s.roundNo <= 1 {
+	if s.round <= 1 {
 		return false
 	}
 	// Both teams must be on their decisive round
@@ -2112,12 +1792,12 @@ func (s *System) gsf(gsf GlobalSpecialFlag) bool {
 	return s.specialFlag&gsf != 0
 }
 
-func (s *System) setGSF(gsf GlobalSpecialFlag, on bool) {
-	if on {
-		s.specialFlag |= gsf
-	} else {
-		s.specialFlag &^= gsf
-	}
+func (s *System) setGSF(gsf GlobalSpecialFlag) {
+	s.specialFlag |= gsf
+}
+
+func (s *System) unsetGSF(gsf GlobalSpecialFlag) {
+	s.specialFlag &^= gsf
 }
 
 func (s *System) appendToConsole(str string) {
@@ -2232,12 +1912,9 @@ func (s *System) zEnabled() bool {
 // Convert X and Y drawing position to Z perspective
 func (s *System) drawposXYfromZ(inpos [2]float32, localscl, zpos, zscale float32) (outpos [2]float32) {
 	outpos[0] = (inpos[0]-s.cam.Pos[0])*zscale + s.cam.Pos[0]
-	outpos[1] = s.drawposYfromZ(inpos[1], localscl, zpos, zscale)
+	outpos[1] = inpos[1] * zscale
+	outpos[1] += s.posZtoYoffset(zpos, localscl) // "Z" position
 	return
-}
-
-func (s *System) drawposYfromZ(y, localscl, zpos, zscale float32) float32 {
-	return y*zscale + s.posZtoYoffset(zpos, localscl)
 }
 
 // Convert Z logic position to Y drawing offset
@@ -2249,67 +1926,80 @@ func (s *System) posZtoYoffset(zpos, localscl float32) float32 {
 // Z axis check
 // Changed to no longer check z enable constant, depends on stage now
 func (s *System) zAxisOverlap(posz1, top1, bot1, localscl1, posz2, top2, bot2, localscl2 float32) bool {
-	if !s.zEnabled() {
-		return true
+	if s.zEnabled() {
+		if (posz1+bot1)*localscl1 < (posz2-top2)*localscl2 ||
+			(posz1-top1)*localscl1 > (posz2+bot2)*localscl2 {
+			return false
+		}
 	}
-
-	min1 := (posz1 - top1) * localscl1
-	max1 := (posz1 + bot1) * localscl1
-	min2 := (posz2 - top2) * localscl2
-	max2 := (posz2 + bot2) * localscl2
-
-	return max1 >= min2 && min1 <= max2
+	return true
 }
 
-func (s *System) clsnOverlap(boxes1 []ClsnFinal, pos1 [2]float32, facing1 float32,
-	boxes2 []ClsnFinal, pos2 [2]float32, facing2 float32) (bool, float32, float32) {
+func (s *System) clsnOverlap(clsn1 [][4]float32, scl1, pos1 [2]float32, facing1 float32, angle1 float32,
+	clsn2 [][4]float32, scl2, pos2 [2]float32, facing2 float32, angle2 float32) bool {
 
 	// Skip function if any boxes are missing
-	if len(boxes1) == 0 || len(boxes2) == 0 {
-		return false, 0, 0
+	if clsn1 == nil || clsn2 == nil {
+		return false
+	}
+	anface1 := facing1
+	anface2 := facing2
+
+	// Flip boxes if scale < 0
+	if scl1[0] < 0 {
+		facing1 *= -1
+		scl1[0] *= -1
+	}
+	if scl2[0] < 0 {
+		facing2 *= -1
+		scl2[0] *= -1
 	}
 
 	// Loop through first set of boxes
-	for _, b1 := range boxes1 {
-		l1 := b1.rect[0]
-		r1 := b1.rect[2]
-		// Apply facing to rectangle
+	for i := 0; i < len(clsn1); i++ {
+		// Calculate positions
+		l1 := clsn1[i][0]
+		r1 := clsn1[i][2]
 		if facing1 < 0 {
 			l1, r1 = -r1, -l1
 		}
-		left1 := l1 + pos1[0]
-		right1 := r1 + pos1[0]
-		top1 := b1.rect[1] + pos1[1]
-		bottom1 := b1.rect[3] + pos1[1]
-		rect1 := NormalizeRect([4]float32{left1, top1, right1, bottom1})
-		pivot1 := [2]float32{pos1[0] + b1.pivot[0]*facing1, pos1[1] + b1.pivot[1]}
-		// Apply facing to angle
-		angle1 := -b1.angle * facing1
+		left1 := l1 * scl1[0]
+		right1 := r1 * scl1[0]
+		top1 := clsn1[i][1] * scl1[1]
+		bottom1 := clsn1[i][3] * scl1[1]
 
 		// Loop through second set of boxes
-		for _, b2 := range boxes2 {
-			l2 := b2.rect[0]
-			r2 := b2.rect[2]
+		for j := 0; j < len(clsn2); j++ {
+			// Calculate positions
+			l2 := clsn2[j][0]
+			r2 := clsn2[j][2]
 			if facing2 < 0 {
 				l2, r2 = -r2, -l2
 			}
-			left2 := l2 + pos2[0]
-			right2 := r2 + pos2[0]
-			top2 := b2.rect[1] + pos2[1]
-			bottom2 := b2.rect[3] + pos2[1]
-			rect2 := NormalizeRect([4]float32{left2, top2, right2, bottom2})
-			pivot2 := [2]float32{pos2[0] + b2.pivot[0]*facing2, pos2[1] + b2.pivot[1]}
-			angle2 := -b2.angle * facing2
+			left2 := l2 * scl2[0]
+			right2 := r2 * scl2[0]
+			top2 := clsn2[j][1] * scl2[1]
+			bottom2 := clsn2[j][3] * scl2[1]
 
 			// Check for overlap
-			ok, dx, dy := RectIntersect(rect1, rect2, angle1, angle2, pivot1, pivot2)
-			if ok {
-				return true, dx, dy
+			if angle1 != 0 || angle2 != 0 {
+				if RectIntersect(left1+pos1[0], top1+pos1[1], right1-left1, bottom1-top1,
+					left2+pos2[0], top2+pos2[1], right2-left2, bottom2-top2, pos1[0], pos1[1], pos2[0], pos2[1],
+					-Rad(angle1*anface1), -Rad(angle2*anface2)) {
+					return true
+				}
+			} else {
+				if left1+pos1[0] <= right2+pos2[0] &&
+					left2+pos2[0] <= right1+pos1[0] &&
+					top1+pos1[1] <= bottom2+pos2[1] &&
+					top2+pos2[1] <= bottom1+pos1[1] {
+					return true
+				}
 			}
 		}
 	}
 
-	return false, 0, 0
+	return false
 }
 
 // Assign starting player ID's in a way similar to Mugen
@@ -2324,7 +2014,7 @@ func (s *System) initPlayerID() {
 
 		c := sys.chars[i][0]
 
-		if sys.roundNo == 1 || c.roundsExisted() == 0 {
+		if sys.round == 1 || c.roundsExisted() == 0 {
 			// In BG-loaded Turns, promoted fighters already have a valid ID
 			if sys.cfg.Config.TurnsLoading && sys.tmode[i&1] == TM_Turns && c.id >= 0 {
 				return
@@ -2334,7 +2024,7 @@ func (s *System) initPlayerID() {
 	}
 
 	// Free some ID's in subsequent rounds
-	if sys.roundNo > 1 {
+	if sys.round > 1 {
 		sys.pruneCharId()
 	}
 
@@ -2434,22 +2124,54 @@ func (s *System) stopAllCharSounds() {
 	}
 }
 
-func (s *System) clearMatchSound() {
-	s.matchStoryboards.clearSound()
-	// Only explicitly marked sounds may outlive the match.
-	for i := range s.soundChannels {
-		ch := &s.soundChannels[i]
-		if !ch.keepOnMatchEnd {
-			ch.Reset()
+func (s *System) softenAllSound() {
+	for i := range s.charSoundChannels {
+		for j := range s.charSoundChannels[i] {
+			ch := &s.charSoundChannels[i][j]
+
+			// Temporarily store the volume so it can be recalled later.
+			if ch.IsPlaying() && ch.sfx != nil && ch.ctrl != nil && !ch.pauseVolumeApplied {
+				ch.volResume = ch.sfx.volume
+				softVolume := ch.sfx.volume * (float32(s.cfg.Sound.PauseMasterVolume) / 100.0)
+				ch.SetVolume(softVolume)
+				ch.pauseVolumeApplied = true
+
+				// Pause if pause master volume is 0
+				if s.cfg.Sound.PauseMasterVolume == 0 {
+					ch.SetPaused(true)
+				}
+			}
 		}
-		ch.keepOnMatchEnd = false
 	}
+	// Don't pause motif sounds
+}
+
+func (s *System) restoreAllVolume() {
+	for i := range s.charSoundChannels {
+		for j := range s.charSoundChannels[i] {
+			ch := &s.charSoundChannels[i][j]
+
+			// Restore the volume we had.
+			if ch.sfx != nil && ch.ctrl != nil && ch.pauseVolumeApplied {
+				ch.SetVolume(ch.volResume)
+				ch.pauseVolumeApplied = false
+
+				// Unpause only those whose freqmul > 0
+				if ch.ctrl.Paused && ch.sfx.freqmul > 0 {
+					ch.SetPaused(false)
+				}
+			}
+		}
+	}
+}
+
+func (s *System) clearMatchSound() {
 	s.clearAllCharSounds()
 	// Quiesce stage videos so no background decoding continues while mixer is empty,
 	// and mark them as detached so SetPlaying(true) can re-attach next frame.
 	if s.stage != nil {
 		for _, b := range s.stage.bg {
-			if b != nil && b._type == BG_Video && b.video != nil {
+			if b != nil && b._type == BG_Video {
 				b.video.SetPlaying(false)
 				b.video.SetVisible(false)
 				b.video.MixerCleared()
@@ -2460,22 +2182,16 @@ func (s *System) clearMatchSound() {
 
 func (s *System) clearAllSound() {
 	s.soundChannels.StopAll()
-	WithSpeakerLock(func() {
-		s.soundMixer.Clear()
-		s.videoMixer.Clear()
-	})
+	s.soundMixer.Clear()
 	s.clearMatchSound()
 }
 
 // Remove the player's explods, projectiles and (optionally) helpers as well as stopping their sounds
 func (s *System) clearPlayerAssets(pn int, forceDestroy bool) {
-	s.matchStoryboards.clear(pn, true)
 	if len(s.chars[pn]) > 0 {
 		// These aren't "assets" but we'll do it here
-		// Done before destroying helpers so they don't send their targets to 5050
 		for _, c := range s.chars[pn] {
-			c.clearTargets()
-			c.bindTo.clear()
+			c.targets = c.targets[:0]
 		}
 
 		// Destroy helpers
@@ -2502,10 +2218,10 @@ func (s *System) clearPlayerAssets(pn int, forceDestroy bool) {
 // Select correct stage for current round
 func (s *System) handleStageSwap() bool {
 	var roundRef int32
-	if s.roundNo == 1 {
+	if s.round == 1 {
 		s.stageLoopNo = 0
 	} else {
-		roundRef = s.roundNo
+		roundRef = s.round
 	}
 
 	if s.stageLoop && !s.roundResetFlg {
@@ -2524,7 +2240,7 @@ func (s *System) handleStageSwap() bool {
 	swap := false
 	if _, ok := s.stageList[roundRef]; ok {
 		s.stage = s.stageList[roundRef]
-		if s.roundNo > 1 && !s.roundResetFlg {
+		if s.round > 1 && !s.roundResetFlg {
 			swap = true
 		}
 		if s.stage.model != nil {
@@ -2538,10 +2254,12 @@ func (s *System) handleStageSwap() bool {
 }
 
 func (s *System) updateMusicMaps() {
-	newMatchMusic := s.roundNo == 1 && !s.roundResetFlg
+	newMatchMusic := s.round == 1 && !s.roundResetFlg
 
 	if newMatchMusic {
-		s.matchMusicSel = s.matchMusicSel[:0]
+		s.stage.music.ClearSelection()
+		s.stage.si().music.ClearSelection()
+		s.sel.music.ClearSelection()
 	}
 
 	for i, p := range s.chars {
@@ -2549,17 +2267,26 @@ func (s *System) updateMusicMaps() {
 			continue
 		}
 		isSelectableChar := i < MaxSimul*2
+		if newMatchMusic && isSelectableChar {
+			p[0].si().music.ClearSelection()
+		}
 		// Reset music map
 		s.cgi[i].music = make(Music)
 		// Append stage def file music parameters
 		s.cgi[i].music.Append(sys.stage.music)
 		// Append select.def stage music parameters
 		s.cgi[i].music.Append(sys.stage.si().music)
-		// Override stage music with select.def char music parameters
-		// Normally only outside Versus modes
+		// Override with select.def char music parameters
+		useCharMusic := false
+		if sys.sel.gameParams != nil {
+			useCharMusic = sys.sel.gameParams.CharParamMusic
+		}
 		if isSelectableChar {
-			if sys.sel.gameParams != nil && sys.sel.gameParams.CharParamMusic {
-				s.cgi[i].music.Override(p[0].si().selectMusic)
+			// In Versus modes, round/final/life music shouldn't override stage music; victory.music still can.
+			if useCharMusic {
+				s.cgi[i].music.Override(p[0].si().music)
+			} else if v, ok := p[0].si().music[normalizeMusicPrefix("victory")]; ok {
+				s.cgi[i].music.Override(Music{normalizeMusicPrefix("victory"): v})
 			}
 		}
 		// Override with music with launchFight parameters
@@ -2571,14 +2298,14 @@ func (s *System) updateMusicMaps() {
 
 // TODO: This function is still a bit overloaded because it's handling some selections instead of doing a pure reset
 func (s *System) resetRound() {
-	if s.sel.gameParams.PersistRounds && !s.roundResetFlg && !s.reloadFlg {
+	if s.sel.gameParams.PersistRounds && !s.roundResetFlg {
 		s.persistRoundCount++
 	}
 
 	s.resetFrameTime()
 
+	s.restorePauseVolume()
 	s.paused = false
-	s.applyPauseFocusVolume()
 	s.introSkipCall = false
 	s.roundResetFlg = false
 	s.reloadFlg, s.reloadStageFlg, s.reloadFightScreenFlg = false, false, false
@@ -2587,8 +2314,6 @@ func (s *System) resetRound() {
 	s.noCharSoundFlg = false
 
 	s.resetGblEffect()
-	s.scorePoints = [2]float32{}
-	s.comboCount = [2]int32{}
 	s.fightScreen.reset()
 	s.motif.reset()
 	s.saveStateFlag = false
@@ -2602,7 +2327,7 @@ func (s *System) resetRound() {
 	s.lastHitter = [2]int{-1, -1}
 	s.slowtime = s.fightScreen.round.slow_time
 	s.winposetime = s.fightScreen.round.over_wintime
-	s.winwaittime = s.fightScreen.round.over_forcewintime
+	s.winwaittime = s.fightScreen.round.over_waittime + s.fightScreen.round.over_forcewintime
 	s.winskipped = false
 	s.intro = s.fightScreen.round.start_waittime + s.fightScreen.round.ctrl_time + 1
 	s.curRoundTime = s.maxRoundTime
@@ -2618,10 +2343,8 @@ func (s *System) resetRound() {
 
 	stageSwap := s.handleStageSwap()
 
-	s.cam.framingHistory = framingHistory{}
 	s.cam.stageCamera = s.stage.stageCamera
 	s.cam.Init()
-	s.zScreen = zScreen{}
 
 	if s.stage.resetbg || stageSwap {
 		s.stage.reset()
@@ -2634,7 +2357,7 @@ func (s *System) resetRound() {
 		}
 		s.clearPlayerAssets(i, false)
 		p[0].posReset()
-		p[0].setSCF(SCF_ctrl, false)
+		p[0].setCtrl(false)
 		p[0].clearState()
 		p[0].prepareNextRound()
 		p[0].varRangeSet(0, s.cgi[i].data.intpersistindex-1, 0)
@@ -2661,16 +2384,13 @@ func (s *System) resetRound() {
 		if len(p) == 0 {
 			continue
 		}
-		// Select anim 0. If it is missing, choose the lowest available action
-		// instead of depending on Go map iteration order.
+		// Select anim 0
 		firstAnim := int32(0)
+		// Default to first anim in .AIR if 0 was not found
 		if p[0].gi().animTable.anims[0] == nil {
-			found := false
 			for k := range p[0].gi().animTable.anims {
-				if !found || k < firstAnim {
-					firstAnim = k
-					found = true
-				}
+				firstAnim = k
+				break
 			}
 		}
 		p[0].selfState(5900, firstAnim, -1, 0, "")
@@ -2692,86 +2412,30 @@ func (s *System) debugPaused() bool {
 	return s.paused && !s.frameStepFlag && s.oldTickCount < s.tickCount
 }
 
-func (s *System) motifPauseGame() bool {
-	// Menu is open
-	if s.motif.me.active {
-		return true
-	}
-	// Challenger screen triggered
-	// TODO: Maybe this should always pause instead of having a "time" parameter
-	if s.motif.ch.active && s.motif.ch.counter >= s.motif.ChallengerInfo.Pause.Time {
-		return true
-	}
-	return false
-}
-
-func (s *System) matchPaused() bool {
-	return s.debugPaused() || s.motifPauseGame()
-}
-
-func (s *System) motifPauseMusic() bool {
-	if s.motif.ch.active && s.motif.ch.counter >= s.motif.ChallengerInfo.Pause.Time {
-		return true
-	}
-	return false
-}
-
 // "Tick frames" are the frames where most of the game logic happens
-// Under normal game speed (60 logical frames rendered at 60fps) tickFrame() and tickNextFrame() happen simultaneously
 func (s *System) tickFrame() bool {
 	return (!s.paused || s.frameStepFlag) && s.oldTickCount < s.tickCount
 }
 
-// "Tick next frame" is right before the "tick frame" that starts the next logical frame
-// So the name essentially means "tick happens in next frame"
-// It's the end of the current logical frame. Like a boundary between 2 interpolated frames
-// It is the final rendered frame where a char's state time is still the old value
+// "Tick next frame" is right after the "tick frame"
 // Where for instance the collision detections happen
-// Maybe tickFinalFrame() would be a better name
 func (s *System) tickNextFrame() bool {
-	return s.tickCountF+s.nextAddTime > float32(s.tickCount) &&
+	return int(s.tickCountF+s.nextAddTime) > s.tickCount &&
 		(!s.paused || s.frameStepFlag || s.oldTickCount >= s.tickCount)
 }
 
-// Frames are drawn between game ticks when drawing faster than the game logic runs
-func (s *System) drawsBetweenTicks() bool {
-	return s.gameRenderSpeed() > int(s.gameLogicSpeed())
-}
-
-func (s *System) cameraPerTick() bool {
-	return s.cam.View == Fighting_View && s.drawsBetweenTicks()
-}
-
-// Camera of the last two game ticks, to draw the frames between them
-type cameraBlend struct {
-	from, to [3]float32 // x, y, scale
-	valid    bool
-}
-
-func (b *cameraBlend) push(cam [3]float32, snap bool) {
-	b.from, b.to = b.to, cam
-	// A camera that jumps (round start, reset) isn't blended
-	if snap || !b.valid {
-		b.from = cam
-	}
-	b.valid = true
-}
-
-// Returns interpolation progress between two tickFrame()'s
-// It divides the logical frame into fractions for the purpose of drawing position interpolation
-// Ticks run as soon as time passes the previous tick, so every frame sits between the last two ticks
-// At normal speed this is always 1
+// This divides a frame into fractions for the purpose of drawing position interpolation
 func (s *System) tickInterpolation() float32 {
+	// Always synchronize here
+	if s.tickNextFrame() {
+		return 1
+	}
 	// Apply interpolation if enabled
 	if sys.cfg.Config.TickInterpolation {
-		progress := s.tickCountF - float32(s.tickCount-1)
+		progress := s.tickCountF - s.lastTick + s.nextAddTime
 		return Clamp(progress, 0, 1)
 	}
 	return 1
-}
-
-func (s *System) uiTick() bool {
-	return s.tickFrame() || s.debugPaused() || s.motif.me.active
 }
 
 func (s *System) addFrameTime(t float32) bool {
@@ -2780,13 +2444,14 @@ func (s *System) addFrameTime(t float32) bool {
 		return true
 	}
 	s.oldTickCount = s.tickCount
-	if s.tickCountF > float32(s.tickCount) {
+	if int(s.tickCountF) > s.tickCount {
 		s.tickCount++
 		return false
 	}
 	s.tickCountF += s.nextAddTime
-	if s.tickCountF > float32(s.tickCount) {
+	if int(s.tickCountF) > s.tickCount {
 		s.tickCount++
+		s.lastTick = s.tickCountF
 	}
 	s.oldNextAddTime = s.nextAddTime
 	s.nextAddTime = t
@@ -2794,10 +2459,8 @@ func (s *System) addFrameTime(t float32) bool {
 }
 
 func (s *System) resetFrameTime() {
-	// oldTickCount is set to -1 so that tickFrame() returns true on the very first frame
-	s.tickCount, s.oldTickCount, s.tickCountF = 0, -1, 0
+	s.tickCount, s.oldTickCount, s.tickCountF, s.lastTick = 0, -1, 0, 0
 	s.nextAddTime, s.oldNextAddTime = 1, 1
-	s.drawInterpolation = 1
 
 	s.redrawWait.nextTime = time.Now()
 	s.redrawWait.lastDraw = time.Now()
@@ -2825,19 +2488,15 @@ func (s *System) charUpdate() {
 	}
 }
 
-// Run hit detection for chars and projectiles
-func (s *System) globalHitDetection() {
+// Run collision detection for chars and projectiles
+func (s *System) globalCollision() {
 	for i := range s.projs {
 		for j, p := range s.projs[i] {
 			p.tradeDetection(i, j)
 		}
 	}
 
-	s.charList.hitDetection()
-
-	// Clear temporary slices to release their pointers
-	s.hitDetectionSort = PointerSliceReset(s.hitDetectionSort)
-	s.projectileTradeSort = PointerSliceReset(s.projectileTradeSort)
+	s.charList.collisionDetection()
 }
 
 /*
@@ -2882,7 +2541,6 @@ func (s *System) runIntroSkip() {
 		for i, p := range s.chars {
 			if len(p) > 0 {
 				s.clearPlayerAssets(i, false)
-				p[0].clearState()
 				p[0].posReset()
 				p[0].selfState(0, -1, -1, 0, "")
 			}
@@ -2903,145 +2561,19 @@ func (s *System) clearSpriteData() {
 	s.debugc1hit.rects = s.debugc1hit.rects[:0]
 	s.debugc1rev.rects = s.debugc1rev.rects[:0]
 	s.debugc1not.rects = s.debugc1not.rects[:0]
-	s.debugc1stb.rects = s.debugc1stb.rects[:0]
 	s.debugc2.rects = s.debugc2.rects[:0]
 	s.debugc2hb.rects = s.debugc2hb.rects[:0]
 	s.debugc2mtk.rects = s.debugc2mtk.rects[:0]
 	s.debugc2grd.rects = s.debugc2grd.rects[:0]
 	s.debugc2stb.rects = s.debugc2stb.rects[:0]
 	s.debugcsize.rects = s.debugcsize.rects[:0]
-	s.debugcdummy.rects = s.debugcdummy.rects[:0]
-	s.debugcross.rects = s.debugcross.rects[:0]
+	s.debugch.rects = s.debugch.rects[:0]
 	s.debugClsnText = nil
 
 	// Reset afterimage tracker
 	for i := range s.afterImageCount {
 		s.afterImageCount[i] = 0
 	}
-}
-
-// Record afterimages for every object. Order doesn't matter since each afterimage is independent
-func (s *System) recordAfterImages() {
-	for i := range s.projs {
-		for _, p := range s.projs[i] {
-			p.recordAfterImage()
-		}
-	}
-	for _, c := range s.charList.runOrder {
-		c.recordAfterImage()
-	}
-	for i := range s.explods {
-		for _, e := range s.explods[i] {
-			e.recordAfterImage()
-		}
-	}
-}
-
-// Centralized call of every cueDraw()
-func (s *System) cueDraw() {
-	// No need to cue when we won't render
-	if s.frameSkip {
-		return
-	}
-
-	// Start fresh each frame
-	s.clearSpriteData()
-
-	for i := range s.projs {
-		for _, p := range s.projs[i] {
-			p.cueDraw()
-		}
-	}
-
-	s.charList.cueDraw()
-	s.explodCueDraw()
-}
-
-func (s *System) zScreenEnabled() bool {
-	return s.stage != nil && s.zEnabled() && s.cam.View == Fighting_View
-}
-
-func (s *System) zScreenMargins() (top, bottom float32) {
-	base := s.stage.localscl * s.cam.BaseScale()
-	return s.stage.zscreentop * base, s.stage.zscreenbottom * base
-}
-
-func (s *System) zScreenBeginTick() {
-	s.zScreen.ready = false
-	if !s.zScreenEnabled() {
-		if s.zScreen.active {
-			s.zScreen = zScreen{}
-		}
-		return
-	}
-	g := s.groundView()
-	if !s.zScreen.active {
-		g.Pos = [2]float32{float32(g.startx) * g.localscl, float32(g.starty) * g.localscl}
-		g.ywithoutbound = g.Pos[1]
-		g.zoomindelaytime = g.zoomindelay
-		g.skipSmoothing = true
-		g.updateScale(g.startzoom)
-		s.zScreen.active = true
-	}
-	scale := g.Scale / g.BaseScale()
-	tm, bm := s.zScreenMargins()
-	for _, c := range s.charList.runOrder {
-		c.zScreenOldZ, c.zScreenOldValid = c.pos[2]*c.localscl, true
-		c.zScreenOldVisible = false
-		if c.usesZScreenBound() {
-			top, bottom := c.zScreenBodyBounds(c.zScreenPreviousZ())
-			// A character already cropped at round start must not recenter the
-			// camera merely because containment is now the default.
-			c.zScreenOldVisible = (top-tm)*scale+g.GroundLevel()-g.Pos[1] >= -0.001 &&
-				(bottom+bm)*scale+g.GroundLevel()-g.Pos[1] <= s.gameHeight+0.001
-		}
-	}
-}
-
-// Use the same ground-level view to limit each character's Z movement
-func (s *System) zScreenStep() {
-	if !s.zScreenEnabled() || !s.zScreen.active {
-		return
-	}
-	g := s.groundView()
-	g.ResetTracking()
-	g.previous = &bodyBounds{}
-	for _, c := range s.charList.runOrder {
-		if !c.scf(SCF_disabled) && !c.csf(CSF_destroy) {
-			pos := c.pos
-			pos[1] = 0
-			c.track(g, pos)
-			if c.usesZScreenBound() && c.zScreenOldVisible {
-				top, bottom := c.zScreenBodyBounds(c.zScreenPreviousZ())
-				g.bodyBounds.track(top, bottom, 0)
-				g.previous.track(top, bottom, 0)
-			}
-		}
-	}
-	x, y, scale := g.advance(g.Pos[0], g.Pos[1], g.Scale/g.BaseScale())
-	g.updateScale(scale)
-	// Limit camera travel in Z so positions visible before movement stay in view at the new zoom
-	groundY := y/scale - g.zwithoutbound*g.BaseScale()
-	if lo, hi, ok := g.zScreenCameraRange(g.previous, scale, groundY); ok {
-		z := Clamp(g.zwithoutbound*g.BaseScale(), lo, hi) / g.BaseScale()
-		y += (z - g.zwithoutbound) * g.BaseScale() * scale
-		g.zwithoutbound = z
-	}
-	g.Pos = [2]float32{x, y}
-	s.zScreen.ready = true
-	s.zScreenApply()
-}
-
-func (s *System) zScreenApply() bool {
-	if !s.zScreen.ready || !s.zScreenEnabled() {
-		return false
-	}
-	minY, maxY := s.groundView().zScreenLimits()
-	changed := false
-	for _, c := range s.charList.runOrder {
-		changed = c.zScreenBound(minY, maxY) || changed
-	}
-	return changed
 }
 
 func (s *System) screenleft() float32 {
@@ -3052,19 +2584,11 @@ func (s *System) screenright() float32 {
 	return float32(s.stage.screenright) * s.stage.localscl
 }
 
-// Core game logic. Chars, stage, projectiles, etc
-// The part that can rewind and fast forward during rollbacks
 func (s *System) action() {
-	if s.matchPaused() {
-		return
-	}
+	s.clearSpriteData()
 
 	var x, y, scl float32 = s.cam.Pos[0], s.cam.Pos[1], s.cam.Scale / s.cam.BaseScale()
 	s.cam.ResetTracking()
-	// Tick progress for drawing, which happens after the frame time advances
-	s.camBlendDraw = s.camBlend
-	s.drawInterpolation = s.tickInterpolation()
-	camPerTick := s.cameraPerTick()
 
 	// Update round state
 	// This is also reflected on characters (intros, win poses)
@@ -3094,7 +2618,6 @@ func (s *System) action() {
 		// Z axis player limits
 		s.zmin = s.stage.topbound * s.stage.localscl
 		s.zmax = s.stage.botbound * s.stage.localscl
-		s.zScreenBeginTick()
 		//s.bgPalFX.step()
 
 		if s.envcol_time > 0 {
@@ -3109,10 +2632,6 @@ func (s *System) action() {
 		}
 
 		// Start pause timers
-		// In Mugen, this seems to happen in the same frame the pause is called, after all chars run
-		// Explod pausing behavior backs it up, since they pause immediately in the same frame
-		// But the screen darkening only happens in the next frame and thus lasts 1 frame shorter than expected
-		// Ikemen's way is a bit more consistent, but causes https://github.com/ikemen-engine/Ikemen-GO/issues/3889
 		if s.supertimebuffer < 0 {
 			s.supertimebuffer = ^s.supertimebuffer
 			s.supertime = s.supertimebuffer
@@ -3133,11 +2652,10 @@ func (s *System) action() {
 
 		// Run the main character logic
 		s.charList.action()
-		s.zScreenStep()
 
 		// The following must be placed after char action or they will lag behind 1 frame
 		s.allPalFX.step()
-		s.bgPalFX.step() // In Mugen, it steps even while the stage is paused
+		s.bgPalFX.step()
 		s.envShake.update()
 		s.zoom.update()
 		s.nomusic = s.gsf(GSF_nomusic) && !sys.postMatchFlg
@@ -3150,62 +2668,26 @@ func (s *System) action() {
 	// Update the fight screen
 	// Lifebar and combo must update after character states but before hit detection for accurate detection
 	// So that it allows a combo to still end if a character is hit in the same frame where it exits movetype H
-	if s.tickFrame() {
-		s.fightScreen.step()
-	}
-
-	// Push chars apart in the same frame they move
-	// So the positions they interpolate between never overlap at slow game speeds
-	if s.tickFrame() {
-		s.charList.pushDetectionAll()
-	}
-
-	// Must run after push so drawing and the camera use resolved positions
-	s.charList.interpolatePosition()
-	s.charList.track(camPerTick)
+	s.fightScreen.step()
 
 	if s.tickNextFrame() {
-		s.globalHitDetection() // This could perhaps happen during "tick frame" instead? Would need more testing
+		s.globalCollision() // This could perhaps happen during "tick frame" instead? Would need more testing
 		s.globalTick()
-		if s.zScreenApply() {
-			s.cam.ResetTracking()
-			for _, c := range s.charList.runOrder {
-				if !c.scf(SCF_disabled) && !c.csf(CSF_destroy) {
-					c.track(s.cam.fightView(), c.cameraPos(camPerTick))
-				}
-			}
-		}
 	}
 
-	for i := range s.projs {
-		for _, p := range s.projs[i] {
-			p.stepAnim()
-		}
-	}
-
-	// Run camera once per game tick, so it moves the same at any frame rate
-	snapCam := s.cam.skipSmoothing
-	if !camPerTick || s.tickNextFrame() {
-		x, y, scl = s.cam.action(x, y, scl, s.supertime > 0 || s.pausetime > 0)
-	}
+	// Run camera
+	x, y, scl = s.cam.action(x, y, scl, s.supertime > 0 || s.pausetime > 0)
 
 	// Character intro skipping
 	if s.tickNextFrame() {
 		s.runIntroSkip()
 	}
 
-	if !s.cam.zoomEnabled() {
+	if !s.cam.ZoomEnable {
 		// Lower the precision to prevent errors in Pos X.
 		x = float32(math.Ceil(float64(x)*4-0.5) / 4)
 	}
 	s.cam.Update(scl, x, y)
-	if !camPerTick {
-		s.camBlend.valid = false
-	} else if s.tickNextFrame() {
-		s.camBlend.push([3]float32{x, y, scl}, snapCam)
-	}
-	// ScreenPos reads this, so it must be computed in logic, not when drawing.
-	s.zoom.computeCamera(s.cam.Pos[0], s.cam.Pos[1], s.cam.Scale/s.cam.BaseScale())
 	s.xmin = s.cam.ScreenPos[0] + s.cam.Offset[0] + s.screenleft()
 	s.xmax = s.cam.ScreenPos[0] + s.cam.Offset[0] + float32(s.gameWidth)/s.cam.Scale - s.screenright()
 	if s.xmin > s.xmax {
@@ -3220,44 +2702,39 @@ func (s *System) action() {
 	}
 	s.charList.xScreenBound()
 
-	// Note: Explod update must happen after hit detection. Because hit sparks are also explods
-	s.explodUpdate()
-	s.charTextsUpdate()
-	s.matchStoryboards.update()
-
-	if s.tickNextFrame() {
-		for _, c := range s.charList.runOrder {
-			c.customBounds.X.expire()
-			c.customBounds.Z.expire()
+	for i := range s.projs {
+		for _, p := range s.projs[i] {
+			p.cueDraw()
 		}
 	}
 
-	// Record afterimages once per tick, after everything has moved
-	// Recording while drawing would skip ticks that aren't drawn
-	if s.tickNextFrame() {
-		s.recordAfterImages()
-	}
+	s.charList.cueDraw()
+
+	// Note: Explod update must happen after hit detection. Because hit sparks are also explods
+	s.explodUpdate()
+	s.charTextsUpdate()
+	s.explodCueDraw()
 
 	// Adjust game speed
-	if s.tickNextFrame() && !s.motif.me.active {
+	if s.tickNextFrame() {
 		spd := float32(s.gameLogicSpeed()) / float32(s.gameRenderSpeed())
 
 		// KO slowdown
 		if st := s.getSlowtime(); st > 0 {
 			if !s.gsf(GSF_nokoslow) {
-				slowSpeed := s.fightScreen.round.slow_speed
+				base := s.fightScreen.round.slow_speed
 				fade := s.fightScreen.round.slow_fadetime
+				spd *= base
 				if st < fade {
 					ratio := float32(fade-st) / float32(fade)
-					slowSpeed += (1 - slowSpeed) * ratio
+					spd = base + (1-base)*ratio
 				}
-				spd *= slowSpeed
 			}
 			s.slowtime--
 		}
 
-		// While frame stepping
-		if s.frameStepFlag {
+		// Outside match or while frame stepping
+		if s.postMatchFlg || s.frameStepFlag {
 			spd = 1
 		}
 
@@ -3292,21 +2769,7 @@ func (s *System) action() {
 		}
 	}
 
-	return
-}
-
-func (s *System) uiAction() {
-	if !s.uiTick() {
-		return
-	}
-
-	if s.escPending {
-		s.esc = true
-		s.escPending = false
-	}
-	s.uiFrameCounter++
-
-	// Step motif
+	// Update motif
 	// Needs to happen at the very end or pause toggles will get out of sync
 	// https://github.com/ikemen-engine/Ikemen-GO/issues/3080
 	s.motif.step()
@@ -3314,10 +2777,8 @@ func (s *System) uiAction() {
 	// Run motif
 	s.motif.act()
 
-	s.matchStoryboards.step()
-
 	// Common Lua calls
-	// Needs to happen after motif update or motif inputs will lag 1 frame
+	// Needs to happens after motif update or motif inputs will lag 1 frame
 	for _, key := range SortedKeys(sys.cfg.Common.Lua) {
 		for _, v := range sys.cfg.Common.Lua[key] {
 			if err := sys.luaLState.DoString(v); err != nil {
@@ -3325,6 +2786,9 @@ func (s *System) uiAction() {
 			}
 		}
 	}
+
+	s.tickSound()
+	return
 }
 
 // Update all projectiles for all players
@@ -3365,13 +2829,6 @@ func (s *System) projectilePrune(pn int) {
 
 // Update all explods for all players
 func (s *System) explodUpdate() {
-	// Checking for pause here fixes explods travelling too far while game is paused
-	// https://github.com/ikemen-engine/Ikemen-GO/issues/1729
-	// Update: this fix is no longer necessary after the sys.action()/sys.uiAction() refactor
-	//if s.paused && !s.frameStepFlag {
-	//	return
-	//}
-
 	// Update each explod in storage order
 	for i := range s.explods {
 		for _, e := range s.explods[i] {
@@ -3596,6 +3053,15 @@ func (s *System) stepRoundState() {
 		return
 	}
 
+	// Fading
+	if !(s.fightScreen.round.fadeOut.isActive() || s.fightScreen.round.fadeIn.isActive()) {
+		if s.motif.fadeOut.isActive() {
+			s.motif.fadeOut.step()
+		} else if s.motif.fadeIn.isActive() {
+			s.motif.fadeIn.step()
+		}
+	}
+
 	// Intros
 	if s.intro > s.fightScreen.round.ctrl_time {
 		s.intro--
@@ -3617,11 +3083,11 @@ func (s *System) stepRoundState() {
 			for _, p := range s.chars {
 				if len(p) > 0 {
 					if p[0].alive() {
-						p[0].setSCF(SCF_over_alive, false)
+						p[0].unsetSCF(SCF_over_alive)
 						//if !p[0].scf(SCF_standby) || p[0].teamside == -1 {
 						if p[0].activelyFighting() {
 							// In Mugen this ctrlSet happens in beginning of frame. More evidence all this code should run before character states
-							p[0].setSCF(SCF_ctrl, true)
+							p[0].setCtrl(true)
 							if p[0].ss.no != 0 && !p[0].asf(ASF_nointroreset) {
 								p[0].selfState(0, -1, -1, 1, "") // Nor this one
 							}
@@ -3668,17 +3134,8 @@ func (s *System) stepRoundState() {
 		}
 
 		// Check if player skipped win pose time
-		skipCandidate := !s.winskipped && s.winposetime < 0
-		anyButton := false
-		if skipCandidate {
-			anyButton = s.anyButton()
-		}
-		roundnotskip := s.gsf(GSF_roundnotskip)
-		skipEligible := skipCandidate && anyButton && !roundnotskip && !matchEndDialoguePending
-		if s.rollback.session != nil && s.rollback.session.config.StateLogsEnabled {
-			s.rollback.session.log.logRoundSkipCheck(fadeoutStart, anyButton, roundnotskip, skipEligible, matchEndDialoguePending)
-		}
-		if skipEligible {
+		if !s.winskipped && s.winposetime < 0 && s.anyButton() &&
+			!s.gsf(GSF_roundnotskip) && !matchEndDialoguePending {
 			s.intro = Min(s.intro, fadeoutStart)
 			s.winskipped = true
 		}
@@ -3715,9 +3172,9 @@ func (s *System) stepRoundState() {
 						if p[0].scf(SCF_over_alive) || p[0].scf(SCF_over_ko) {
 							continue
 						}
-						// We used to wait for players that were in animation 5 (turning) here, but that doesn't seem to be the case in Mugen
-						// https://github.com/ikemen-engine/Ikemen-GO/issues/2919
-						if p[0].scf(SCF_ctrl) && p[0].ss.moveType == MT_I && p[0].ss.stateType == ST_S {
+						// Mugen seems to skip this anim 5 check on time overs
+						// It also seems a bit pointless here to begin with because the char has already turned by the time anim 5 starts
+						if p[0].scf(SCF_ctrl) && p[0].ss.moveType == MT_I && p[0].ss.stateType == ST_S && p[0].animNo != 5 {
 							continue
 						}
 						// Freeze timer if any player is not ready to proceed yet
@@ -3731,7 +3188,7 @@ func (s *System) stepRoundState() {
 			if s.intro == rs4t-1 {
 				for _, p := range s.chars {
 					if len(p) > 0 {
-						p[0].setSCF(SCF_ctrl, false)
+						p[0].setCtrl(false)
 					}
 				}
 			}
@@ -3786,7 +3243,7 @@ func (s *System) stepRoundState() {
 				// HitPause is checked here but not in the other loop. Perhaps because changing states during hitpause in Mugen isn't quite safe
 				// These selfStates should happen in beginning of frame. Previously, Ikemen had them at end of frame
 				if !p[0].scf(SCF_over_alive) && p[0].alive() && p[0].activelyFighting() && !p[0].hitPause() {
-					p[0].setSCF(SCF_over_alive, true)
+					p[0].setSCF(SCF_over_alive)
 					if p[0].win() {
 						p[0].selfState(180, -1, -1, -1, "")
 					} else if p[0].lose() {
@@ -3983,15 +3440,7 @@ func (s *System) draw(x, y, scl float32) {
 		//}
 
 		// Draw the background fill
-		// Use the stage's fill color for the normally visible area and black for screen shakes
-		// If the stage's fill is also black (most common case) then we only need to fill once
-		stageRect := s.stage.overdrawClip(s.envShake.getOffset())
-		if fcol == 0 || stageRect != s.scrrect {
-			FillRect(s.scrrect, 0, [2]int32{255, 0}, nil)
-		}
-		if fcol != 0 && stageRect[3] > 0 {
-			FillRect(stageRect, fcol, [2]int32{255, 0}, nil)
-		}
+		FillRect(s.scrrect, fcol, [2]int32{255, 0}, nil)
 
 		// Draw stage elements with layerNo == -1
 		if !s.gsf(GSF_nobg) {
@@ -4116,18 +3565,17 @@ func (s *System) draw(x, y, scl float32) {
 	// Draw motif layer 2
 	s.motif.draw(2)
 
+	// Draw system fade/shutter over top-layer texts
+	s.fightScreen.drawFade()
+
 	// Draw motif layer 3
 	s.motif.draw(3)
 }
 
 func (s *System) drawCharTexts(layerno int16) {
-	var clip *[4]int32
-	if viewport, ok := s.fightDrawClip(); ok {
-		clip = &viewport
-	}
 	for _, playerTexts := range s.chartexts {
 		for _, ts := range playerTexts {
-			ts.draw(layerno, clip)
+			ts.Draw(layerno)
 		}
 	}
 }
@@ -4145,8 +3593,6 @@ func (s *System) drawTop() {
 		s.debugc1rev.draw(0xff0040c0, alpha)
 		// Clsn1 Inactive
 		s.debugc1not.draw(0xff000080, alpha)
-		// Clsn1 Standby
-		s.debugc1stb.draw(0xff404040, alpha)
 		// Clsn2
 		s.debugc2.draw(0xffff0000, alpha)
 		// Clsn2 HitBy
@@ -4159,46 +3605,12 @@ func (s *System) drawTop() {
 		s.debugc2stb.draw(0xff404040, alpha)
 		// Size
 		s.debugcsize.draw(0xff303030, alpha)
-		// Dummy
-		s.debugcdummy.draw(0xff400040, alpha)
 		// Crosshair
-		s.debugcross.draw(0xffffffff, alpha)
+		s.debugch.draw(0xffffffff, alpha)
 	}
 }
 
-// Line height of the debug font, from its Size and Spacing like other text.
-func (s *System) debugLineHeight() float32 {
-	return float32(s.debugFont.fnt.Size[1]) + float32(s.debugFont.fnt.Spacing[1])
-}
-
-func (s *System) debugTextScale(st drawAspectState) (sx, sy float32) {
-	sx, sy = st.widthScale, st.heightScale
-	if s.cfg.Video.KeepAspect {
-		sx = Min(st.widthScale, st.heightScale)
-		sy = sx
-	}
-	if sx <= 0 {
-		sx = 1
-	}
-	if sy <= 0 {
-		sy = 1
-	}
-	return
-}
-
-func (s *System) drawDebugText(logicState drawAspectState) {
-	sceneState := s.captureAspectState()
-	defer s.restoreAspectState(sceneState)
-
-	// Evaluate debug data in gameplay space; only drawing uses panelState.
-	s.restoreAspectState(logicState)
-
-	panelState := sceneState
-	if !s.cfg.Video.KeepAspect || s.canUseFullResolutionAspect() {
-		panelState = aspectStateForSize(s.scrrect[2], s.scrrect[3])
-	}
-
-	debugScaleX, debugScaleY := s.debugTextScale(panelState)
+func (s *System) drawDebugText() {
 	put := func(x, y *float32, txt string) {
 		for txt != "" {
 			w, drawTxt := int32(0), ""
@@ -4212,18 +3624,16 @@ func (s *System) drawDebugText(logicState drawAspectState) {
 			if drawTxt == "" {
 				drawTxt, txt = txt, ""
 			}
-			*y += s.debugLineHeight() * s.debugFont.yscl / debugScaleY
-			s.withAspectState(panelState, func() {
-				s.debugFont.fnt.Print(drawTxt, *x, *y, s.debugFont.xscl/debugScaleX,
-					s.debugFont.yscl/debugScaleY, 0, Rotation{0, 0, 0}, 0, 0, 0, 1, &s.scrrect,
-					s.debugFont.palfx, s.debugFont.frgba)
-			})
+			*y += float32(s.debugFont.fnt.Size[1]) * s.debugFont.yscl / s.heightScale
+			s.debugFont.fnt.Print(drawTxt, *x, *y, s.debugFont.xscl/s.widthScale,
+				s.debugFont.yscl/s.heightScale, 0, Rotation{0, 0, 0}, 0, 0, 0, 1, &s.scrrect,
+				s.debugFont.palfx, s.debugFont.frgba)
 		}
 	}
 	if s.debugDisplay {
-		// Debug panels use the full game-resolution canvas.
-		x := (320-panelState.gameWidth)/2 + 1
-		y := 240 - panelState.gameHeight
+		// Player Info on top of screen
+		x := (320-float32(s.gameWidth))/2 + 1
+		y := 240 - float32(s.gameHeight)
 		if s.statusLFunc != nil {
 			s.debugFont.SetColor(255, 255, 255, 255)
 			for i, p := range s.chars {
@@ -4241,14 +3651,14 @@ func (s *System) drawDebugText(logicState drawAspectState) {
 			}
 		}
 		// Console
-		y = Max(y, 48+240-panelState.gameHeight)
+		y = Max(y, 48+240-float32(s.gameHeight))
 		s.debugFont.SetColor(255, 255, 255, 255)
 		for _, s := range s.consoleText {
 			put(&x, &y, s)
 		}
 		// Data
-		y = panelState.gameHeight - s.debugLineHeight()*sys.debugFont.yscl/debugScaleY*
-			(float32(len(s.listLFunc))+float32(s.cfg.Debug.ClipboardRows)) - 1*panelState.heightScale
+		y = float32(s.gameHeight) - float32(s.debugFont.fnt.Size[1])*sys.debugFont.yscl/s.heightScale*
+			(float32(len(s.listLFunc))+float32(s.cfg.Debug.ClipboardRows)) - 1*s.heightScale
 		// Get debug char reference. Default to player 1 if out of bounds
 		pn := s.debugRef[0]
 		hn := s.debugRef[1]
@@ -4268,20 +3678,18 @@ func (s *System) drawDebugText(logicState drawAspectState) {
 					s.debugFont.SetColor(255, 255, 255, 255)
 				}
 				top := s.luaLState.GetTop()
-				var text lua.LString
 				if s.luaLState.CallByParam(lua.P{Fn: f, NRet: 1,
 					Protect: true}) == nil {
-					text, _ = s.luaLState.Get(-1).(lua.LString)
-				}
-				// Restore the stack before the destroyed helper branch can break.
-				s.luaLState.SetTop(top)
-				if len(text) > 0 {
-					if i == 1 && (sys.debugWC == nil || sys.debugWC.csf(CSF_destroy)) {
-						put(&x, &y, string(text)+" disabled")
-						break
+					s, ok := s.luaLState.Get(-1).(lua.LString)
+					if ok && len(s) > 0 {
+						if i == 1 && (sys.debugWC == nil || sys.debugWC.csf(CSF_destroy)) { // TODO: A nil check this late would still crash
+							put(&x, &y, string(s)+" disabled")
+							break
+						}
+						put(&x, &y, string(s))
 					}
-					put(&x, &y, string(text))
 				}
+				s.luaLState.SetTop(top)
 			}
 		}
 		// Clipboard
@@ -4290,31 +3698,16 @@ func (s *System) drawDebugText(logicState drawAspectState) {
 			put(&x, &y, s)
 		}
 	}
-	// Collision labels remain in scene space so they track sprites.
-	s.restoreAspectState(sceneState)
-	debugScaleX, debugScaleY = s.debugTextScale(sceneState)
 	// Draw Clsn text
 	// Unlike Mugen, this is drawn separately from the Clsn boxes themselves, making debug more flexible
 	//if s.clsnDisplay {
 	for _, t := range s.debugClsnText {
 		s.debugFont.SetColor(t.r, t.g, t.b, t.a)
-		s.debugFont.fnt.Print(t.text, t.x, t.y, s.debugFont.xscl/debugScaleX,
-			s.debugFont.yscl/debugScaleY, 0, Rotation{0, 0, 0}, 0, 0, 0, 0, &s.scrrect,
+		s.debugFont.fnt.Print(t.text, t.x, t.y, s.debugFont.xscl/s.widthScale,
+			s.debugFont.yscl/s.heightScale, 0, Rotation{0, 0, 0}, 0, 0, 0, 0, &s.scrrect,
 			s.debugFont.palfx, s.debugFont.frgba)
 	}
 	//}
-}
-
-func (s *System) keepMatchRunning() bool {
-	// Match still in progress
-	if !s.endMatch {
-		return true
-	}
-	// Match ended, but fightscreen fade still needs time to complete
-	if s.fightScreen.round.fadeOut.isActive() {
-		return true
-	}
-	return false
 }
 
 // Starts and runs gameplay
@@ -4344,7 +3737,7 @@ func (s *System) runMatch() (reload bool) {
 		for i, p := range s.chars {
 			if len(p) > 0 {
 				forceDestroy := s.matchOver() ||
-					(s.tmode[i&1] == TM_Turns && p[0].teamside != -1 && s.effectiveLoss[i&1])
+					(s.tmode[i&1] == TM_Turns && p[0].teamside != -1 && p[0].life <= 0)
 				s.clearPlayerAssets(i, forceDestroy)
 			}
 		}
@@ -4354,7 +3747,6 @@ func (s *System) runMatch() (reload bool) {
 	if err := s.synchronize(); err != nil {
 		LogMessage(err.Error())
 		s.esc = true
-		return false
 	}
 	if s.netConnection != nil {
 		defer func() {
@@ -4371,6 +3763,15 @@ func (s *System) runMatch() (reload bool) {
 
 	// Default debug/scripts to any found char
 	s.debugWC = s.anyChar()
+	debugInput := func() {
+		select {
+		case cl := <-s.commandLine:
+			if err := s.luaLState.DoString(cl); err != nil {
+				s.luaLState.RaiseError("Error during Debug Input Lua execution:\nCode: %s\nDetails: %s", cl, err.Error())
+			}
+		default:
+		}
+	}
 
 	// Reset round state
 	s.resetRound()
@@ -4379,15 +3780,12 @@ func (s *System) runMatch() (reload bool) {
 	s.roundBackup.Save()
 
 	// Save round 1 backup separately
-	if s.roundNo == 1 {
+	if s.round == 1 {
 		s.matchBackup = s.roundBackup
 	}
 
 	if s.cfg.Config.TurnsLoading {
 		s.startNextTurnsPreload()
-		if s.usesRollbackMatch() && !s.finishTurnsPreloadForRollback() {
-			return false
-		}
 	}
 
 	// Reset the clock right before entering the loop to ensure we start with a clean timeline
@@ -4396,18 +3794,14 @@ func (s *System) runMatch() (reload bool) {
 
 	// Now switch to rollback if applicable
 	// TODO: More merging so we don't hijack this function at all
-	if s.usesRollbackMatch() {
-		return s.rollback.hijackRunMatch()
+	if s.rollback.session != nil || s.cfg.Netplay.Rollback.DesyncTestFrames > 0 {
+		return s.rollback.hijackRunMatch(s)
 	}
 
 	// Loop until end of match
-	for s.keepMatchRunning() {
+	for !s.endMatch {
+		s.frameStepFlag = false
 
-		// Load the next opponent once no Turns member is waiting to load
-		s.startNextMatchPreload()
-
-		// Run Lua from pressed hotkeys
-		// This happens before game logic, so that a frame step covers a whole frame
 		for _, v := range s.shortcutScripts {
 			if v.Activate {
 				if err := s.luaLState.DoString(v.Script); err != nil {
@@ -4415,10 +3809,6 @@ func (s *System) runMatch() (reload bool) {
 				}
 			}
 		}
-
-		// Run Lua typed into the terminal
-		// Next to hotkeys so they happen with the same logical timing
-		s.runTerminalLua()
 
 		// Save/load state
 		// TODO: Confirm at which exact point rollback does its own save/restore and match that
@@ -4438,56 +3828,9 @@ func (s *System) runMatch() (reload bool) {
 		// Update game state
 		s.action()
 
-		// Update motif
-		s.uiAction()
-
-		// Patch: Pause stage videos while game is paused
-		// This is necessary for the time being because videos are paused in the stage's action() and pauses now just skip that entirely
-		// TODO: Do this right. Maybe have videos use a "keep playing" signal instead of manually pausing
-		if s.matchPaused() && s.stage != nil {
-			for _, b := range s.stage.bg {
-				if b != nil && b._type == BG_Video && b.video != nil {
-					b.video.SetPlaying(false)
-				}
-			}
-		}
-
-		// Step sounds after both the core game and motif have updated
-		s.tickSound()
-
-		// Output debug data provided by an external Lua script.
-		if _, enabled := s.cmdFlags["-debugdump"]; enabled {
-			if fn, ok := s.luaLState.GetGlobal("__ikemen_debug_dump").(*lua.LFunction); ok {
-				if err := s.luaLState.CallByParam(lua.P{
-					Fn:      fn,
-					NRet:    1,
-					Protect: true,
-				}); err != nil {
-					fmt.Fprintln(os.Stderr, "Debug dump Lua error:", err)
-				} else {
-					ret := s.luaLState.Get(-1)
-					s.luaLState.Pop(1)
-
-					if ret != lua.LNil {
-						value, err := luaToJsonValue(ret, nil)
-						if err == nil {
-							var data []byte
-							data, err = json.Marshal(value)
-							if err == nil {
-								fmt.Printf("IKEMEN_DUMP:%s\n", data)
-							}
-						}
-						if err != nil {
-							fmt.Fprintln(os.Stderr, "Debug dump JSON error:", err)
-						}
-					}
-				}
-			}
-		}
+		debugInput()
 
 		if !s.addFrameTime(s.turbo) {
-			// The iteration ends early, so end the step here or the next iteration steps again
-			s.frameStepFlag = false
 			if !s.eventUpdate() {
 				return false
 			}
@@ -4519,10 +3862,10 @@ func (s *System) runMatch() (reload bool) {
 						s.saveCharVars(i)
 					}
 				}
-				s.roundNo = 1
+				s.round = 1
 				s.roundsExisted = [2]int32{}
 
-				s.statsLog.discardCurrentMatch()
+				s.statsLog.abortMatch()
 				s.statsLog.startMatch()
 
 				// Recover the round 1 backup
@@ -4553,25 +3896,23 @@ func (s *System) runMatch() (reload bool) {
 			break
 		}
 
-		if !s.keepMatchRunning() {
+		if s.endMatch && !s.fightScreen.round.fadeOut.isActive() {
 			break
 		}
 
-		// Cue sprites, then render
-		s.cueDraw()
+		// Render frame
 		s.renderFrame()
 
-		// End the step only after drawing, so sprites update like on a normal frame
-		s.frameStepFlag = false
-
-		// Update system. Break if update returns false (engine shutdown).
+		// Update system. Break if update returns false (game ended)
 		if !s.update() {
 			break
 		}
 
-		// Exit the replay match loop before EOF can reuse the last input sample.
-		if s.replayFile != nil && s.replayFile.file == nil {
-			break
+		// If end match selected from menu
+		if s.endMatch {
+			if !s.motif.fadeOut.isActive() {
+				break
+			}
 		}
 
 		// If player pressed esc during netplay
@@ -4681,7 +4022,7 @@ func (s *System) SetupCharRoundStart() {
 	// Initialize each character's state
 	for i, p := range s.chars {
 		if len(p) > 0 {
-			if p[0].roundsExisted() == 0 && (s.roundNo == 1 || s.tmode[i&1] == TM_Turns) {
+			if p[0].roundsExisted() == 0 && (s.round == 1 || s.tmode[i&1] == TM_Turns) {
 				// If round 1 or a new character in Turns mode, initialize values
 				if p[0].ocd().life != -1 {
 					p[0].life = Clamp(p[0].ocd().life, 0, p[0].lifeMax)
@@ -4690,7 +4031,7 @@ func (s *System) SetupCharRoundStart() {
 					p[0].life = p[0].lifeMax
 					p[0].redLife = p[0].lifeMax
 				}
-				if s.roundNo == 1 {
+				if s.round == 1 {
 					if s.maxPowerMode {
 						p[0].power = p[0].powerMax
 					} else if p[0].ocd().power != -1 {
@@ -4708,33 +4049,25 @@ func (s *System) SetupCharRoundStart() {
 }
 
 func (s *System) runNextRound() bool {
-	roundOver := s.roundOver()
-	tickFrame := s.tickFrame()
-	motifEndActive := s.motif.me.active
-	canAdvance := roundOver && !s.fightLoopEnd && (tickFrame || motifEndActive)
-	holdPostMatch := canAdvance && s.holdPostMatchForDialogue()
-	if s.rollback.session != nil && s.rollback.session.config.StateLogsEnabled && s.intro < 0 {
-		s.rollback.session.log.logRoundAdvanceCheck(roundOver, tickFrame, motifEndActive, s.fightLoopEnd, holdPostMatch, canAdvance)
-	}
-	if canAdvance {
-		if holdPostMatch {
+	if s.roundOver() && !s.fightLoopEnd {
+		if s.holdPostMatchForDialogue() {
 			return true
 		}
 		s.clearAllSound()
 		s.statsLog.nextRound()
-		s.scoreRounds = append(s.scoreRounds, s.scorePoints)
+		s.scoreRounds = append(s.scoreRounds, [2]float32{s.fightScreen.scores[0].scorePoints, s.fightScreen.scores[1].scorePoints})
 
 		if !s.matchOver() &&
 			!(s.tmode[0] == TM_Turns && s.effectiveLoss[0]) &&
 			!(s.tmode[1] == TM_Turns && s.effectiveLoss[1]) {
 			// Prepare for the next round
-			s.roundNo++
+			s.round++
 			for i := range s.roundsExisted {
 				s.roundsExisted[i]++
 			}
 			for i, p := range s.chars {
 				if len(p) > 0 {
-					if s.tmode[i&1] != TM_Turns || s.winTeam < 0 {
+					if s.tmode[i&1] != TM_Turns || !s.effectiveLoss[i&1] {
 						p[0].life = p[0].lifeMax
 					} else if p[0].life <= 0 {
 						p[0].life = 1
@@ -4764,7 +4097,7 @@ func (s *System) runNextRound() bool {
 			// If match isn't over, presumably this is turns mode,
 			// so break to restart fight for the next character
 			if !s.matchOver() {
-				s.roundNo++
+				s.round++
 				for i := range s.roundsExisted {
 					s.roundsExisted[i]++
 				}
@@ -4790,9 +4123,11 @@ func (s *System) gameLogicSpeed() int32 {
 
 func (s *System) gameRenderSpeed() int {
 	var spd int32
-	if !s.gameRunning || s.motif.me.active || s.netplay() {
-		// Lua screens, netplay and replay playback use a 60 Hz input clock.
-		// TODO: Render between input frames at the configured framerate.
+	if !s.gameRunning || s.rollback.session != nil {
+		// Currently, rendering the motif above 60fps breaks many things, so we'll patch it here
+		// https://github.com/ikemen-engine/Ikemen-GO/issues/2131
+		// Rollback is likewise locked to 60fps anyway, so we'll make it consistent here
+		// TODO: Fix both properly. Motif could interpolate. Rollback should render at Framerate but sync at Gamespeed
 		spd = 60
 	} else {
 		spd = int32(s.cfg.Video.Framerate)
@@ -4826,7 +4161,6 @@ func (s *System) isSpeculativeFrame() bool {
 type RoundStartBackup struct {
 	charBackup    [MaxPlayerNo][]Char
 	cgiBackup     [MaxPlayerNo]CharGlobalInfo
-	aiLevel       [MaxPlayerNo]float32
 	stageBackup   Stage
 	oldWins       [2]int32
 	oldDraws      int32
@@ -4839,8 +4173,6 @@ func (bk *RoundStartBackup) Save() {
 	// We save helpers as well because of "preserve" parameter
 	for i, chars := range sys.chars {
 		if len(chars) == 0 {
-			// Backups are reused, so discard characters saved for this slot in a previous round
-			bk.charBackup[i] = nil
 			continue
 		}
 
@@ -4860,7 +4192,7 @@ func (bk *RoundStartBackup) Save() {
 			for k, v := range c.cnsfvar {
 				bkup.cnsfvar[k] = v
 			}
-			bkup.mapArray = make(map[string]TypedValue, len(c.mapArray))
+			bkup.mapArray = make(map[string]float32, len(c.mapArray))
 			for k, v := range c.mapArray {
 				bkup.mapArray[k] = v
 			}
@@ -4887,7 +4219,7 @@ func (bk *RoundStartBackup) Save() {
 	bk.stageBackup = *sys.stage
 
 	// Deep copy stage maps/slices
-	bk.stageBackup.constants = make(map[string]TypedValue, len(sys.stage.constants))
+	bk.stageBackup.constants = make(map[string]float32, len(sys.stage.constants))
 	for k, v := range sys.stage.constants {
 		bk.stageBackup.constants[k] = v
 	}
@@ -4896,7 +4228,6 @@ func (bk *RoundStartBackup) Save() {
 	// Match info
 	bk.oldWins, bk.oldDraws = sys.wins, sys.draws
 	bk.oldTeamLeader = sys.teamLeader
-	bk.aiLevel = sys.aiLevel
 
 	// Save last char ID so F4 won't keep incrementing helper ID's
 	bk.lastCharId = sys.lastCharId
@@ -4909,7 +4240,7 @@ func (bk *RoundStartBackup) Restore() {
 			continue
 		}
 
-		// Wipe empty slots just in case
+		// Staged Turns preload can create standby P3/P4 after roundBackup.Save()
 		if len(bk.charBackup[i]) == 0 {
 			sys.clearPlayerAssets(i, true)
 			sys.removePlayerFromCharList(i)
@@ -4942,15 +4273,6 @@ func (bk *RoundStartBackup) Restore() {
 			// Restore shallow copy from backup
 			*c = *bkup
 
-			// Keep the controller in sync with the current AI.
-			if c.playerNo >= 0 && c.playerNo < len(sys.aiLevel) {
-				if sys.aiLevel[c.playerNo] == 0 {
-					c.controller = c.playerNo
-				} else {
-					c.controller = ^c.playerNo
-				}
-			}
-
 			// Restore live sounds
 			//c.soundChannels = liveSounds
 
@@ -4965,7 +4287,7 @@ func (bk *RoundStartBackup) Restore() {
 			}
 
 			// Restore maps
-			c.mapArray = make(map[string]TypedValue, len(bkup.mapArray))
+			c.mapArray = make(map[string]float32, len(bkup.mapArray))
 			for k, v := range bkup.mapArray {
 				c.mapArray[k] = v
 			}
@@ -4993,7 +4315,7 @@ func (bk *RoundStartBackup) Restore() {
 	sys.stage.stageTime = stageTime
 
 	// Restore stage maps/slices
-	sys.stage.constants = make(map[string]TypedValue, len(bk.stageBackup.constants))
+	sys.stage.constants = make(map[string]float32, len(bk.stageBackup.constants))
 	for k, v := range bk.stageBackup.constants {
 		sys.stage.constants[k] = v
 	}
@@ -5025,12 +4347,10 @@ type SelectChar struct {
 	cns_scale     [2]float32
 	anims         PreloadedAnims
 	sff           *Sff
-	selectMusic   Music // From select.def char params, can override stage music
-	defMusic      Music // From the char's own def file, only used by the victory screen
+	music         Music
 	scp           *SelectCharParams
 	preloadAnim   string
 	preloadSprite string
-	deferPreload  bool
 }
 
 func newSelectChar() *SelectChar {
@@ -5039,8 +4359,7 @@ func newSelectChar() *SelectChar {
 		portraitscale: 1,
 		cns_scale:     [2]float32{1, 1},
 		anims:         NewPreloadedAnims(),
-		selectMusic:   make(Music),
-		defMusic:      make(Music),
+		music:         make(Music),
 		scp:           newSelectCharParams(),
 	}
 }
@@ -5056,7 +4375,6 @@ type SelectStage struct {
 	music           Music
 	ssp             *SelectStageParams
 	preloadSprite   string
-	deferPreload    bool
 }
 
 func newSelectStage() *SelectStage {
@@ -5089,7 +4407,6 @@ type Select struct {
 	preloadOrder       int64
 	charPreload        []PreloadEntry
 	stagePreload       []PreloadEntry
-	preloadStarted     bool
 }
 
 type PreloadState int32
@@ -5358,14 +4675,11 @@ func (s *Select) preloadWorkerLoop() {
 					err = s.preloadStageAssets(ref)
 				}
 
-				// Panic before relocking, otherwise the main thread deadlocks on preloadMu and never shows the error
-				if err != nil {
-					panic(fmt.Sprintf("Preloading error: %s", err))
-				}
-
 				s.preloadMu.Lock()
 
-				if kind == "char" {
+				if err != nil {
+					panic(fmt.Sprintf("Preloading error: %s", err))
+				} else if kind == "char" {
 					s.charPreload[ref].State = PS_Ready
 				} else {
 					s.stagePreload[ref-1].State = PS_Ready
@@ -5379,35 +4693,6 @@ func (s *Select) preloadWorkerLoop() {
 	}
 }
 
-// Called once after modules load. In BootLoadingMode 0 it preloads the chars and stages added so far.
-func (s *Select) StartPreloads() {
-	if s.preloadStarted {
-		return
-	}
-	s.preloadStarted = true
-	if sys.cfg.Config.BootLoadingMode > 0 {
-		return
-	}
-	for i := range s.charlist {
-		if !s.charlist[i].deferPreload {
-			continue
-		}
-		s.charlist[i].deferPreload = false
-		if err := s.preloadCharAssets(i); err != nil {
-			panic(fmt.Errorf("failed to preload %v: %v", s.charlist[i].def, err))
-		}
-	}
-	for i := range s.stagelist {
-		if !s.stagelist[i].deferPreload {
-			continue
-		}
-		s.stagelist[i].deferPreload = false
-		if err := s.preloadStageAssets(i + 1); err != nil {
-			panic(fmt.Errorf("failed to preload %v: %v", s.stagelist[i].def, err))
-		}
-	}
-}
-
 func (s *Select) preloadCharAssets(ref int) error {
 	if ref < 0 || ref >= len(s.charlist) {
 		return nil
@@ -5418,7 +4703,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 	for k := range s.charSpritePreload {
 		listSpr[k] = true
 	}
-	tempSff := newSff(SffTypeOther)
+	tempSff := newSff()
 
 	if sc.preloadAnim != "" {
 		animPath := sc.preloadAnim
@@ -5427,7 +4712,8 @@ func (s *Select) preloadCharAssets(ref int) error {
 			if err != nil {
 				return err
 			}
-			at := ReadAnimationTable(sc.def, tempSff, &tempSff.palList, str, false)
+			lines, lnidx := SplitAndTrim(str, "\n"), 0
+			at := ReadAnimationTable(sc.def, tempSff, &tempSff.palList, lines, &lnidx, false)
 			for vAnim := range s.charAnimPreload {
 				if animation := at.get(vAnim); animation != nil {
 					localAnims.addAnim(animation, vAnim)
@@ -5451,7 +4737,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 		var selPal []int32
 		if err := LoadFile(&spritePath, []string{sc.def, "", "data/"}, "", func(file string) error {
 			var err error
-			localSff, selPal, err = preloadSff(file, SffTypeChar, listSpr)
+			localSff, selPal, err = preloadSff(file, true, listSpr)
 			if err != nil {
 				return err
 			}
@@ -5480,7 +4766,13 @@ func (s *Select) preloadCharAssets(ref int) error {
 			newPal := make([]int32, 0, maxPalSlots)
 			newPalFilesOut := make([]string, 0, maxPalSlots)
 			for i := 1; i <= maxPalSlots; i++ {
-				existsInSff := slices.Contains(selPal, int32(i))
+				existsInSff := false
+				for _, sIdx := range selPal {
+					if sIdx == int32(i) {
+						existsInSff = true
+						break
+					}
+				}
 				if defPals[int32(i)] || existsInSff {
 					newPal = append(newPal, int32(i))
 					newPalFilesOut = append(newPalFilesOut, newPalFiles[i-1])
@@ -5494,7 +4786,7 @@ func (s *Select) preloadCharAssets(ref int) error {
 		}
 	} else {
 		// Make a dummy SFF
-		localSff = newSff(SffTypeOther)
+		localSff = newSff()
 		localAnims.updateSff(localSff)
 		for k := range s.charSpritePreload {
 			localAnims.addSprite(localSff, k[0], k[1])
@@ -5516,14 +4808,14 @@ func (s *Select) preloadStageAssets(ref int) error {
 		return nil
 	}
 	ss := s.stagelist[ref-1]
-	defText := ""
+	lines := []string{}
 	defPath := ss.def
 	if err := LoadFile(&defPath, nil, "", func(file string) error {
 		str, err := LoadText(file)
 		if err != nil {
 			return err
 		}
-		defText = str
+		lines = SplitAndTrim(str, "\n")
 		return nil
 	}); err != nil {
 		return err
@@ -5535,8 +4827,9 @@ func (s *Select) preloadStageAssets(ref int) error {
 		listSpr[k] = true
 	}
 
-	tempSff := newSff(SffTypeOther)
-	at := ReadAnimationTable(ss.def, tempSff, &tempSff.palList, defText, false)
+	tempSff := newSff()
+	atidx := 0
+	at := ReadAnimationTable(ss.def, tempSff, &tempSff.palList, lines, &atidx, false)
 	for v := range s.stageAnimPreload {
 		if anim := at.get(v); anim != nil {
 			localAnims.addAnim(anim, v)
@@ -5553,7 +4846,7 @@ func (s *Select) preloadStageAssets(ref int) error {
 		spritePath := ss.preloadSprite
 		if err := LoadFile(&spritePath, []string{ss.def, "", "data/"}, "", func(file string) error {
 			var err error
-			localSff, _, err = preloadSff(file, SffTypeStage, listSpr)
+			localSff, _, err = preloadSff(file, false, listSpr)
 			if err != nil {
 				return err
 			}
@@ -5566,7 +4859,7 @@ func (s *Select) preloadStageAssets(ref int) error {
 			localAnims.addSprite(localSff, k[0], k[1])
 		}
 	} else {
-		localSff = newSff(SffTypeStage)
+		localSff = newSff()
 		localAnims.updateSff(localSff)
 	}
 
@@ -5646,138 +4939,6 @@ func getDefaultDefPathInZip(zipFilePathOnDisk string) (path1 string, path2 strin
 	return path1, path2
 }
 
-// Returns the char DEF path a select.def or command line declaration
-// points to, or an empty path and the reason it was not found.
-func resolveCharDef(decl string) (defPath, reason string) {
-	decl = filepath.ToSlash(strings.TrimSpace(decl))
-	isZipChar := strings.HasSuffix(strings.ToLower(decl), ".zip")
-
-	if isZipChar {
-		zipSearchDirs := []string{"chars/", "data/", ""}
-		var actualZipPathOnDisk string
-
-		if filepath.IsAbs(decl) {
-			if foundPath := FileExist(decl); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
-				actualZipPathOnDisk = foundPath
-			}
-		} else {
-			for _, dir := range zipSearchDirs {
-				candidateZipPath := filepath.ToSlash(filepath.Join(dir, decl))
-				if foundPath := FileExist(candidateZipPath); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
-					actualZipPathOnDisk = foundPath
-					break
-				}
-			}
-		}
-
-		if actualZipPathOnDisk == "" {
-			return "", "ZIP not found"
-		}
-
-		defInZip1, defInZip2 := getDefaultDefPathInZip(actualZipPathOnDisk)
-
-		// Construct logical paths for FileExist to check inside the zip
-		candidateLogicalPath1 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip1)
-		if FileExist(candidateLogicalPath1) != "" { // FileExist checks inside the zip now
-			return candidateLogicalPath1, ""
-		} else {
-			candidateLogicalPath2 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip2)
-			if FileExist(candidateLogicalPath2) != "" {
-				return candidateLogicalPath2, ""
-			} else {
-				return "", fmt.Sprintf("DEF in ZIP missing: %s or %s", defInZip1, defInZip2)
-			}
-		}
-	} else {
-		// Command line paths are not slash-normalized on non-Windows hosts
-		charPath := strings.TrimSuffix(strings.ReplaceAll(decl, "\\", "/"), "/")
-		candidates := []string{charPath}
-		if !strings.HasSuffix(strings.ToLower(charPath), ".def") {
-			// Without .def the path is either a folder or a def file without extension.
-			folderDef := charPath + "/" + path.Base(charPath) + ".def"
-			fileDef := charPath + ".def"
-			if strings.Contains(charPath, "/") {
-				candidates = []string{fileDef, folderDef}
-			} else {
-				candidates = []string{folderDef, fileDef}
-			}
-		}
-
-		for _, c := range candidates {
-			// SearchFile returns the input unchanged when nothing matches, so confirm it exists
-			if found := SearchFile(c, []string{"", "data/"}, "chars/"); FileExist(found) != "" {
-				return found, ""
-			}
-		}
-		return "", "DEF not found"
-	}
-}
-
-// Returns the stage DEF path a select.def or command line declaration points to.
-func resolveStageDef(decl string) (string, error) {
-	decl = filepath.ToSlash(strings.TrimSpace(decl))
-	isZipStage := strings.HasSuffix(strings.ToLower(decl), ".zip")
-
-	if isZipStage {
-		zipSearchDirs := []string{"stages/", "data/", ""}
-		var actualZipPathOnDisk string
-
-		if filepath.IsAbs(decl) {
-			if foundPath := FileExist(decl); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
-				actualZipPathOnDisk = foundPath
-			}
-		} else {
-			for _, dir := range zipSearchDirs {
-				candidateZipPath := filepath.ToSlash(filepath.Join(dir, decl))
-				if foundPath := FileExist(candidateZipPath); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
-					actualZipPathOnDisk = foundPath
-					break
-				}
-			}
-		}
-
-		if actualZipPathOnDisk == "" {
-			return "", fmt.Errorf("File not found: %v", decl)
-		}
-
-		defInZip1, defInZip2 := getDefaultDefPathInZip(actualZipPathOnDisk)
-
-		candidateLogicalPath1 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip1)
-		if FileExist(candidateLogicalPath1) != "" {
-			return candidateLogicalPath1, nil
-		} else {
-			candidateLogicalPath2 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip2)
-			if FileExist(candidateLogicalPath2) != "" {
-				return candidateLogicalPath2, nil
-			} else {
-				return "", fmt.Errorf("DEF file not found in %v: %v or %v", decl, defInZip1, defInZip2)
-			}
-		}
-	} else {
-		// Command line paths are not slash-normalized on non-Windows hosts
-		stagePath := strings.TrimSuffix(strings.ReplaceAll(decl, "\\", "/"), "/")
-		candidates := []string{stagePath}
-		if !strings.HasSuffix(strings.ToLower(stagePath), ".def") {
-			// Without .def the path is either a def file without extension or a folder.
-			candidates = []string{stagePath + ".def", stagePath + "/" + path.Base(stagePath) + ".def"}
-		}
-		for _, c := range candidates {
-			// SearchFile returns the input unchanged when nothing matches, so confirm it exists
-			var found string
-			if LoadFile(&c, []string{"", "data/"}, "stages/", func(file string) error {
-				if FileExist(file) == "" {
-					return os.ErrNotExist
-				}
-				found = file
-				return nil
-			}) == nil {
-				return found, nil
-			}
-		}
-		return "", fmt.Errorf("File not found: %v", decl)
-	}
-}
-
 func (s *Select) AddChar(def string) *SelectChar {
 	tnow := time.Now()
 	s.charlist = append(s.charlist, *newSelectChar())
@@ -5814,9 +4975,61 @@ func (s *Select) AddChar(def string) *SelectChar {
 		sys.loadTime(tnow, tstr, false, false)
 	}()
 
-	finalDefPath, reason := resolveCharDef(defPathFromSelect)
-	if finalDefPath == "" {
-		return useDummy(reason)
+	var finalDefPath string
+	isZipChar := strings.HasSuffix(strings.ToLower(defPathFromSelect), ".zip")
+
+	if isZipChar {
+		zipSearchDirs := []string{"chars/", "data/", ""}
+		var actualZipPathOnDisk string
+
+		if filepath.IsAbs(defPathFromSelect) {
+			if foundPath := FileExist(defPathFromSelect); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
+				actualZipPathOnDisk = foundPath
+			}
+		} else {
+			for _, dir := range zipSearchDirs {
+				candidateZipPath := filepath.ToSlash(filepath.Join(dir, defPathFromSelect))
+				if foundPath := FileExist(candidateZipPath); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
+					actualZipPathOnDisk = foundPath
+					break
+				}
+			}
+		}
+
+		if actualZipPathOnDisk == "" {
+			return useDummy("ZIP not found")
+		}
+
+		defInZip1, defInZip2 := getDefaultDefPathInZip(actualZipPathOnDisk)
+
+		// Construct logical paths for FileExist to check *inside* the zip
+		candidateLogicalPath1 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip1)
+		if FileExist(candidateLogicalPath1) != "" { // FileExist checks inside the zip now
+			finalDefPath = candidateLogicalPath1
+		} else {
+			candidateLogicalPath2 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip2)
+			if FileExist(candidateLogicalPath2) != "" {
+				finalDefPath = candidateLogicalPath2
+			} else {
+				return useDummy(fmt.Sprintf("DEF in ZIP missing: %s or %s", defInZip1, defInZip2))
+			}
+		}
+	} else {
+		charDefPathGuess := defPathFromSelect
+		if !strings.HasSuffix(strings.ToLower(charDefPathGuess), ".def") {
+			if !strings.Contains(charDefPathGuess, "/") {
+				baseName := filepath.Base(charDefPathGuess)
+				charDefPathGuess = filepath.ToSlash(filepath.Join(charDefPathGuess, baseName+".def"))
+			} else {
+				charDefPathGuess += ".def"
+			}
+		}
+
+		foundDiskPath := SearchFile(charDefPathGuess, []string{"", "data/"}, "chars/")
+		if foundDiskPath == "" || !strings.HasSuffix(strings.ToLower(foundDiskPath), ".def") {
+			return useDummy("DEF not found")
+		}
+		finalDefPath = foundDiskPath
 	}
 
 	sc.def = finalDefPath
@@ -5839,7 +5052,6 @@ func (s *Select) AddChar(def string) *SelectChar {
 
 	lines, lnidx := SplitAndTrim(charDefContent, "\n"), 0
 	info, files, keymap, arcade := true, true, true, true
-	hasMusic := false
 	lanInfo, lanFiles, lanKeymap, lanArcade := true, true, true, true
 	langPrefix := sys.cfg.Config.Language + "."
 
@@ -5880,10 +5092,10 @@ func (s *Select) AddChar(def string) *SelectChar {
 				}
 				files = false
 
-				cns_orig = isec["cns"]
-				sprite_orig = isec["sprite"]
-				anim_orig = isec["anim"]
-				sc.sound = isec["sound"]
+				cns_orig = decodeShiftJIS(isec["cns"])
+				sprite_orig = decodeShiftJIS(isec["sprite"])
+				anim_orig = decodeShiftJIS(isec["anim"])
+				sc.sound = decodeShiftJIS(isec["sound"])
 
 				// Clear and rebuild palettes to ensure localized files can overwrite defaults
 				sc.pal = nil
@@ -5932,20 +5144,6 @@ func (s *Select) AddChar(def string) *SelectChar {
 				sc.ending, _, _ = isec.getText("ending.storyboard")
 				sc.arcadepath, _, _ = isec.getText("arcadepath")
 			}
-
-		case "music":
-			hasMusic = true
-		}
-	}
-
-	// Char's own music, kept apart from select.def overrides. Only victory is used for now
-	// Parsed like stage and motif [Music] groups, only when present to keep select screen loading fast
-	// TODO: This could work like victory quotes, being selectable and defaulting to random
-	if hasMusic {
-		if m, err := parseMusicGroup(charDefContent); err == nil {
-			sc.defMusic = m
-		} else {
-			LogMessage("Failed to read [Music] in %v: %v", sc.def, err)
 		}
 	}
 
@@ -5976,18 +5174,23 @@ func (s *Select) AddChar(def string) *SelectChar {
 		sc.preloadAnim = anim_orig
 	}
 
-	// preload portion of sff file
-	if len(sprite_orig) > 0 {
-		sc.preloadSprite = sprite_orig
+	// Try to use the "_preload.sff" file if available
+	fp := fmt.Sprintf("%v_preload.sff", strings.TrimSuffix(sc.def, filepath.Ext(sc.def)))
+	if fp = FileExist(fp); len(fp) == 0 {
+		// Fall back to normal SFF
+		fp = sprite_orig
 	}
-	if sys.cfg.Config.BootLoadingMode > 0 || !s.preloadStarted {
-		// Placeholder, real assets are loaded later
-		sc.sff = newSff(SffTypeChar)
+
+	// preload portion of sff file
+	if len(fp) > 0 {
+		sc.preloadSprite = fp
+	}
+	if sys.cfg.Config.BootLoadingMode > 0 {
+		sc.sff = newSff()
 		sc.anims.updateSff(sc.sff)
 		for k := range s.charSpritePreload {
 			sc.anims.addSprite(sc.sff, k[0], k[1])
 		}
-		sc.deferPreload = sys.cfg.Config.BootLoadingMode == 0
 	} else {
 		if err := s.preloadCharAssets(len(s.charlist) - 1); err != nil {
 			panic(fmt.Errorf("failed to preload %v: %v", sc.def, err))
@@ -6009,14 +5212,63 @@ func (s *Select) AddStage(def string) (*SelectStage, error) {
 	defPathFromSelect := filepath.ToSlash(def)
 	tstr = fmt.Sprintf("Stage added: %v", defPathFromSelect)
 
-	finalDefPath, err := resolveStageDef(def)
-	if err != nil {
-		LogMessage("Failed to add stage. %v", err)
-		return nil, err
+	var finalDefPath string
+	isZipStage := strings.HasSuffix(strings.ToLower(defPathFromSelect), ".zip")
+
+	if isZipStage {
+		zipSearchDirs := []string{"stages/", "data/", ""}
+		var actualZipPathOnDisk string
+
+		if filepath.IsAbs(defPathFromSelect) {
+			if foundPath := FileExist(defPathFromSelect); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
+				actualZipPathOnDisk = foundPath
+			}
+		} else {
+			for _, dir := range zipSearchDirs {
+				candidateZipPath := filepath.ToSlash(filepath.Join(dir, defPathFromSelect))
+				if foundPath := FileExist(candidateZipPath); foundPath != "" && strings.HasSuffix(strings.ToLower(foundPath), ".zip") {
+					actualZipPathOnDisk = foundPath
+					break
+				}
+			}
+		}
+
+		if actualZipPathOnDisk == "" {
+			err := fmt.Errorf("stage ZIP not found: %s", defPathFromSelect)
+			LogMessage("Failed to add stage. File not found: %v", defPathFromSelect)
+			return nil, err
+		}
+
+		defInZip1, defInZip2 := getDefaultDefPathInZip(actualZipPathOnDisk)
+
+		candidateLogicalPath1 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip1)
+		if FileExist(candidateLogicalPath1) != "" {
+			finalDefPath = candidateLogicalPath1
+		} else {
+			candidateLogicalPath2 := filepath.ToSlash(actualZipPathOnDisk + "/" + defInZip2)
+			if FileExist(candidateLogicalPath2) != "" {
+				finalDefPath = candidateLogicalPath2
+			} else {
+				err := fmt.Errorf("DEF file not found in ZIP: %s or %s", defInZip1, defInZip2)
+				LogMessage("Failed to add stage. DEF file not found in %v: %v or %v", defPathFromSelect, defInZip1, defInZip2)
+				return nil, err
+			}
+		}
+	} else {
+		if !strings.HasSuffix(strings.ToLower(def), ".def") {
+			def += ".def"
+		}
+		if err := LoadFile(&def, []string{"", "data/"}, "stages/", func(file string) error {
+			finalDefPath = file
+			return nil
+		}); err != nil {
+			LogMessage("Failed to add stage. File not found: %v", def)
+			return nil, err
+		}
 	}
-	def = finalDefPath
 
 	var lines []string
+	var err error
 	if err = LoadFile(&finalDefPath, nil, "", func(file string) error {
 		var str string
 		str, err = LoadText(file)
@@ -6115,20 +5367,12 @@ func (s *Select) AddStage(def string) (*SelectStage, error) {
 		ss.preloadSprite = spr
 	}
 	if sys.cfg.Config.BootLoadingMode > 0 {
-		ss.sff = newSff(SffTypeStage)
+		ss.sff = newSff()
 		ss.anims.updateSff(ss.sff)
 		for k := range s.stageSpritePreload {
 			ss.anims.addSprite(ss.sff, k[0], k[1])
 		}
 		s.ensureStagePreloadSlot(len(s.stagelist))
-	} else if !s.preloadStarted {
-		// Placeholder, real assets are loaded by StartPreloads
-		ss.sff = newSff(SffTypeStage)
-		ss.anims.updateSff(ss.sff)
-		for k := range s.stageSpritePreload {
-			ss.anims.addSprite(ss.sff, k[0], k[1])
-		}
-		ss.deferPreload = true
 	} else {
 		if err := s.preloadStageAssets(len(s.stagelist)); err != nil {
 			panic(fmt.Errorf("failed to preload %v: %v", def, err))
@@ -6229,16 +5473,6 @@ func (s *System) turnsPreloadActive() bool {
 	return s.cfg.Config.TurnsLoading && (s.turnsPreloadMember[0] >= 0 || s.turnsPreloadMember[1] >= 0)
 }
 
-// Index of the first Turns member still in play. Survival skips members defeated in earlier
-// matches (p1.turnsoffset/p2.turnsoffset), while the full roster stays selected for the lifebar.
-func (s *System) turnsOffset(team, nsel int) int {
-	off := 0
-	if s.sel.gameParams != nil {
-		off = int(s.sel.gameParams.TurnsOffset[team])
-	}
-	return Clamp(off, 0, nsel)
-}
-
 func (s *System) startNextTurnsPreload() {
 	if !s.cfg.Config.TurnsLoading || s.loader.state == LS_Loading || s.loader.state == LS_Error {
 		return
@@ -6249,15 +5483,14 @@ func (s *System) startNextTurnsPreload() {
 		if s.tmode[team] != TM_Turns {
 			continue
 		}
-		off := s.turnsOffset(team, len(s.sel.selected[team]))
-		member := off + int(s.wins[team^1]) + 1
-		if member <= off || member-off >= int(s.numTurns[team]) || member >= len(s.sel.selected[team]) {
+		member := int(s.wins[team^1]) + 1
+		if member <= 0 || member >= int(s.numTurns[team]) || member >= len(s.sel.selected[team]) {
 			continue
 		}
-		// Desired member is already fully preloaded and waiting to be promoted
-		if sb, _ := s.getPreloadedCharAndCgi(team); sb != nil &&
-			sb.memberNo == member &&
-			sb.selectNo == s.sel.selected[team][member][0] {
+		pn := team + 2 // one hidden standby slot per Turns side
+		if len(s.chars[pn]) > 0 && s.chars[pn][0] != nil &&
+			s.chars[pn][0].memberNo == member &&
+			s.chars[pn][0].selectNo == s.sel.selected[team][member][0] {
 			continue
 		}
 		next[team] = member
@@ -6268,56 +5501,19 @@ func (s *System) startNextTurnsPreload() {
 		return
 	}
 	s.turnsPreloadMember = next
-	s.loader.rerun()
-}
-
-// Loads the next opponent sent from Lua (Survival) into P4, so the next match doesn't wait for it
-func (s *System) startNextMatchPreload() {
-	if !s.cfg.Config.TurnsLoading || s.nextMatchChar >= 0 || len(s.chars[3]) > 0 ||
-		s.loader.state == LS_Loading || s.loader.state == LS_Error {
-		return
-	}
-	// P4 is also the P2 Turns standby slot, so wait until P2 has no more members to load
-	if sb, _ := s.getPreloadedCharAndCgi(1); sb != nil || s.turnsPreloadMember[1] >= 0 {
-		return
-	}
-	n := -1
-	s.selMutex.RLock()
-	if s.sel.gameParams != nil {
-		n = int(s.sel.gameParams.NextChar)
-	}
-	s.selMutex.RUnlock()
-	if n < 0 || n >= len(s.sel.charlist) || s.sel.charlist[n].def == "" || s.sel.charlist[n].def == "randomselect" {
-		return
-	}
-	s.nextMatchChar = n
-	s.loader.rerun()
-}
-
-// Blocks until this peer's loader settles, so all rollback peers promote on the same frame
-func (s *System) finishTurnsPreloadForRollback() bool {
-	if !s.turnsPreloadActive() {
-		return true
-	}
-	for s.loader.state != LS_Complete {
-		switch s.loader.state {
-		case LS_Error:
-			if s.loader.err != nil {
-				panic(s.loader.err)
-			}
-			return false
-		case LS_Cancel:
-			return false
-		case LS_NotYet:
-			if !s.loader.runTread() {
-				return false
-			}
+	if s.loader.state == LS_Complete || s.loader.state == LS_Cancel {
+		select {
+		case <-s.loader.loadExit:
+		default:
 		}
-		if !s.await(s.gameRenderSpeed()) {
-			return false
-		}
+		s.loader.state = LS_NotYet
+		s.loader.err = nil
+		s.loader.cancelCh = nil
+		s.loader.cancelOnce = sync.Once{}
 	}
-	return true
+	if s.loader.state == LS_NotYet {
+		s.loader.runTread()
+	}
 }
 
 // Rewrite slot-indexed fields inside chars when a preloaded Turns member is promoted into P1/P2.
@@ -6329,12 +5525,7 @@ func (s *System) remapCharSlotRefs(chars []*Char, oldSlot, newSlot int) {
 			continue
 		}
 		ch.playerNo = newSlot
-		if ch.ss.sb.playerNo != newSlot {
-			// May be shared, so never write through it. Swap in a copy
-			fixed := *ch.ss.sb
-			fixed.playerNo = newSlot
-			ch.ss.sb = &fixed
-		}
+		ch.ss.sb.playerNo = newSlot
 		if ch.controller == oldSlot {
 			ch.controller = newSlot
 		} else if ch.controller == oldCPU {
@@ -6364,10 +5555,8 @@ func (s *System) rebindCgiStateOwners(pn int) {
 	for _, k := range keys {
 		sb := s.cgi[pn].states[k]
 		if sb.playerNo != pn {
-			// May be shared with a live "c.ss.sb". Swap in a copy, don't mutate
-			fixed := *sb
-			fixed.playerNo = pn
-			s.cgi[pn].states[k] = &fixed
+			sb.playerNo = pn
+			s.cgi[pn].states[k] = sb
 		}
 	}
 }
@@ -6388,46 +5577,35 @@ func (s *System) removePlayerFromCharList(pn int) {
 	}
 }
 
-// These are the safe ways to access preloading chars, since a separate goroutine compiles them
-func (s *System) getPreloadedCharAndCgi(team int) (*Char, CharGlobalInfo) {
-	s.preloadedCharsMutex.Lock()
-	defer s.preloadedCharsMutex.Unlock()
-	return s.preloadedChars[team], s.preloadedCgi[team]
-}
-
-func (s *System) setPreloadedChar(team int, c *Char, gi CharGlobalInfo) {
-	s.preloadedCharsMutex.Lock()
-	defer s.preloadedCharsMutex.Unlock()
-	s.preloadedChars[team] = c
-	s.preloadedCgi[team] = gi
-}
-
-func (s *System) clearPreloadedChars() {
-	s.preloadedCharsMutex.Lock()
-	defer s.preloadedCharsMutex.Unlock()
-	s.preloadedChars = [2]*Char{}
-	s.preloadedCgi = [2]CharGlobalInfo{}
-}
-
-func (s *System) activateTurnsSlot(chars []*Char, slot int) {
+func (s *System) setBGTurnsSlotState(chars []*Char, slot int, active bool) {
 	team := slot & 1
 	for _, ch := range chars {
 		if ch == nil {
 			continue
 		}
-		ch.teamside = team
-		ch.setSCF(SCF_disabled, false)
-		ch.setSCF(SCF_standby, false)
-		if ch.helperIndex == 0 {
-			ch.controller = slot
-			if s.aiLevel[slot] != 0 {
-				ch.controller ^= -1
+		if active {
+			ch.teamside = team
+			ch.unsetSCF(SCF_disabled)
+			ch.unsetSCF(SCF_standby)
+			if ch.helperIndex == 0 {
+				ch.controller = slot
+				if s.aiLevel[slot] != 0 {
+					ch.controller ^= -1
+				}
+				// Defensive: the real round initialization will run next, but
+				// never let a promoted preloaded fighter enter as already dead.
+				if ch.life <= 0 {
+					ch.life = Max(1, ch.lifeMax)
+					ch.redLife = ch.life
+				}
 			}
-			// Defensive: the real round initialization will run next, but
-			// never let a promoted preloaded fighter enter as already dead.
-			if ch.life <= 0 {
-				ch.life = Max(1, ch.lifeMax)
-				ch.redLife = ch.life
+		} else {
+			ch.teamside = -1
+			ch.setSCF(SCF_disabled)
+			ch.setSCF(SCF_standby)
+			ch.setCtrl(false)
+			if ch.helperIndex == 0 {
+				ch.controller = slot
 			}
 		}
 	}
@@ -6439,40 +5617,33 @@ func (s *System) activateNextTurnsFighters() {
 		if s.tmode[team] != TM_Turns || !s.effectiveLoss[team] {
 			continue
 		}
-
-		s.selMutex.RLock()
-		off := s.turnsOffset(team, len(s.sel.selected[team]))
-		s.selMutex.RUnlock()
-		nextMember := off + int(s.wins[team^1])
-		if nextMember < off || nextMember-off >= int(s.numTurns[team]) {
+		nextMember := int(s.wins[team^1])
+		if nextMember < 0 || nextMember >= int(s.numTurns[team]) {
 			continue
 		}
-
-		// Incoming fighter comes from the standby holder, never from sys.chars
-		incoming, incomingCgi := s.getPreloadedCharAndCgi(team)
-		if incoming == nil || incoming.memberNo != nextMember {
-			continue
-		}
-
 		dst := team
-		src := team + 2 // slot incoming was compiled under while on standby
+		src := team + 2
 		if src < 0 || src >= MaxSimul*2 {
 			continue
 		}
-
-		outgoingPower := s.chars[dst][0].power
+		if len(s.chars[src]) == 0 || s.chars[src][0] == nil ||
+			s.chars[src][0].memberNo != nextMember {
+			continue
+		}
 		s.removePlayerFromCharList(dst)
-		s.removePlayerFromCharList(src) // defensive: src should already be empty going into this
-		s.chars[dst] = []*Char{incoming}
-		s.setPreloadedChar(team, nil, CharGlobalInfo{})
-		s.cgi[dst] = incomingCgi
-		s.stringPool[dst] = s.stringPool[src]
-		s.remapCharSlotRefs(s.chars[dst], src, dst)
+		s.removePlayerFromCharList(src)
+		oldDst, oldSrc := dst, src
+		s.chars[dst], s.chars[src] = s.chars[src], s.chars[dst]
+		s.cgi[dst], s.cgi[src] = s.cgi[src], s.cgi[dst]
+		s.stringPool[dst], s.stringPool[src] = s.stringPool[src], s.stringPool[dst]
+		s.remapCharSlotRefs(s.chars[dst], oldSrc, dst)
+		s.remapCharSlotRefs(s.chars[src], oldDst, src)
 		s.rebindCgiStateOwners(dst)
+		s.rebindCgiStateOwners(src)
 		s.workingChar = nil
 		s.workingState = nil
-		s.activateTurnsSlot(s.chars[dst], dst)
-		s.chars[dst][0].power = outgoingPower
+		s.setBGTurnsSlotState(s.chars[dst], dst, true)
+		s.setBGTurnsSlotState(s.chars[src], src, false)
 		if s.chars[dst][0].id < 0 {
 			s.chars[dst][0].id = s.newCharId()
 		}
@@ -6481,11 +5652,7 @@ func (s *System) activateNextTurnsFighters() {
 				s.charList.add(ch)
 			}
 		}
-
-		// Outgoing player is discarded, matching regular Turns behavior
-		s.chars[src] = nil
-		s.cgi[src] = CharGlobalInfo{}
-		s.stringPool[src] = *NewStringPool()
+		s.charList.enemyNearChanged = true
 	}
 }
 
@@ -6503,45 +5670,18 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 	teamSel := make([][2]int, len(sys.sel.selected[team]))
 	copy(teamSel, sys.sel.selected[team])
 	sys.selMutex.RUnlock()
-
-	// True only for a background Turns preload, never for the active slot itself. Stable for the
-	// whole call: nothing else can touch turnsPreloadMember while this loader goroutine is running
-	// (see startNextTurnsPreload's own state==LS_Loading guard).
-	turnsLoading := !attached && tm == TM_Turns && sys.cfg.Config.TurnsLoading
-	// Next match opponent loaded into P4 during the current match
-	nextMatch := !attached && pn == 3 && sys.nextMatchChar >= 0
-	preloading := (turnsLoading && sys.turnsPreloadActive()) || nextMatch
-
-	// Don't write directly to sys.cgi during a background Turns preload
-	loadingGi := newCharGlobalInfo()
-	gi := &sys.cgi[pn]
-	if preloading {
-		gi = &loadingGi
-	}
-
 	if l.cancelRequested() || l.state == LS_Cancel || sys.gameEnd {
 		return 0
 	}
-
-	if attached && sys.roundNo != 1 {
+	if attached && sys.round != 1 {
 		return 1
 	}
 
 	// Get number of selected characters in team
 	memberNo := pn >> 1
 	nsel := len(teamSel)
-	turnsOff := 0
-	if tm == TM_Turns {
-		turnsOff = sys.turnsOffset(team, nsel)
-	}
 
-	if nextMatch {
-		// Already loaded, the loader is running again for a Turns member
-		if sb, _ := sys.getPreloadedCharAndCgi(1); sb != nil {
-			return 1
-		}
-		memberNo = 0
-	} else if !attached && tm == TM_Turns && sys.cfg.Config.TurnsLoading {
+	if !attached && tm == TM_Turns && sys.cfg.Config.TurnsLoading {
 		if sys.turnsPreloadActive() {
 			// During the match only the fixed hidden standby slot is eligible.
 			// Active P1/P2 must not be touched by the background loader.
@@ -6558,31 +5698,28 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 			sys.chars[pn] = nil
 			sys.cgi[pn].states = nil
 			sys.cgi[pn].palettedata = nil
-			//sys.cgi[pn].hitPauseToggleFlagCount = 0
+			sys.cgi[pn].hitPauseToggleFlagCount = 0
 			return 1
-		} else {
-			// Active slot starts at the first member not defeated in a previous match
-			memberNo = turnsOff
 		}
 		if memberNo >= nsel {
 			return 0
 		}
-		if sys.turnsPreloadActive() {
-			if sb, _ := sys.getPreloadedCharAndCgi(team); sb != nil &&
-				sb.memberNo == memberNo &&
-				sb.selectNo == teamSel[memberNo][0] {
-				return 1
-			}
+		if sys.turnsPreloadActive() &&
+			len(sys.chars[pn]) > 0 &&
+			sys.chars[pn][0] != nil &&
+			sys.chars[pn][0].memberNo == memberNo &&
+			sys.chars[pn][0].selectNo == teamSel[memberNo][0] {
+			return 1
 		}
 	} else if !attached && sys.roundsExisted[team] > 0 {
 		return 1
 	}
 
 	// Check if player number is acceptable for selected team mode
-	if !attached && !nextMatch {
+	if !attached {
 		// BG Turns uses a staged standby slot instead of loading the whole team.
 		if tm == TM_Turns && sys.cfg.Config.TurnsLoading {
-			if memberNo-turnsOff >= int(nTurns) || pn >= 4 {
+			if memberNo >= int(nTurns) || pn >= 4 {
 				sys.cgi[pn].states = nil
 				sys.chars[pn] = nil
 				return 1
@@ -6639,12 +5776,12 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 	defer func() {
 		sys.loadTime(tnow, tstr, false, true)
 		// Mugen compatibility mode indicator
-		if gi.ikemenver[0] == 0 && gi.ikemenver[1] == 0 {
-			if gi.mugenver[0] == 1 && gi.mugenver[1] == 1 {
+		if sys.cgi[pn].ikemenver[0] == 0 && sys.cgi[pn].ikemenver[1] == 0 {
+			if sys.cgi[pn].mugenver[0] == 1 && sys.cgi[pn].mugenver[1] == 1 {
 				sys.appendToConsole("Using Mugen 1.1 compatibility mode.")
-			} else if gi.mugenver[0] == 1 && gi.mugenver[1] == 0 {
+			} else if sys.cgi[pn].mugenver[0] == 1 && sys.cgi[pn].mugenver[1] == 0 {
 				sys.appendToConsole("Using Mugen 1.0 compatibility mode.")
-			} else if gi.mugenver[0] != 1 {
+			} else if sys.cgi[pn].mugenver[0] != 1 {
 				sys.appendToConsole("Using WinMugen compatibility mode.")
 			} else {
 				sys.appendToConsole("Character with unknown engine version.")
@@ -6658,8 +5795,6 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 	if attached {
 		atcpn := pn - MaxSimul*2
 		cdef = sys.stageList[0].attachedchardef[atcpn]
-	} else if nextMatch {
-		cdef = sys.sel.charlist[sys.nextMatchChar].def
 	} else {
 		if tm == TM_Turns {
 			cdefOWnumber = memberNo*2 + pn&1
@@ -6684,8 +5819,7 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 				break
 			}
 		}
-		// A next match preload is counted later, when the next match uses it
-		if prefixToDecrement && ffx.isCharFX && !nextMatch {
+		if prefixToDecrement && ffx.isCharFX {
 			if ffx.refCount > 0 {
 				ffx.refCount--
 			}
@@ -6705,37 +5839,11 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 		// TODO: Should ModifyPlayer persist or not across matches?
 		p.resetModifyPlayer()
 
-		// The chosen movelist is per match
-		// TODO: Likewise, maybe this can persist?
-		p.movelist = 0
-
 		// Prepare success message
 		if attached {
 			tstr = fmt.Sprintf("Same attached char kept: %v", cdef)
 		} else {
 			tstr = fmt.Sprintf("Same char kept: %v", cdef)
-		}
-	}
-
-	// Use the opponent loaded into P4 during the previous match
-	if !sameChar && !attached && !preloading && pn == 1 {
-		if sb, sbGi := sys.getPreloadedCharAndCgi(1); sb != nil && sbGi.def == cdef {
-			sys.setPreloadedChar(1, nil, CharGlobalInfo{})
-			sys.cgi[pn] = sbGi
-			sys.stringPool[pn] = sys.stringPool[3]
-			sys.stringPool[3] = *NewStringPool()
-			sys.remapCharSlotRefs([]*Char{sb}, 3, pn)
-			sys.rebindCgiStateOwners(pn)
-			sb.controller = pn
-			if sys.aiLevel[pn] != 0 {
-				sb.controller ^= -1
-			}
-			if len(sys.chars[pn]) > 0 {
-				sb.power = sys.chars[pn][0].power
-			}
-			p = sb
-			sameChar = true
-			tstr = fmt.Sprintf("Preloaded char used: %v", cdef)
 		}
 	}
 
@@ -6747,10 +5855,11 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 		//sys.cgi[pn].sff = nil
 		//sys.cgi[pn].palettedata = nil
 
-		// Without TurnsLoading, the next Turns member replaces the old char here, so this is the last chance to inherit its power
-		// TurnsLoading does the same in activateNextTurnsFighters()
+		// TODO: Why do we do this here?
 		if len(sys.chars[pn]) > 0 {
 			p.power = sys.chars[pn][0].power
+			p.guardPoints = sys.chars[pn][0].guardPoints // And why do these two persist?
+			p.dizzyPoints = sys.chars[pn][0].dizzyPoints
 		}
 
 		// Prepare success message
@@ -6771,30 +5880,29 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 		p.controller = pn
 	} else {
 		p.memberNo = memberNo
-		if nextMatch {
-			p.selectNo = sys.nextMatchChar
-		} else {
-			p.selectNo = teamSel[memberNo][0]
-		}
+		p.selectNo = teamSel[memberNo][0]
 		p.teamside = p.playerNo & 1
 	}
 
-	// Load character
-	// Kept off sys.chars until fully loaded and compiled
-	if !sameChar {
-		p.stillLoading = true
-		defer func() {
-			p.stillLoading = false
-		}()
+	// Commit character to system
+	sys.chars[pn] = make([]*Char, 1)
+	sys.chars[pn][0] = p
+	if !attached && tm == TM_Turns && sys.cfg.Config.TurnsLoading {
+		sys.setBGTurnsSlotState(sys.chars[pn], pn, pn < 2 && !sys.turnsPreloadActive())
+	}
 
+	// Load character
+	if !sameChar {
 		if l.cancelRequested() || l.state == LS_Cancel || sys.gameEnd {
 			return 0
 		}
-		if l.err = p.load(cdef, gi); l.err != nil {
+		if l.err = p.load(cdef); l.err != nil {
 			if errors.Is(l.err, ErrLoadingCanceled) {
+				sys.chars[pn] = nil
 				l.state = LS_Cancel
 				return 0
 			}
+			sys.chars[pn] = nil
 			if attached {
 				tstr = fmt.Sprintf("WARNING: Failed to load new attached char: %v", cdef)
 			} else {
@@ -6803,12 +5911,14 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 			return -1
 		}
 		if l.cancelRequested() || l.state == LS_Cancel || sys.gameEnd {
+			sys.chars[pn] = nil
 			l.state = LS_Cancel
 			return 0
 		}
 
 		// Compile character states
-		if gi.states, l.err = newCharCompiler().Compile(p, cdef, gi); l.err != nil {
+		if sys.cgi[pn].states, l.err = newCharCompiler().Compile(p.playerNo, cdef, p.gi().constants); l.err != nil {
+			sys.chars[pn] = nil
 			if attached {
 				tstr = fmt.Sprintf("WARNING: Failed to compile new attached char states: %v", cdef)
 			} else {
@@ -6819,30 +5929,17 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 	}
 
 	// Setup selected palette
-	// Must happen before the commit below
 	selectPalno := 1
 	if pal, ok := sys.sel.palOverwrite[pn]; ok && pal > 0 {
 		selectPalno = pal
-	} else if !attached && !nextMatch {
+	} else if !attached {
 		// Get palette number from select screen choice
 		selectPalno = teamSel[memberNo][1]
 	}
-	gi.palno = int32(selectPalno)
-
-	// Commit character now that loading and compiling both succeeded
-	if preloading {
-		// Not live yet, so it goes into the standby holder instead of sys.chars
-		sys.setPreloadedChar(team, p, loadingGi)
-	} else if turnsLoading {
-		// This is the active slot (0 or 1), not a background preload
-		sys.chars[pn] = []*Char{p}
-		sys.activateTurnsSlot(sys.chars[pn], pn)
-	} else {
-		sys.chars[pn] = []*Char{p}
-	}
+	sys.cgi[pn].palno = int32(selectPalno)
 
 	// Apply per-launch map overrides prepared from Lua/loadStart.
-	if !attached && !nextMatch {
+	if !attached {
 		p.applyMapOverrides()
 	}
 
@@ -6862,7 +5959,6 @@ func (l *Loader) prepareTurnsFaces(pn int, fa *FightScreenFace, nm *FightScreenN
 	if off < 0 {
 		off = 0
 	}
-
 	// Clamp to valid range so fight screen teammate rotation doesn't misbehave
 	if len(teamChars) == 0 {
 		fa.numko = 0
@@ -6907,56 +6003,45 @@ func (l *Loader) prepareTurnsFaces(pn int, fa *FightScreenFace, nm *FightScreenN
 
 		// Run palette replacement if applicable
 		if fa.teammate_face_palshare {
-			palIdx := teamSel[i][1]
-
 			// Check if palettes are already loaded
-			// SFFv2 already preloaded them, but SFFv1 needs to get the ACT files
-			// Unless the select screen already used "applypal" (or if the character was already used before maybe)
+			// They won't be unless the select screen used "applypal" (or if the character was already used before maybe)
 			// https://github.com/ikemen-engine/Ikemen-GO/issues/3300
-			_, hasTarget := sc.sff.palList.PalTable[[2]uint16{1, uint16(palIdx)}]
-			_, has11 := sc.sff.palList.PalTable[[2]uint16{1, 1}]
+			palIdx := teamSel[i][1]
+			_, hasTarget := sc.sff.palList.PalTable[[...]uint16{1, uint16(palIdx)}]
+			_, has11 := sc.sff.palList.PalTable[[...]uint16{1, 1}]
 
 			// Only load palettes if necessary
 			if !hasTarget || !has11 {
 				sc.sff.loadActPalettes(charIdx)
 			}
 
-			// Get palette list
-			pl := &sc.sff.palList
-
 			// Check if the sprite uses or shares palette 1, 1
-			// Compare palette indexes directly because the select screen palette map was mutated by whatever was drawn last
-			// https://github.com/ikemen-engine/Ikemen-GO/issues/3592
 			usesPal11 := false
 			if spr.coldepth <= 8 {
-				pal11Idx, ok := pl.PalTable[[2]uint16{1, 1}]
-				usesPal11 = ok && spr.palidx == pal11Idx
+				pal11Idx, ok := sc.sff.palList.PalTable[[...]uint16{1, 1}]
+				if ok && spr.palidx >= 0 && int(spr.palidx) < len(sc.sff.palList.paletteMap) && pal11Idx < len(sc.sff.palList.paletteMap) {
+					if sc.sff.palList.paletteMap[spr.palidx] == sc.sff.palList.paletteMap[pal11Idx] {
+						usesPal11 = true
+					}
+				}
 			}
-
-			// Create a new palette slice to avoid sharing
-			var srcPal []uint32
 
 			// Apply selected color only if the sprite shares the base palette
 			if usesPal11 {
-				// Recolor source
-				// Read the selected palette index from the palette table
-				idx := pl.SelectablePalIndex(palIdx)
-				if idx >= 0 && idx < len(pl.palettes) {
-					srcPal = pl.palettes[idx]
+				// Pull selected palette index (1-based)
+				targetPal := sc.sff.palList.Get(int(palIdx) - 1)
+				if targetPal != nil {
+					// Decouple clone from global SFF palettes
+					spr.Pal = make([]uint32, len(targetPal))
+					copy(spr.Pal, targetPal)
+
+					spr.paltemp = make([]uint32, len(targetPal))
+					copy(spr.paltemp, targetPal)
+
+					// Force lazy loading for unique recolored texture
+					spr.PalTex = nil
+					spr.palidx = -1
 				}
-			} else {
-				// Keep own palette
-				srcPal = origSpr.GetPal(pl)
-			}
-
-			if len(srcPal) > 0 {
-				// Decouple clone from global SFF palettes
-				spr.Pal = slices.Clone(srcPal)
-				spr.paltemp = slices.Clone(srcPal)
-
-				// Force lazy loading for a unique recolored texture
-				spr.PalTex = nil
-				spr.palidx = -1
 			}
 		}
 
@@ -6967,7 +6052,7 @@ func (l *Loader) prepareTurnsFaces(pn int, fa *FightScreenFace, nm *FightScreenN
 }
 
 func (l *Loader) loadStage() bool {
-	if sys.roundNo == 1 {
+	if sys.round == 1 {
 		if l.cancelRequested() || l.state == LS_Cancel || sys.gameEnd {
 			l.state = LS_Cancel
 			return false
@@ -7037,7 +6122,7 @@ func (l *Loader) load() {
 		l.loadExit <- l.state
 	}()
 
-	stagedTurns := sys.turnsPreloadActive() || sys.nextMatchChar >= 0
+	stagedTurns := sys.turnsPreloadActive()
 
 	// Load any config-driven Common FX not already cached. External modules may
 	// append to Common.Fx before a match; once loaded, non-char FX are kept.
@@ -7049,17 +6134,22 @@ func (l *Loader) load() {
 		}
 	}
 
-	// Release char FFX that are no longer needed
-	sys.loadMutex.Lock()
-	for prefix, ffx := range sys.ffx {
-		if ffx == nil || !ffx.isCharFX {
-			continue
+	/*
+		// This should now be handled by loadSff()
+		sys.loadMutex.Lock()
+		for prefix, ffx := range sys.ffx {
+			if !ffx.isCharFX {
+				continue
+			}
+			if ffx.refCount <= 0 {
+				if ffx.sff != nil {
+					removeSFFCache(ffx.sff.filename)
+				}
+				delete(sys.ffx, prefix)
+			}
 		}
-		if ffx.refCount <= 0 {
-			delete(sys.ffx, prefix)
-		}
-	}
-	sys.loadMutex.Unlock()
+		sys.loadMutex.Unlock()
+	*/
 
 	playerSlotsEnd := len(sys.chars) - MaxAttachedChar
 	charDone, stageDone := make([]bool, len(sys.chars)), stagedTurns
@@ -7076,9 +6166,6 @@ func (l *Loader) load() {
 					charDone[pn] = false
 				}
 			}
-		}
-		if sys.nextMatchChar >= 0 {
-			charDone[3] = false
 		}
 	}
 
@@ -7134,18 +6221,13 @@ func (l *Loader) load() {
 					if atcpn < 0 || atcpn >= len(sys.stageList[0].attachedchardef) || sys.stageList[0].attachedchardef[atcpn] == "" {
 						sys.chars[i] = nil
 						sys.cgi[i].states = nil
-						//sys.cgi[i].hitPauseToggleFlagCount = 0
+						sys.cgi[i].hitPauseToggleFlagCount = 0
 						charDone[i] = true
 						continue
 					}
 					result = l.loadCharacter(i, true)
 				} else {
 					result = l.loadCharacter(i, false)
-				}
-				if result < 0 && i == 3 && sys.nextMatchChar >= 0 {
-					// Skip a failed next opponent preload, the next match load reports the error
-					l.err = nil
-					result = 1
 				}
 				if result > 0 {
 					charDone[i] = true
@@ -7168,8 +6250,7 @@ func (l *Loader) load() {
 					if !charDone[j] {
 						sys.chars[j] = nil
 						sys.cgi[j].states = nil
-						sys.cgi[j].customShaders = nil
-						//sys.cgi[j].hitPauseToggleFlagCount = 0
+						sys.cgi[j].hitPauseToggleFlagCount = 0
 						charDone[j] = true
 					}
 				}
@@ -7189,72 +6270,26 @@ func (l *Loader) load() {
 	}
 	sys.cleanCustomShaders()
 
-	// Drop a preloaded opponent that this match didn't use
-	if !stagedTurns {
-		sys.clearPreloadedChars()
-	}
-
 	// Flag loading state as complete
 	l.state = LS_Complete
 }
 
 func (l *Loader) reset() {
-	switch l.state {
-	case LS_NotYet:
-		// Already idle
-		return
-	case LS_Loading:
-		// Ensure the loader goroutine gets a cooperative cancel signal
+	if l.state != LS_NotYet {
+		// Ensure the loader goroutine gets a cooperative cancel signal.
 		l.requestCancel()
 		l.state = LS_Cancel
 		<-l.loadExit
-	default:
-		// Loader already stopped
-		// Don't wait on loadExit because that can hang if nothing is left to receive
-		select {
-		case <-l.loadExit:
-		default:
-		}
+		l.state = LS_NotYet
 	}
-
-	l.state = LS_NotYet
 	l.err = nil
 	l.cancelCh = nil
 	l.cancelOnce = sync.Once{}
-
-	// The loader goroutine is guaranteed stopped by this point, so it's safe to clear whatever it produced
-	sys.clearPreloadedChars()
-
-	// Drop palette selections from a cancelled load
 	for i := range sys.cgi {
-		keepPreloadedTurnsPal := sys.cfg.Config.TurnsLoading && sys.roundNo > 1 && sys.tmode[i&1] == TM_Turns
+		keepPreloadedTurnsPal := sys.cfg.Config.TurnsLoading && sys.round > 1 && sys.tmode[i&1] == TM_Turns
 		if sys.roundsExisted[i&1] == 0 && !keepPreloadedTurnsPal {
 			sys.cgi[i].palno = -1
 		}
-	}
-}
-
-// Waits for a failed load to exit, then resets the loader so it can run again
-// Files are read from disk again, so fixes made in the meantime are picked up
-func (l *Loader) retryAfterError() {
-	<-l.loadExit
-	l.reset()
-}
-
-// Starts a finished loader again for a background preload
-func (l *Loader) rerun() {
-	if l.state == LS_Complete || l.state == LS_Cancel {
-		select {
-		case <-l.loadExit:
-		default:
-		}
-		l.state = LS_NotYet
-		l.err = nil
-		l.cancelCh = nil
-		l.cancelOnce = sync.Once{}
-	}
-	if l.state == LS_NotYet {
-		l.runTread()
 	}
 }
 
@@ -7371,8 +6406,6 @@ type ZoomEffect struct {
 	curPos      [2]float32 // Current values with lag
 	cameraBound bool
 	stageBound  bool
-	resultPos   [2]float32 // Results from the last camera computation, so screenPos doesn't need to redo it
-	resultScale float32
 }
 
 func (z *ZoomEffect) reset() {
@@ -7386,8 +6419,6 @@ func (z *ZoomEffect) reset() {
 	z.endLag = 0
 	z.cameraBound = true
 	z.stageBound = true
-	z.resultPos = [2]float32{0, 0}
-	z.resultScale = 1
 }
 
 // Step the zoom variables
@@ -7450,85 +6481,45 @@ func (z *ZoomEffect) update() {
 	}
 }
 
-// Camera for sys.draw(). An active zoom uses the result from the last logic frame.
-func (z *ZoomEffect) drawCamera(x, y, scl float32) (dx, dy, dscl float32) {
-	if !z.active {
-		z.resultPos, z.resultScale = [2]float32{x, y}, scl
-		return x, y, scl
-	}
-	return z.resultPos[0], z.resultPos[1], z.resultScale
-}
-
-// Compute the camera position and scale used for sys.draw()
-func (z *ZoomEffect) computeCamera(x, y, scl float32) (dx, dy, dscl float32) {
+// Apply current zoom to sys.draw() parameters
+func (z *ZoomEffect) apply(x, y, scl float32) (dx, dy, dscl float32) {
 	dx, dy, dscl = x, y, scl
 
 	if !z.active {
-		z.resultPos, z.resultScale = [2]float32{dx, dy}, dscl
 		return
 	}
 
 	finalScale := z.curScale * scl
 
-	// Scale limits
-	dscl = finalScale / sys.cam.BaseScale()
-	if z.cameraBound {
-		// The zoomed view has to fit inside the unzoomed one, so it can never be wider
-		dscl = Max(dscl, scl)
-	}
+	// Apply position limits
 	if z.stageBound {
-		dscl = Max(dscl, sys.cam.MinZoomScale())
-	}
+		dscl = Max(sys.cam.MinScale, finalScale/sys.cam.BaseScale())
 
-	// Position limits
-	// Pos is in screen units relative to the camera center, like screen space in explods
-	dx = x + z.curPos[0]/sys.cam.Scale
+		if z.cameraBound {
+			zoomedViewWidth := float32(sys.gameWidth) / finalScale
+			minCamX := x - (sys.cam.halfWidth/scl - zoomedViewWidth/2)
+			maxCamX := x + (sys.cam.halfWidth/scl - zoomedViewWidth/2)
+			intermediateTargetX := x + z.curPos[0]/scl
+			dx = Clamp(intermediateTargetX, minCamX, maxCamX)
+		} else {
+			dx = x + z.curPos[0]/scl
+		}
 
-	if z.cameraBound {
-		windowHalfWidth := Max(0, sys.cam.halfWidth/scl-sys.cam.halfWidth/dscl)
-		dx = Clamp(dx, x-windowHalfWidth, x+windowHalfWidth)
-	}
-
-	if z.stageBound {
 		dx = sys.cam.XBound(dscl, dx)
+	} else {
+		dscl = finalScale / sys.cam.BaseScale()
+		dx = x + z.curPos[0]/scl
 	}
 
-	// Keep smoothing continuous with what was actually visible, not the unclamped target
-	z.curPos[0] = (dx - x) * sys.cam.Scale
+	dy = y + z.curPos[1]/scl
 
-	// cam.Pos[1] is stored pre-multiplied by scale (see camera.go's boundY), unlike Pos[0].
-	// Work in world units, then re-apply the zoom's scale.
-	baseY := y / scl
-	camWorldY := baseY + z.curPos[1]/sys.cam.Scale
-
-	// The camera's Y sits on the ground line, not the screen centre, so the
-	// room above and below it isn't the same
-	above := sys.cam.GroundLevel()
-	below := float32(sys.gameHeight) - above
-
-	if z.cameraBound {
-		// Keep the zoomed view inside what the unzoomed camera showed
-		slack := Max(0, 1/scl-1/dscl)
-		camWorldY = Clamp(camWorldY, baseY-above*slack, baseY+below*slack)
-	}
-
-	if z.stageBound {
-		camWorldY = sys.cam.YBound(dscl, camWorldY)
-	}
-
-	// Same as X: smooth from what was actually visible
-	z.curPos[1] = (camWorldY - baseY) * sys.cam.Scale
-
-	dy = camWorldY * dscl
-
-	z.resultPos, z.resultScale = [2]float32{dx, dy}, dscl
 	return
 }
 
 type CharVarBackup struct {
 	cnsvar   map[int32]int32
 	cnsfvar  map[int32]float32
-	mapArray map[string]TypedValue
+	mapArray map[string]float32
 }
 
 func (s *System) saveCharVars(pn int) {
@@ -7540,7 +6531,7 @@ func (s *System) saveCharVars(pn int) {
 	bk := CharVarBackup{
 		cnsvar:   make(map[int32]int32),
 		cnsfvar:  make(map[int32]float32),
-		mapArray: make(map[string]TypedValue),
+		mapArray: make(map[string]float32),
 	}
 
 	for k, v := range c.cnsvar {
@@ -7568,7 +6559,7 @@ func (s *System) restoreCharVars(c *Char) {
 	for k, v := range bk.cnsfvar {
 		c.cnsfvar[k] = v
 	}
-	c.mapArray = make(map[string]TypedValue, len(bk.mapArray))
+	c.mapArray = make(map[string]float32, len(bk.mapArray))
 	for k, v := range bk.mapArray {
 		c.mapArray[k] = v
 	}
@@ -7576,139 +6567,41 @@ func (s *System) restoreCharVars(c *Char) {
 	delete(s.charVarsBackup, c.playerNo)
 }
 
-// Loads a shader and maps its name in the asset's shader map (char, stage etc) to an engine-wide key
-// Keys come from the file path, so different assets can reuse names without overriding each other
-func (s *System) loadCustomShader(shaders map[string]string, name, filename string, data []byte) {
-	key := filepath.ToSlash(filepath.Clean(filename))
-	// Like SND, reuse the shader if something else is using it. Otherwise recompile so file edits are picked up
-	reuse := s.isCustomShaderActive(key)
-	shaders[name] = key
-	s.loadedCustomShaders[key] = true
-	if reuse {
-		return
-	}
-	s.mainThreadTask <- func() {
-		gfx.UnloadCustomSpriteShader(key)
-		gfx.LoadCustomSpriteShader(key, data)
-	}
-}
-
-// Loads a shader file listed in a [Shaders] section (char, common etc)
-func (s *System) loadCustomShaderFile(shaders map[string]string, name, path string, dirs []string) {
-	if strings.HasPrefix(gfx.GetName(), "Vulkan") && !strings.HasSuffix(strings.ToLower(path), ".spv") {
-		path += ".spv"
-	}
-	LoadFile(&path, dirs, "", func(filename string) error {
-		f, err := OpenFile(filename)
-		if err != nil {
-			LogMessage("Failed to open shader file '%s': %v", filename, err)
-			return err
-		}
-		defer f.Close()
-		data, err := io.ReadAll(f)
-		if err != nil {
-			LogMessage("Failed to read shader file '%s': %v", filename, err)
-			return err
-		}
-		s.loadCustomShader(shaders, name, filename, data)
-		return nil
-	})
-}
-
-// Merges the common [Shaders] into an asset's shader map. The asset's own shaders take priority
-func (s *System) loadCommonShaders(shaders map[string]string, dirs []string) error {
-	for _, key := range SortedKeys(s.cfg.Common.Shaders) {
-		for _, v := range s.cfg.Common.Shaders[key] {
-			if err := LoadFile(&v, dirs, "", func(filename string) error {
-				str, err := LoadText(filename)
-				if err != nil {
-					return err
-				}
-				lines, i := SplitAndTrim(str, "\n"), 0
-				for i < len(lines) {
-					is, name, _ := ReadIniSection(lines, &i)
-					if name != "shaders" {
-						continue
-					}
-					for sName, path := range is {
-						if _, ok := shaders[sName]; !ok {
-							s.loadCustomShaderFile(shaders, sName, path, []string{filename, "", "data/"})
-						}
-					}
-				}
-				return nil
-			}); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// Checks if any char is using a shader, including Turns preloads that aren't in sys.cgi yet
-func (s *System) isCustomShaderActive(key string) bool {
-	for i := range s.cgi {
-		for _, k := range s.cgi[i].customShaders {
-			if k == key {
-				return true
-			}
-		}
-	}
-	s.preloadedCharsMutex.Lock()
-	defer s.preloadedCharsMutex.Unlock()
-
-	for _, st := range s.stageList {
-		if st == nil {
-			continue
-		}
-		for _, k := range st.customShaders {
-			if k == key {
-				return true
-			}
-		}
-	}
-
-	for i := range s.preloadedCgi {
-		for _, k := range s.preloadedCgi[i].customShaders {
-			if k == key {
-				return true
-			}
-		}
+func (s *System) isValidCustomShader(name string) bool {
+	if _, ok := sys.shaderRefCount[name]; ok {
+		return true
 	}
 	return false
 }
 
-// Resolves a shader name from player pn's shaders into an engine key
-// An empty name is valid and means no shader. A player that doesn't exist has no shaders
-func (s *System) resolveCharShader(pn int, name string) (string, bool) {
-	if name == "" {
-		return "", true
-	}
-	if pn < 0 || pn >= len(s.chars) || len(s.chars[pn]) == 0 {
-		return "", false
-	}
-	key, ok := s.cgi[pn].customShaders[name]
-	return key, ok
-}
-
 func (s *System) cleanCustomShaders() {
-	for sName := range s.loadedCustomShaders {
-		if !s.isCustomShaderActive(sName) {
-			s.mainThreadTask <- func(name string) func() {
-				return func() {
-					gfx.UnloadCustomSpriteShader(name)
-				}
-			}(sName)
+	activeShaders := make(map[string]bool)
+	for i := 0; i < len(s.cgi); i++ {
+		for _, sName := range s.cgi[i].customShaders {
+			activeShaders[sName] = true
+		}
+	}
 
-			delete(s.loadedCustomShaders, sName)
+	for sName, count := range s.shaderRefCount {
+		if activeShaders[sName] {
+			s.shaderRefCount[sName] = 3
+		} else {
+			count--
+			if count <= 0 {
+				s.mainThreadTask <- func(name string) func() {
+					return func() {
+						gfx.UnloadCustomSpriteShader(name)
+					}
+				}(sName)
+
+				delete(s.shaderRefCount, sName)
+			} else {
+				s.shaderRefCount[sName] = count
+			}
 		}
 	}
 }
 
 func (s *System) shouldHideWithBars() bool {
 	return !s.fightScreen.visible() || s.gsf(GSF_nobardisplay) || !s.fightScreen.bars
-}
-
-func pal32ToBytes(pal []uint32) []byte {
-	return unsafe.Slice((*byte)(unsafe.Pointer(&pal[0])), len(pal)*4)
 }

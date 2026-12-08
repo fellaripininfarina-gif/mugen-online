@@ -30,7 +30,6 @@
 		layout(offset = 192) float meshOutline;
 		layout(offset = 196) float gray;
 		layout(offset = 200) float hue;
-		layout(offset = 204) float scroll;
 		layout(offset = 208) vec3 add;
 		layout(offset = 224) vec3 mult;
 		layout(offset = 240) int neg;
@@ -100,7 +99,7 @@
 	uniform sampler2D tex, normalMap, metallicRoughnessMap, ambientOcclusionMap, emissionMap, GGXLUT;
 	uniform samplerCube lambertianEnvSampler, GGXEnvSampler;
 	uniform mat3 texTransform, normalMapTransform, metallicRoughnessMapTransform, ambientOcclusionMapTransform, emissionMapTransform;
-	uniform float environmentIntensity, gray, hue, scroll, alphaThreshold, meshOutline, ambientOcclusionStrength;
+	uniform float environmentIntensity, gray, hue, alphaThreshold, meshOutline, ambientOcclusionStrength;
 	uniform mat3 environmentRotation;
 	uniform int mipCount, neg;
 	uniform vec3 cameraPosition, add, mult, emission;
@@ -153,8 +152,7 @@ float DirectionalLightShadowCalculation(int index, vec4 lightSpacePos,float Ndot
 		// https://learnopengl.com/Advanced-Lighting/Shadows/Shadow-Mapping
 		float bias = max(0.0005 * (1.0 - NdotL), shadowBias) * 1024.0; // and scale back on shadow map texture size
 	#else
-		float slope = sqrt(1.0 - (NdotL * NdotL)) / max(NdotL, 0.0001); // avoid DIVIDE BY 0 caused by trig
-		float bias = max(shadowBias, 0.0005) * clamp(slope, 0.0, 5.0);
+		float bias = shadowBias*tan(acos(NdotL));
 	#endif
 	float shadow = closestDepth-currentDepth > -bias  ? 1.0 : 0.0;
 	#else
@@ -187,8 +185,7 @@ float SpotLightShadowCalculation(int index, vec3 pointToLight, vec4 lightSpacePo
 		// Scale back based on far plane, texture size
 		bias = bias * (farPlane * 1024.0);
 	#else
-		float slope = sqrt(1.0 - (NdotL * NdotL)) / max(NdotL, 0.0001); // avoid DIVIDE BY 0 caused by trig
-		float bias = shadowBias * clamp(slope, 0.0, 5.0);
+		float bias = shadowBias*tan(acos(NdotL));
 	#endif
 	float shadow = currentDepth-closestDepth < bias  ? 1.0 : 0.0;
 	#else
@@ -221,8 +218,7 @@ float PointLightShadowCalculation(int index, vec3 pointToLight,float NdotL,float
 		// Scale back based on far plane, texture size
 		bias = bias * (farPlane * 1024.0);
 	#else
-		float slope = sqrt(1.0 - (NdotL * NdotL)) / max(NdotL, 0.0001); // avoid DIVIDE BY 0 caused by trig
-		float bias = shadowBias * clamp(slope, 0.0, 5.0);
+		float bias = shadowBias*tan(acos(NdotL));
 	#endif
 
 	float shadow = currentDepth-closestDepth < bias  ? 1.0 : 0.0;
@@ -475,14 +471,28 @@ vec3 pbr(vec3 worldSpacePos,vec3 v,vec3 n,vec3 albedo,float metallic,float rough
 	return color;
 }
 
-// Rotates hue around the gray axis with Rodrigues' rotation formula, then restores luma so brightness stays about the same
+vec3 rgb2hsv(vec3 c)
+{
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+    vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+    vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+
+    float d = q.x - min(q.w, q.y);
+    float e = 1.0e-10;
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+vec3 hsv2rgb(vec3 c)
+{
+    vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
 vec3 hue_shift(vec3 color, float dhue) {
-	float angle = dhue * 6.28318531;
-	float cs = cos(angle);
-	vec3 k = vec3(0.57735); // Unit gray axis
-	vec3 c = color * cs + cross(k, color) * sin(angle) + k * dot(k, color) * (1.0 - cs);
-	// Rotating around gray keeps only the RGB average, so add back the lost luma
-	return clamp(c + dot(color - c, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+	vec3 colorhsv = rgb2hsv(color);
+	colorhsv.x = mod(colorhsv.x+dhue, 1.0);
+	return hsv2rgb(colorhsv);
 }
 
 void main(void) {
@@ -520,6 +530,9 @@ void main(void) {
 		}
 	}
 	
+	// PBR output (FragColor.rgb) is now LINEAR, pre-multiplied by FragColor.a here
+	FragColor.rgb *= FragColor.a; // we already multiply by vColor above
+
 	if(!enableAlpha){
 		if(FragColor.a < alphaThreshold){
 			discard;
@@ -530,32 +543,32 @@ void main(void) {
 		discard;
 	}
 
-	// Apply gamma and PalFX to straight RGB before premultiplying for blending
-	vec3 c_straight = clamp(pow(FragColor.rgb, vec3(1.0/2.2)), 0.0, 1.0);
+	// Gamma Correction (Required for Vulkan path rendering to an sRGB target)
+	// This happens *before* all PalFX operations, in an attempt to get results from PalFX equivalent to performing the same operations in an actual image editor.
+	vec3 c_straight = pow(FragColor.rgb, vec3(1.0/2.2));
 	float alpha = FragColor.a;
+
+	// Un-premultiply to get straight-alpha color
+	if (alpha > 0.0) {
+		c_straight /= alpha;
+		c_straight = clamp(c_straight, 0.0, 1.0);
+	}
 	
 	// Apply PalFX
 	if (hue != 0.0) {
 		c_straight = hue_shift(c_straight, hue);
 	}
 	
+	// INVERSION FIX: Correctly applied on un-premultiplied color
 	if (neg != 0) {
 		c_straight = vec3(1.0) - c_straight; 
 	}
 	
-	// Grayscale / Scroll / Add / Mult
-	c_straight = mix(c_straight, vec3((c_straight.r + c_straight.g + c_straight.b) / 3.0), gray);
-	// Scroll: shifts brightness and wraps from bright back to dark
-	if (scroll != 0.0) {
-		float l = (max(max(c_straight.r, c_straight.g), c_straight.b) + min(min(c_straight.r, c_straight.g), c_straight.b)) * 0.5;
-		float n = fract(l + scroll);
-		// Keep saturation by scaling the color difference to the room left at the new lightness
-		c_straight = n + (c_straight - l) * min(n, 1.0 - n) / max(min(l, 1.0 - l), 1e-5);
-	}
-	c_straight += add;
+	// Grayscale / Add / Mult
+	c_straight = mix(c_straight, vec3((c_straight.r + c_straight.g + c_straight.b) / 3.0), gray) + add;
 	c_straight *= mult;
 	c_straight = clamp(c_straight, 0.0, 1.0);
 
-	// Premultiply the final color for blending
+	// Re-premultiply alpha
 	FragColor.rgb = c_straight * alpha;
 }

@@ -7,11 +7,9 @@ import (
 	"image/draw"
 	"image/png"
 	"io"
-	"maps"
 	"math"
 	"os"
 	"regexp"
-	"slices"
 	"strings"
 	"unsafe"
 )
@@ -35,19 +33,15 @@ type PalFXDef struct {
 	sinmul      [3]int32
 	sincolor    int32
 	sinhue      int32
-	sinscroll   int32
-	waveform    int32
-	cycletime   [5]int32
+	cycletime   [4]int32
 	invertall   bool
 	invertblend int32
 	hue         float32
-	scroll      float32
 	interpolate bool
 	iadd        [6]int32
 	imul        [6]int32
 	icolor      [2]float32
 	ihue        [2]float32
-	iscroll     [2]float32
 	itime       int32
 }
 
@@ -62,21 +56,23 @@ func newPalFXDef() *PalFXDef {
 
 type PalFX struct {
 	PalFXDef
-	allowNeg       bool // Can use negative color math
-	sintime        [5]int32
-	enable         bool
-	ignoreAllPalFX bool // TODO: Probably expose this as a parameter
-	eAllowNeg      bool
-	eInvertall     bool
-	eInvertblend   int32
-	eAdd           [3]int32
-	eMul           [3]int32
-	eColor         float32
-	eHue           float32
-	eScroll        float32
-	eInterpolate   bool
-	eiTime         int32
-	remap          []int // TODO: This isn't color math so it probably should be in a different struct
+	remap        []int
+	allowNeg     bool // Can use negative color math
+	sintime      [4]int32
+	enable       bool
+	eAllowNeg    bool
+	eInvertall   bool
+	eInvertblend int32
+	eAdd         [3]int32
+	eMul         [3]int32
+	eColor       float32
+	eHue         float32
+	eInterpolate bool
+	eiAdd        [3]int32
+	eiMul        [3]int32
+	eiColor      float32
+	eiHue        float32
+	eiTime       int32
 }
 
 func newPalFX() *PalFX {
@@ -95,26 +91,30 @@ func (pf *PalFX) clear() {
 	pf.clearWithNeg(false)
 }
 
-// The identity transform. Leaves colors untouched
-func identityPalFX() PalFX {
-	p := PalFX{PalFXDef: *newPalFXDef()}
-	p.enable = true
-	p.eMul = p.mul
-	p.eColor = p.color
-	return p
-}
-
-// Returns the effect as a plain value, ready to compose
-func (pf *PalFX) sample() PalFX {
-	// An effect that isn't running samples as the identity, so its stale effective values can never escape
+func (pf *PalFX) getSynFx(blendMode TransType, alpha [2]int32) *PalFX {
 	if pf == nil || !pf.enable {
-		return identityPalFX()
+		if blendMode == TT_sub && sys.allPalFX.enable {
+			if pf == nil {
+				pf = newPalFX()
+			}
+			pf.clear()
+			pf.enable = true
+			pf.eMul = pf.mul
+			pf.eAdd = pf.add
+			pf.eColor = pf.color
+			pf.eHue = pf.hue
+		} else {
+			return sys.allPalFX
+		}
 	}
-	return *pf
+	if !sys.allPalFX.enable {
+		return pf
+	}
+	synth := *pf
+	synth.synthesize(sys.allPalFX, blendMode, alpha)
+	return &synth
 }
 
-// Dead code. Both call sites are commented out
-/*
 func (pf *PalFX) getFxPal(blendMode TransType, pal []uint32, neg bool) []uint32 {
 	p := pf.getSynFx(blendMode, [2]int32{0, 0})
 	if !p.enable {
@@ -166,161 +166,91 @@ func (pf *PalFX) getFxPal(blendMode TransType, pal []uint32, neg bool) []uint32 
 	}
 	return sys.workpal
 }
-*/
 
-// Evaluates the effect, and AllPalFX on top of it, into the transform the renderer consumes
-func (pf *PalFX) getFinalPalFx(blendMode TransType, alpha [2]int32) ShaderPalFX {
-	own := pf.sample()
+func (pf *PalFX) getFinalPalFx(blendMode TransType, alpha [2]int32) (state ShaderPalFX) {
+	p := pf.getSynFx(blendMode, alpha)
 
-	if pf != nil && pf.ignoreAllPalFX {
-		return own.toShader(blendMode)
+	if !p.enable {
+		state.neg = false
+		state.gray = 0
+		state.add = [3]float32{0, 0, 0}
+		state.mult = [3]float32{1, 1, 1}
+		state.hue = 0
+		state.invblend = 0
+		return
 	}
 
-	// With no effect of our own, AllPalFX applies directly
-	// TODO: Sub composes instead, which differs in invblend. Looks accidental
-	if (pf == nil || !pf.enable) && blendMode != TT_sub {
-		all := sys.allPalFX.sample()
-		return all.toShader(blendMode)
-	}
-
-	// Only needed because stacked() isn't a no-op under Sub. See its TODO
-	if !sys.allPalFX.enable {
-		return own.toShader(blendMode)
-	}
-
-	all := sys.allPalFX.sample()
-	combined := own.stacked(all, blendMode, alpha)
-	return combined.toShader(blendMode)
-}
-
-// Converts the effective values into shader uniforms
-func (pf PalFX) toShader(blendMode TransType) (state ShaderPalFX) {
-	state.neg = pf.eInvertall
-	state.gray = 1 - pf.eColor
-	state.invblend = pf.eInvertblend
-	state.hue = pf.eHue
-	state.scroll = pf.eScroll
+	state.neg = p.eInvertall
+	state.gray = 1 - p.eColor
+	state.invblend = p.eInvertblend
+	state.hue = p.eHue
 
 	// Determine if we use negative color math based on blendMode
-	useNeg := blendMode == TT_sub && pf.eAllowNeg
+	useNeg := blendMode == TT_sub && p.eAllowNeg
 
-	for i, v := range pf.eAdd {
+	for i, v := range p.eAdd {
 		state.add[i] = float32(v) / 255
 		if useNeg {
-			state.mult[i] = float32(pf.eMul[(i+1)%3]+pf.eMul[(i+2)%3]) / 512
+			state.mult[i] = float32(p.eMul[(i+1)%3]+p.eMul[(i+2)%3]) / 512
 		} else {
-			state.mult[i] = float32(pf.eMul[i]) / 256
+			state.mult[i] = float32(p.eMul[i]) / 256
 		}
 	}
 	return
 }
 
-// Wave shapes of the sin parameters, set by the waveform keyword
-const (
-	palFXWave_sine int32 = iota
-	palFXWave_saw
-	palFXWave_triangle
-	palFXWave_square
-)
-
-// Converts a waveform keyword. Unknown keywords return sine and false
-func palFXWaveform(s string) (int32, bool) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "sine":
-		return palFXWave_sine, true
-	case "saw":
-		return palFXWave_saw, true
-	case "triangle":
-		return palFXWave_triangle, true
-	case "square":
-		return palFXWave_square, true
-	}
-	return palFXWave_sine, false
-}
-
-// Returns the wave value for a frame of the cycle, from -1 to 1
-// Like sine, every shape is positive in the first half of the cycle and negative in the second
-func palFXWave(waveform, time, cycle int32) float64 {
-	t := float64(time) / float64(cycle)
-	switch waveform {
-	case palFXWave_saw:
-		// Rises to 1 at mid cycle, then drops to -1 and rises back to 0
-		f := t + 0.5
-		if f >= 1 {
-			f -= 1
-		}
-		return 2*f - 1
-	case palFXWave_triangle:
-		// Rises to 1 at a quarter cycle, falls to -1 at three quarters, then rises back to 0
-		switch {
-		case t < 0.25:
-			return 4 * t
-		case t < 0.75:
-			return 2 - 4*t
-		default:
-			return 4*t - 4
-		}
-	case palFXWave_square:
-		if t < 0.5 {
-			return 1
-		}
-		return -1
-	default:
-		st := 2 * math.Pi * float64(time)
-		if cycle == 2 {
-			st += math.Pi / 2
-		}
-		return math.Sin(st / float64(cycle))
-	}
-}
-
 func (pf *PalFX) sinAdd(color *[3]int32) {
 	if pf.cycletime[0] > 1 {
-		wave := palFXWave(pf.waveform, pf.sintime[0], pf.cycletime[0])
+		st := 2 * math.Pi * float64(pf.sintime[0])
+		if pf.cycletime[0] == 2 {
+			st += math.Pi / 2
+		}
+		sin := math.Sin(st / float64(pf.cycletime[0]))
 		for i := range *color {
-			(*color)[i] += int32(wave * float64(pf.sinadd[i]))
+			(*color)[i] += int32(sin * float64(pf.sinadd[i]))
 		}
 	}
 }
 
 func (pf *PalFX) sinMul(color *[3]int32) {
 	if pf.cycletime[1] > 1 {
-		wave := palFXWave(pf.waveform, pf.sintime[1], pf.cycletime[1])
+		st := 2 * math.Pi * float64(pf.sintime[1])
+		if pf.cycletime[1] == 2 {
+			st += math.Pi / 2
+		}
+		sin := math.Sin(st / float64(pf.cycletime[1]))
 		for i := range *color {
-			(*color)[i] += int32(wave * float64(pf.sinmul[i]))
+			(*color)[i] += int32(sin * float64(pf.sinmul[i]))
 		}
 	}
 }
 
 func (pf *PalFX) sinColor(color *float32) {
 	if pf.cycletime[2] > 1 {
-		wave := palFXWave(pf.waveform, pf.sintime[2], pf.cycletime[2])
+		st := 2 * math.Pi * float64(pf.sintime[2])
+		if pf.cycletime[2] == 2 {
+			st += math.Pi / 2.0
+		}
+		sin := math.Sin(st / float64(pf.cycletime[2]))
 
-		(*color) += float32(wave * (float64(pf.sincolor) / 256.0))
+		(*color) += float32(sin * (float64(pf.sincolor) / 256.0))
 
 	}
 }
 
 func (pf *PalFX) sinHueshift(color *float32) {
 	if pf.cycletime[3] > 1 {
-		wave := palFXWave(pf.waveform, pf.sintime[3], pf.cycletime[3])
+		st := 2 * math.Pi * float64(pf.sintime[3])
+		if pf.cycletime[3] == 2 {
+			st += math.Pi / 2.0
+		}
+		sin := math.Sin(st / float64(pf.cycletime[3]))
 
-		(*color) += float32(wave * (float64(pf.sinhue) / 512.0))
+		(*color) += float32(sin * (float64(pf.sinhue) / 512.0))
 
 	}
 }
 
-func (pf *PalFX) sinScroll(value *float32) {
-	if pf.cycletime[4] > 1 {
-		wave := palFXWave(pf.waveform, pf.sintime[4], pf.cycletime[4])
-
-		(*value) += float32(wave * (float64(pf.sinscroll) / 256.0))
-	}
-}
-
-// Dead code. Never called, and duplicated the interpolate branch of refresh()
-// Note the ei* scratch fields it used no longer exist, so this won't compile as-is
-/*
 func (pf *PalFX) interpolationUpdate() {
 	if pf.eiTime < pf.itime {
 		pf.eiTime++
@@ -337,93 +267,44 @@ func (pf *PalFX) interpolationUpdate() {
 	pf.eiHue = Lerp(pf.ihue[1], pf.ihue[0], t)
 	pf.eHue = pf.eiHue + pf.hue
 }
-*/
 
-// Updates the effective values. Does not step timers
-// Explods need this separation because they appear at tickFrame() but their PalFX only updates at tickNextFrame()
-func (pf *PalFX) refresh() {
+func (pf *PalFX) step() {
 	pf.enable = pf.time != 0
-	if !pf.enable {
-		return
-	}
-
-	pf.eInterpolate = pf.interpolate
-
-	if pf.eInterpolate {
-		// Calculate interpolated values
-		pf.eMul, pf.eAdd, pf.eColor, pf.eHue, pf.eScroll = pf.interpolatedValues()
-	} else {
-		// Static values
-		pf.eMul = pf.mul
-		pf.eAdd = pf.add
-		pf.eColor = pf.color
-		pf.eHue = pf.hue
-		pf.eScroll = pf.scroll
-	}
-
-	pf.eAllowNeg = pf.allowNeg
-	pf.eInvertall = pf.invertall
-	if pf.invertblend <= -2 && pf.eInvertall {
-		pf.eInvertblend = 3
-	} else {
-		pf.eInvertblend = pf.invertblend
-	}
-
-	// Sin effects
-	pf.sinAdd(&pf.eAdd)
-	pf.sinMul(&pf.eMul)
-	pf.sinColor(&pf.eColor)
-	pf.sinHueshift(&pf.eHue)
-	pf.sinScroll(&pf.eScroll)
-}
-
-// Interpolated values at the current time, before sin effects. Explods also use it to bake their interpolation
-func (pf *PalFX) interpolatedValues() (mul, add [3]int32, color, hue, scroll float32) {
-	t := float32(0)
-	if pf.itime > 0 {
-		t = float32(pf.eiTime) / float32(pf.itime)
-	}
-	for i := 0; i < 3; i++ {
-		iMul := int32(Lerp(float32(pf.imul[i+3]), float32(pf.imul[i]), t))
-		mul[i] = int32(float32(iMul) * float32(pf.mul[i]) / 256)
-		add[i] = int32(Lerp(float32(pf.iadd[i+3]), float32(pf.iadd[i]), t)) + pf.add[i]
-	}
-	color = Lerp(pf.icolor[1], pf.icolor[0], t) * pf.color
-	hue = Lerp(pf.ihue[1], pf.ihue[0], t) + pf.hue
-	scroll = Lerp(pf.iscroll[1], pf.iscroll[0], t) + pf.scroll
-	return
-}
-
-// Only responsible for stepping the timers
-func (pf *PalFX) tickTimers() {
-	// The caller decides if tickFrame is correct or not
-	//if !pf.enable || !sys.tickFrame() {
-	if !pf.enable {
-		return
-	}
-	for i := 0; i < len(pf.cycletime); i++ {
-		if pf.cycletime[i] > 0 {
-			pf.sintime[i] = (pf.sintime[i] + 1) % pf.cycletime[i]
+	if pf.enable {
+		pf.eInterpolate = pf.interpolate
+		if pf.eInterpolate {
+			pf.interpolationUpdate()
+		} else {
+			pf.eMul = pf.mul
+			pf.eAdd = pf.add
+			pf.eColor = pf.color
+			pf.eHue = pf.hue
+		}
+		pf.eInvertall = pf.invertall
+		if pf.invertblend <= -2 && pf.eInvertall {
+			pf.eInvertblend = 3
+		} else {
+			pf.eInvertblend = pf.invertblend
+		}
+		pf.eAllowNeg = pf.allowNeg
+		pf.sinAdd(&pf.eAdd)
+		pf.sinMul(&pf.eMul)
+		pf.sinColor(&pf.eColor)
+		pf.sinHueshift(&pf.eHue)
+		if sys.tickFrame() {
+			for i := 0; i < 4; i++ {
+				if pf.cycletime[i] > 0 {
+					pf.sintime[i] = (pf.sintime[i] + 1) % pf.cycletime[i]
+				}
+			}
+			if pf.time > 0 {
+				pf.time--
+			}
 		}
 	}
-	if pf.eInterpolate && pf.eiTime < pf.itime {
-		pf.eiTime++
-	}
-	if pf.time > 0 {
-		pf.time--
-	}
 }
 
-// The main PalFX update call
-func (pf *PalFX) step() {
-	pf.refresh()
-	pf.tickTimers()
-}
-
-// Composes two effects. The receiver is applied first
-// TODO: Stacking the identity should be a no-op, but isn't under Sub, which forces callers to guard
-func (base PalFX) stacked(extra PalFX, blendMode TransType, alpha [2]int32) PalFX {
-	pf, pfx := base, extra
+func (pf *PalFX) synthesize(pfx *PalFX, blendMode TransType, alpha [2]int32) {
 	if blendMode == TT_sub {
 		for i, a := range pfx.eAdd {
 			pf.eAdd[i] = Clamp(pf.eAdd[i]-Abs(a), 0, 255)
@@ -439,7 +320,6 @@ func (base PalFX) stacked(extra PalFX, blendMode TransType, alpha [2]int32) PalF
 	}
 
 	pf.eHue += pfx.eHue
-	pf.eScroll += pfx.eScroll
 	pf.eColor *= pfx.eColor
 	pf.eInvertall = pf.eInvertall != pfx.eInvertall
 
@@ -481,49 +361,21 @@ func (base PalFX) stacked(extra PalFX, blendMode TransType, alpha [2]int32) PalF
 		}
 	}
 
-	return pf
 }
 
-// Returns a copy of the PalFX with another one stacked on top
-// Used so a BG's own PalFX and a global BGPalFX can stack
-func (pf *PalFX) withStacked(extra *PalFX, blendMode TransType, alpha [2]int32) *PalFX {
-	// No extra. Do nothing
-	// Only needed because stacked() isn't a no-op under Sub. See its TODO
-	if extra == nil || !extra.enable {
-		return pf
+func (pf *PalFX) setColor(r, g, b int32) {
+	rNormalized := Clamp(r, 0, 255)
+	gNormalized := Clamp(g, 0, 255)
+	bNormalized := Clamp(b, 0, 255)
+
+	pf.enable = true
+	pf.eColor = 1
+	pf.eHue = 0
+	pf.eMul = [...]int32{
+		256 * rNormalized >> 8,
+		256 * gNormalized >> 8,
+		256 * bNormalized >> 8,
 	}
-	if pf == nil || !pf.enable {
-		out := *extra
-		return &out
-	}
-
-	base := pf.sample()
-	top := extra.sample()
-	out := base.stacked(top, blendMode, alpha)
-
-	return &out
-}
-
-// Returns a copy of the PalFX with a base color stacked on top
-// To do this perfectly correctly we'd need more shader uniforms
-// However, this should still be better than making font color parameter overwrite PalFX like before
-func (pf *PalFX) withStackedColor(r, g, b float32) *PalFX {
-	if r == 1.0 && g == 1.0 && b == 1.0 {
-		return pf
-	}
-
-	// Check current state
-	out := pf.sample()
-	// Palette remapping applies even when the original color effect is disabled
-	if pf != nil {
-		out.remap = pf.remap
-	}
-	// Stack RGB on top of eMul
-	out.eMul[0] = int32(float32(out.eMul[0]) * r)
-	out.eMul[1] = int32(float32(out.eMul[1]) * g)
-	out.eMul[2] = int32(float32(out.eMul[2]) * b)
-
-	return &out
 }
 
 type Palette struct {
@@ -541,12 +393,11 @@ func newPaldata() (p *Palette) {
 }
 
 type PaletteList struct {
-	palettes      [][]uint32        // The actual (unordered) palettes
-	paletteMap    []int             // Logical index to actual index mapping. For remapping
-	PalTable      map[[2]uint16]int // Group/index key to original index value
-	numcols       map[[2]uint16]int
-	PalTex        []Texture
-	duplicatePals map[int][]int
+	palettes   [][]uint32        // The actual (unordered) palettes
+	paletteMap []int             // Logical index to actual index mapping. For remapping
+	PalTable   map[[2]uint16]int // Group/index key to original index value
+	numcols    map[[2]uint16]int
+	PalTex     []Texture
 }
 
 func (pl *PaletteList) init() {
@@ -555,55 +406,6 @@ func (pl *PaletteList) init() {
 	pl.PalTable = make(map[[2]uint16]int)
 	pl.numcols = make(map[[2]uint16]int)
 	pl.PalTex = nil
-	pl.duplicatePals = make(map[int][]int)
-}
-
-// Shares palette data but gives the copy its own remapping
-func (pl *PaletteList) copyMap() PaletteList {
-	result := *pl
-	result.paletteMap = slices.Clone(pl.paletteMap)
-	return result
-}
-
-type paletteCopyKey struct {
-	first *uint32
-	count int
-}
-
-// Preserves linked palettes in the copy without retaining source buffers
-type paletteCopier map[paletteCopyKey][]uint32
-
-func (plc paletteCopier) copy(colors []uint32) []uint32 {
-	if len(colors) == 0 {
-		return slices.Clone(colors)
-	}
-	key := paletteCopyKey{&colors[0], len(colors)}
-	if colors, ok := plc[key]; ok {
-		return colors
-	}
-	result := slices.Clone(colors)
-	plc[key] = result
-	return result
-}
-
-// Keeps physical indices and links, with private colors and caches
-func (pl *PaletteList) copyPalettes(plc paletteCopier) PaletteList {
-	result := pl.copyMap()
-	if pl.palettes != nil {
-		result.palettes = make([][]uint32, len(pl.palettes))
-		for i, colors := range pl.palettes {
-			result.palettes[i] = plc.copy(colors)
-		}
-	}
-	result.PalTable = maps.Clone(pl.PalTable)
-	result.numcols = maps.Clone(pl.numcols)
-	result.duplicatePals = maps.Clone(pl.duplicatePals)
-	for i, duplicates := range result.duplicatePals {
-		result.duplicatePals[i] = slices.Clone(duplicates)
-	}
-	// The renderer creates private palette textures lazily. Image textures remain shared
-	result.PalTex = make([]Texture, max(len(pl.PalTex), len(pl.palettes)))
-	return result
 }
 
 func (pl *PaletteList) SetSource(i int, p []uint32) {
@@ -653,16 +455,10 @@ func (pl *PaletteList) ResetRemap() {
 	}
 }
 
-// Copies a palette mapping, returning a non-nil empty slice for a nil source
-func clonePalMap(palMap []int) []int {
-	if palMap == nil {
-		return []int{}
-	}
-	return slices.Clone(palMap)
-}
-
 func (pl *PaletteList) GetPalMap() []int {
-	return clonePalMap(pl.paletteMap)
+	pm := make([]int, len(pl.paletteMap))
+	copy(pm, pl.paletteMap)
+	return pm
 }
 
 func (pl *PaletteList) SwapPalMap(palMap *[]int) bool {
@@ -707,14 +503,14 @@ func Pal32ToBytes(pal []uint32) []byte {
 }
 
 func NewTextureFromPalette(pal []uint32) Texture {
-	tx := NewPaletteTexture()
+	tx := gfx.newPaletteTexture()
 
 	// Safely handle invalid palettes
 	if len(pal) == 0 {
 		LogMessage("Invalid palette texture. Defaulting to none")
 		tx.SetData(nil)
 	} else {
-		tx.SetSubData(Pal32ToBytes(pal))
+		tx.SetData(Pal32ToBytes(pal))
 	}
 
 	return tx
@@ -769,19 +565,17 @@ func readActPalette(filename string) ([]uint32, error) {
 }
 
 type Sprite struct {
-	Pal          []uint32
-	Tex          Texture
-	Group        uint16 // Group index: valid range 0–65535
-	Number       uint16 // Sprite index: valid range 0–65535
-	Size         [2]uint16
-	Offset       [2]int16
-	palidx       int
-	rle          int
-	coldepth     byte
-	paltemp      []uint32
-	PalTex       Texture
-	sffv1BasePal bool // SFFv1 sprite palette duplicates the base palette
-	textureAtlas *SpriteTextureAtlas
+	Pal      []uint32
+	Tex      Texture
+	Group    uint16 // Group index: valid range 0–65535
+	Number   uint16 // Sprite index: valid range 0–65535
+	Size     [2]uint16
+	Offset   [2]int16
+	palidx   int
+	rle      int
+	coldepth byte
+	paltemp  []uint32
+	PalTex   Texture
 }
 
 func (s *Sprite) isBlank() bool {
@@ -951,11 +745,6 @@ func (s *Sprite) GetPal(pl *PaletteList) []uint32 {
 
 // Returns the sprite's original palette texture from the global list
 func (s *Sprite) GetPalTex(pl *PaletteList) Texture {
-	// Sprites with unique palettes must use textures cached from those palettes
-	// Selectable ACT slots may reuse the same numeric palette index
-	if len(s.Pal) > 0 {
-		return nil
-	}
 	// If true color or no palettes exist, return nothing
 	if s.coldepth > 8 || len(pl.paletteMap) == 0 {
 		return nil
@@ -988,103 +777,40 @@ func (s *Sprite) SetPxl(px []byte) {
 		return
 	}
 	sys.mainThreadTask <- func() {
-
-		if s.textureAtlas != nil && int32(s.Size[0]) < s.textureAtlas.textureSize/2 && int32(s.Size[1]) < s.textureAtlas.textureSize/2 {
-			// Pack into texture atlas
-			textureIndex := -1
-			var uv [4]float32
-			for ok := false; !ok; {
-				textureIndex += 1
-				if textureIndex >= len(s.textureAtlas.textures8) {
-					s.textureAtlas.textures8 = append(s.textureAtlas.textures8, CreateTextureAtlas(s.textureAtlas.textureSize, s.textureAtlas.textureSize, 8, false))
-				}
-				uv, ok = s.textureAtlas.textures8[textureIndex].AddImage(int32(s.Size[0]), int32(s.Size[1]), int32(s.Size[0]), px)
-			}
-			s.Tex = gfx.newSubTexture(s.textureAtlas.textures8[textureIndex].texture, int32(s.Size[0]), int32(s.Size[1]), uv)
-		} else {
-			tex, err := gfx.newTexture(int32(s.Size[0]), int32(s.Size[1]), 8, false)
-			s.Tex = tex
-			if err != nil {
-				LogMessage("[VRAM] SetPxl newTexture failed: %v", err)
-				return
-			}
-			s.Tex.SetData(px)
-		}
+		s.Tex = gfx.newTexture(int32(s.Size[0]), int32(s.Size[1]), 8, false)
+		s.Tex.SetData(px)
 	}
 }
 
 func (s *Sprite) SetRaw(data []byte, sprWidth int32, sprHeight int32, sprDepth int32) {
-	if sprDepth == 32 {
-		// Convert straight RGBA to premultiplied, which the renderer expects
-		// This also lets bilinear filtering blend sprite edges correctly
-		// Fully transparent pixels are zeroed so their RGB can't bleed into visible pixels
-		for i := 0; i+3 < len(data); i += 4 {
-			a := data[i+3]
-			if a == 255 {
-				continue
-			}
-			if a == 0 {
-				data[i], data[i+1], data[i+2] = 0, 0, 0
-				continue
-			}
-			// Matches Go's color.NRGBA to color.RGBA conversion
-			data[i] = uint8((uint32(data[i]) * 0x101 * uint32(a) / 0xff) >> 8)
-			data[i+1] = uint8((uint32(data[i+1]) * 0x101 * uint32(a) / 0xff) >> 8)
-			data[i+2] = uint8((uint32(data[i+2]) * 0x101 * uint32(a) / 0xff) >> 8)
-		}
-	}
 	sys.mainThreadTask <- func() {
-		if s.textureAtlas != nil && int32(sprWidth) < s.textureAtlas.textureSize/2 && int32(sprHeight) < s.textureAtlas.textureSize/2 {
-			// Pack into texture atlas
-			var data32 []byte
-			if sprDepth == 24 {
-				data32 = make([]byte, 0, sprWidth*sprHeight*4)
-				for i, val := range data {
-					data32 = append(data32, val)
-					if (i+1)%3 == 0 {
-						data32 = append(data32, 255)
-					}
-				}
-			} else {
-				data32 = data
-			}
-			textureIndex := -1
-			var uv [4]float32
-			for ok := false; !ok; {
-				textureIndex += 1
-				if textureIndex >= len(s.textureAtlas.textures32) {
-					s.textureAtlas.textures32 = append(s.textureAtlas.textures32, CreateTextureAtlas(s.textureAtlas.textureSize, s.textureAtlas.textureSize, 32, sys.cfg.Video.RGBSpriteBilinearFilter))
-				}
-				uv, ok = s.textureAtlas.textures32[textureIndex].AddImage(sprWidth, sprHeight, 4*sprWidth, data32)
-			}
-			s.Tex = gfx.newSubTexture(s.textureAtlas.textures32[textureIndex].texture, sprWidth, sprHeight, uv)
-		} else {
-			tex, err := gfx.newTexture(sprWidth, sprHeight, sprDepth, sys.cfg.Video.RGBSpriteBilinearFilter)
-			if err != nil {
-				LogMessage("[VRAM] SetRaw newTexture failed: %v", err)
-				return
-			}
-			s.Tex = tex
-			s.Tex.SetData(data)
-		}
+		s.Tex = gfx.newTexture(sprWidth, sprHeight, sprDepth, sys.cfg.Video.RGBSpriteBilinearFilter)
+		s.Tex.SetData(data)
 	}
-
 }
 
 func (s *Sprite) readHeader(r io.Reader, ofs, size *uint32, link *uint16) error {
-	// One 18-byte read instead of six small ones (same bytes, same final position)
-	var b [18]byte
-	if _, err := io.ReadFull(r, b[:]); err != nil {
+	read := func(x interface{}) error {
+		return binary.Read(r, binary.LittleEndian, x)
+	}
+	if err := read(ofs); err != nil {
 		return err
 	}
-	le := binary.LittleEndian
-	*ofs = le.Uint32(b[0:])
-	*size = le.Uint32(b[4:])
-	s.Offset[0] = int16(le.Uint16(b[8:]))
-	s.Offset[1] = int16(le.Uint16(b[10:]))
-	s.Group = le.Uint16(b[12:])
-	s.Number = le.Uint16(b[14:])
-	*link = le.Uint16(b[16:])
+	if err := read(size); err != nil {
+		return err
+	}
+	if err := read(s.Offset[:]); err != nil {
+		return err
+	}
+	if err := read(&s.Group); err != nil {
+		return err
+	}
+	if err := read(&s.Number); err != nil {
+		return err
+	}
+	if err := read(link); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -1165,8 +891,7 @@ func (s *Sprite) RlePcxDecode(rle []byte) (p []byte) {
 }
 
 func (s *Sprite) read(f io.ReadSeeker, sh *SffHeader, offset int64, datasize uint32,
-	nextSubheader uint32, prev *Sprite, pl *PaletteList, isCharFirstSprite bool) error {
-
+	nextSubheader uint32, prev *Sprite, pl *PaletteList) error {
 	read := func(x interface{}) error {
 		return binary.Read(f, binary.LittleEndian, x)
 	}
@@ -1178,90 +903,59 @@ func (s *Sprite) read(f io.ReadSeeker, sh *SffHeader, offset int64, datasize uin
 	if err := s.readPcxHeader(f, offset); err != nil {
 		return err
 	}
-	pcxDataStart := offset + 128
+	pcxHeaderStart := offset
+	pcxDataStart := pcxHeaderStart + 128
 
-	var px []byte
-	var paletteOffset int64
-
-	if isCharFirstSprite {
-		// Preserve legacy SFFv1 handling for the character's 0,0 sprite
-		if int64(nextSubheader) > offset {
-			datasize = nextSubheader - uint32(offset)
-		}
-
-		rleSize := int64(datasize) - 128
-		if rleSize < 0 {
-			rleSize = 0
-		}
-
-		px = make([]byte, rleSize)
-		f.Seek(pcxDataStart, io.SeekStart)
-
-		if err := read(px); err != nil {
-			return err
-		}
-
-		paletteOffset = offset + int64(datasize) - 768
+	var blockEnd int64
+	if int64(nextSubheader) > offset {
+		blockEnd = int64(nextSubheader)
 	} else {
-		// Use the padding-safe handling for regular SFFv1 sprites
-		var blockEnd int64
-		if int64(nextSubheader) > offset {
-			blockEnd = int64(nextSubheader)
-		} else {
-			blockEnd = offset + int64(datasize)
-		}
-
-		if paletteSame {
-			paletteOffset = blockEnd
-		} else {
-			var b [1]byte
-			paletteOffset = -1
-
-			for pos := blockEnd - 769; pos >= pcxDataStart; pos-- {
-				f.Seek(pos, io.SeekStart)
-
-				if _, err := f.Read(b[:]); err != nil {
-					return err
-				}
-
-				if b[0] == 0x0C {
-					paletteOffset = pos
-					break
-				}
-			}
-
-			if paletteOffset < 0 {
-				paletteOffset = blockEnd - 769
-			}
-		}
-
-		rleSize := paletteOffset - pcxDataStart
-		if rleSize < 0 {
-			rleSize = 0
-		}
-
-		px = make([]byte, rleSize)
-		f.Seek(pcxDataStart, io.SeekStart)
-
-		if err := read(px); err != nil {
-			return err
-		}
+		blockEnd = offset + int64(datasize)
 	}
 
+	paletteOffset := int64(-1)
+	if !paletteSame {
+		// If new palette, search for PCX 0x0C marker to skip padding
+		var b [1]byte
+		scanStart := blockEnd - 769
+		scanLimit := pcxDataStart
+
+		for pos := scanStart; pos >= scanLimit; pos-- {
+			f.Seek(pos, 0)
+			f.Read(b[:])
+			if b[0] == 0x0C {
+				paletteOffset = pos
+				break
+			}
+		}
+		if paletteOffset == -1 {
+			paletteOffset = blockEnd - 769
+		}
+	} else {
+		paletteOffset = blockEnd
+	}
+	// RLE size is distance between PCX data start and palette marker. This removes padding
+	rleSize := paletteOffset - pcxDataStart
+	if rleSize < 0 {
+		rleSize = 0
+	}
+
+	px := make([]byte, rleSize)
+	f.Seek(pcxDataStart, 0)
+	if err := read(px); err != nil {
+		return err
+	}
 	if paletteSame {
-		s.palidx = prev.palidx
+		if prev != nil {
+			s.palidx = prev.palidx
+		}
 		if s.palidx < 0 {
 			s.palidx, _ = pl.NewPal()
 		}
 	} else {
 		var pal []uint32
 		s.palidx, pal = pl.NewPal()
-		f.Seek(paletteOffset, io.SeekStart)
-		// The regular path finds the 0x0C marker, while the legacy
-		// character path points directly at the palette
-		if !isCharFirstSprite {
-			f.Seek(1, io.SeekCurrent)
-		}
+		f.Seek(paletteOffset+1, 0) // Skip marker
 		var rgb [3]byte
 		for i := range pal {
 			if err := read(rgb[:]); err != nil {
@@ -1280,25 +974,46 @@ func (s *Sprite) read(f io.ReadSeeker, sh *SffHeader, offset int64, datasize uin
 
 func (s *Sprite) readHeaderV2(r io.Reader, ofs *uint32, size *uint32,
 	lofs uint32, tofs uint32, link *uint16) error {
-	// One 28-byte read instead of eleven small ones (same bytes, same final position)
-	var b [28]byte
-	if _, err := io.ReadFull(r, b[:]); err != nil {
+	read := func(x interface{}) error {
+		return binary.Read(r, binary.LittleEndian, x)
+	}
+	if err := read(&s.Group); err != nil {
 		return err
 	}
-	le := binary.LittleEndian
-	s.Group = le.Uint16(b[0:])
-	s.Number = le.Uint16(b[2:])
-	s.Size[0] = le.Uint16(b[4:])
-	s.Size[1] = le.Uint16(b[6:])
-	s.Offset[0] = int16(le.Uint16(b[8:]))
-	s.Offset[1] = int16(le.Uint16(b[10:]))
-	*link = le.Uint16(b[12:])
-	s.rle = -int(b[14])
-	s.coldepth = b[15]
-	*ofs = le.Uint32(b[16:])
-	*size = le.Uint32(b[20:])
-	s.palidx = int(le.Uint16(b[24:]))
-	tmp := le.Uint16(b[26:])
+	if err := read(&s.Number); err != nil {
+		return err
+	}
+	if err := read(s.Size[:]); err != nil {
+		return err
+	}
+	if err := read(s.Offset[:]); err != nil {
+		return err
+	}
+	if err := read(link); err != nil {
+		return err
+	}
+	var format byte
+	if err := read(&format); err != nil {
+		return err
+	}
+	s.rle = -int(format)
+	if err := read(&s.coldepth); err != nil {
+		return err
+	}
+	if err := read(ofs); err != nil {
+		return err
+	}
+	if err := read(size); err != nil {
+		return err
+	}
+	var tmp uint16
+	if err := read(&tmp); err != nil {
+		return err
+	}
+	s.palidx = int(tmp)
+	if err := read(&tmp); err != nil {
+		return err
+	}
 	if tmp&1 == 0 {
 		*ofs += lofs
 	} else {
@@ -1482,6 +1197,7 @@ func (s *Sprite) readV2(f io.ReadSeeker, offset int64, datasize uint32) error {
 		f.Seek(offset+4, 0)
 		format := -s.rle
 
+		var rgba *image.RGBA
 		var rect image.Rectangle
 
 		if 2 <= format && format <= 4 {
@@ -1512,18 +1228,23 @@ func (s *Sprite) readV2(f io.ReadSeeker, offset int64, datasize uint32) error {
 				px = pi.Pix
 			}
 		case 11, 12:
+			var ok bool = false
 			isRaw = true
 
-			// Decode PNG image to straight RGBA, which SetRaw() premultiplies for the renderer
+			// Decode PNG image to RGBA
 			img, err := png.Decode(f)
 			if err != nil {
 				return err
 			}
 
 			rect = img.Bounds()
-			nrgba := image.NewNRGBA(rect)
-			draw.Draw(nrgba, rect, img, rect.Min, draw.Src)
-			s.SetRaw(nrgba.Pix, int32(rect.Max.X-rect.Min.X), int32(rect.Max.Y-rect.Min.Y), 32)
+			rgba, ok = img.(*image.RGBA)
+
+			if !ok {
+				rgba = image.NewRGBA(rect)
+				draw.Draw(rgba, rect, img, rect.Min, draw.Src)
+			}
+			s.SetRaw(rgba.Pix, int32(rect.Max.X-rect.Min.X), int32(rect.Max.Y-rect.Min.Y), 32)
 		default:
 			return Error("Unknown format")
 		}
@@ -1539,13 +1260,24 @@ func (s *Sprite) readV2(f io.ReadSeeker, offset int64, datasize uint32) error {
 // Next time the sprite is drawn, it will only need a new texture if the reference changed
 // This should always be called when updating a PalTex
 func (s *Sprite) CachePalTex(pal []uint32) Texture {
+	match := true
+	if s.PalTex == nil || len(pal) != len(s.paltemp) {
+		match = false
+	} else {
+		for i := range pal {
+			if pal[i] != s.paltemp[i] {
+				match = false
+				break
+			}
+		}
+	}
 	// If cached texture doesn't match, update or replace it
-	if s.PalTex == nil || !slices.Equal(pal, s.paltemp) {
+	if !match {
 		// Previously we were always generating a new texture in this branch
 		if s.PalTex == nil {
 			s.PalTex = NewTextureFromPalette(pal)
 		} else {
-			s.PalTex.SetSubData(Pal32ToBytes(pal))
+			s.PalTex.SetData(Pal32ToBytes(pal))
 		}
 		// Update cache reference for the next comparison
 		s.paltemp = append([]uint32{}, pal...)
@@ -1554,10 +1286,6 @@ func (s *Sprite) CachePalTex(pal []uint32) Texture {
 }
 
 func (s *Sprite) Draw(x, y, xscale, yscale float32, rxadd float32, rot Rotation, projectionMode int32, fLength float32, fx *PalFX, window *[4]int32) {
-	if s.Tex == nil {
-		return
-	}
-
 	x += float32(sys.gameWidth-320)/2 - xscale*float32(s.Offset[0])
 	y += float32(sys.gameHeight-240) - yscale*float32(s.Offset[1])
 	var rcx, rcy float32
@@ -1599,7 +1327,7 @@ func (s *Sprite) Draw(x, y, xscale, yscale float32, rxadd float32, rot Rotation,
 		rcx:            rcx,
 		rcy:            rcy,
 		projectionMode: projectionMode,
-		fLength:        fLength * sys.heightScale,
+		fLength:        fLength,
 		xOffset:        -xscale * float32(s.Offset[0]),
 		yOffset:        -yscale * float32(s.Offset[1]),
 	}
@@ -1703,40 +1431,33 @@ type Sff struct {
 	palList      PaletteList
 	filename     string
 	debugMissing map[[2]uint16]bool // Sprites not found by animations
-	SpriteTextureAtlas
 }
 
-type SffType int
-
-const (
-	SffTypeChar = SffType(iota)
-	SffTypeLifeBar
-	SffTypeFont
-	SffTypeStage
-	SffTypeOther
-)
-
-func newSff(sffType SffType) (s *Sff) {
+func newSff() (s *Sff) {
 	s = &Sff{sprites: make(map[[2]uint16]*Sprite)}
 	s.palList.init()
-	switch sffType {
-	case SffTypeLifeBar:
-		s.SpriteTextureAtlas.textureSize = sys.cfg.Video.LifeBarTextureAtlasSize
-	case SffTypeStage:
-		s.SpriteTextureAtlas.textureSize = sys.cfg.Video.StageTextureAtlasSize
-	case SffTypeChar:
-		s.SpriteTextureAtlas.textureSize = sys.cfg.Video.CharacterTextureAtlasSize
-	case SffTypeFont:
-		s.SpriteTextureAtlas.textureSize = sys.cfg.Video.FontTextureAtlasSize
-	default:
-		s.SpriteTextureAtlas.textureSize = sys.cfg.Video.TextureAtlasSize
-	}
 	// Pre-allocation creates false positives when checking if a palette exists
 	//for i := uint16(1); i <= uint16(sys.cfg.Config.PaletteMax); i++ {
 	//	s.palList.PalTable[[...]uint16{1, i}], _ = s.palList.NewPal()
 	//}
 	return
 }
+
+/*
+// A simple SFF cache storing shallow copies
+type SffCacheEntry struct {
+	sffData  Sff
+	refCount int
+}
+
+var SffCache = map[string]*SffCacheEntry{}
+
+func removeSFFCache(filename string) {
+	if _, ok := SffCache[filename]; ok {
+		delete(SffCache, filename)
+	}
+}
+*/
 
 // Find an already loaded SFF we can borrow. Replaces SFF caching
 func findActiveSff(filename string) *Sff {
@@ -1772,90 +1493,8 @@ func loadingCanceled() bool {
 	return sys.loader.cancelRequested() || sys.gameEnd || sys.loader.state == LS_Cancel
 }
 
-// bufReadSeeker adds a small read buffer to a ReadSeeker. SFF loading does many tiny reads and
-// short jumps (sprite headers, palette flags); on an unbuffered file each one is a system call.
-// Seeks only move the logical position; reads inside the buffered window cost no system call.
-// Reads at least as large as the buffer bypass it.
-type bufReadSeeker struct {
-	r        io.ReadSeeker
-	buf      []byte
-	bufStart int64 // file offset of buf[0]
-	bufLen   int   // valid bytes in buf
-	pos      int64 // logical position
-	size     int64 // file size, -1 until needed
-}
-
-func newBufReadSeeker(r io.ReadSeeker) *bufReadSeeker {
-	return &bufReadSeeker{r: r, buf: make([]byte, 4096), size: -1}
-}
-
-func (b *bufReadSeeker) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if b.pos >= b.bufStart && b.pos < b.bufStart+int64(b.bufLen) {
-		n := copy(p, b.buf[b.pos-b.bufStart:b.bufLen])
-		b.pos += int64(n)
-		return n, nil
-	}
-	if len(p) >= len(b.buf) {
-		if _, err := b.r.Seek(b.pos, io.SeekStart); err != nil {
-			return 0, err
-		}
-		n, err := b.r.Read(p)
-		b.pos += int64(n)
-		return n, err
-	}
-	start := b.pos
-	if b.bufLen > 0 && b.pos < b.bufStart {
-		// Moving backwards (e.g. the SFFv1 palette marker scan): fill the window so it ends at the
-		// requested bytes, otherwise every step back would refill the whole buffer
-		start = max(0, b.pos+int64(len(p))-int64(len(b.buf)))
-	}
-	if _, err := b.r.Seek(start, io.SeekStart); err != nil {
-		return 0, err
-	}
-	n, err := io.ReadFull(b.r, b.buf)
-	b.bufStart, b.bufLen = start, n
-	if b.pos >= start+int64(n) {
-		if err == io.ErrUnexpectedEOF || err == nil {
-			err = io.EOF
-		}
-		return 0, err
-	}
-	m := copy(p, b.buf[b.pos-start:n])
-	b.pos += int64(m)
-	return m, nil
-}
-
-func (b *bufReadSeeker) Seek(offset int64, origin int) (int64, error) {
-	var np int64
-	switch origin {
-	case io.SeekStart:
-		np = offset
-	case io.SeekCurrent:
-		np = b.pos + offset
-	case io.SeekEnd:
-		if b.size < 0 {
-			sz, err := b.r.Seek(0, io.SeekEnd)
-			if err != nil {
-				return b.pos, err
-			}
-			b.size = sz
-		}
-		np = b.size + offset
-	default:
-		return b.pos, fmt.Errorf("bufReadSeeker: bad origin %d", origin)
-	}
-	if np < 0 {
-		return b.pos, fmt.Errorf("bufReadSeeker: negative position")
-	}
-	b.pos = np
-	return np, nil
-}
-
 // Loads the full SFF file
-func loadSff(filename string, sffType SffType, isMainThread bool, isActPal bool) (*Sff, error) {
+func loadSff(filename string, char bool, isMainThread bool, isActPal bool) (*Sff, error) {
 	if loadingCanceled() {
 		return nil, ErrLoadingCanceled
 	}
@@ -1864,19 +1503,17 @@ func loadSff(filename string, sffType SffType, isMainThread bool, isActPal bool)
 		return s, nil
 	}
 
-	s := newSff(sffType)
+	s := newSff()
 	s.filename = filename
 
-	fh, err := OpenFile(filename)
+	f, err := OpenFile(filename)
 	if err != nil {
 		return nil, err
 	}
 
 	defer func() {
-		chk(fh.Close())
+		chk(f.Close())
 	}()
-	// SFF loading does many tiny reads and short seeks; buffer them
-	f := newBufReadSeeker(fh)
 
 	var lofs, tofs uint32
 	if err := s.header.Read(f, &lofs, &tofs); err != nil {
@@ -1884,7 +1521,7 @@ func loadSff(filename string, sffType SffType, isMainThread bool, isActPal bool)
 	}
 
 	// Load SFFv2 palettes
-	if _, err := s.loadPalettes(f, lofs); err != nil {
+	if err := s.loadPalettes(f, lofs); err != nil {
 		return nil, err
 	}
 
@@ -1892,58 +1529,63 @@ func loadSff(filename string, sffType SffType, isMainThread bool, isActPal bool)
 	spriteList := make([]*Sprite, int(s.header.NumberOfSprites))
 	var prev *Sprite
 	shofs := int64(s.header.FirstSpriteHeaderOffset)
-	for i := range spriteList {
+	for i := 0; i < len(spriteList); i++ {
 		if loadingCanceled() {
 			return nil, ErrLoadingCanceled
 		}
-		f.Seek(shofs, io.SeekStart)
-		spr := newSprite()
-		spriteList[i] = spr
-		spr.textureAtlas = &s.SpriteTextureAtlas
+		f.Seek(shofs, 0)
+		spriteList[i] = newSprite()
 		var xofs, size uint32
 		var indexOfPrevious uint16
 		switch s.header.Version[0] {
 		case 1:
-			err = spr.readHeader(f, &xofs, &size, &indexOfPrevious)
+			if err := spriteList[i].readHeader(f, &xofs, &size,
+				&indexOfPrevious); err != nil {
+				return nil, err
+			}
 		case 2:
-			err = spr.readHeaderV2(f, &xofs, &size, lofs, tofs, &indexOfPrevious)
-		}
-		if err != nil {
-			return nil, err
+			if err := spriteList[i].readHeaderV2(f, &xofs, &size,
+				lofs, tofs, &indexOfPrevious); err != nil {
+				return nil, err
+			}
 		}
 		if size == 0 {
 			if int(indexOfPrevious) < i {
+				dst, src := spriteList[i], spriteList[int(indexOfPrevious)]
 				if loadingCanceled() {
 					return nil, ErrLoadingCanceled
 				}
-				spr.shareCopy(spriteList[indexOfPrevious])
+				// Moved to shareCopy() itself
+				//sys.mainThreadTask <- func() {
+				dst.shareCopy(src)
+				//}
 			} else {
-				spr.palidx = 0 // index out of range
+				spriteList[i].palidx = 0 // index out of range
 			}
 		} else {
 			switch s.header.Version[0] {
 			case 1:
-				isCharFirstSprite := (sffType == SffTypeChar || isActPal) && (prev == nil || spr.Group == 0 && spr.Number == 0)
-				if err := spr.read(f, &s.header, shofs+32, size,
-					xofs, prev, &s.palList, isCharFirstSprite); err != nil {
+				if err := spriteList[i].read(f, &s.header, shofs+32, size,
+					xofs, prev, &s.palList); err != nil {
 					return nil, err
 				}
-				if isActPal && spr.Group == 0 && spr.Number == 0 {
-					spr.Pal = nil
-					spr.palidx = 0
+				if isActPal {
+					if spriteList[i].Group == 0 && spriteList[i].Number == 0 {
+						spriteList[i].Pal = nil
+						spriteList[i].palidx = 0
+					}
 				}
 			case 2:
-				if err := spr.readV2(f, int64(xofs), size); err != nil {
+				if err := spriteList[i].readV2(f, int64(xofs), size); err != nil {
 					return nil, err
 				}
 			}
-			prev = spr
+			prev = spriteList[i]
 		}
-		key := [2]uint16{spr.Group, spr.Number}
-		if s.sprites[key] != nil {
-			LogMessage("WARNING: Duplicate sprite key in %v: %v,%v (index %v ignored)", filename, spr.Group, spr.Number, i)
+		if s.sprites[[2]uint16{spriteList[i].Group, spriteList[i].Number}] != nil {
+			LogMessage("WARNING: Duplicate sprite key in %v: %v,%v (index %v ignored)", filename, spriteList[i].Group, spriteList[i].Number, i)
 		} else {
-			s.sprites[key] = spr
+			s.sprites[[2]uint16{spriteList[i].Group, spriteList[i].Number}] = spriteList[i]
 		}
 		if s.header.Version[0] == 1 {
 			shofs = int64(xofs)
@@ -1961,105 +1603,34 @@ func loadSff(filename string, sffType SffType, isMainThread bool, isActPal bool)
 		return nil, ErrLoadingCanceled
 	}
 
+	/*
+		SffCache[filename] = &SffCacheEntry{*s, 1}
+		runtime.SetFinalizer(s, func(s *Sff) {
+			if cached, ok := SffCache[filename]; ok {
+				cached.refCount--
+				if cached.refCount == 0 {
+					delete(SffCache, filename)
+				}
+			}
+		})
+	*/
+
 	return s, nil
 }
 
-// Tracks SFFv1 palette sharing while reading sprite headers
-type sffv1PalState struct {
-	state           int
-	current         int
-	location        int64
-	initialLocation int64
-}
-
-// Updates the current palette state based on the sprite header
-func (p *sffv1PalState) update(sprite *Sprite, ps byte, xofs uint32) {
-	if sprite.Group == 0 && sprite.Number == 0 {
-		p.state = 2
-		p.location = p.initialLocation
-	} else if ps == 0 && p.state == 2 {
-		p.state = 3
-		p.current++
-		p.location = int64(xofs - 768)
-	} else if ps == 0 {
-		if p.current == 0 {
-			p.state = 1
-		}
-		p.current++
-		p.location = int64(xofs - 768)
-	}
-}
-
-// Reads an SFFv1 palette from the specified file offset
-func readSffv1Palette(f io.ReadSeeker, read func(interface{}) error, offset int64) ([]uint32, error) {
-	if offset <= 0 {
-		return nil, nil
-	}
-
-	if _, err := f.Seek(offset, 0); err != nil {
-		return nil, err
-	}
-
-	pal := make([]uint32, 256)
-	var rgb [3]byte
-
-	for i := range pal {
-		if err := read(rgb[:]); err != nil {
-			return nil, err
-		}
-
-		var alpha = byte(255)
-		if i == 0 {
-			alpha = 0
-		}
-
-		pal[i] = uint32(alpha)<<24 | uint32(rgb[2])<<16 | uint32(rgb[1])<<8 | uint32(rgb[0])
-	}
-
-	return pal, nil
-}
-
-// Reads a sprite's physical SFFv2 palette, following palette links in the file
-func (s *Sff) readSffv2Palette(f io.ReadSeeker, lofs uint32, index uint16) ([]uint32, error) {
-	read := func(x interface{}) error {
-		return binary.Read(f, binary.LittleEndian, x)
-	}
-
-	var offset, size uint32
-	previous := index + 1
-	for size == 0 && previous != index {
-		previous = index
-		headerOffset := s.header.FirstPaletteHeaderOffset + uint32(index)*16
-		f.Seek(int64(headerOffset)+6, io.SeekStart)
-		if err := read(&index); err != nil {
-			return nil, err
-		}
-		if err := read(&offset); err != nil {
-			return nil, err
-		}
-		if err := read(&size); err != nil {
-			return nil, err
-		}
-	}
-
-	return s.ReadPalette(f, int64(lofs+offset), size)
-}
-
 // Loads a SFF with only specific sprites
-func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool) (*Sff, []int32, error) {
-	sff := newSff(sffType)
+func preloadSff(filename string, char bool, preloadSpr map[[2]uint16]bool) (*Sff, []int32, error) {
+	sff := newSff()
 	sff.filename = filename
 
-	fh, err := OpenFile(filename)
+	f, err := OpenFile(filename)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	defer func() {
-		chk(fh.Close())
+		chk(f.Close())
 	}()
-	// SFF loading does many tiny reads and short seeks; buffer them
-	f := newBufReadSeeker(fh)
 
 	// Read SFF header
 	var lofs, tofs uint32
@@ -2072,14 +1643,15 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 	}
 
 	// Load SFFv2 palettes
-	palKeys, err := sff.loadPalettes(f, lofs)
-	if err != nil {
+	if err := sff.loadPalettes(f, lofs); err != nil {
 		return nil, nil, err
 	}
 
 	// Prepare sprite reading
 	var shofs, xofs, size uint32 = sff.header.FirstSpriteHeaderOffset, 0, 0
 	var indexOfPrevious uint16
+	var plShofs, plXofs, plSize uint32 = sff.header.FirstPaletteHeaderOffset, 0, 0
+	var plIndexOfPrevious uint16
 	pl := &PaletteList{}
 	pl.init()
 	spriteList := make([]*Sprite, int(sff.header.NumberOfSprites))
@@ -2089,62 +1661,88 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 	headerXofs := make([]uint32, len(spriteList))
 	headerSize := make([]uint32, len(spriteList))
 	headerShofs32 := make([]int64, len(spriteList)) // only used with Version[0] == 1
-	var palState sffv1PalState
-	// Find the physical index of the character's colored palette, keeping the last duplicate
+
+	//set various variables that let us know if a sprite should use it's own palette
+	paletteState := 0
+	currentPalette := 0
+	var paletteLocation int64
+	var initialPalLocation int64
 	coloredPalette := -1
-	for i, key := range slices.Backward(palKeys) {
-		if key == [2]uint16{1, 1} {
-			coloredPalette = i
-			break
+	if sff.header.Version[0] != 1 {
+		for i := 0; i < int(sff.header.NumberOfPalettes); i++ {
+			f.Seek(int64(sff.header.FirstPaletteHeaderOffset)+int64(i*16), 0)
+			var gn_ [3]int16
+			if err := read(gn_[:]); err != nil {
+				return nil, nil, err
+			}
+			if gn_[0] == 1 && gn_[1] == 1 {
+				coloredPalette = i
+			}
 		}
 	}
 
-	for i := range spriteList {
-		spr := newSprite()
-		spriteList[i] = spr
-		spr.textureAtlas = &sys.SpriteTextureAtlas
-		f.Seek(int64(shofs), io.SeekStart)
+	for i := 0; i < len(spriteList); i++ {
+		spriteList[i] = newSprite()
+		f.Seek(int64(shofs), 0)
 		switch sff.header.Version[0] {
 		case 1:
-			if err := spr.readHeader(f, &xofs, &size, &indexOfPrevious); err != nil {
+			if err := spriteList[i].readHeader(f, &xofs, &size, &indexOfPrevious); err != nil {
 				return nil, nil, err
 			}
 			//Check if the sprite uses a shared palette or not, in this format every sprite needs to be checked.
+			shofs = shofs + 32
 			if i > 0 {
 				var ps byte
 				if err := read(&ps); err != nil {
 					return nil, nil, err
 				}
-				palState.update(spr, ps, xofs)
+				if spriteList[i].Group == 0 && spriteList[i].Number == 0 {
+					paletteState = 2
+					paletteLocation = initialPalLocation
+				} else if ps == 0 && paletteState == 2 {
+					paletteState = 3
+					currentPalette++
+					paletteLocation = int64(xofs - 768)
+				} else if ps == 0 {
+					if currentPalette == 0 {
+						paletteState = 1
+					}
+					currentPalette++
+					paletteLocation = int64(xofs - 768)
+				}
 			} else {
-				palState.location = int64(xofs - 768)
-				palState.initialLocation = palState.location
+				paletteLocation = int64(xofs - 768)
+				initialPalLocation = paletteLocation
 			}
-			f.Seek(-1, io.SeekCurrent) //Return to where it was.
+			shofs = shofs - 32
+			f.Seek(-1, 1) //Return to where it was.
 			headerShofs32[i] = int64(shofs + 32)
 		case 2:
-			if err := spr.readHeaderV2(f, &xofs, &size,
+			if err := spriteList[i].readHeaderV2(f, &xofs, &size,
 				lofs, tofs, &indexOfPrevious); err != nil {
 				return nil, nil, err
 			}
 		}
 		headerXofs[i] = xofs
 		headerSize[i] = size
-		key := [2]uint16{spr.Group, spr.Number}
-		if _, ok := preloadSpr[key]; ok || (prev == nil && spr.palidx < 0) {
+		if _, ok := preloadSpr[[...]uint16{spriteList[i].Group, spriteList[i].Number}]; ok || (prev == nil && spriteList[i].palidx < 0) {
 			if ok {
-				ok = sff.sprites[key] == nil
+				ok = sff.sprites[[...]uint16{spriteList[i].Group, spriteList[i].Number}] == nil
 			}
 			// sprite
 			if size == 0 {
 				base := int(indexOfPrevious)
 				copyPal := func(srcIdx int) {
-					src := spriteList[srcIdx]
-					spr.shareCopy(src)
-					if src.palidx < 0 || int(src.palidx) >= len(pl.paletteMap) {
-						spr.palidx = 0
+					dst, src := spriteList[i], spriteList[srcIdx]
+					// Since loadSff() works incorrectly with this condition, maybe having it here wasn't ideal either
+					// Preload caching tests also needed this copy to be instant
+					//sys.mainThreadTask <- func() {
+					dst.shareCopy(src)
+					//}
+					if spriteList[srcIdx].palidx < 0 || int(spriteList[srcIdx].palidx) >= len(pl.paletteMap) {
+						spriteList[i].palidx = 0
 					} else {
-						spr.palidx = src.palidx
+						spriteList[i].palidx = spriteList[srcIdx].palidx
 					}
 				}
 				switch {
@@ -2156,9 +1754,8 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 						var err error
 						switch sff.header.Version[0] {
 						case 1:
-							isCharFirstSprite := (sffType == SffTypeChar) && (prev == nil || spriteList[base].Group == 0 && spriteList[base].Number == 0)
-							err = spriteList[base].read(f, &sff.header, headerShofs32[base], bsize,
-								bxofs, prev, pl, isCharFirstSprite)
+							err = spriteList[base].read(
+								f, &sff.header, headerShofs32[base], bsize, bxofs, prev, pl)
 						case 2:
 							err = spriteList[base].readV2(f, int64(bxofs), bsize)
 						}
@@ -2168,77 +1765,104 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 						preloadRef[base] = true
 						copyPal(base)
 					} else {
-						spr.palidx = 0
+						spriteList[i].palidx = 0
 					}
 				default:
-					spr.palidx = 0 // index out of range
+					spriteList[i].palidx = 0 // index out of range
 				}
 			} else {
 				switch sff.header.Version[0] {
 				case 1:
-					isCharFirstSprite := (sffType == SffTypeChar) && (prev == nil || spr.Group == 0 && spr.Number == 0)
-					if err := spr.read(f, &sff.header, int64(shofs+32), size,
-						xofs, prev, pl, isCharFirstSprite); err != nil {
+					if err := spriteList[i].read(f, &sff.header, int64(shofs+32), size, xofs, prev, pl); err != nil {
 						return nil, nil, err
 					}
 				case 2:
-					if err := spr.readV2(f, int64(xofs), size); err != nil {
+					if err := spriteList[i].readV2(f, int64(xofs), size); err != nil {
 						return nil, nil, err
 					}
 				}
 				if ok {
 					// palette
+					plXofs = xofs
 					if sff.header.Version[0] == 1 {
 						// Try palette from list
-						spr.Pal = pl.Get(spr.palidx)
-						if spr.palidx >= sys.cfg.Config.PaletteMax || spr.palidx < 0 {
-							spr.palidx = 0
+						spriteList[i].Pal = pl.Get(spriteList[i].palidx)
+						if spriteList[i].palidx >= sys.cfg.Config.PaletteMax || spriteList[i].palidx < 0 {
+							spriteList[i].palidx = 0
 						}
-						if spr.Pal == nil {
-							spr.palidx = 0
+						if spriteList[i].Pal == nil {
+							spriteList[i].palidx = 0
 						}
 						// Base or shared sprites, force palette read from file (keeps shared ones in sync)
-						if spr.Group == 0 && spr.Number == 0 || palState.state%2 == 0 {
-							if pal, err := readSffv1Palette(f, read, palState.location); err != nil {
-								return nil, nil, err
-							} else if pal != nil {
-								spr.Pal = pal
-								spr.palidx = 0 // shared
+						if spriteList[i].Group == 0 && spriteList[i].Number == 0 || paletteState%2 == 0 {
+							if paletteLocation > 0 {
+								if _, err := f.Seek(paletteLocation, 0); err == nil {
+									pal := make([]uint32, 256)
+									var rgb [3]byte
+									ok := true
+									for c := range pal {
+										if err := read(rgb[:]); err != nil {
+											ok = false
+											break
+										}
+										var alpha byte = 255
+										if c == 0 {
+											alpha = 0
+										}
+										pal[c] = uint32(alpha)<<24 | uint32(rgb[2])<<16 | uint32(rgb[1])<<8 | uint32(rgb[0])
+									}
+									if ok {
+										spriteList[i].Pal = pal
+										spriteList[i].palidx = 0 // shared
+									}
+								}
+								f.Seek(int64(xofs), 0) // reset pointer to sprite data
 							}
-							f.Seek(int64(xofs), io.SeekStart) // reset pointer to sprite data
 						} else {
 							// Unique palette, keep as is
-							spr.palidx = 1
+							spriteList[i].palidx = 1
 						}
-						// Detect SFFv1 sprites that have their own entry but
-						// physically use the same palette as the base palette.
-						if pal := spr.Pal; pal != nil {
-							if basePal := pl.Get(0); basePal != nil && slices.Equal(pal, basePal) {
-								spr.sffv1BasePal = true
+					} else if spriteList[i].coldepth <= 8 {
+						plSize = 0
+						plIndexOfPrevious = uint16(spriteList[i].palidx)
+						ip := plIndexOfPrevious + 1
+						for plSize == 0 && ip != plIndexOfPrevious {
+							ip = plIndexOfPrevious
+							plShofs = sff.header.FirstPaletteHeaderOffset + uint32(ip)*16
+							f.Seek(int64(plShofs)+6, 0)
+							if err := read(&plIndexOfPrevious); err != nil {
+								return nil, nil, err
+							}
+							if err := read(&plXofs); err != nil {
+								return nil, nil, err
+							}
+							if err := read(&plSize); err != nil {
+								return nil, nil, err
 							}
 						}
-					} else if spr.coldepth <= 8 {
+
+						// Read palette data
 						var err error
-						spr.Pal, err = sff.readSffv2Palette(f, lofs, uint16(spr.palidx))
+						spriteList[i].Pal, err = sff.ReadPalette(f, int64(lofs+plXofs), plSize)
 						if err != nil {
 							return nil, nil, err
 						}
 
 						//Uses palidx as if it were a boolean, used later to know if sprite's palette should be removed in favor of character's selected palette
-						if spr.palidx != coloredPalette {
-							spr.palidx = 1
+						if spriteList[i].palidx != coloredPalette {
+							spriteList[i].palidx = 1
 						} else {
-							spr.palidx = 0
+							spriteList[i].palidx = 0
 						}
 					}
 				}
 				if prev == nil {
-					prev = spr
+					prev = spriteList[i]
 				}
 			}
 			preloadRef[i] = true
 			if ok {
-				sff.sprites[key] = spr
+				sff.sprites[[...]uint16{spriteList[i].Group, spriteList[i].Number}] = spriteList[i]
 				preloadSprNum--
 				if preloadSprNum == 0 {
 					break
@@ -2253,74 +1877,73 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 	}
 
 	// Build selectable palette list
+	var preSelPal []int32
 	var selPal []int32
-	if sff.header.Version[0] != 1 && sffType == SffTypeChar {
-		for _, key := range palKeys {
-			palNum := int16(key[1])
-			if key[0] == 1 && palNum >= 1 && palNum <= int16(sys.cfg.Config.PaletteMax) {
-				selPal = append(selPal, int32(palNum))
+	if sff.header.Version[0] != 1 && char {
+		for i := 0; i < int(sff.header.NumberOfPalettes); i++ {
+			f.Seek(int64(sff.header.FirstPaletteHeaderOffset)+int64(i*16), 0)
+			var gn_ [3]int16
+			if err := read(gn_[:]); err != nil {
+				return nil, nil, err
 			}
-			if len(selPal) >= sys.cfg.Config.PaletteMax {
+			if gn_[0] == 1 && gn_[1] >= 1 && gn_[1] <= int16(sys.cfg.Config.PaletteMax) {
+				preSelPal = append(preSelPal, int32(gn_[1]))
+			}
+			if len(preSelPal) >= sys.cfg.Config.PaletteMax {
 				break
 			}
 		}
-		slices.Sort(selPal)
-	}
-	// Keep the SFFv1 palettes loaded during preload available to animations using this SFF
-	if sff.header.Version[0] == 1 {
-		sff.palList = *pl
+		for i := 0; i <= sys.cfg.Config.PaletteMax; i++ {
+			for k := 0; k < len(preSelPal); k++ {
+				if preSelPal[k] == int32(i) {
+					selPal = append(selPal, int32(i))
+				}
+			}
+			if len(preSelPal) == len(selPal) {
+				break
+			}
+		}
 	}
 	return sff, selPal, nil
 }
 
 // Loads all of a v2 SFF's palettes
-// Returns palette keys in physical header order, including duplicates
 // We also load all of them when preloading to avoid issues
 // https://github.com/ikemen-engine/Ikemen-GO/issues/3460
-func (s *Sff) loadPalettes(f io.ReadSeeker, lofs uint32) ([][2]uint16, error) {
+func (s *Sff) loadPalettes(f io.ReadSeeker, lofs uint32) error {
 	if s.header.Version[0] == 1 {
-		return nil, nil
+		return nil
+	}
+
+	read := func(x interface{}) error {
+		return binary.Read(f, binary.LittleEndian, x)
 	}
 
 	uniquePals := make(map[[2]uint16]int)
-	var keys [][2]uint16
 
-	// Read all 16-byte palette headers at once (was a seek and four small reads per palette)
-	numPals := int(s.header.NumberOfPalettes)
-	if numPals > 0 {
-		// The count comes from the file; check it fits before allocating so a corrupt header
-		// fails like a short read instead of requesting gigabytes
-		fileSize, err := f.Seek(0, io.SeekEnd)
-		if err != nil {
-			return nil, err
-		}
-		if int64(s.header.FirstPaletteHeaderOffset)+int64(numPals)*16 > fileSize {
-			return nil, io.ErrUnexpectedEOF
-		}
-	}
-	hdrs := make([]byte, numPals*16)
-	if numPals > 0 {
-		if _, err := f.Seek(int64(s.header.FirstPaletteHeaderOffset), io.SeekStart); err != nil {
-			return nil, err
-		}
-		if _, err := io.ReadFull(f, hdrs); err != nil {
-			return nil, err
-		}
-	}
-
-	for i := 0; i < numPals; i++ {
+	for i := 0; i < int(s.header.NumberOfPalettes); i++ {
 		if loadingCanceled() {
-			return nil, ErrLoadingCanceled
+			return ErrLoadingCanceled
 		}
-		h := hdrs[i*16 : i*16+16]
-		gn := [3]uint16{binary.LittleEndian.Uint16(h[0:]), binary.LittleEndian.Uint16(h[2:]), binary.LittleEndian.Uint16(h[4:])}
-		link := binary.LittleEndian.Uint16(h[6:])
-		ofs := binary.LittleEndian.Uint32(h[8:])
-		plSize := binary.LittleEndian.Uint32(h[12:])
-		key := [2]uint16{gn[0], gn[1]}
+		f.Seek(int64(s.header.FirstPaletteHeaderOffset)+int64(i*16), 0)
+		var gn [3]uint16
+		if err := read(gn[:]); err != nil {
+			return err
+		}
+		var link uint16
+		if err := read(&link); err != nil {
+			return err
+		}
+		var ofs, plSize uint32
+		if err := read(&ofs); err != nil {
+			return err
+		}
+		if err := read(&plSize); err != nil {
+			return err
+		}
 		var pal []uint32
 		var idx int
-		if old, ok := uniquePals[key]; ok {
+		if old, ok := uniquePals[[2]uint16{gn[0], gn[1]}]; ok {
 			// Duplicate key
 			idx = old
 			pal = s.palList.Get(old)
@@ -2334,22 +1957,16 @@ func (s *Sff) loadPalettes(f io.ReadSeeker, lofs uint32) ([][2]uint16, error) {
 			var err error
 			pal, err = s.ReadPalette(f, int64(lofs+ofs), plSize)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			idx = i
 		}
-		uniquePals[key] = idx
+		uniquePals[[2]uint16{gn[0], gn[1]}] = idx
 		s.palList.SetSource(i, pal)
-		s.palList.PalTable[key] = idx
-		keys = append(keys, key)
-
-		// Track SFFv2 palette entries that share the same physical palette.
-		if idx != i {
-			s.palList.duplicatePals[idx] = append(s.palList.duplicatePals[idx], i)
-		}
+		s.palList.PalTable[[2]uint16{gn[0], gn[1]}] = idx
 		// Number of colors as specified in the SFF
 		// We'll use a length check later instead because that's more reliable
-		s.palList.numcols[key] = int(gn[2])
+		s.palList.numcols[[2]uint16{gn[0], gn[1]}] = int(gn[2])
 
 		// This no longer seems necessary after merging select screen and ingame palette codes
 		// Clear conflicting selectable palette mapping
@@ -2360,7 +1977,7 @@ func (s *Sff) loadPalettes(f io.ReadSeeker, lofs uint32) ([][2]uint16, error) {
 		//}
 	}
 
-	return keys, nil
+	return nil
 }
 
 // Read one SFFv2 palette
@@ -2390,21 +2007,17 @@ func (s *Sff) ReadPalette(f io.ReadSeeker, offset int64, size uint32) ([]uint32,
 	// Previously Ikemen always allocated 256 colors, but because of RemapPal we must respect the original color count
 	pal := make([]uint32, depth)
 
-	// Read all colors present in the file at once (was one 4-byte read per color)
-	nRead := min(rawCount, len(pal))
-	raw := make([]byte, nRead*4)
-	if _, err := io.ReadFull(f, raw); err != nil {
-		return nil, err
-	}
-
+	// Read the actual data
 	// Loop through the entire allocated palette, not just the colors found in the file
 	for i := 0; i < len(pal); i++ {
 		var rgba [4]byte
 
 		// Only read from file while within bounds
 		// If len(pal) > rawCount the rest will default to 0's
-		if i < nRead {
-			copy(rgba[:], raw[i*4:i*4+4])
+		if i < rawCount {
+			if err := binary.Read(f, binary.LittleEndian, rgba[:]); err != nil {
+				return nil, err
+			}
 		}
 
 		// Fill in the alpha values
@@ -2430,6 +2043,10 @@ func (s *Sff) loadActPalettes(ref int) error {
 
 	c := sys.sel.charlist[ref]
 	maxPal := int(sys.cfg.Config.PaletteMax)
+
+	// TODO: External .ACTs on SFFv2 without palette slots may cause color bleeding,
+	// on sprites with unique palettes if a SFFv2 with Acts is loaded by sffNew, since is a simplified utility
+	// and lacks the engine's palInfo/cgi logic to properly isolate palette remapping during rendering.
 	searchDirs := []string{c.def, "", "data/"}
 
 	// Read each palette
@@ -2450,15 +2067,6 @@ func (s *Sff) loadActPalettes(ref int) error {
 		if err != nil {
 			LogMessage("Error reading " + palPath)
 			continue
-		}
-
-		// Use existing SFFv2 slots or append missing ones
-		if s.header.Version[0] == 2 {
-			if idx, exists := s.palList.PalTable[[2]uint16{1, palSlot}]; exists && idx >= 0 {
-				targetIdx = idx
-			} else {
-				targetIdx = len(s.palList.palettes)
-			}
 		}
 
 		// Update the PalTable mapping
@@ -2490,9 +2098,24 @@ func (s *Sff) cloneSpriteWithPal(g, n uint16, pl *PaletteList) *Sprite {
 	return &osp
 }
 
-func requestScreenshot() {
-	var size [2]int
-	size[0], size[1] = sys.window.GetSize()
+func captureScreen() {
+	width, height := sys.window.GetSize()
+	pixdata := make([]uint8, 4*width*height)
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	gfx.ReadPixels(pixdata, width, height)
+	for i := 0; i < 4*width*height; i++ {
+		j := i
+		if gfx.GetName() != "Vulkan 1.3.239" {
+			var x, y int
+			x = i % (width * 4)
+			y = i / (width * 4)
+			j = x + (height-1-y)*width*4
+		}
+		if i%4 == 3 {
+			pixdata[i] = 255 // Set the alpha value to 255
+		}
+		img.Pix[j] = pixdata[i]
+	}
 
 	// Sanitize WindowTitle for use in filenames
 	re := regexp.MustCompile(`[<>:"/\\|?*]`)
@@ -2503,54 +2126,14 @@ func requestScreenshot() {
 		safeTitle = "ikemen"
 	}
 
-	filename := ""
 	for i := sys.captureNum; i < 999; i++ {
-		candidate := fmt.Sprintf("%s%s%03d.png", sys.cfg.Config.ScreenshotFolder, safeTitle, i)
-		if _, err := os.Stat(candidate); os.IsNotExist(err) {
-			sys.captureNum = i + 1
-			filename = candidate
+		filename := fmt.Sprintf("%s%s%03d.png", sys.cfg.Config.ScreenshotFolder, safeTitle, i)
+		if _, err := os.Stat(filename); os.IsNotExist(err) {
+			file, _ := os.Create(filename)
+			defer file.Close()
+			png.Encode(file, img)
+			sys.captureNum = i
 			break
 		}
 	}
-	if filename == "" {
-		return
-	}
-
-	sys.screenshotSize = size
-	sys.screenshotFile = filename
-	gfx.BeginScreenshot(size[0], size[1])
-}
-
-// Worker goroutine. No GL calls, no sys.captureNum access.
-func saveScreenshot(data []uint8, width, height int, filename string) {
-	img := image.NewNRGBA(image.Rect(0, 0, width, height))
-
-	// GL returns rows bottom-up; Go images are top-down
-	// Vulkan hands back top-down already, so it doesn't need the flip
-	rowBytes := width * 4
-	if gfx.GetName() == "Vulkan 1.3.239" {
-		copy(img.Pix, data)
-	} else {
-		for y := 0; y < height; y++ {
-			src := data[(height-1-y)*rowBytes : (height-y)*rowBytes]
-			dst := img.Pix[y*rowBytes : (y+1)*rowBytes]
-			copy(dst, src)
-		}
-	}
-
-	// Force the alpha channel opaque in a single linear pass
-	// Previously this loop ran for each pixel on screen
-	for i := 3; i < len(img.Pix); i += 4 {
-		img.Pix[i] = 255
-	}
-
-	file, err := os.Create(filename)
-	if err != nil {
-		LogMessage("Screenshot save failed: %v", err)
-		return
-	}
-	if err := png.Encode(file, img); err != nil {
-		LogMessage("Screenshot encode failed: %v", err)
-	}
-	file.Close()
 }

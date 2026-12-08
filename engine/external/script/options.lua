@@ -5,15 +5,15 @@ local options = {}
 options.modified = false
 options.needReload = false
 
--- return string depending on bool
+--return string depending on bool
 function options.f_boolDisplay(bool, t, f)
 	if bool == true then
-		return t or motif.option_info.menu.valuename.on
+		return t or motif.option_info.menu.valuename.yes
 	end
-	return f or motif.option_info.menu.valuename.off
+	return f or motif.option_info.menu.valuename.no
 end
 
--- return table entry (or ret if specified) if provided key exists in the table, otherwise return default argument
+--return table entry (or ret if specified) if provided key exists in the table, otherwise return default argument
 function options.f_definedDisplay(key, t, default, ret)
 	if key ~= nil and t[key] ~= nil then
 		return ret or t[key]
@@ -21,7 +21,7 @@ function options.f_definedDisplay(key, t, default, ret)
 	return default
 end
 
--- return correct precision
+--return correct precision
 function options.f_precision(v, decimal)
 	return tonumber(string.format(decimal, v))
 end
@@ -84,15 +84,8 @@ end
 
 -- Associative elements table storing functions controlling behaviour of each
 -- option screen item. Can be appended via external module.
--- Render mode values as stored in the configuration.
-options.t_renderModes = {
-	gles32 = 'OpenGL ES 3.2',
-	gl33 = 'OpenGL 3.3',
-	vk13 = 'Vulkan 1.3',
-}
-
 options.t_itemname = {
-	-- Back
+	--Back
 	['back'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
@@ -100,22 +93,44 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Default Values
+	--Port Change
+	['portchange'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.done.key) then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			local port = main.f_drawInput(
+				motif.option_info.textinput.TextSpriteData,
+				motif.option_info.textinput.text.port,
+				motif.option_info,
+				motif.optionbgdef,
+				motif.option_info.textinput.overlay.RectData
+			)
+			if tonumber(port) ~= nil then
+				sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
+				modifyGameOption('Netplay.ListenPort', tostring(port))
+				t.items[item].vardisplay = gameOption('Netplay.ListenPort')
+				options.modified = true
+			else
+				sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
+			end
+		end
+		return true
+	end,
+	--Default Values
 	['default'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
-			-- modifyGameOption('Common.Air', {"data/common.air"})
-			-- modifyGameOption('Common.Cmd', {"data/common.cmd"})
-			-- modifyGameOption('Common.Const', {"data/common.const"})
-			-- modifyGameOption('Common.States', {"data/action.zss", "data/dizzy.zss", "data/guardbreak.zss", "data/score.zss", "data/system.zss", "data/tag.zss", "data/training.zss"})
-			-- modifyGameOption('Common.Fx', {})
-			-- modifyGameOption('Common.Modules', {})
-			-- modifyGameOption('Common.Lua', {"loop()"})
+			--modifyGameOption('Common.Air', {"data/common.air"})
+			--modifyGameOption('Common.Cmd', {"data/common.cmd"})
+			--modifyGameOption('Common.Const', {"data/common.const"})
+			--modifyGameOption('Common.States', {"data/action.zss", "data/dizzy.zss", "data/guardbreak.zss", "data/score.zss", "data/system.zss", "data/tag.zss", "data/training.zss"})
+			--modifyGameOption('Common.Fx', {})
+			--modifyGameOption('Common.Modules', {})
+			--modifyGameOption('Common.Lua', {"loop()"})
 			modifyGameOption('Options.Difficulty', 5)
 			modifyGameOption('Options.Life', 100)
 			modifyGameOption('Options.Time', 99)
 			modifyGameOption('Options.GameSpeed', 0)
-			-- modifyGameOption('Options.GameSpeedStep', 5)
+			--modifyGameOption('Options.GameSpeedStep', 5)
 			modifyGameOption('Options.Match.Wins', 2)
 			modifyGameOption('Options.Match.MaxDrawGames', 1)
 			modifyGameOption('Options.Credits', 10)
@@ -135,70 +150,68 @@ options.t_itemname = {
 			modifyGameOption('Options.Tag.Min', 2)
 			modifyGameOption('Options.Tag.Max', 4)
 			modifyGameOption('Options.Tag.Match.Wins', 2)
-			modifyGameOption('Options.Tag.LoseOnKO', false)
+			modifyGameOption('Options.Tag.LoseOnKO', false)	
 			modifyGameOption('Options.Tag.TimeScaling', 1)
 			modifyGameOption('Options.Turns.Min', 2)
 			modifyGameOption('Options.Turns.Max', 4)
 			modifyGameOption('Options.Turns.Recovery.Base', 12.5)
 			modifyGameOption('Options.Turns.Recovery.Bonus', 27.5)
-			-- modifyGameOption('Config.Motif', "data/system.def")
+			--modifyGameOption('Config.Motif', "data/system.def")
 			modifyGameOption('Config.Players', 4)
 			modifyGameOption('Config.Language', "en")
-			-- modifyGameOption('Config.AfterImageMax', 128)
-			-- modifyGameOption('Config.ExplodMax', 512)
-			-- modifyGameOption('Config.HelperMax', 56)
-			-- modifyGameOption('Config.ProjectileMax', 256)
-			-- modifyGameOption('Config.PaletteMax', 100)
-			-- modifyGameOption('Config.TextMax', 128)
-			-- modifyGameOption('Config.TickInterpolation', true)
-			-- modifyGameOption('Config.ZoomActive', true)
-			-- modifyGameOption('Config.EscOpensMenu', true)
+			modifyGameOption('Config.AfterImageMax', 128)
+			modifyGameOption('Config.ExplodMax', 512)
+			modifyGameOption('Config.HelperMax', 56)
+			modifyGameOption('Config.ProjectileMax', 256)
+			modifyGameOption('Config.PaletteMax', 100)
+			modifyGameOption('Config.TextMax', 128)
+			--modifyGameOption('Config.TickInterpolation', true)
+			--modifyGameOption('Config.ZoomActive', true)
+			--modifyGameOption('Config.EscOpensMenu', true)
 			modifyGameOption('Config.VsScreenLoading', false)
 			modifyGameOption('Config.TurnsLoading', false)
-			-- modifyGameOption('Config.BootLoadingMode', 0)
-			-- modifyGameOption('Config.FirstRun', false)
-			-- modifyGameOption('Config.WindowTitle', "Ikemen GO")
-			-- modifyGameOption('Config.WindowIcon', {"external/icons/IkemenCylia_256.png", "external/icons/IkemenCylia_96.png", "external/icons/IkemenCylia_48.png"})
-			-- modifyGameOption('Config.System', "external/script/main.lua")
-			-- modifyGameOption('Config.ScreenshotFolder', "")
-			-- modifyGameOption('Config.TrainingChar', "")
-			-- modifyGameOption('Config.TrainingStage', "")
+			--modifyGameOption('Config.BootLoadingMode', 0)
+			--modifyGameOption('Config.FirstRun', false)
+			--modifyGameOption('Config.WindowTitle', "Ikemen GO")
+			--modifyGameOption('Config.WindowIcon', {"external/icons/IkemenCylia_256.png", "external/icons/IkemenCylia_96.png", "external/icons/IkemenCylia_48.png"})
+			--modifyGameOption('Config.System', "external/script/main.lua")
+			--modifyGameOption('Config.ScreenshotFolder', "")
+			--modifyGameOption('Config.TrainingChar', "")
+			--modifyGameOption('Config.TrainingStage', "")
 			modifyGameOption('Config.GamepadMappings', "external/gamecontrollerdb.txt")
-			-- modifyGameOption('Config.LegacyTime', 0)
+			--modifyGameOption('Config.LegacyTime', 0)
 			modifyGameOption('Debug.AllowDebugMode', true)
 			modifyGameOption('Debug.AllowDebugKeys', true)
-			-- modifyGameOption('Debug.ClipboardRows', 2)
-			-- modifyGameOption('Debug.ConsoleRows', 15)
-			-- modifyGameOption('Debug.ClsnDarken', true)
-			-- modifyGameOption('Debug.DumpLuaTables', false)
-			-- modifyGameOption('Debug.Font', "font/debug.def")
-			-- modifyGameOption('Debug.FontScale', 1.0)
-			-- modifyGameOption('Debug.StartStage', "stages/stage0-720.def")
-			-- modifyGameOption('Debug.ForceStageZoomout', 0)
-			-- modifyGameOption('Debug.ForceStageZoomin', 0)
-			-- modifyGameOption('Debug.KeepSpritesOnReload', 0)
-			-- modifyGameOption('Debug.MacOSUseCommandKey', 0)
-			-- modifyGameOption('Debug.SpeedTest', 100)
+			--modifyGameOption('Debug.ClipboardRows', 2)
+			--modifyGameOption('Debug.ConsoleRows', 15)
+			--modifyGameOption('Debug.ClsnDarken', true)
+			--modifyGameOption('Debug.DumpLuaTables', false)
+			--modifyGameOption('Debug.Font', "font/debug.def")
+			--modifyGameOption('Debug.FontScale', 1.0)
+			--modifyGameOption('Debug.StartStage', "stages/stage0-720.def")
+			--modifyGameOption('Debug.ForceStageZoomout', 0)
+			--modifyGameOption('Debug.ForceStageZoomin', 0)
+			--modifyGameOption('Debug.KeepSpritesOnReload', 0)
+			--modifyGameOption('Debug.MacOSUseCommandKey', 0)
+			--modifyGameOption('Debug.SpeedTest', 100)
 			-- This is platform dependent now
 			local runtimeOS = getRuntimeOS()
 			if runtimeOS == 'android' then
 				modifyGameOption('Video.RenderMode', 'OpenGL ES 3.2')
-			elseif runtimeOS == 'ios' then
-				modifyGameOption('Video.RenderMode', 'Vulkan 1.3')
 			else
 				modifyGameOption('Video.RenderMode', "OpenGL 3.3")
 			end
 			modifyGameOption('Video.GameWidth', 1280)
 			modifyGameOption('Video.GameHeight', 720)
-			-- modifyGameOption('Video.WindowWidth', 0)
-			-- modifyGameOption('Video.WindowHeight', 0)
+			--modifyGameOption('Video.WindowWidth', 0)
+			--modifyGameOption('Video.WindowHeight', 0)
 			modifyGameOption('Video.Fullscreen', false)
-			-- modifyGameOption('Video.Borderless', false)
-			-- modifyGameOption('Video.RGBSpriteBilinearFilter', true)
-			-- modifyGameOption('Video.Framerate', 60)
+			--modifyGameOption('Video.Borderless', false)
+			--modifyGameOption('Video.RGBSpriteBilinearFilter', true)
+			--modifyGameOption('Video.Framerate', 60)
 			modifyGameOption('Video.VSync', 1)
 			modifyGameOption('Video.MSAA', 0)
-			-- modifyGameOption('Video.WindowCentered', true)
+			--modifyGameOption('Video.WindowCentered', true)
 			modifyGameOption('Video.ExternalShaders', {})
 			modifyGameOption('Video.WindowScaleMode', true)
 			modifyGameOption('Video.FightAspectWidth', -1)
@@ -206,42 +219,29 @@ options.t_itemname = {
 			modifyGameOption('Video.KeepAspect', true)
 			modifyGameOption('Video.EnableModel', true)
 			modifyGameOption('Video.EnableModelShadow', true)
-			-- modifyGameOption('Sound.SampleRate', 44100)
-			-- modifyGameOption('Sound.SoundFont', "sound/soundfont.sf2")
+			--modifyGameOption('Sound.SampleRate', 44100)
+			--modifyGameOption('Sound.SoundFont', "sound/soundfont.sf2")
 			modifyGameOption('Sound.StereoEffects', true)
 			modifyGameOption('Sound.PanningRange', 30)
-			-- modifyGameOption('Sound.WavChannels', 32)
+			--modifyGameOption('Sound.WavChannels', 32)
 			modifyGameOption('Sound.MasterVolume', 80)
-			-- modifyGameOption('Sound.PauseMasterVolume', 100)
+			--modifyGameOption('Sound.PauseMasterVolume', 100)
 			modifyGameOption('Sound.WavVolume', 80)
 			modifyGameOption('Sound.BGMVolume', 80)
-			-- modifyGameOption('Sound.MaxBGMVolume', 100)
-			modifyGameOption('Sound.AudioDucking', false)
-			-- modifyGameOption('Sound.BGMRAMBuffer', true)
-			-- modifyGameOption('Sound.AudioResampleQuality', 4)
+			--modifyGameOption('Sound.MaxBGMVolume', 100)
+			modifyGameOption('Sound.AudioDucking', false)	
 			modifyGameOption('Arcade.AI.RandomColor', false)
 			modifyGameOption('Arcade.AI.SurvivalColor', true)
 			modifyGameOption('Arcade.AI.Ramping', true)
-			modifyGameOption('Netplay.RollbackNetcode', true)
-			modifyGameOption('Netplay.ListenPort', 7500)
-			modifyGameOption('Netplay.Rollback.Port', 7500)
-			modifyGameOption('Netplay.Rollback.FrameDelay', 2)
-			-- modifyGameOption('Netplay.Rollback.DisconnectNotifyStart', 1000)
-			-- modifyGameOption('Netplay.Rollback.DisconnectTimeout', 3000)
-			-- modifyGameOption('Netplay.Rollback.StateLogsEnabled', false)
-			-- modifyGameOption('Netplay.Rollback.GgpoLogsEnabled', false)
-			-- modifyGameOption('Netplay.Rollback.SaveStageData', false)
-			-- modifyGameOption('Netplay.Rollback.DesyncTest', false)
-			-- modifyGameOption('Netplay.Rollback.DesyncTestFrames', false)
-			-- modifyGameOption('Netplay.Rollback.DesyncTestAI', false)
-			-- modifyGameOption('Netplay.IP.<>', "")
-			-- modifyGameOption('Input.ButtonAssist', true)
-			-- modifyGameOption('Input.SOCDResolution', 4)
-			-- modifyGameOption('Input.ControllerStickSensitivity', 0.4)
-			-- modifyGameOption('Input.XinputTriggerSensitivity', 0.5)
-			-- modifyGameOption('Input.UiRepeatDelay', 30)
-			-- modifyGameOption('Input.UiRepeatRate', 4)
-			-- modifyGameOption('Input.PauseExitDelay', 10)
+			modifyGameOption('Netplay.ListenPort', "7500")
+			--modifyGameOption('Netplay.IP.<>', "")
+			--modifyGameOption('Input.ButtonAssist', true)
+			--modifyGameOption('Input.SOCDResolution', 4)
+			--modifyGameOption('Input.ControllerStickSensitivity', 0.4)
+			--modifyGameOption('Input.XinputTriggerSensitivity', 0.5)
+			--modifyGameOption('Input.UiRepeatDelay', 30)
+			--modifyGameOption('Input.UiRepeatRate', 4)
+			--modifyGameOption('Input.PauseExitDelay', 10)
 
 			loadFightScreen(motif.files.fight)
 			setPlayers()
@@ -257,73 +257,73 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Difficulty Level
+	--Difficulty Level
 	['difficulty'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Difficulty') < 8 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Difficulty', gameOption('Options.Difficulty') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['difficulty']()
+			t.items[item].vardisplay = gameOption('Options.Difficulty')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Difficulty') > 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Difficulty', gameOption('Options.Difficulty') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['difficulty']()
+			t.items[item].vardisplay = gameOption('Options.Difficulty')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Time Limit
+	--Time Limit
 	['roundtime'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Time') < 1000 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Time', gameOption('Options.Time') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundtime']()
+			t.items[item].vardisplay = gameOption('Options.Time')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Time') > -1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Time', gameOption('Options.Time') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundtime']()
+			t.items[item].vardisplay = options.f_definedDisplay(gameOption('Options.Time'), {[-1] = motif.option_info.menu.valuename.none}, gameOption('Options.Time'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Language Setting
+	--Language Setting
 	['language'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and (main.f_tableLength(motif.languages) > 1 or motif.languages[gameOption('Config.Language')] == nil) then
 			f_switchLanguage(1)
-			t.items[item].vardisplay = options.t_vardisplay['language']()
+			t.items[item].vardisplay = motif.languages[gameOption('Config.Language')] or gameOption('Config.Language')
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and (main.f_tableLength(motif.languages) > 1 or motif.languages[gameOption('Config.Language')] == nil) then
 			f_switchLanguage(-1)
-			t.items[item].vardisplay = options.t_vardisplay['language']()
+			t.items[item].vardisplay = motif.languages[gameOption('Config.Language')] or gameOption('Config.Language')
 		end
 		return true
 	end,
-	-- Life
+	--Life
 	['lifemul'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Life') < 300 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Life', gameOption('Options.Life') + 10)
-			t.items[item].vardisplay = options.t_vardisplay['lifemul']()
+			t.items[item].vardisplay = gameOption('Options.Life') .. '%'
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Life') > 10 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Life', gameOption('Options.Life') - 10)
-			t.items[item].vardisplay = options.t_vardisplay['lifemul']()
+			t.items[item].vardisplay = gameOption('Options.Life') .. '%'
 			options.modified = true
 		end
 		return true
 	end,
-	-- Single VS Team Life
+	--Single VS Team Life
 	['singlevsteamlife'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Team.SingleVsTeamLife') < 300 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Team.SingleVsTeamLife', gameOption('Options.Team.SingleVsTeamLife') + 10)
-			t.items[item].vardisplay = options.t_vardisplay['singlevsteamlife']()
+			t.items[item].vardisplay = gameOption('Options.Team.SingleVsTeamLife') .. '%'
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Team.SingleVsTeamLife') > 10 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Team.SingleVsTeamLife', gameOption('Options.Team.SingleVsTeamLife') - 10)
-			t.items[item].vardisplay = options.t_vardisplay['singlevsteamlife']()
+			t.items[item].vardisplay = gameOption('Options.Team.SingleVsTeamLife') .. '%'
 			options.modified = true
 		end
 		return true
@@ -333,447 +333,477 @@ options.t_itemname = {
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.GameSpeed') < 9 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.GameSpeed', gameOption('Options.GameSpeed') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['gamespeed']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.GameSpeed') == 0, motif.option_info.menu.valuename.normal, options.f_boolDisplay(gameOption('Options.GameSpeed') < 0, string.format(motif.option_info.menu.valuename.slow, 0 - gameOption('Options.GameSpeed')), string.format(motif.option_info.menu.valuename.fast, gameOption('Options.GameSpeed'))))
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.GameSpeed') > -9 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.GameSpeed', gameOption('Options.GameSpeed') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['gamespeed']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.GameSpeed') == 0, motif.option_info.menu.valuename.normal, options.f_boolDisplay(gameOption('Options.GameSpeed') < 0, string.format(motif.option_info.menu.valuename.slow, 0 - gameOption('Options.GameSpeed')), string.format(motif.option_info.menu.valuename.fast, gameOption('Options.GameSpeed'))))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Rounds to Win (Single)
+	--Rounds to Win (Single)
 	['roundsnumsingle'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Match.Wins') < 10 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Match.Wins', gameOption('Options.Match.Wins') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundsnumsingle']()
+			t.items[item].vardisplay = gameOption('Options.Match.Wins')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Match.Wins') > 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Match.Wins', gameOption('Options.Match.Wins') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundsnumsingle']()
+			t.items[item].vardisplay = gameOption('Options.Match.Wins')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Max Draw Games
+	--Max Draw Games
 	['maxdrawgames'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Match.MaxDrawGames') < 10 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Match.MaxDrawGames', gameOption('Options.Match.MaxDrawGames') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxdrawgames']()
+			t.items[item].vardisplay = gameOption('Options.Match.MaxDrawGames')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Match.MaxDrawGames') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Match.MaxDrawGames', gameOption('Options.Match.MaxDrawGames') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxdrawgames']()
+			t.items[item].vardisplay = gameOption('Options.Match.MaxDrawGames')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Credits
+	--Credits
 	['credits'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Credits') < 99 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Credits', gameOption('Options.Credits') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['credits']()
+			t.items[item].vardisplay = gameOption('Options.Credits')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Credits') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Credits', gameOption('Options.Credits') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['credits']()
+			t.items[item].vardisplay = options.f_definedDisplay(gameOption('Options.Credits'), {[0] = motif.option_info.menu.valuename.disabled}, gameOption('Options.Credits'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Arcade Palette
+	--Arcade Palette
 	['aipalette'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Arcade.AI.RandomColor') then
 				modifyGameOption('Arcade.AI.RandomColor', false)
 			else
 				modifyGameOption('Arcade.AI.RandomColor', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['aipalette']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Arcade.AI.RandomColor'), motif.option_info.menu.valuename.random, motif.option_info.menu.valuename.default)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Survival Palette
+	--Survival Palette
 	['aisurvivalpalette'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Arcade.AI.SurvivalColor') then
 				modifyGameOption('Arcade.AI.SurvivalColor', false)
 			else
 				modifyGameOption('Arcade.AI.SurvivalColor', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['aisurvivalpalette']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Arcade.AI.SurvivalColor'), motif.option_info.menu.valuename.random, motif.option_info.menu.valuename.default)
 			options.modified = true
 		end
 		return true
 	end,
-	-- AI Ramping
+	--AI Ramping
 	['airamping'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Arcade.AI.Ramping') then
 				modifyGameOption('Arcade.AI.Ramping', false)
 			else
 				modifyGameOption('Arcade.AI.Ramping', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['airamping']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Arcade.AI.Ramping'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Quick Continue
+	--Quick Continue
 	['quickcontinue'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.QuickContinue') then
 				modifyGameOption('Options.QuickContinue', false)
 			else
 				modifyGameOption('Options.QuickContinue', true)
-			end
-			t.items[item].vardisplay = options.t_vardisplay['quickcontinue']()
+				end
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.QuickContinue'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Auto-Guard
+	--Auto-Guard
 	['autoguard'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.AutoGuard') then
 				modifyGameOption('Options.AutoGuard', false)
 			else
 				modifyGameOption('Options.AutoGuard', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['autoguard']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.AutoGuard'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Dizzy
+	--Dizzy
 	['dizzy'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.Dizzy') then
 				modifyGameOption('Options.Dizzy', false)
 			else
 				modifyGameOption('Options.Dizzy', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['dizzy']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.Dizzy'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Guard Break
+	--Guard Break
 	['guardbreak'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.GuardBreak') then
 				modifyGameOption('Options.GuardBreak', false)
 			else
 				modifyGameOption('Options.GuardBreak', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['guardbreak']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.GuardBreak'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Red Life
+	--Red Life
 	['redlife'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.RedLife') then
 				modifyGameOption('Options.RedLife', false)
 			else
 				modifyGameOption('Options.RedLife', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['redlife']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.RedLife'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Team Duplicates
+	--Team Duplicates
 	['teamduplicates'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.Team.Duplicates') then
 				modifyGameOption('Options.Team.Duplicates', false)
 			else
 				modifyGameOption('Options.Team.Duplicates', true)
-			end
-			t.items[item].vardisplay = options.t_vardisplay['teamduplicates']()
+				end
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.Team.Duplicates'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Team Life Share
+	--Team Life Share
 	['teamlifeshare'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.Team.LifeShare') then
 				modifyGameOption('Options.Team.LifeShare', false)
 			else
 				modifyGameOption('Options.Team.LifeShare', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['teamlifeshare']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.Team.LifeShare'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Team Power Share
+	--Team Power Share
 	['teampowershare'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.Team.PowerShare') then
 				modifyGameOption('Options.Team.PowerShare', false)
 			else
 				modifyGameOption('Options.Team.PowerShare', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['teampowershare']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.Team.PowerShare'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Rounds to Win (Tag)
+	--Rounds to Win (Tag)
 	['roundsnumtag'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Tag.Match.Wins') < 10 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Tag.Match.Wins', gameOption('Options.Tag.Match.Wins') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundsnumtag']()
+			t.items[item].vardisplay = gameOption('Options.Tag.Match.Wins')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Tag.Match.Wins') > 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Tag.Match.Wins', gameOption('Options.Tag.Match.Wins') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundsnumtag']()
+			t.items[item].vardisplay = gameOption('Options.Tag.Match.Wins')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Partner KOed Lose
+	--Partner KOed Lose
 	['losekotag'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.Tag.LoseOnKO') then
 				modifyGameOption('Options.Tag.LoseOnKO', false)
 			else
 				modifyGameOption('Options.Tag.LoseOnKO', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['losekotag']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.Tag.LoseOnKO'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Min Tag Chars
+	--Min Tag Chars
 	['mintag'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Tag.Min') < gameOption('Options.Tag.Max') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Tag.Min', gameOption('Options.Tag.Min') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['mintag']()
+			t.items[item].vardisplay = gameOption('Options.Tag.Min')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Tag.Min') > 2 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Tag.Min', gameOption('Options.Tag.Min') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['mintag']()
+			t.items[item].vardisplay = gameOption('Options.Tag.Min')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Max Tag Chars
+	--Max Tag Chars
 	['maxtag'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Tag.Max') < 4 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Tag.Max', gameOption('Options.Tag.Max') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxtag']()
+			t.items[item].vardisplay = gameOption('Options.Tag.Max')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Tag.Max') > gameOption('Options.Tag.Min') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Tag.Max', gameOption('Options.Tag.Max') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxtag']()
+			t.items[item].vardisplay = gameOption('Options.Tag.Max')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Rounds to Win (Simul)
+	--Rounds to Win (Simul)
 	['roundsnumsimul'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Simul.Match.Wins') < 10 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Simul.Match.Wins', gameOption('Options.Simul.Match.Wins') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundsnumsimul']()
+			t.items[item].vardisplay = gameOption('Options.Simul.Match.Wins')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Simul.Match.Wins') > 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Simul.Match.Wins', gameOption('Options.Simul.Match.Wins') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['roundsnumsimul']()
+			t.items[item].vardisplay = gameOption('Options.Simul.Match.Wins')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Simul Player KOed Lose
+	--Simul Player KOed Lose
 	['losekosimul'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Options.Simul.LoseOnKO') then
 				modifyGameOption('Options.Simul.LoseOnKO', false)
 			else
 				modifyGameOption('Options.Simul.LoseOnKO', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['losekosimul']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Options.Simul.LoseOnKO'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- Min Simul Chars
+	--Min Simul Chars
 	['minsimul'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Simul.Min') < gameOption('Options.Simul.Max') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Simul.Min', gameOption('Options.Simul.Min') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['minsimul']()
+			t.items[item].vardisplay = gameOption('Options.Simul.Min')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Simul.Min') > 2 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Simul.Min', gameOption('Options.Simul.Min') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['minsimul']()
+			t.items[item].vardisplay = gameOption('Options.Simul.Min')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Max Simul Chars
+	--Max Simul Chars
 	['maxsimul'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Simul.Max') < 4 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Simul.Max', gameOption('Options.Simul.Max') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxsimul']()
+			t.items[item].vardisplay = gameOption('Options.Simul.Max')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Simul.Max') > gameOption('Options.Simul.Min') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Simul.Max', gameOption('Options.Simul.Max') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxsimul']()
+			t.items[item].vardisplay = gameOption('Options.Simul.Max')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Turns Recovery Base
+	--Turns Recovery Base
 	['turnsrecoverybase'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Turns.Recovery.Base') < 100 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Recovery.Base', gameOption('Options.Turns.Recovery.Base') + 0.5)
-			t.items[item].vardisplay = options.t_vardisplay['turnsrecoverybase']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Recovery.Base') .. '%'
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Turns.Recovery.Base') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Recovery.Base', gameOption('Options.Turns.Recovery.Base') - 0.5)
-			t.items[item].vardisplay = options.t_vardisplay['turnsrecoverybase']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Recovery.Base') .. '%'
 			options.modified = true
 		end
 		return true
 	end,
-	-- Turns Recovery Bonus
+	--Turns Recovery Bonus
 	['turnsrecoverybonus'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Turns.Recovery.Bonus') < 100 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Recovery.Bonus', gameOption('Options.Turns.Recovery.Bonus') + 0.5)
-			t.items[item].vardisplay = options.t_vardisplay['turnsrecoverybonus']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Recovery.Bonus') .. '%'
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Turns.Recovery.Bonus') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Recovery.Bonus', gameOption('Options.Turns.Recovery.Bonus') - 0.5)
-			t.items[item].vardisplay = options.t_vardisplay['turnsrecoverybonus']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Recovery.Bonus') .. '%'
 			options.modified = true
 		end
 		return true
 	end,
-	-- Min Turns Chars
+	--Min Turns Chars
 	['minturns'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Turns.Min') < gameOption('Options.Turns.Max') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Min', gameOption('Options.Turns.Min') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['minturns']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Min')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Turns.Min') > 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Min', gameOption('Options.Turns.Min') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['minturns']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Min')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Max Turns Chars
+	--Max Turns Chars
 	['maxturns'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Turns.Max') < 8 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Max', gameOption('Options.Turns.Max') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxturns']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Max')
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Turns.Max') > gameOption('Options.Turns.Min') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Options.Turns.Max', gameOption('Options.Turns.Max') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['maxturns']()
+			t.items[item].vardisplay = gameOption('Options.Turns.Max')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Renderer (submenu)
+	--Ratio Recovery Base
+	['ratiorecoverybase'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Ratio.Recovery.Base') < 100 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Options.Ratio.Recovery.Base', gameOption('Options.Ratio.Recovery.Base') + 0.5)
+			t.items[item].vardisplay = gameOption('Options.Ratio.Recovery.Base') .. '%'
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Ratio.Recovery.Base') > 0 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Options.Ratio.Recovery.Base', gameOption('Options.Ratio.Recovery.Base') - 0.5)
+			t.items[item].vardisplay = gameOption('Options.Ratio.Recovery.Base') .. '%'
+			options.modified = true
+		end
+		return true
+	end,
+	--Ratio Recovery Bonus
+	['ratiorecoverybonus'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Options.Ratio.Recovery.Bonus') < 100 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Options.Ratio.Recovery.Bonus', gameOption('Options.Ratio.Recovery.Bonus') + 0.5)
+			t.items[item].vardisplay = gameOption('Options.Ratio.Recovery.Bonus') .. '%'
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Options.Ratio.Recovery.Bonus') > 0 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Options.Ratio.Recovery.Bonus', gameOption('Options.Ratio.Recovery.Bonus') - 0.5)
+			t.items[item].vardisplay = gameOption('Options.Ratio.Recovery.Bonus') .. '%'
+			options.modified = true
+		end
+		return true
+	end,
+	--Renderer (submenu)
 	['renderer'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.done.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			for k, v in ipairs(t.submenu[t.items[item].itemname].items) do
-				if gameOption('Video.RenderMode') == options.t_renderModes[v.itemname] then
+				if gameOption('Video.RenderMode') == v.itemname then
 					v.selected = true
 				else
 					v.selected = false
 				end
 			end
 			t.submenu[t.items[item].itemname].loop()
-			t.items[item].vardisplay = options.t_vardisplay['renderer']()
+			t.items[item].vardisplay = gameOption('Video.RenderMode')
 			options.modified = true
 			options.needReload = true
 		end
 		return true
 	end,
-	-- gles32
+	--gles32
 	['gles32'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			modifyGameOption('Video.RenderMode', options.t_renderModes.gles32)
+			modifyGameOption('Video.RenderMode', "OpenGL ES 3.2")
 			options.modified = true
 			options.needReload = true
 			return false
 		end
 		return true
 	end,
-	-- gl33
+	--gl33
 	['gl33'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			modifyGameOption('Video.RenderMode', options.t_renderModes.gl33)
+			modifyGameOption('Video.RenderMode', "OpenGL 3.3")
 			options.modified = true
 			options.needReload = true
 			return false
 		end
 		return true
 	end,
-	-- vk13
+	--vk13
 	['vk13'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			modifyGameOption('Video.RenderMode', options.t_renderModes.vk13)
+			modifyGameOption('Video.RenderMode', "Vulkan 1.3")
 			options.modified = true
 			options.needReload = true
 			return false
 		end
 		return true
 	end,
-	-- Resolution (submenu)
+	--Resolution (submenu)
 	['resolution'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.done.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			local t_pos = {}
 			local ok = false
@@ -793,11 +823,11 @@ options.t_itemname = {
 				t_pos.selected = true
 			end
 			t.submenu[t.items[item].itemname].loop()
-			t.items[item].vardisplay = options.t_vardisplay['resolution']()
+			t.items[item].vardisplay = gameOption('Video.GameWidth') .. 'x' .. gameOption('Video.GameHeight')
 		end
 		return true
 	end,
-	-- Custom resolution
+	--Custom resolution
 	['customres'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
@@ -833,9 +863,9 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Fullscreen
+	--Fullscreen
 	['fullscreen'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Video.Fullscreen') then
 				modifyGameOption('Video.Fullscreen', false)
@@ -843,14 +873,14 @@ options.t_itemname = {
 				modifyGameOption('Video.Fullscreen', true)
 			end
 			toggleFullscreen(gameOption('Video.Fullscreen'))
-			t.items[item].vardisplay = options.t_vardisplay['fullscreen']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Video.Fullscreen'))
 			options.modified = true
 		end
 		return true
 	end,
-	-- VSync
+	--VSync
 	['vsync'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Video.VSync') == 1 then
 				modifyGameOption('Video.VSync', 0)
@@ -858,12 +888,12 @@ options.t_itemname = {
 				modifyGameOption('Video.VSync', 1)
 			end
 			toggleVSync(gameOption('Video.VSync'))
-			t.items[item].vardisplay = options.t_vardisplay['vsync']()
+			t.items[item].vardisplay = options.f_definedDisplay(gameOption('Video.VSync'), {[1] = motif.option_info.menu.valuename.enabled}, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- MSAA
+	--MSAA
 	['msaa'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Video.MSAA') < 32 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
@@ -872,7 +902,7 @@ options.t_itemname = {
 			else
 				modifyGameOption('Video.MSAA', gameOption('Video.MSAA') * 2)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['msaa']()
+			t.items[item].vardisplay = gameOption('Video.MSAA') .. 'x'
 			options.modified = true
 			options.needReload = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Video.MSAA') > 1 then
@@ -882,15 +912,15 @@ options.t_itemname = {
 			else
 				modifyGameOption('Video.MSAA', gameOption('Video.MSAA') / 2)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['msaa']()
+			t.items[item].vardisplay = options.f_definedDisplay(gameOption('Video.MSAA'), {[0] = motif.option_info.menu.valuename.disabled}, gameOption('Video.MSAA') .. 'x')
 			options.modified = true
 			options.needReload = true
 		end
 		return true
 	end,
-	-- Window scaling mode
+	--Window scaling mode
 	['windowscalemode'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Video.WindowScaleMode') then
 				modifyGameOption('Video.WindowScaleMode', false)
@@ -904,7 +934,7 @@ options.t_itemname = {
 	end,
 	-- Match Aspect Ratio (submenu)
 	['aspectratio'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.done.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			local t_pos = {}
 			local ok = false
@@ -938,7 +968,7 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Custom aspect ratio
+	--Custom aspect ratio
 	['customaspect'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
@@ -974,36 +1004,36 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Keep Aspect Ratio
+	--Keep Aspect Ratio
 	['keepaspect'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Video.KeepAspect') then
 				modifyGameOption('Video.KeepAspect', false)
 			else
 				modifyGameOption('Video.KeepAspect', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['keepaspect']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Video.KeepAspect'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Shaders (submenu)
+	--Shaders (submenu)
 	['shaders'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.done.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if #options.t_shaders == 0 then
 				main.f_warning(motif.warning_info.text.text.shaders, motif.option_info, motif.optionbgdef)
 				return true
 			end
 			t.submenu[t.items[item].itemname].loop()
-			t.items[item].vardisplay = options.t_vardisplay['shaders']()
+			t.items[item].vardisplay = options.f_boolDisplay(#gameOption('Video.ExternalShaders') > 0, motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 			options.needReload = true
 		end
 		return true
 	end,
-	-- Disable (shader)
+	--Disable (shader)
 	['noshader'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
@@ -1014,129 +1044,129 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Enable Model
+	--Enable Model
 	['enablemodel'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Video.EnableModel') then
 				modifyGameOption('Video.EnableModel', false)
 			else
 				modifyGameOption('Video.EnableModel', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['enablemodel']()
+			t.items[item].vardisplay = options.f_definedDisplay(gameOption('Video.EnableModel'), {[true] = motif.option_info.menu.valuename.enabled}, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 			options.needReload = true
 		end
 		return true
 	end,
-	-- Enable Model Shadow
+	--Enable Model Shadow
 	['enablemodelshadow'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Video.EnableModelShadow') then
 				modifyGameOption('Video.EnableModelShadow', false)
 			else
 				modifyGameOption('Video.EnableModelShadow', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['enablemodelshadow']()
+			t.items[item].vardisplay = options.f_definedDisplay(gameOption('Video.EnableModelShadow'), {[true] = motif.option_info.menu.valuename.enabled}, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 			options.needReload = true
 		end
 		return true
 	end,
-	-- Master Volume
+	--Master Volume
 	['mastervolume'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Sound.MasterVolume') < 200 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.MasterVolume', gameOption('Sound.MasterVolume') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['mastervolume']()
+			t.items[item].vardisplay = gameOption('Sound.MasterVolume') .. '%'
 			options.modified = true
 			updateVolume()
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Sound.MasterVolume') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.MasterVolume', gameOption('Sound.MasterVolume') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['mastervolume']()
+			t.items[item].vardisplay = gameOption('Sound.MasterVolume')  .. '%'
 			options.modified = true
 			updateVolume()
 		end
 		return true
 	end,
-	-- BGM Volume
+	--BGM Volume
 	['bgmvolume'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Sound.BGMVolume') < 100 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.BGMVolume', gameOption('Sound.BGMVolume') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['bgmvolume']()
+			t.items[item].vardisplay = gameOption('Sound.BGMVolume') .. '%'
 			options.modified = true
 			updateVolume()
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Sound.BGMVolume') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.BGMVolume', gameOption('Sound.BGMVolume') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['bgmvolume']()
+			t.items[item].vardisplay = gameOption('Sound.BGMVolume') .. '%'
 			options.modified = true
 			updateVolume()
 		end
 		return true
 	end,
-	-- SFX Volume
+	--SFX Volume
 	['sfxvolume'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Sound.WavVolume') < 100 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.WavVolume', gameOption('Sound.WavVolume') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['sfxvolume']()
+			t.items[item].vardisplay = gameOption('Sound.WavVolume') .. '%'
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Sound.WavVolume') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.WavVolume', gameOption('Sound.WavVolume') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['sfxvolume']()
+			t.items[item].vardisplay = gameOption('Sound.WavVolume') .. '%'
 			options.modified = true
 		end
 		return true
 	end,
-	-- Audio Ducking
+	--Audio Ducking
 	['audioducking'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Sound.AudioDucking') then
 				modifyGameOption('Sound.AudioDucking', false)
 			else
 				modifyGameOption('Sound.AudioDucking', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['audioducking']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Sound.AudioDucking'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Stereo Effects
+	--Stereo Effects
 	['stereoeffects'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Sound.StereoEffects') then
 				modifyGameOption('Sound.StereoEffects', false)
 			else
 				modifyGameOption('Sound.StereoEffects', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['stereoeffects']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Sound.StereoEffects'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Panning Range
+	--Panning Range
 	['panningrange'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Sound.PanningRange') < 100 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.PanningRange', gameOption('Sound.PanningRange') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['panningrange']()
+			t.items[item].vardisplay = gameOption('Sound.PanningRange') .. '%'
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Sound.PanningRange') > 0 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Sound.PanningRange', gameOption('Sound.PanningRange') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['panningrange']()
+			t.items[item].vardisplay = gameOption('Sound.PanningRange') .. '%'
 			options.modified = true
 		end
 		return true
 	end,
-	-- Key Config
+	--Key Config
 	['keyboard'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
@@ -1149,7 +1179,7 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Joystick Config
+	--Joystick Config
 	['gamepad'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
@@ -1164,7 +1194,7 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Default
+	--Default
 	['inputdefault'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
@@ -1177,153 +1207,171 @@ options.t_itemname = {
 		end
 		return true
 	end,
-	-- Players
+	--Players
 	['players'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Config.Players') < 8 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Config.Players', math.min(8, gameOption('Config.Players') + 2))
-			t.items[item].vardisplay = options.t_vardisplay['players']()
+			t.items[item].vardisplay = gameOption('Config.Players')
 			setPlayers()
 			options.modified = true
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.Players') > 2 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			modifyGameOption('Config.Players', math.max(2, gameOption('Config.Players') - 2))
-			t.items[item].vardisplay = options.t_vardisplay['players']()
+			t.items[item].vardisplay = gameOption('Config.Players')
 			setPlayers()
 			options.modified = true
 		end
 		return true
 	end,
-	-- Debug Keys
+	--Debug Keys
 	['debugkeys'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Debug.AllowDebugKeys') then
 				modifyGameOption('Debug.AllowDebugKeys', false)
 			else
 				modifyGameOption('Debug.AllowDebugKeys', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['debugkeys']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Debug.AllowDebugKeys'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Debug Mode
+	--Debug Mode
 	['debugmode'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Debug.AllowDebugMode') then
 				modifyGameOption('Debug.AllowDebugMode', false)
 			else
 				modifyGameOption('Debug.AllowDebugMode', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['debugmode']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Debug.AllowDebugMode'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Background Loading
+	--Background Loading
 	['vsscreenloading'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Config.VsScreenLoading') then
 				modifyGameOption('Config.VsScreenLoading', false)
 			else
 				modifyGameOption('Config.VsScreenLoading', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['vsscreenloading']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Config.VsScreenLoading'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Turns Preloading
+	--Turns Preloading
 	['turnsloading'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			if gameOption('Config.TurnsLoading') then
 				modifyGameOption('Config.TurnsLoading', false)
 			else
 				modifyGameOption('Config.TurnsLoading', true)
 			end
-			t.items[item].vardisplay = options.t_vardisplay['turnsloading']()
+			t.items[item].vardisplay = options.f_boolDisplay(gameOption('Config.TurnsLoading'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 			options.modified = true
 		end
 		return true
 	end,
-	-- Rollback Netcode
-	['netcode'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key, motif.option_info.menu.subtract.key) then
+	--HelperMax
+	['helpermax'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			if gameOption('Netplay.RollbackNetcode') then
-				modifyGameOption('Netplay.RollbackNetcode', false)
-			else
-				modifyGameOption('Netplay.RollbackNetcode', true)
-			end
-			t.items[item].vardisplay = options.t_vardisplay['netcode']()
+			modifyGameOption('Config.HelperMax', gameOption('Config.HelperMax') + 1)
+			t.items[item].vardisplay = gameOption('Config.HelperMax')
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.HelperMax') > 1 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.HelperMax', gameOption('Config.HelperMax') - 1)
+			t.items[item].vardisplay = gameOption('Config.HelperMax')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Host Port (TCP)
-	['portchange'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.done.key) then
+	--ProjectileMax
+	['projectilemax'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			local port = tonumber(main.f_drawInput(
-				motif.option_info.textinput.TextSpriteData,
-				motif.option_info.textinput.text.port,
-				motif.option_info,
-				motif.optionbgdef,
-				motif.option_info.textinput.overlay.RectData
-			))
-			if port ~= nil and port == math.floor(port) and port >= 1 and port <= 65535 then
-				sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
-				modifyGameOption('Netplay.ListenPort', port)
-				t.items[item].vardisplay = options.t_vardisplay['portchange']()
-				options.modified = true
-			else
-				sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
-			end
-		end
-		return true
-	end,
-	-- Rollback Port (UDP)
-	['rollbackport'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.done.key) then
-			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			local port = tonumber(main.f_drawInput(
-				motif.option_info.textinput.TextSpriteData,
-				motif.option_info.textinput.text.port,
-				motif.option_info,
-				motif.optionbgdef,
-				motif.option_info.textinput.overlay.RectData
-			))
-			if port ~= nil and port == math.floor(port) and port >= 1 and port <= 65535 then
-				sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
-				modifyGameOption('Netplay.Rollback.Port', port)
-				t.items[item].vardisplay = options.t_vardisplay['rollbackport']()
-				options.modified = true
-			else
-				sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
-			end
-		end
-		return true
-	end,
-	-- Rollback Frame Delay
-	['framedelay'] = function(t, item, cursorPosY, moveTxt)
-		if getInput(-1, motif.option_info.menu.add.key) and gameOption('Netplay.Rollback.FrameDelay') < 10 then
-			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			modifyGameOption('Netplay.Rollback.FrameDelay', gameOption('Netplay.Rollback.FrameDelay') + 1)
-			t.items[item].vardisplay = options.t_vardisplay['framedelay']()
+			modifyGameOption('Config.ProjectileMax', gameOption('Config.ProjectileMax') + 1)
+			t.items[item].vardisplay = gameOption('Config.ProjectileMax')
 			options.modified = true
-		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Netplay.Rollback.FrameDelay') > 0 then
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.ProjectileMax') > 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
-			modifyGameOption('Netplay.Rollback.FrameDelay', gameOption('Netplay.Rollback.FrameDelay') - 1)
-			t.items[item].vardisplay = options.t_vardisplay['framedelay']()
+			modifyGameOption('Config.ProjectileMax', gameOption('Config.ProjectileMax') - 1)
+			t.items[item].vardisplay = gameOption('Config.ProjectileMax')
 			options.modified = true
 		end
 		return true
 	end,
-	-- Save and Return
+	--ExplodMax
+	['explodmax'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.ExplodMax', gameOption('Config.ExplodMax') + 1)
+			t.items[item].vardisplay = gameOption('Config.ExplodMax')
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.ExplodMax') > 1 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.ExplodMax', gameOption('Config.ExplodMax') - 1)
+			t.items[item].vardisplay = gameOption('Config.ExplodMax')
+			options.modified = true
+		end
+		return true
+	end,
+	--AfterImageMax
+	['afterimagemax'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.AfterImageMax', gameOption('Config.AfterImageMax') + 1)
+			t.items[item].vardisplay = gameOption('Config.AfterImageMax')
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.AfterImageMax') > 1 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.AfterImageMax', gameOption('Config.AfterImageMax') - 1)
+			t.items[item].vardisplay = gameOption('Config.AfterImageMax')
+			options.modified = true
+		end
+		return true
+	end,
+	--PaletteMax
+	['palettemax'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.PaletteMax', gameOption('Config.PaletteMax') + 1)
+			t.items[item].vardisplay = gameOption('Config.PaletteMax')
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.PaletteMax') > 1 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.PaletteMax', gameOption('Config.PaletteMax') - 1)
+			t.items[item].vardisplay = gameOption('Config.PaletteMax')
+			options.modified = true
+		end
+		options.needReload = true
+		return true
+	end,
+	--TextMax
+	['textmax'] = function(t, item, cursorPosY, moveTxt)
+		if getInput(-1, motif.option_info.menu.add.key) then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.TextMax', gameOption('Config.TextMax') + 1)
+			t.items[item].vardisplay = gameOption('Config.TextMax')
+			options.modified = true
+		elseif getInput(-1, motif.option_info.menu.subtract.key) and gameOption('Config.TextMax') > 1 then
+			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
+			modifyGameOption('Config.TextMax', gameOption('Config.TextMax') - 1)
+			t.items[item].vardisplay = gameOption('Config.TextMax')
+			options.modified = true
+		end
+		return true
+	end,
+	--Save and Return
 	['savereturn'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
@@ -1332,11 +1380,11 @@ options.t_itemname = {
 			end
 			fadeOutInit(motif.option_info.fadeout.FadeData)
 			main.close = true
-			-- return false
+			--return false
 		end
 		return true
 	end,
-	-- Return Without Saving
+	--Return Without Saving
 	['return'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
@@ -1345,11 +1393,11 @@ options.t_itemname = {
 			end
 			fadeOutInit(motif.option_info.fadeout.FadeData)
 			main.close = true
-			-- return false
+			--return false
 		end
 		return true
 	end,
-	-- Save Settings
+	--Save Settings
 	['savesettings'] = function(t, item, cursorPosY, moveTxt)
 		if getInput(-1, motif.option_info.menu.done.key) then
 			sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
@@ -1402,7 +1450,7 @@ function options.f_createMenu(tbl, bool_main)
 					sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
 					if bool_main then
 						if options.modified then
-							-- options.f_saveCfg(options.needReload)
+							--options.f_saveCfg(options.needReload)
 						end
 						if options.needReload then
 							main.f_warning(motif.warning_info.text.text.noreload, motif.option_info, motif.optionbgdef)
@@ -1446,6 +1494,9 @@ end
 -- Associative elements table storing functions returning current setting values
 -- rendered alongside menu item name. Can be appended via external module.
 options.t_vardisplay = {
+	['afterimagemax'] = function()
+		return gameOption('Config.AfterImageMax')
+	end,
 	['aipalette'] = function()
 		return options.f_boolDisplay(gameOption('Arcade.AI.RandomColor'), motif.option_info.menu.valuename.random, motif.option_info.menu.valuename.default)
 	end,
@@ -1467,37 +1518,40 @@ options.t_vardisplay = {
 		end
 	end,
 	['audioducking'] = function()
-		return options.f_boolDisplay(gameOption('Sound.AudioDucking'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Sound.AudioDucking'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['autoguard'] = function()
 		return options.f_boolDisplay(gameOption('Options.AutoGuard'))
 	end,
 	['vsscreenloading'] = function()
-		return options.f_boolDisplay(gameOption('Config.VsScreenLoading'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Config.VsScreenLoading'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['turnsloading'] = function()
-		return options.f_boolDisplay(gameOption('Config.TurnsLoading'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Config.TurnsLoading'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['bgmvolume'] = function()
 		return gameOption('Sound.BGMVolume') .. '%'
 	end,
 	['credits'] = function()
-		return options.f_definedDisplay(gameOption('Options.Credits'), {[0] = motif.option_info.menu.valuename.off}, gameOption('Options.Credits'))
+		return options.f_definedDisplay(gameOption('Options.Credits'), {[0] = motif.option_info.menu.valuename.disabled}, gameOption('Options.Credits'))
 	end,
 	['debugkeys'] = function()
-		return options.f_boolDisplay(gameOption('Debug.AllowDebugKeys'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Debug.AllowDebugKeys'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['debugmode'] = function()
-		return options.f_boolDisplay(gameOption('Debug.AllowDebugMode'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Debug.AllowDebugMode'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['difficulty'] = function()
 		return gameOption('Options.Difficulty')
 	end,
 	['enablemodel'] = function()
-		return options.f_definedDisplay(gameOption('Video.EnableModel'), {[true] = motif.option_info.menu.valuename.on}, motif.option_info.menu.valuename.off)
+		return options.f_definedDisplay(gameOption('Video.EnableModel'), {[true] = motif.option_info.menu.valuename.enabled}, motif.option_info.menu.valuename.disabled)
 	end,
 	['enablemodelshadow'] = function()
-		return options.f_definedDisplay(gameOption('Video.EnableModelShadow'), {[true] = motif.option_info.menu.valuename.on}, motif.option_info.menu.valuename.off)
+		return options.f_definedDisplay(gameOption('Video.EnableModelShadow'), {[true] = motif.option_info.menu.valuename.enabled}, motif.option_info.menu.valuename.disabled)
+	end,
+	['explodmax'] = function()
+		return gameOption('Config.ExplodMax')
 	end,
 	['fullscreen'] = function()
 		return options.f_boolDisplay(gameOption('Video.Fullscreen'))
@@ -1508,8 +1562,11 @@ options.t_vardisplay = {
 	['guardbreak'] = function()
 		return options.f_boolDisplay(gameOption('Options.GuardBreak'))
 	end,
+	['helpermax'] = function()
+		return gameOption('Config.HelperMax')
+	end,
 	['keepaspect'] = function()
-		return options.f_boolDisplay(gameOption('Video.KeepAspect'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Video.KeepAspect'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['language'] = function()
 		sfs = motif.languages[gameOption('Config.Language')]
@@ -1549,7 +1606,10 @@ options.t_vardisplay = {
 		return gameOption('Options.Turns.Min')
 	end,
 	['msaa'] = function()
-		return options.f_definedDisplay(gameOption('Video.MSAA'), {[0] = motif.option_info.menu.valuename.off}, gameOption('Video.MSAA') .. 'x')
+		return options.f_definedDisplay(gameOption('Video.MSAA'), {[0] = motif.option_info.menu.valuename.disabled}, gameOption('Video.MSAA') .. 'x')
+	end,
+	['palettemax'] = function()
+		return gameOption('Config.PaletteMax')
 	end,
 	['panningrange'] = function()
 		return gameOption('Sound.PanningRange') .. '%'
@@ -1559,6 +1619,9 @@ options.t_vardisplay = {
 	end,
 	['portchange'] = function()
 		return gameOption('Netplay.ListenPort')
+	end,
+	['projectilemax'] = function()
+		return gameOption('Config.ProjectileMax')
 	end,
 	['quickcontinue'] = function()
 		return options.f_boolDisplay(gameOption('Options.QuickContinue'))
@@ -1571,9 +1634,6 @@ options.t_vardisplay = {
 	end,
 	['resolution'] = function()
 		return gameOption('Video.GameWidth') .. 'x' .. gameOption('Video.GameHeight')
-	end,
-	['rollbackport'] = function()
-		return gameOption('Netplay.Rollback.Port')
 	end,
 	['roundsnumsimul'] = function()
 		return gameOption('Options.Simul.Match.Wins')
@@ -1594,13 +1654,13 @@ options.t_vardisplay = {
 		return gameOption('Sound.WavVolume') .. '%'
 	end,
 	['shaders'] = function()
-		return options.f_boolDisplay(#gameOption('Video.ExternalShaders') > 0, motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(#gameOption('Video.ExternalShaders') > 0, motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['singlevsteamlife'] = function()
 		return gameOption('Options.Team.SingleVsTeamLife') .. '%'
 	end,
 	['stereoeffects'] = function()
-		return options.f_boolDisplay(gameOption('Sound.StereoEffects'), motif.option_info.menu.valuename.on, motif.option_info.menu.valuename.off)
+		return options.f_boolDisplay(gameOption('Sound.StereoEffects'), motif.option_info.menu.valuename.enabled, motif.option_info.menu.valuename.disabled)
 	end,
 	['dizzy'] = function()
 		return options.f_boolDisplay(gameOption('Options.Dizzy'))
@@ -1614,6 +1674,9 @@ options.t_vardisplay = {
 	['teampowershare'] = function()
 		return options.f_boolDisplay(gameOption('Options.Team.PowerShare'))
 	end,
+	['textmax'] = function()
+		return gameOption('Config.TextMax')
+	end,
 	['turnsrecoverybase'] = function()
 		return gameOption('Options.Turns.Recovery.Base') .. '%'
 	end,
@@ -1621,16 +1684,10 @@ options.t_vardisplay = {
 		return gameOption('Options.Turns.Recovery.Bonus') .. '%'
 	end,
 	['vsync'] = function()
-		return options.f_definedDisplay(gameOption('Video.VSync'), {[1] = motif.option_info.menu.valuename.on}, motif.option_info.menu.valuename.off)
+		return options.f_definedDisplay(gameOption('Video.VSync'), {[1] = motif.option_info.menu.valuename.enabled}, motif.option_info.menu.valuename.disabled)
 	end,
 	['windowscalemode'] = function()
-		return options.f_boolDisplay(gameOption('Video.WindowScaleMode'), motif.option_info.menu.valuename.bilinear, motif.option_info.menu.valuename.nearest)
-	end,
-	['netcode'] = function()
-		return options.f_boolDisplay(gameOption('Netplay.RollbackNetcode'), motif.option_info.menu.valuename.rollbacknetcode, motif.option_info.menu.valuename.delaynetcode)
-	end,
-	['framedelay'] = function()
-		return gameOption('Netplay.Rollback.FrameDelay')
+		return options.f_boolDisplay(gameOption('Video.WindowScaleMode'), "Bilinear", "Nearest")
 	end,
 }
 
@@ -1756,11 +1813,11 @@ function options.f_start()
 	options.menu = {title = main.f_itemnameUpper(motif.option_info.title.text, motif.option_info.menu.title.uppercase), submenu = {}, items = {}}
 	options.menu.loop = options.f_createMenu(options.menu, true)
 	local w = main.f_menuWindow(motif.option_info.menu)
-	local t_pos = {} -- for storing current options.menu table position
+	local t_pos = {} --for storing current options.menu table position
 	local lastNum = 0
 	for i, suffix in ipairs(motif.option_info.menu.itemname_order) do
-		for j, c in ipairs(main.f_strsplit('_', suffix)) do -- split using "_" delimiter
-			-- populate shaders submenu
+		for j, c in ipairs(main.f_strsplit('_', suffix)) do --split using "_" delimiter
+			--populate shaders submenu
 			if suffix:match('_shaders_back$') and c == 'back' then
 				for k = #options.t_shaders, 1, -1 do
 					local itemname = options.t_shaders[k].path .. options.t_shaders[k].filename
@@ -1784,8 +1841,8 @@ function options.f_start()
 					table.insert(options.t_vardisplayPointers, t_pos.items[#t_pos.items])
 				end
 			end
-			-- appending the menu table
-			if j == 1 then -- first string after menu.itemname (either reserved one or custom submenu assignment)
+			--appending the menu table
+			if j == 1 then --first string after menu.itemname (either reserved one or custom submenu assignment)
 				if options.menu.submenu[c] == nil or c:match("^spacer%d*$") then
 					options.menu.submenu[c] = {title = main.f_itemnameUpper(motif.option_info.menu.itemname[suffix], motif.option_info.menu.title.uppercase), submenu = {}, items = {}}
 					options.menu.submenu[c].loop = options.f_createMenu(options.menu.submenu[c], false)
@@ -1802,7 +1859,7 @@ function options.f_start()
 				end
 				t_pos = options.menu.submenu[c]
 				t_pos.name = c
-			else -- following strings
+			else --following strings
 				if t_pos.submenu[c] == nil or c:match("^spacer%d*$") then
 					t_pos.submenu[c] = {title = main.f_itemnameUpper(motif.option_info.menu.itemname[suffix], motif.option_info.menu.title.uppercase), submenu = {}, items = {}}
 					t_pos.submenu[c].loop = options.f_createMenu(t_pos.submenu[c], false)
@@ -1827,9 +1884,7 @@ function options.f_start()
 	local runtimeOS = getRuntimeOS()
 	local excluded = {gles32 = true}
 	if runtimeOS == 'android' then
-		excluded = {keyboard = true, gl33 = true}
-	elseif runtimeOS == 'ios' then
-		excluded = {keyboard = true, gl33 = true, gles32 = true}
+		excluded = {keyboard = true, gl33 = true, vk13 = true}
 	end
 	main.f_pruneMenu(options.menu, excluded)
 	main.f_prunePointers(options.t_vardisplayPointers, excluded)
@@ -1958,14 +2013,14 @@ function options.f_keyCfgReset(cfgType)
 	for i = 1, gameOption('Config.Players') do
 		local c = gameOption(cfgType .. '_P' .. i)
 		if t_keyList[c.Joystick] == nil then
-			t_keyList[c.Joystick] = {} -- creates subtable for each controller (1 for all keyboard configs, new one for each gamepad)
-			t_conflict[c.Joystick] = false -- set default conflict flag for each controller
+			t_keyList[c.Joystick] = {} --creates subtable for each controller (1 for all keyboard configs, new one for each gamepad)
+			t_conflict[c.Joystick] = false --set default conflict flag for each controller
 		end
 		for k, v in ipairs(t_keyCfg) do
 			if t_btnEnabled[v.itemname] then
 				local btn = c[v.itemname]
 				t_keyCfg[k]['vardisplay' .. i] = btn
-				if btn ~= tostring(motif.option_info.menu.valuename.nokey) then -- if button is not disabled
+				if btn ~= tostring(motif.option_info.menu.valuename.nokey) then --if button is not disabled
 					t_keyList[c.Joystick][btn] = (t_keyList[c.Joystick][btn] or 0) + 1
 				end
 			elseif v.itemname == 'rumble' then
@@ -2011,7 +2066,7 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 	-- Dynamically add/remove the "Rumble" option based on type
 	if motif.option_info.keymenu.itemname.rumble ~= nil then
 		if cfgType ~= 'Joystick' then
-			for k, v in ipairs(t) do
+			for k,v in ipairs(t) do
 				if t[k].itemname == 'rumble' then
 					table.remove(t, k)
 					break
@@ -2019,7 +2074,7 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 			end
 		else
 			local found = false
-			for k, v in ipairs(t) do
+			for k,v in ipairs(t) do
 				if t[k].itemname == 'rumble' then
 					found = true
 					break
@@ -2060,10 +2115,10 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 		-- unbind key
 		elseif getKey(motif.option_info.keymenu.unbind.keycode) then
 			key = '__UNBIND__'
-		-- keyboard key detection
+		--keyboard key detection
 		elseif cfgType == 'Keys' then
 			key = getKey()
-		-- gamepad key detection
+		--gamepad key detection
 		else
 			local tmp = getJoystickKey(joyNum)
 			local guid = getJoystickGUID(joyNum)
@@ -2083,29 +2138,29 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 		end
 		-- while Config all is active we lock menu movement by default
 		forcedDir = 0
-		-- other keyboard or gamepad key
+		--other keyboard or gamepad key
 		if key ~= '' and key ~= 'nil' then
 			if key == '__UNBIND__' then
 				sndPlay(motif.Snd, motif.option_info.cancel.snd[1], motif.option_info.cancel.snd[2])
-				-- decrease old button count
+				--decrease old button count
 				if t_keyList[joyNum][btn] ~= nil and t_keyList[joyNum][btn] > 1 then
 					t_keyList[joyNum][btn] = t_keyList[joyNum][btn] - 1
 				else
 					t_keyList[joyNum][btn] = nil
 				end
-				-- update vardisplay / config data
+				--update vardisplay / config data
 				t[item]['vardisplay' .. player] = motif.option_info.menu.valuename.nokey
 				modifyGameOption(cfgType .. '_P' .. player .. '.' .. t[item].itemname, tostring(motif.option_info.menu.valuename.nokey))
 				options.modified = true
 			elseif cfgType == 'Keys' or (cfgType == 'Joystick' and key ~= 'nil') then
 				sndPlay(motif.Snd, motif.option_info.cursor.done.snd[1], motif.option_info.cursor.done.snd[2])
-				-- decrease old button count
+				--decrease old button count
 				if t_keyList[joyNum][btn] ~= nil and t_keyList[joyNum][btn] > 1 then
 					t_keyList[joyNum][btn] = t_keyList[joyNum][btn] - 1
 				else
 					t_keyList[joyNum][btn] = nil
 				end
-				-- remove previous button assignment if already set
+				--remove previous button assignment if already set
 				for k, v in ipairs(t) do
 					if v['vardisplay' .. player] == key then
 						v['vardisplay' .. player] = tostring(motif.option_info.menu.valuename.nokey)
@@ -2117,13 +2172,13 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 						end
 					end
 				end
-				-- increase new button count
+				--increase new button count
 				if t_keyList[joyNum][key] == nil then
 					t_keyList[joyNum][key] = 1
 				else
 					t_keyList[joyNum][key] = t_keyList[joyNum][key] + 1
 				end
-				-- update vardisplay / config data
+				--update vardisplay / config data
 				t[item]['vardisplay' .. player] = key
 				modifyGameOption(cfgType .. '_P' .. player .. '.' .. t[item].itemname, key)
 				options.modified = true
@@ -2159,7 +2214,7 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 		resetKey()
 	else
 		key = getKey()
-		-- back
+		--back
 		if esc() or getInput(-1, motif.option_info.menu.cancel.key) or (t[item].itemname == 'page' and (side == 1 or gameOption('Config.Players') <= 2) and getInput(-1, motif.option_info.keymenu.done.key)) then
 			if t_conflict[joyNum] then
 				if not main.f_warning(motif.warning_info.text.text.keys, motif.option_info, motif.optionbgdef) then
@@ -2176,7 +2231,7 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 				menu.itemname = ''
 				return false
 			end
-		-- switch page
+		--switch page
 		elseif gameOption('Config.Players') > 2 and ((t[item].itemname == 'page' and side == 2 and getInput(-1, motif.option_info.keymenu.done.key)) or key == 'TAB') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			player = player + 2
@@ -2186,19 +2241,19 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 				side = main.f_playerSide(player)
 			end
 			joyNum = gameOption(cfgType .. '_P' .. player .. '.Joystick')
-		-- move right
+		--move right
 		elseif getInput(-1, motif.option_info.menu.add.key) and player + 1 <= gameOption('Config.Players') then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			player = player + 1
 			side = main.f_playerSide(player)
 			joyNum = gameOption(cfgType .. '_P' .. player .. '.Joystick')
-		-- move left
+		--move left
 		elseif getInput(-1, motif.option_info.menu.subtract.key) and player - 1 >= 1 then
 			sndPlay(motif.Snd, motif.option_info.cursor.move.snd[1], motif.option_info.cursor.move.snd[2])
 			player = player - 1
 			side = main.f_playerSide(player)
 			joyNum = gameOption(cfgType .. '_P' .. player .. '.Joystick')
-		-- Config all
+		--Config all
 		elseif t[item].itemname == 'configall' or key:match('^F[0-9]+$') then
 			local pn = key:match('^F([0-9]+)$')
 			if pn ~= nil then
@@ -2292,9 +2347,9 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 	if not skipClear then
 		clearColor(bg.bgclearcolor[1], bg.bgclearcolor[2], bg.bgclearcolor[3])
 	end
-	-- draw layerno = 0 backgrounds
+	--draw layerno = 0 backgrounds
 	bgDraw(bg.BGDef, 0)
-	-- draw title
+	--draw title
 	textImgDraw(motif.option_info.title.TextSpriteData)
 	-- Build per-pane item arrays with correct vardisplay/infodisplay and conflict flags
 	local function buildPaneItems(pane)
@@ -2304,11 +2359,11 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 		for i = 1, #t do
 			local base = t[i]
 			local row = {
-				itemname = base.itemname,
+				itemname    = base.itemname,
 				displayname = base.displayname,
-				paramname = base.paramname,
-				selected = base.selected,
-				vardisplay = base['vardisplay' .. pn],
+				paramname   = base.paramname,
+				selected    = base.selected,
+				vardisplay  = base['vardisplay' .. pn],
 				infodisplay = base.infodisplay,
 			}
 			-- contextual labels
@@ -2341,7 +2396,7 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 		end
 		return list
 	end
-	local leftItems = buildPaneItems(1)
+	local leftItems  = buildPaneItems(1)
 	local rightItems = buildPaneItems(2)
 	-- left pane (active highlight only if side == 1)
 	main.f_menuCommonDraw(
@@ -2372,7 +2427,7 @@ function options.f_keyCfg(cfgType, controller, bg, skipClear)
 		)
 		textImgDraw(motif.option_info.keymenu['p' .. i].playerno.TextSpriteData)
 	end
-	-- draw layerno = 1 backgrounds
+	--draw layerno = 1 backgrounds
 	bgDraw(bg.BGDef, 1)
 	if not skipClear then
 		refresh()

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
@@ -15,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -48,7 +46,7 @@ const (
 	LP_GuestReadySent
 )
 
-type NetState = int32
+type NetState int
 
 const (
 	NS_Stop NetState = iota
@@ -74,7 +72,6 @@ type SyncHandshake struct {
 	SyncVersion        uint16        `json:"sync_version"`
 	Strict             []SyncSetting `json:"strict,omitempty"`
 	Host               []SyncSetting `json:"host,omitempty"`
-	RollbackPort       int           `json:"rollback_port,omitempty"`
 	ContentFingerprint string        `json:"content_fingerprint,omitempty"`
 }
 
@@ -126,37 +123,47 @@ func readReplayInput(r io.Reader, ibit *InputBits, axes *[6]int8) error {
 // Net input ring buffer
 // -----------------------------------------------------------------------------
 
-// A frame is ready after inpT advances. Its slot is free once curT passes it.
+// NetBuffer holds the inputs that are sent between players
 type NetBuffer struct {
 	buf              [NETBUF_NUM_FRAMES]InputBits
 	axisBuf          [NETBUF_NUM_FRAMES][6]int8
-	curT, inpT, senT atomic.Int32
+	curT, inpT, senT int32
 	InputReader      *InputReader
 }
 
+func NewNetBuffer() NetBuffer {
+	return NetBuffer{
+		InputReader: NewInputReader(),
+	}
+}
+
 func (nb *NetBuffer) reset(time int32) {
-	nb.curT.Store(time)
-	nb.inpT.Store(time)
-	nb.senT.Store(time)
+	nb.curT, nb.inpT, nb.senT = time, time, time
 	nb.InputReader.Reset()
 }
 
 // Convert local player's key inputs into input bits for sending
 func (nb *NetBuffer) writeNetBuffer(in int) {
-	if t := nb.inpT.Load(); t-nb.curT.Load() < NETBUF_NUM_FRAMES {
-		slot := t & (NETBUF_NUM_FRAMES - 1)
-		nb.buf[slot].KeysToBits(nb.InputReader.LocalInput(in))
-		nb.axisBuf[slot] = nb.InputReader.LocalAnalogInput(in)
-		nb.inpT.Store(t + 1)
+	if nb.inpT-nb.curT < NETBUF_NUM_FRAMES {
+		nb.buf[nb.inpT&(NETBUF_NUM_FRAMES-1)].KeysToBits(nb.InputReader.LocalInput(in))
+		nb.axisBuf[nb.inpT&(NETBUF_NUM_FRAMES-1)] = nb.InputReader.LocalAnalogInput(in)
+		nb.inpT++
 	}
 }
 
-func (nb *NetBuffer) readNetBuffer() (InputBits, [6]int8) {
-	if t := nb.curT.Load(); t < nb.inpT.Load() {
-		slot := t & (NETBUF_NUM_FRAMES - 1)
-		return nb.buf[slot], nb.axisBuf[slot]
+// Read input bits from the net buffer
+func (nb *NetBuffer) readNetBuffer() [14]bool {
+	if nb.curT < nb.inpT {
+		return nb.buf[nb.curT&(NETBUF_NUM_FRAMES-1)].BitsToKeys()
 	}
-	return 0, [6]int8{}
+	return [14]bool{}
+}
+
+func (nb *NetBuffer) readNetBufferAnalog() [6]int8 {
+	if nb.curT < nb.inpT {
+		return nb.axisBuf[nb.curT&(NETBUF_NUM_FRAMES-1)]
+	}
+	return [6]int8{}
 }
 
 // -----------------------------------------------------------------------------
@@ -165,43 +172,39 @@ func (nb *NetBuffer) readNetBuffer() (InputBits, [6]int8) {
 
 // NetConnection manages the communication between players
 type NetConnection struct {
-	ln                 *net.TCPListener
-	conn               *net.TCPConn
-	pendingConn        chan *net.TCPConn
-	st                 atomic.Int32
-	sendEnd            chan bool
-	recvEnd            chan bool
-	buf                [MaxSimul * 2]NetBuffer // We skip attached characters here because they never have human inputs
-	locIn              int
-	remIn              int
-	time               int32
-	stoppedStarted     time.Time
-	delay              int32
-	recording          *os.File
-	host               bool
-	preMatchTime       int32
-	closing            chan struct{}
-	closeOnce          sync.Once
-	uiInputDebounced   bool
-	headerWritten      bool
-	loadingPhase       LoadingPhase
-	loadingStarted     time.Time
-	rollbackLocalPort  int
-	rollbackRemotePort int
+	ln               *net.TCPListener
+	conn             *net.TCPConn
+	st               NetState
+	sendEnd          chan bool
+	recvEnd          chan bool
+	buf              [MaxSimul * 2]NetBuffer // We skip attached characters here because they never have human inputs
+	locIn            int
+	remIn            int
+	time             int32
+	stoppedcnt       int32
+	delay            int32
+	recording        *os.File
+	host             bool
+	preMatchTime     int32
+	closing          chan struct{}
+	closeOnce        sync.Once
+	uiInputDebounced bool
+	headerWritten    bool
+	loadingPhase     LoadingPhase
 }
 
 func NewNetConnection() *NetConnection {
 	nc := &NetConnection{
-		pendingConn: make(chan *net.TCPConn),
-		sendEnd:     make(chan bool, 1),
-		recvEnd:     make(chan bool, 1),
-		closing:     make(chan struct{}),
+		st:      NS_Stop,
+		sendEnd: make(chan bool, 1),
+		recvEnd: make(chan bool, 1),
+		closing: make(chan struct{}),
 	}
 	nc.sendEnd <- true
 	nc.recvEnd <- true
 
 	for i := range nc.buf {
-		nc.buf[i].InputReader = NewInputReader()
+		nc.buf[i] = NewNetBuffer()
 	}
 
 	return nc
@@ -232,7 +235,9 @@ func (nc *NetConnection) Close() {
 		}
 	})
 	// Ensure send/recv goroutines can exit even if they have nothing to write.
-	nc.st.CompareAndSwap(NS_Playing, NS_End)
+	if nc.st == NS_Playing {
+		nc.st = NS_End
+	}
 	if nc.ln != nil {
 		nc.ln.Close()
 		nc.ln = nil
@@ -250,80 +255,53 @@ func (nc *NetConnection) Close() {
 		close(nc.recvEnd)
 		nc.recvEnd = nil
 	}
-	nc.stopRecording()
 	nc.conn = nil
 	nc.uiInputDebounced = false
-	nc.rollbackLocalPort = 0
-	nc.rollbackRemotePort = 0
-}
-
-func (nc *NetConnection) stopRecording() {
-	if nc.recording == nil {
-		return
-	}
-	if rs := sys.rollback.session; rs != nil && rs.recording == nc.recording {
-		rs.SaveReplay()
-		rs.recording = nil
-	}
-	nc.recording.Close()
-	nc.recording = nil
-	nc.headerWritten = false
 }
 
 func (nc *NetConnection) end() {
+	if nc.st != NS_Error {
+		nc.st = NS_End
+	}
 	nc.Close()
-	if nc.st.Load() != NS_Error {
-		nc.st.Store(NS_End)
-	}
 }
 
-// Abort the whole session so Lua can display the warning without another TCP sync.
-func (nc *NetConnection) fail(err error) {
-	if sys.sessionWarning == "" {
-		sys.sessionWarning = err.Error()
-	}
-	sys.esc = true
-	if nc != nil {
-		nc.end()
-	}
-}
-
-func (nc *NetConnection) Stop() (err error) {
-	if nc.isClosing() {
-		return nil
-	}
-	defer func() {
-		if err != nil {
-			nc.fail(err)
-		}
-	}()
+func (nc *NetConnection) Stop() {
 	if sys.esc {
 		nc.end()
 	} else {
-		if nc.conn == nil {
-			return Error("Cannot connect to the other player")
+		if nc.st != NS_End && nc.st != NS_Error {
+			nc.st = NS_Stop
 		}
-		// Bound both the final write and the drain of the peer's input stream.
-		conn := nc.conn
-		if err = conn.SetDeadline(time.Now().Add(time.Duration(sys.cfg.Netplay.SyncTimeout) * time.Millisecond)); err != nil {
-			return err
-		}
-		defer conn.SetDeadline(time.Time{})
-		nc.st.CompareAndSwap(NS_Playing, NS_Stop)
-		nc.st.CompareAndSwap(NS_Stopped, NS_Stop)
 		<-nc.sendEnd
 		nc.sendEnd <- true
 		<-nc.recvEnd
 		nc.recvEnd <- true
-		if nc.st.Load() == NS_Error {
-			return Error("Netplay input synchronization failed or timed out")
-		}
 	}
-	return nil
 }
 
-func (nc *NetConnection) Accept(port int) error {
-	ln, err := net.Listen("tcp", net.JoinHostPort("", Itoa(port)))
+func (nc *NetConnection) GetHostGuestRemap() (host, guest int) {
+	host, guest = -1, -1
+	for i, c := range sys.aiLevel {
+		if c == 0 {
+			if host < 0 {
+				host = i
+			} else if guest < 0 {
+				guest = i
+			}
+		}
+	}
+	if host < 0 {
+		host = 0
+	}
+	if guest < 0 {
+		guest = (host + 1) % len(nc.buf)
+	}
+	return
+}
+
+func (nc *NetConnection) Accept(port string) error {
+	ln, err := net.Listen("tcp", ":"+port)
 	if err != nil {
 		return err
 	}
@@ -337,46 +315,61 @@ func (nc *NetConnection) Accept(port int) error {
 	nc.ln = tcpLn
 	nc.host = true
 	nc.conn = nil // Make sure this is a new connection
-	// Channel 0 is the host and channel 1 the guest, as in rollback/replays.
-	// Character ownership is selected separately through inputRemap.
-	nc.locIn, nc.remIn = 0, 1
+	nc.locIn, nc.remIn = nc.GetHostGuestRemap()
 
 	lnLocal := nc.ln
 	SafeGo(func() {
 		defer lnLocal.Close()
-		for {
-			tempConn, err := lnLocal.AcceptTCP()
-			if err != nil {
-				return
-			}
-			if nc.isClosing() {
-				tempConn.Close()
-				return
-			}
 
-			_ = tempConn.SetDeadline(time.Now().Add(2 * time.Second))
-			var ack [len("IKEMENGO")]byte
-			if _, err = tempConn.Write([]byte("IKEMENGO")); err == nil {
-				_, err = io.ReadFull(tempConn, ack[:])
-			}
-			if err != nil || string(ack[:]) != "IKEMENGO" {
-				tempConn.Close()
-				continue
-			}
-
-			_ = tempConn.SetDeadline(time.Time{})
-			nc.publishConnection(tempConn)
+		tempConn, err := lnLocal.AcceptTCP()
+		if err != nil {
 			return
 		}
+
+		if nc.isClosing() {
+			tempConn.Close()
+			return
+		}
+
+		// Don't allow the handshake to block forever (important when shutting down).
+		_ = tempConn.SetDeadline(time.Now().Add(2 * time.Second))
+
+		if sys.cfg.Netplay.RollbackNetcode {
+			sys.rollback.session.remoteIp = tempConn.RemoteAddr().(*net.TCPAddr).IP.String()
+		}
+
+		//Send handshake
+		if _, err := tempConn.Write([]byte("IKEMENGO")); err != nil {
+			tempConn.Close()
+			return
+		}
+
+		// Wait for client acknowledgment
+		ack := make([]byte, 8) // Length of our "password"
+		_, err = io.ReadFull(tempConn, ack)
+		if err != nil || string(ack) != "IKEMENGO" {
+			tempConn.Close()
+			return
+		}
+
+		// Handshake complete; clear deadlines for normal play.
+		_ = tempConn.SetDeadline(time.Time{})
+
+		// Handshake complete. Make temp connection permanent
+		if nc.isClosing() {
+			tempConn.Close()
+			return
+		}
+		nc.conn = tempConn
 	})
 
 	return nil
 }
 
-func (nc *NetConnection) Connect(server string, port int) {
+func (nc *NetConnection) Connect(server, port string) {
 	nc.host = false
 	nc.conn = nil // Make sure this is a new connection
-	nc.remIn, nc.locIn = 0, 1
+	nc.remIn, nc.locIn = nc.GetHostGuestRemap()
 
 	SafeGo(func() {
 		d := net.Dialer{Timeout: 1 * time.Second}
@@ -384,7 +377,7 @@ func (nc *NetConnection) Connect(server string, port int) {
 			if nc.isClosing() {
 				return
 			}
-			tempConn, err := d.Dial("tcp", net.JoinHostPort(server, Itoa(port)))
+			tempConn, err := d.Dial("tcp", server+":"+port)
 			if err != nil {
 				time.Sleep(100 * time.Millisecond)
 				continue
@@ -418,32 +411,20 @@ func (nc *NetConnection) Connect(server string, port int) {
 			// Handshake complete; clear deadlines for normal play.
 			_ = tcpConn.SetDeadline(time.Time{})
 
-			nc.publishConnection(tcpConn)
+			// Handshake complete. Make temp connection permanent
+			if nc.isClosing() {
+				tcpConn.Close()
+				return
+			}
+			nc.conn = tcpConn
 			return
 		}
 	})
 }
 
-// Transfer ownership to the main thread, or close the socket if it cancels.
-// The unbuffered handoff cannot leave an unclaimed socket behind after Close.
-func (nc *NetConnection) publishConnection(conn *net.TCPConn) {
-	select {
-	case nc.pendingConn <- conn:
-	case <-nc.closing:
-		conn.Close()
-	}
-}
-
 func (nc *NetConnection) IsConnected() bool {
-	if nc == nil || nc.isClosing() {
+	if nc == nil {
 		return false
-	}
-	// Only the main thread adopts a completed handshake and writes nc.conn.
-	if nc.conn == nil {
-		select {
-		case nc.conn = <-nc.pendingConn:
-		default:
-		}
 	}
 	connected := nc.conn != nil
 	// Stop a held button from registering as a fresh press and auto-accepting the first menu.
@@ -457,6 +438,22 @@ func (nc *NetConnection) IsConnected() bool {
 }
 
 // Wire primitives
+func (nc *NetConnection) readI8() (int8, error) {
+	b := [1]byte{}
+	if _, err := nc.conn.Read(b[:]); err != nil {
+		return 0, err
+	}
+	return int8(b[0]), nil
+}
+
+func (nc *NetConnection) writeI8(i8 int8) error {
+	b := [...]byte{byte(i8)}
+	if _, err := nc.conn.Write(b[:]); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (nc *NetConnection) writeU8(u8 byte) error {
 	_, err := nc.conn.Write([]byte{u8})
 	return err
@@ -464,7 +461,7 @@ func (nc *NetConnection) writeU8(u8 byte) error {
 
 func (nc *NetConnection) readI16() (int16, error) {
 	b := [2]byte{}
-	if _, err := io.ReadFull(nc.conn, b[:]); err != nil {
+	if _, err := nc.conn.Read(b[:]); err != nil {
 		return 0, err
 	}
 	return int16(b[0]) | int16(b[1])<<8, nil
@@ -480,7 +477,7 @@ func (nc *NetConnection) writeI16(i16 int16) error {
 
 func (nc *NetConnection) readI32() (int32, error) {
 	b := [4]byte{}
-	if _, err := io.ReadFull(nc.conn, b[:]); err != nil {
+	if _, err := nc.conn.Read(b[:]); err != nil {
 		return 0, err
 	}
 	return int32(b[0]) | int32(b[1])<<8 | int32(b[2])<<16 | int32(b[3])<<24, nil
@@ -532,66 +529,36 @@ func (nc *NetConnection) readJSON(v interface{}) error {
 }
 
 // Gameplay-facing netplay API
-func netInputChannel(player, channels int) int {
-	if player >= 0 && player < len(sys.inputRemap) {
-		if channel := sys.inputRemap[player]; channel >= 0 && channel < channels {
-			return channel
-		}
-	}
-	return -1
-}
-
 func (nc *NetConnection) readNetInput(i int) [14]bool {
-	if channel := netInputChannel(i, len(nc.buf)); channel >= 0 {
-		buttons, _ := nc.buf[channel].readNetBuffer()
-		return buttons.BitsToKeys()
+	if i >= 0 && i < len(nc.buf) {
+		return nc.buf[sys.inputRemap[i]].readNetBuffer()
 	}
 	return [14]bool{}
 }
 
 func (nc *NetConnection) readNetInputAnalog(i int) [6]int8 {
-	if channel := netInputChannel(i, len(nc.buf)); channel >= 0 {
-		_, axes := nc.buf[channel].readNetBuffer()
-		return axes
+	if i >= 0 && i < len(nc.buf) {
+		return nc.buf[sys.inputRemap[i]].readNetBufferAnalog()
 	}
 	return [6]int8{}
 }
 
 func (nc *NetConnection) AnyButton() bool {
-	for i := range nc.buf {
-		buttons, _ := nc.buf[i].readNetBuffer()
-		if buttons&IB_anybutton != 0 {
+	for _, nb := range nc.buf {
+		if nb.buf[nb.curT&(NETBUF_NUM_FRAMES-1)]&IB_anybutton != 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func (nc *NetConnection) Synchronize() (err error) {
-	// Deferred resynchronization also runs after the user cancels a match.
-	if sys.esc {
-		nc.end()
-		return Error("Netplay session cancelled")
-	}
-	defer func() {
-		// Cancellation during update already closes the session without a warning.
-		if err != nil && !nc.isClosing() {
-			nc.fail(err)
-		}
-	}()
-	if !nc.IsConnected() || nc.st.Load() == NS_Error {
+func (nc *NetConnection) Synchronize() error {
+	if !nc.IsConnected() || nc.st == NS_Error {
 		return Error("Cannot connect to the other player")
 	}
 	// Reset any pending loading rendezvous so it can't interfere with gameplay sync.
-	nc.ResetLoadingPhase()
-	if err = nc.Stop(); err != nil {
-		return err
-	}
-	conn := nc.conn
-	if err = conn.SetDeadline(time.Now().Add(time.Duration(sys.cfg.Netplay.SyncTimeout) * time.Millisecond)); err != nil {
-		return err
-	}
-	defer conn.SetDeadline(time.Time{})
+	nc.loadingPhase = LP_Idle
+	nc.Stop()
 
 	header, err := sys.synchronizeNetplayConfig(nc)
 	if err != nil {
@@ -661,7 +628,7 @@ func (nc *NetConnection) Synchronize() (err error) {
 	// Reset local and remote input buffers for the current time
 	nc.buf[nc.locIn].reset(nc.time)
 	nc.buf[nc.remIn].reset(nc.time)
-	nc.st.Store(NS_Playing)
+	nc.st = NS_Playing
 
 	// Start sending inputs to remote peer in a goroutine
 	sendBuf := &nc.buf[nc.locIn]
@@ -671,21 +638,28 @@ func (nc *NetConnection) Synchronize() (err error) {
 		defer func() {
 			nc.sendEnd <- true
 		}()
-		for nc.st.Load() == NS_Playing {
-			if t := nb.senT.Load(); t < nb.inpT.Load() {
-				slot := t & (NETBUF_NUM_FRAMES - 1)
-				if err := writeReplayInput(nc.conn, nb.buf[slot], nb.axisBuf[slot]); err != nil {
-					nc.st.Store(NS_Error)
+		for nc.st == NS_Playing {
+			// Check if there are unsent frames
+			if nb.senT < nb.inpT {
+				// Write digital inputs
+				if err := nc.writeI16(int16(nb.buf[nb.senT&(NETBUF_NUM_FRAMES-1)])); err != nil {
+					nc.st = NS_Error
 					return
+				} else {
+					// Write analog inputs
+					for j := 0; j < len(nb.axisBuf[nb.senT&(NETBUF_NUM_FRAMES-1)]); j++ {
+						if err = nc.writeI8(nb.axisBuf[nb.senT&(NETBUF_NUM_FRAMES-1)][j]); err != nil {
+							nc.st = NS_Error
+							return
+						}
+					}
 				}
-				nb.senT.Store(t + 1)
+				nb.senT++
 			}
 			time.Sleep(time.Millisecond)
 		}
 		// Write termination signal to indicate no more input frames
-		if err := nc.writeI16(-1); err != nil {
-			nc.st.Store(NS_Error)
-		}
+		nc.writeI16(-1)
 	})
 
 	// Start receiving inputs from remote peer in a goroutine
@@ -696,51 +670,48 @@ func (nc *NetConnection) Synchronize() (err error) {
 		defer func() {
 			nc.recvEnd <- true
 		}()
-		for nc.st.Load() == NS_Playing {
-			if t := nb.inpT.Load(); t-nb.curT.Load() < NETBUF_NUM_FRAMES {
-				buttons, err := nc.readI16()
-				if err != nil {
-					nc.st.Store(NS_Error)
+		for nc.st == NS_Playing {
+			// Check if there is space in the input buffer
+			if nb.inpT-nb.curT < NETBUF_NUM_FRAMES {
+				if tmp, err := nc.readI16(); err != nil {
+					nc.st = NS_Error
 					return
+				} else {
+					// Read digital inputs
+					nb.buf[nb.inpT&(NETBUF_NUM_FRAMES-1)] = InputBits(tmp)
+					if tmp < 0 {
+						// If remote sent termination signal
+						nc.st = NS_Stopped
+						return
+					} else {
+						// Read analog inputs
+						for j := 0; j < len(nb.axisBuf[nb.inpT&(NETBUF_NUM_FRAMES-1)]); j++ {
+							if tmp2, err := nc.readI8(); err != nil {
+								nc.st = NS_Error
+								return
+							} else {
+								nb.axisBuf[nb.inpT&(NETBUF_NUM_FRAMES-1)][j] = tmp2
+							}
+						}
+						nb.inpT++
+						nb.senT = nb.inpT
+					}
 				}
-				if buttons < 0 {
-					nc.st.CompareAndSwap(NS_Playing, NS_Stopped)
-					return
-				}
-				var axes [6]byte
-				if _, err := io.ReadFull(nc.conn, axes[:]); err != nil {
-					nc.st.Store(NS_Error)
-					return
-				}
-				slot := t & (NETBUF_NUM_FRAMES - 1)
-				nb.buf[slot] = InputBits(buttons)
-				for i, value := range axes {
-					nb.axisBuf[slot][i] = int8(value)
-				}
-				nb.inpT.Store(t + 1)
-				nb.senT.Store(t + 1)
 			}
 			time.Sleep(time.Millisecond)
 		}
 
-		// Consume complete frames. Analog bytes may also contain 0xffff;
-		// only a digital-input word can be the termination marker.
-		if err := nc.drainInputs(); err != nil {
-			nc.st.Store(NS_Error)
+		// There may be padding for the axis buffer so safest to just change this.
+		for tmp := int16(0); tmp != -1; {
+			var err error
+			if tmp, err = nc.readI16(); err != nil {
+				break
+			}
 		}
 	})
 
-	// Record the first menu frame. GGPO supplies the first frame inside a rollback match.
-	nc.update(!sys.gameRunning || sys.rollback.session == nil)
-	if nc.st.Load() == NS_Error {
-		return Error("Netplay input synchronization failed or timed out")
-	}
-	// update pumps window events and can cancel/close TCP while waiting for input.
-	// Do not let runMatch proceed to rollback setup with a closed connection.
-	if sys.esc || sys.gameEnd || nc.isClosing() {
-		nc.end()
-		return Error("Netplay session cancelled")
-	}
+	// Update game state after synchronization
+	nc.Update()
 
 	// Log status
 	log.Printf("Network synchronized: seed=%d pmTime=%d time=%d host=%v", seed, pmTime, nc.time, nc.host)
@@ -748,27 +719,11 @@ func (nc *NetConnection) Synchronize() (err error) {
 	return nil
 }
 
-func (nc *NetConnection) drainInputs() error {
-	for {
-		input, err := nc.readI16()
-		if err != nil {
-			return err
-		}
-		if input == -1 {
-			return nil
-		}
-		if _, err := io.CopyN(io.Discard, nc.conn, REPLAY_INPUT_BYTES-2); err != nil {
-			return err
-		}
-	}
-}
-
 func (nc *NetConnection) ResetLoadingPhase() {
 	if nc == nil {
 		return
 	}
 	nc.loadingPhase = LP_Idle
-	nc.loadingStarted = time.Time{}
 }
 
 func (nc *NetConnection) tryReadU8() (byte, bool, error) {
@@ -792,38 +747,20 @@ func (nc *NetConnection) tryReadU8() (byte, bool, error) {
 }
 
 func (nc *NetConnection) finishLoadingBarrier() {
-	nc.ResetLoadingPhase()
+	nc.loadingPhase = LP_Idle
 	nc.time = 0
-	nc.stoppedStarted = time.Time{}
+	nc.stoppedcnt = 0
 }
 
 // Handshake for both peers finished loading
-func (nc *NetConnection) LoadingReady() (ready bool, err error) {
-	defer func() {
-		if err != nil {
-			nc.fail(err)
-		}
-	}()
+func (nc *NetConnection) LoadingReady() (bool, error) {
 	if sys.esc || sys.gameEnd {
 		return false, nil
 	}
-	if nc == nil || !nc.IsConnected() || nc.st.Load() == NS_Error {
+	if nc == nil || !nc.IsConnected() || nc.st == NS_Error {
 		return false, Error("Cannot connect to the other player")
 	}
-	if nc.loadingStarted.IsZero() {
-		nc.loadingStarted = time.Now()
-	}
-	if time.Since(nc.loadingStarted) >= time.Duration(sys.cfg.Netplay.LoadingTimeout)*time.Millisecond {
-		return false, Error("Timed out waiting for the other player to finish loading")
-	}
-	if err := nc.Stop(); err != nil {
-		return false, err
-	}
-	conn := nc.conn
-	if err := conn.SetWriteDeadline(time.Now().Add(time.Duration(sys.cfg.Netplay.SyncTimeout) * time.Millisecond)); err != nil {
-		return false, err
-	}
-	defer conn.SetWriteDeadline(time.Time{})
+	nc.Stop()
 
 	// Host
 	if nc.host {
@@ -901,35 +838,26 @@ func (nc *NetConnection) LoadingReady() (ready bool, err error) {
 }
 
 func (nc *NetConnection) Update() bool {
-	return nc.update(true)
-}
-
-// Advance delay-netplay by one frame. Skip recording the final sync frame before rollback,
-// since it belongs to neither the pre-match replay nor the rollback match replay.
-func (nc *NetConnection) update(recordReplay bool) bool {
-	if nc.st.Load() != NS_Stopped {
-		nc.stoppedStarted = time.Time{}
+	if nc.st != NS_Stopped {
+		nc.stoppedcnt = 0
 	}
 
 	if !sys.gameEnd {
-		switch nc.st.Load() {
+		switch nc.st {
 		case NS_Stopped:
-			if nc.stoppedStarted.IsZero() {
-				nc.stoppedStarted = time.Now()
-			}
-			if time.Since(nc.stoppedStarted) >= time.Duration(sys.cfg.Netplay.LoadingTimeout)*time.Millisecond {
-				nc.fail(Error("Timed out waiting for netplay phase transition"))
+			nc.stoppedcnt++
+			if nc.stoppedcnt > 60 {
+				nc.st = NS_End
 				break
 			}
 			fallthrough
 		case NS_Playing:
-			waitStarted := time.Now()
 			for {
 				// Determine the earliest frame that has been processed by both local and remote buffers
-				foo := Min(nc.buf[nc.locIn].senT.Load(), nc.buf[nc.remIn].senT.Load())
+				foo := Min(nc.buf[nc.locIn].senT, nc.buf[nc.remIn].senT)
 
 				// Calculate network delay difference between local and remote input buffers
-				tmp := nc.buf[nc.remIn].inpT.Load() + nc.delay>>3 - nc.buf[nc.locIn].inpT.Load()
+				tmp := nc.buf[nc.remIn].inpT + nc.delay>>3 - nc.buf[nc.locIn].inpT
 
 				// Adjust local buffer to synchronize with remote
 				if tmp >= 0 {
@@ -945,28 +873,23 @@ func (nc *NetConnection) update(recordReplay bool) bool {
 
 				// Break loop if we have reached the frame that both buffers have sent
 				if nc.time >= foo {
-					if sys.esc || !sys.await(sys.gameRenderSpeed()) || nc.st.Load() != NS_Playing {
-						break
-					}
-					// TCP can remain established while packets stop arriving.
-					if time.Since(waitStarted) >= time.Duration(sys.cfg.Netplay.SyncTimeout)*time.Millisecond {
-						nc.fail(Error("Timed out waiting for netplay input"))
+					if sys.esc || !sys.await(sys.gameRenderSpeed()) || nc.st != NS_Playing {
 						break
 					}
 					continue
 				}
 
 				// Update current frame time for local and remote buffers
-				nc.buf[nc.locIn].curT.Store(nc.time)
-				nc.buf[nc.remIn].curT.Store(nc.time)
+				nc.buf[nc.locIn].curT = nc.time
+				nc.buf[nc.remIn].curT = nc.time
 
 				// Write inputs to replay file
-				if recordReplay && nc.headerWritten && nc.recording != nil {
+				if nc.recording != nil {
 					for i := range nc.buf {
-						buttons, axes := nc.buf[i].readNetBuffer()
-						if err := writeReplayInput(nc.recording, buttons, axes); err != nil {
+						ringIdx := nc.time & (NETBUF_NUM_FRAMES - 1)
+						if err := writeReplayInput(nc.recording, nc.buf[i].buf[ringIdx], nc.buf[i].axisBuf[ringIdx]); err != nil {
 							log.Printf("Error while writing replay input for controller %d: %v", i, err)
-							nc.stopRecording()
+							nc.recording = nil
 							break
 						}
 					}
@@ -1117,15 +1040,20 @@ func (rf *ReplayFile) Close() {
 
 // Read input buttons from replay input
 func (rf *ReplayFile) readReplayInput(i int) [14]bool {
-	if channel := netInputChannel(i, len(rf.ibit)); channel >= 0 {
-		return rf.ibit[channel].BitsToKeys()
+	if i >= 0 && i < len(rf.ibit) {
+		return rf.ibit[sys.inputRemap[i]].BitsToKeys()
 	}
 	return [14]bool{}
 }
 
 func (rf *ReplayFile) readReplayInputAnalog(i int) [6]int8 {
-	if channel := netInputChannel(i, len(rf.iaxes)); channel >= 0 {
-		return rf.iaxes[channel]
+	if i >= 0 && i < len(rf.ibit) {
+		remap := sys.inputRemap[i] // we'll be using this a lot
+
+		// New replay file, read in the axes too
+		if remap >= 0 && remap < len(rf.iaxes) {
+			return rf.iaxes[remap]
+		}
 	}
 	return [6]int8{}
 }
@@ -1144,26 +1072,19 @@ func seekReplaySyncMarker(f *os.File) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	r := bufio.NewReader(io.LimitReader(f, replaySyncSearchLimit))
-	var skipped int64
-	for {
-		data, err := r.Peek(r.Size())
-		if i := bytes.Index(data, []byte(replaySyncMagic)); i >= 0 {
-			skipped += int64(i)
-			_, err = f.Seek(start+skipped+int64(len(replaySyncMagic)), io.SeekStart)
-			return skipped, err
-		}
-		if err != nil {
-			_, _ = f.Seek(start, io.SeekStart)
-			if err == io.EOF {
-				return 0, fmt.Errorf("replay sync marker not found from offset %d", start)
-			}
-			return 0, err
-		}
-		// Keep enough bytes to find a marker split across two reads.
-		n, _ := r.Discard(len(data) - len(replaySyncMagic) + 1)
-		skipped += int64(n)
+	data, err := io.ReadAll(io.LimitReader(f, replaySyncSearchLimit))
+	if err != nil {
+		_, _ = f.Seek(start, io.SeekStart)
+		return 0, err
 	}
+	idx := bytes.Index(data, []byte(replaySyncMagic))
+	if idx < 0 {
+		_, _ = f.Seek(start, io.SeekStart)
+		return 0, fmt.Errorf("replay sync marker not found from offset %d", start)
+	}
+	skipped := int64(idx)
+	_, err = f.Seek(start+skipped+int64(len(replaySyncMagic)), io.SeekStart)
+	return skipped, err
 }
 
 func (rf *ReplayFile) readReplaySync() (seed, pmTime int32, err error) {
@@ -1207,23 +1128,22 @@ func (rf *ReplayFile) atReplaySyncMarker() bool {
 }
 
 // Read system variables from replay file
-func (rf *ReplayFile) Synchronize() error {
-	seed, pmTime, err := rf.readReplaySync()
-	if err != nil {
-		log.Printf("Replay synchronization failed: %v", err)
-		sys.esc = true
-		rf.Close()
-		return err
+func (rf *ReplayFile) Synchronize() {
+	if rf.file != nil {
+		seed, pmTime, err := rf.readReplaySync()
+		if err != nil {
+			log.Printf("Replay synchronization failed: %v", err)
+			sys.esc = true
+			rf.Close()
+			return
+		}
+		Srand(seed)
+		rf.preMatchTime = pmTime
+		sys.preMatchTime = pmTime
+		rf.Update()
+		// Log status
+		log.Printf("Replay synchronized: seed=%d pmTime=%d", seed, pmTime)
 	}
-	Srand(seed)
-	rf.preMatchTime = pmTime
-	sys.preMatchTime = pmTime
-	rf.Update()
-	if rf.file == nil {
-		return io.ErrUnexpectedEOF
-	}
-	log.Printf("Replay synchronized: seed=%d pmTime=%d", seed, pmTime)
-	return nil
 }
 
 // Read a chunk of inputs from the replay file
@@ -1247,8 +1167,6 @@ func (rf *ReplayFile) Update() bool {
 					} else {
 						log.Printf("Error while reading replay input for controller %d: %v", i, err)
 					}
-					rf.ibit = [REPLAY_NUM_INPUTS]InputBits{}
-					rf.iaxes = [REPLAY_NUM_INPUTS][6]int8{}
 					sys.esc = true
 					break
 				}
@@ -1662,25 +1580,6 @@ func (s *System) popSessionWarning() string {
 	return text
 }
 
-// Finds a free UDP port for a localhost guest. Best effort: GGPO opens the socket later.
-func pickLoopbackRollbackPort(hostPort int) (int, error) {
-	for i := 0; i < 10; i++ {
-		conn, err := net.ListenUDP("udp4",
-			&net.UDPAddr{IP: net.IPv4zero, Port: 0})
-		if err != nil {
-			return 0, err
-		}
-
-		port := conn.LocalAddr().(*net.UDPAddr).Port
-		conn.Close()
-
-		if port != hostPort {
-			return port, nil
-		}
-	}
-	return 0, fmt.Errorf("could not allocate a distinct UDP port")
-}
-
 func (s *System) synchronizeNetplayConfig(nc *NetConnection) (*ReplayHeader, error) {
 	if s.netplayOverride.Active {
 		return s.currentReplayHeader(), nil
@@ -1695,14 +1594,12 @@ func (s *System) synchronizeNetplayConfig(nc *NetConnection) (*ReplayHeader, err
 		return nil, err
 	}
 	localFingerprint := s.currentContentFingerprint()
-	localRollbackPort := s.cfg.Netplay.Rollback.Port
 
 	if nc.host {
 		hostPayload := SyncHandshake{
 			SyncVersion:        syncConfigVersion,
 			Strict:             localStrict,
 			Host:               localHost,
-			RollbackPort:       localRollbackPort,
 			ContentFingerprint: localFingerprint,
 		}
 		log.Printf("Netplay sync config host->peer: sending strict=%d host=%d fingerprint=%q",
@@ -1729,20 +1626,8 @@ func (s *System) synchronizeNetplayConfig(nc *NetConnection) (*ReplayHeader, err
 		if err := validateContentFingerprint(localFingerprint, guestPayload.ContentFingerprint); err != nil {
 			return nil, err
 		}
-		if s.cfg.Netplay.RollbackNetcode {
-			if localRollbackPort < 1 || localRollbackPort > 65535 {
-				return nil, fmt.Errorf("invalid local rollback UDP port %d", localRollbackPort)
-			}
-			if guestPayload.RollbackPort < 1 || guestPayload.RollbackPort > 65535 {
-				return nil, fmt.Errorf("peer advertised invalid rollback UDP port %d", guestPayload.RollbackPort)
-			}
-		}
 		if err := s.beginSessionOverride("netplay", localStrict, localHost, localFingerprint); err != nil {
 			return nil, err
-		}
-		if s.cfg.Netplay.RollbackNetcode {
-			nc.rollbackLocalPort = localRollbackPort
-			nc.rollbackRemotePort = guestPayload.RollbackPort
 		}
 		return s.currentReplayHeader(), nil
 	}
@@ -1758,7 +1643,6 @@ func (s *System) synchronizeNetplayConfig(nc *NetConnection) (*ReplayHeader, err
 		SyncVersion:        syncConfigVersion,
 		Strict:             localStrict,
 		Host:               localHost,
-		RollbackPort:       localRollbackPort,
 		ContentFingerprint: localFingerprint,
 	}
 	sendGuestPayload := func() error {
@@ -1791,41 +1675,12 @@ func (s *System) synchronizeNetplayConfig(nc *NetConnection) (*ReplayHeader, err
 		}
 		return nil, err
 	}
-	if s.cfg.Netplay.RollbackNetcode {
-		if localRollbackPort < 1 || localRollbackPort > 65535 {
-			if werr := sendGuestPayload(); werr != nil {
-				return nil, werr
-			}
-			return nil, fmt.Errorf("invalid local rollback UDP port %d", localRollbackPort)
-		}
-		if hostPayload.RollbackPort < 1 || hostPayload.RollbackPort > 65535 {
-			if werr := sendGuestPayload(); werr != nil {
-				return nil, werr
-			}
-			return nil, fmt.Errorf("host advertised invalid rollback UDP port %d", hostPayload.RollbackPort)
-		}
-		// Only the localhost guest uses an automatic port: the host retains
-		// its configured port, and remote peers retain their forwarding setup.
-		remoteIP := nc.conn.RemoteAddr().(*net.TCPAddr).IP
-		if remoteIP.To4() != nil && remoteIP.IsLoopback() && localRollbackPort == hostPayload.RollbackPort {
-			localRollbackPort, err = pickLoopbackRollbackPort(hostPayload.RollbackPort)
-			if err != nil {
-				return nil, err
-			}
-			guestPayload.RollbackPort = localRollbackPort
-			log.Printf("Localhost rollback: using UDP port %d instead of %d", localRollbackPort, hostPayload.RollbackPort)
-		}
-	}
 	if err := s.beginSessionOverride("netplay", hostPayload.Strict, hostPayload.Host, hostPayload.ContentFingerprint); err != nil {
 		return nil, err
 	}
 
 	if err := sendGuestPayload(); err != nil {
 		return nil, err
-	}
-	if s.cfg.Netplay.RollbackNetcode {
-		nc.rollbackLocalPort = localRollbackPort
-		nc.rollbackRemotePort = hostPayload.RollbackPort
 	}
 
 	return s.currentReplayHeader(), nil

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/veandco/go-sdl2/sdl"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -68,85 +67,16 @@ func realMain() {
 	}()
 
 	if runtime.GOOS == "android" {
-		Logcat("Inside realMain...")
-		runtime.LockOSThread()
-		sdl.GLSetAttribute(sdl.GL_CONTEXT_PROFILE_MASK, sdl.GL_CONTEXT_PROFILE_ES)
-		sdl.GLSetAttribute(sdl.GL_CONTEXT_MAJOR_VERSION, 3)
-		sdl.GLSetAttribute(sdl.GL_CONTEXT_MINOR_VERSION, 2)
-		sdl.GLSetAttribute(sdl.GL_DOUBLEBUFFER, 1)
-		sdl.GLSetAttribute(sdl.GL_ALPHA_SIZE, 0)
-		sdl.GLSetAttribute(sdl.GL_DEPTH_SIZE, 24)
-		// sdl.SetHint("SDL_VIDEO_EXTERNAL_CONTEXT", "0")
-		// sdl.SetHint("SDL_HIDAPI_IGNORE_DEVICES", "1")
-		// sdl.SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
-		// sdl.SetHint(sdl.HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight")
-		// sdl.SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1")
-		// sdl.SetHint("SDL_JOYSTICK_HIDAPI", "0")
-		// sdl.SetHint("SDL_ANDROID_SEPARATE_MOUSE_AND_TOUCH", "1")
-
-		if sys.baseDir == "" {
-			panic("FATAL: Android baseDir not set")
-		}
-
-		Logcat("sys.baseDir is: " + sys.baseDir)
-
-		// Check if the directory even exists to Go
-		if info, err := os.Stat(sys.baseDir); err != nil {
-			Logcat(fmt.Sprintf("LOG: STAT ERROR: %v\n", err))
-		} else {
-			Logcat(fmt.Sprintf("LOG: STAT OK: %s is a dir: %v\n", sys.baseDir, info.IsDir()))
-		}
-
-		// FIX 1: Explicitly initialize os.Args before processCommandLine
-		if os.Args == nil || len(os.Args) == 0 {
-			os.Args = []string{"ikemen-go"}
-		}
-
-		if err := os.Chdir(sys.baseDir); err != nil {
-			Logcat(fmt.Sprintf("LOG: CHDIR FAILED: %v\n", err))
-			// Don't panic yet, let's see if we can continue
-		} else {
-			Logcat("LOG: CHDIR SUCCESSFUL")
-		}
-
-		// Init SDL NOW
-		if err := sdl.Init(sdl.INIT_AUDIO | sdl.INIT_VIDEO | sdl.INIT_EVENTS | sdl.INIT_TIMER); err != nil {
-			Logcat("LOG: SDL Init Failed: " + err.Error())
+		if !androidInit() {
 			return
 		}
-		Logcat("LOG: SDL Init SUCCESS")
-	} else if runtime.GOOS == "ios" {
-		Logcat("Inside realMain...")
-		runtime.LockOSThread()
-		if sys.baseDir == "" {
-			panic("FATAL: iOS baseDir not set")
-		}
-		Logcat("sys.baseDir is: " + sys.baseDir)
-
-		if err := os.Chdir(sys.baseDir); err != nil {
-			Logcat(fmt.Sprintf("LOG: CHDIR FAILED: %v\n", err))
-			// Don't panic yet, let's see if we can continue
-		} else {
-			Logcat("LOG: CHDIR SUCCESSFUL")
-		}
-
-		// Set the orientation hints (all must be supported)
-		setOrientationHints()
-
-		// Init SDL NOW
-		if err := sdl.Init(sdl.INIT_AUDIO | sdl.INIT_VIDEO | sdl.INIT_EVENTS | sdl.INIT_TIMER | sdl.INIT_JOYSTICK | sdl.INIT_GAMECONTROLLER); err != nil {
-			Logcat("LOG: SDL Init Failed: " + err.Error())
-			return
-		}
-		Logcat("LOG: SDL Init SUCCESS")
-
 	} else {
 		sys.baseDir = "./"
 	}
 
 	// Handle Permissions and Directory Creation
 	permission := os.FileMode(0755)
-	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+	if runtime.GOOS != "android" {
 		permission |= os.ModeSticky
 	}
 
@@ -177,9 +107,7 @@ func realMain() {
 	}
 
 	if runtime.GOOS == "android" {
-		sdl.InitSubSystem(sdl.INIT_JOYSTICK)
-		sdl.InitSubSystem(sdl.INIT_GAMECONTROLLER)
-		Logcat("LOG: Subsystems initialized!")
+		androidInitSubSystems()
 	}
 
 	// Init the SDL LUT's
@@ -198,16 +126,15 @@ func realMain() {
 		// For Android, let's see exactly what failed
 		panic(err)
 	}
+	// Force to OpenGL ES 3.2 for Android
+	if runtime.GOOS == "android" {
+		cfg.Video.RenderMode = "OpenGL ES 3.2"
+	}
 	sys.cfg = *cfg
 	// Logcat("LOG: Config Loaded. System Script: " + sys.cfg.Config.System)
 
 	if sys.cfg.Debug.DumpLuaTables {
 		os.MkdirAll(filepath.Join(sys.baseDir, "debug"), permission)
-	}
-
-	// Create screenshot folder if configured
-	if sys.cfg.Config.ScreenshotFolder != "" {
-		os.MkdirAll(sys.cfg.Config.ScreenshotFolder, permission)
 	}
 
 	// Check Lua file path
@@ -262,7 +189,6 @@ func processCommandLine() {
 			"-togglelifebars": true,
 			"-maxpowermode":   true,
 			"-debug":          true,
-			"-debugdump":      true,
 			"-nojoy":          true,
 			"-nomusic":        true,
 			"-nosound":        true,
@@ -298,8 +224,7 @@ func processCommandLine() {
 -width <num>            Sets game width
 -height <num>           Sets game height
 -setvolume <num>        Sets master volume to <num> (0-100)
--tcpport <num>          Overrides host TCP port number
--udpport <num>          Overrides rollback UDP port number
+-setport <num>          Overrides port number
 	
 Quick VS Options:
 -p<n> <playername>      Loads player n, eg. -p3 kfm
@@ -320,7 +245,6 @@ Quick VS Options:
 -ip <hostip>            Connect to <hostip> for netplay; leave blank for host
 	
 Debug Options:
--debugdump              Enables external Lua debug data output
 -nojoy                  Disables joysticks
 -nomusic                Disables music
 -nosound                Disables all sound effects and music
@@ -328,7 +252,6 @@ Debug Options:
 -maxpowermode           Enables auto-refill of Power bars
 -ailevel <level>        Changes game difficulty setting to <level> (1-8)
 -speed <speed>          Changes game speed setting to <speed> (-9 to 9)
--framerate              Changes game framerate setting to <framerate>
 -stresstest <frameskip> Stability test (AI matches at speed increased by <frameskip>)
 -speedtest              Speed test (match speed x100)`
 					//ShowInfoDialog(text, "I.K.E.M.E.N Command line options")
@@ -378,21 +301,14 @@ func handlePanic(r interface{}) {
 	version := fmt.Sprintf("Version: %s", Version)
 	buildTime := fmt.Sprintf("Build Time: %s", BuildTime)
 	platform := fmt.Sprintf("Platform: %s (%s)", runtime.GOOS, runtime.GOARCH)
-	// The renderer doesn't exist yet when loading the config or the system script fails
-	render := "No renderer"
-	if gfx != nil {
-		render = gfx.GetName()
-	}
+	render := gfx.GetName()
 
 	// Prepare stats
 	memory := fmt.Sprintf("RAM in Use: %v MB / OS Reserved: %v MB", mem.Alloc/1024/1024, mem.Sys/1024/1024)
 	threads := fmt.Sprintf("Active Goroutines: %d", runtime.NumGoroutine())
 
 	// Renderer debug info (GPU memory stats, etc.)
-	rendererDebug := ""
-	if gfx != nil {
-		rendererDebug = gfx.DebugInfo()
-	}
+	rendererDebug := gfx.DebugInfo()
 
 	// Identify the crash type
 	crashType := "Fatal runtime error" // Default for unsafe crashes

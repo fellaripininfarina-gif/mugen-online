@@ -1,43 +1,47 @@
 # MUGEN Online
 
-Juego de peleas MUGEN clásico (2D, vista lateral) con personajes MUGEN originales y
-multijugador por internet: **1vs1** y **2vs2 con cuatro personas reales**.
+Juego de peleas MUGEN clásico que se juega **en el navegador**, sin instalar nada, con
+personajes MUGEN originales y online **1vs1** y **2vs2 con cuatro personas reales**.
 
-Motor: [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO) (MIT), incluido en
-`engine/` para poder extender su netplay a 4 jugadores.
+Motor: [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO) compilado a WebAssembly,
+a partir del port web [fiiight](https://github.com/mathmati/fiiight) (ambos MIT).
 
-> Proyecto nuevo. No reutiliza nada del juego anterior (Shonen Battle / estilo Poke2D
-> Arena), que queda intacto en su propio repositorio como respaldo.
+> Proyecto nuevo. El juego anterior (Shonen Battle, estilo Poke2D Arena) queda intacto
+> en su propio repositorio como respaldo.
 
 ## Estructura
 
 ```
-engine/   Código del motor Ikemen GO (ver engine/UPSTREAM.md)
-game/     Contenido propio: chars/, stages/, data/ (menús, select.def), sound/
-docs/     Análisis, arquitectura online y guías
-.github/  Compilación automática para Windows
+engine/   Motor Ikemen GO + backend de navegador (ver engine/UPSTREAM.md)
+web/      Página del juego (HTML/JS que carga el .wasm)
+content/  Contenido del juego: chars/, stages/, data/ (menús, select.def), sound/
+build/    wasm.sh: compila el motor y empaqueta web/content.zip
+docs/     Análisis técnico, arquitectura online y guías
+port/     Notas técnicas del port web original
 ```
 
-## Compilar
+## Compilar y publicar
 
-Cada push a `main` compila el juego para Windows en GitHub Actions. El paquete listo
-para jugar se descarga desde **Actions → última ejecución → Artifacts**.
+Cada push a `main` compila el motor a WebAssembly en GitHub Actions, arma el sitio y lo
+publica en la rama `gh-pages`. El sitio también queda como artifact descargable.
 
-## Estado por fase
+Local: `bash build/wasm.sh` y luego `node web/dev-server.mjs 8080`.
 
-| Fase | Objetivo | Estado |
-|---|---|---|
-| 1 | Base del motor: abre, muestra menú, pelea local | 🟡 Preparado, falta probar en tu PC |
-| 2 | Primer personaje MUGEN | ⏳ Esperando paquete |
-| 3 | 1vs1 online entre dos PCs | ⏳ Nativo del motor, falta prueba real |
-| 4 | 2vs2 local (Simul) | ⏳ |
-| 5 | 2vs2 online con 4 PCs | ⏳ Requiere modificar el motor (`docs/ARQUITECTURA-2VS2-ONLINE.md`) |
-| 6 | Menús y presentación | ⏳ |
-| 7 | Flujo para sumar personajes | ⏳ (`docs/AGREGAR-PERSONAJES.md`) |
+## Estado
 
-Ver `docs/ANALISIS-IKEMEN-GO.md` para el detalle de qué funciona directo con el motor.
+| Etapa | Estado |
+|---|---|
+| Motor en navegador, menú y pelea local | 🟡 Integrado, falta verificar el primer build |
+| Hosting con link público | ⏳ Pendiente de definir (ver docs/ANALISIS-TECNICO.md) |
+| Primer personaje MUGEN | ⏳ Esperando paquete |
+| Online 1vs1 (WebRTC + rollback) | ⏳ Diseñado (docs/ARQUITECTURA-ONLINE-WEB.md) |
+| Online 2vs2 con 4 navegadores | ⏳ Diseñado |
+| Menú propio y estética de `data.zip` | ⏳ |
+
+Personajes incluidos ahora: solo **Kung Fu Man** y el muñeco de **Training**, que son
+contenido de prueba del motor.
 
 ## Derechos
 
-Repositorio privado. Los personajes y escenarios MUGEN de terceros no se redistribuyen
-sin permiso de sus autores.
+Los personajes y escenarios de terceros se publican solo con decisión explícita y con
+los créditos de sus autores.
