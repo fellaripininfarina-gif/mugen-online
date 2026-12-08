@@ -1,5 +1,7 @@
 # MUGEN Online
 
+**Jugar: https://mugen-online.web.app**
+
 Juego de peleas MUGEN clásico que se juega **en el navegador**, sin instalar nada, con
 personajes MUGEN originales y online **1vs1** y **2vs2 con cuatro personas reales**.
 
@@ -32,7 +34,7 @@ Local: `bash build/wasm.sh` y luego `node web/dev-server.mjs 8080`.
 | Etapa | Estado |
 |---|---|
 | Motor en navegador, menú y pelea local | ✅ Verificado en Chrome (build 203a5bb) |
-| Hosting con link público | 🟡 Firebase Hosting, falta conectar el proyecto |
+| Hosting con link público | ✅ https://mugen-online.web.app (Firebase Hosting) |
 | Primer personaje MUGEN | ⏳ Esperando paquete |
 | Online 1vs1 (WebRTC + rollback) | ⏳ Diseñado (docs/ARQUITECTURA-ONLINE-WEB.md) |
 | Online 2vs2 con 4 navegadores | ⏳ Diseñado |
