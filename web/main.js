@@ -34,7 +34,6 @@ window.__ikemenBootLog = [];
 	function setProgress(frac) { bar.style.width = Math.round(frac * 100) + "%"; }
 	function showError(text) {
 		overlay.classList.remove("hidden");
-		if (window.__mugenAudio) window.__mugenAudio.enFight();
 		errorBox.style.display = "block";
 		errorBox.textContent = text;
 		setStatus("Failed to start");
@@ -182,6 +181,7 @@ window.__ikemenBootLog = [];
 		const lr = document.getElementById("lobby-root");
 		if (lr) { lr.innerHTML = ""; lr.classList.add("gone"); lr.style.display = "none"; }
 		overlay.classList.remove("hidden");
+		if (window.__mugenAudio) window.__mugenAudio.enFight();
 		boot(argv).catch((err) => {
 			const detail = (err && err.stack) ? err.stack : String(err);
 			window.__ikemenBootLog.push("BOOT-ERROR: " + detail);
