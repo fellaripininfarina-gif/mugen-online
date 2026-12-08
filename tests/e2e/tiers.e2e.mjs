@@ -15,7 +15,7 @@ mkdirSync("shots", { recursive: true });
 const t0 = Date.now();
 let step = 0;
 const log = (m) => console.log(`[${++step}] +${((Date.now() - t0) / 1000).toFixed(0)}s ${m}`);
-setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 20 minutos"); process.exit(1); }, 20 * 60 * 1000).unref();
+setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 26 minutos"); process.exit(1); }, 26 * 60 * 1000).unref();
 const fails = [];
 const check = (ok, msg) => { log((ok ? "OK   " : "FALLA ") + msg); if (!ok) fails.push(msg); };
 
@@ -86,7 +86,7 @@ try {
 		let rp = await r.players();
 		expectStats(rp[0], "3");
 		expectStats(rp[1], "S");
-		const endR = Date.now() + 90000;
+		const endR = Date.now() + 240000; // en CI (sin GPU) los primeros golpes tardan ~3 min
 		while (Date.now() < endR) {
 			await r.page.waitForTimeout(10000);
 			rp = await r.players();
