@@ -4,6 +4,22 @@
 // run ikemen.wasm.
 "use strict";
 
+// MUGEN-ONLINE: temporizador en un Worker para marcar el ritmo cuando la pestaña está
+// oculta durante una pelea online (ver SwapBuffers en engine/src/system_js.go).
+window.__mugenHiddenTick = (() => {
+	let worker = null, cb = null;
+	return (fn, ms) => {
+		if (!worker) {
+			try {
+				worker = new Worker(URL.createObjectURL(new Blob(["let t;onmessage=(e)=>{clearTimeout(t);t=setTimeout(()=>postMessage(0),e.data)}"], { type: "text/javascript" })));
+				worker.onmessage = () => { const c = cb; cb = null; if (c) c(); };
+			} catch (e) { setTimeout(fn, ms); return; }
+		}
+		cb = fn;
+		worker.postMessage(ms);
+	};
+})();
+
 // Captures every stdout/stderr line emitted through fs-shim (see emitLine),
 // used by test automation and for surfacing panics.
 window.__ikemenBootLog = [];

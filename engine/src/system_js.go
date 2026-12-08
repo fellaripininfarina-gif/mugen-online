@@ -167,6 +167,18 @@ func (w *Window) SwapBuffers() {
 	case <-w.rafCh:
 	default:
 	}
+	// MUGEN-ONLINE: en una pelea online, si esta ventana queda oculta el navegador deja
+	// de dar requestAnimationFrame y el motor caería a 4 fotogramas/s (vigía de 250 ms),
+	// frenando también al rival (el netcode avanza al ritmo del más lento). Mientras está
+	// oculta se marca el ritmo con un temporizador en un Worker (no se estrangula).
+	if sys.netConnection != nil && js.Global().Get("document").Get("hidden").Bool() {
+		if tick := js.Global().Get("__mugenHiddenTick"); tick.Truthy() {
+			tick.Invoke(w.wdCb, 16)
+			<-w.rafCh
+			perfWaited(t0)
+			return
+		}
+	}
 	rafID := js.Global().Call("requestAnimationFrame", w.rafCb)
 	timerID := js.Global().Call("setTimeout", w.wdCb, 250)
 	<-w.rafCh

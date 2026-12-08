@@ -27,7 +27,7 @@ async function client(name) {
 	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
 	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
 	all.push(c);
-	await page.goto(BASE);
+	await page.goto(BASE + "/?perf=1");
 	await c.id("profile-name").fill(name, { timeout: T });
 	await c.id("profile-save").click();
 	await c.id("menu-create").waitFor({ timeout: T });
@@ -102,6 +102,16 @@ try {
 	}
 	if (d.contentPct < 5) throw new Error("las capturas están vacías: el motor no está dibujando");
 	if (d.diffPct > 12) throw new Error(`las dos pantallas difieren ${d.diffPct}%: posible desincronización`);
+	const perfOf = (c) => withTimeout(c.page.evaluate(() => window.__mugenPerf), 10000, "perf");
+	const pa = await perfOf(a), pb = await perfOf(b);
+	log(`rendimiento host: ${pa.fps} FPS, lógica ${pa.ticksPerSec}/s, trabajo ${pa.workMs} ms | invitado: ${pb.fps} FPS, lógica ${pb.ticksPerSec}/s`);
+	// Ventana del invitado "oculta": el motor debe seguir a velocidad real (temporizador en Worker)
+	await b.page.evaluate(() => Object.defineProperty(document, "hidden", { get: () => true, configurable: true }));
+	await a.page.waitForTimeout(6000);
+	const ha = await perfOf(a), hb = await perfOf(b);
+	log(`invitado oculto → host lógica ${ha.ticksPerSec}/s, invitado lógica ${hb.ticksPerSec}/s`);
+	await b.page.evaluate(() => delete document.hidden);
+	if (ha.ticksPerSec < 45) throw new Error(`con el rival oculto el host cae a ${ha.ticksPerSec} pasos/s`);
 	const rtt = await a.page.evaluate(() => window.__mugenNetState.np?.stats.rtt);
 	log(`RTT del canal: ${rtt} ms`);
 	console.log("NETPLAY E2E OK");
