@@ -31,7 +31,7 @@ daño recibido = daño_base_de_la_técnica
   - Defensa extra al estar en el suelo: `fall.defence_up`, 50 % por defecto en MUGEN.
   - Defensa durante superpausas.
 - **Reducción mínima:** cada golpe hace al menos 1 de daño. El resultado se redondea al entero.
-- **Curación y daño por estado** (`LifeAdd` no absoluto) también se dividen por la defensa.
+- **Agarres, curación y daño por estado** (`TargetLifeAdd` / `LifeAdd` no absolutos): se dividen por la defensa del que lo recibe, pero no usan el ataque de quien lo causa. Es el comportamiento estándar de MUGEN y se conserva.
 
 ## Qué hace el tier
 

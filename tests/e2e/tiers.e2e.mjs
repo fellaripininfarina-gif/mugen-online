@@ -66,7 +66,11 @@ try {
 	// El motor redondea cada golpe al entero y aplica mínimo 1: tolerancia del 8 %.
 	if (five.cleanHits > 0) check(Math.abs(ratio(five) / exp5 - 1) < 0.08, `el ataque del Tier S multiplica el daño ×${ratio(five).toFixed(3)} (esperado ×${exp5.toFixed(3)})`);
 	if (s.cleanHits > 0) check(Math.abs(ratio(s) / expS - 1) < 0.08, `la defensa del Tier S reduce el daño ×${ratio(s).toFixed(3)} (esperado ×${expS.toFixed(3)})`);
-	check(s.lifeMax - s.life <= s.dmgFinal + 1 && five.lifeMax - five.life <= five.dmgFinal + 1, "la vida perdida coincide con el daño registrado");
+	// La vida perdida incluye además los agarres (TargetLifeAdd), que no pasan por HitDef:
+	// en MUGEN ese daño se divide por la defensa del que lo recibe pero no usa el ataque.
+	const extra = (p) => p.lifeMax - p.life - p.dmgFinal;
+	log(`daño fuera de HitDef (agarres, etc.): Tier S ${extra(s)}, Tier 5 ${extra(five)}`);
+	check(extra(s) >= 0 && extra(five) >= 0, "la barra de vida refleja todo el daño registrado");
 	check(!m.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), "sin errores en la página");
 	await m.close();
 
