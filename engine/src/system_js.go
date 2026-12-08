@@ -37,6 +37,7 @@ type Window struct {
 	// MUGEN-ONLINE: preparar sprites diferidos en el tiempo libre entre fotogramas
 	idleCb      js.Func
 	idlePending bool
+	inSwap      bool // el motor está esperando el próximo requestAnimationFrame
 	lastRaf     time.Time
 
 	// last time (UnixNano) the smoothed FPS was mirrored to window.__ikemenFPS
@@ -101,6 +102,12 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 	// requestAnimationFrame dejando 4 ms de margen.
 	window.idleCb = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
 		window.idlePending = false
+		// Sólo mientras el motor espera el próximo refresco: si el navegador llama en
+		// otro momento (p. ej. mientras el limitador duerme dentro de un fotograma),
+		// no se usa ese hueco; se vuelve a pedir en el próximo SwapBuffers.
+		if !window.inSwap {
+			return nil
+		}
 		var budget time.Duration
 		if len(args) > 0 && args[0].Type() == js.TypeObject {
 			budget = time.Duration((args[0].Call("timeRemaining").Float() - 1.5) * float64(time.Millisecond))
@@ -228,7 +235,9 @@ func (w *Window) SwapBuffers() {
 			js.Global().Call("setTimeout", w.idleCb, 0)
 		}
 	}
+	w.inSwap = true
 	<-w.rafCh
+	w.inSwap = false
 	js.Global().Call("cancelAnimationFrame", rafID)
 	js.Global().Call("clearTimeout", timerID)
 	perfWaited(t0)
