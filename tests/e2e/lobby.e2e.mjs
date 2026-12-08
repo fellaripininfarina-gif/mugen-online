@@ -10,19 +10,21 @@ const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
 const T = 20000;
 const browsers = { chromium: await chromium.launch(), firefox: await firefox.launch() };
 const errors = [];
+const all = [];
 let step = 0;
 const log = (m) => console.log(`[${++step}] ${m}`);
 
 async function client(name, engine) {
 	const ctx = await browsers[engine].newContext(); // contexto aislado = jugador/sesión independiente
 	const page = await ctx.newPage();
-	page.on("pageerror", (e) => errors.push(`${name}: ${e.stack || e.message}`));
+	page.on("pageerror", (e) => errors.push(`${name}: pageerror ${e.name} ${e.message} ${e.stack || ""}`));
 	page.on("console", (m) => { if (m.type() === "error" && !/favicon|ikemen/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
 	await page.goto(BASE);
 	await page.getByTestId("profile-name").fill(name, { timeout: T });
 	await page.getByTestId("profile-save").click();
 	await page.getByTestId("menu-create").waitFor({ timeout: T });
 	const c = { name, ctx, page, id: (s) => page.getByTestId(s) };
+	all.push(c);
 	return c;
 }
 const textOf = (c, id) => c.id(id).innerText({ timeout: T });
@@ -148,6 +150,10 @@ try {
 	console.error("E2E FALLÓ en el paso", step + 1, e);
 	for (const b of Object.values(browsers)) for (const c of b.contexts()) for (const [i, pg] of c.pages().entries()) await pg.screenshot({ path: `shots/fallo-${b.browserType().name()}-${i}.png` }).catch(() => {});
 	console.error(errors.join("\n"));
+	for (const c of all) {
+		const t = await c.page.evaluate(() => document.querySelector(".mo-main")?.innerText + " || ERROR: " + (document.querySelector('[data-testid="error"]')?.innerText || "-")).catch((x) => "n/a " + x.message);
+		console.error(`--- ${c.name} ---\n${String(t).replace(/\n+/g, " | ")}`);
+	}
 	process.exitCode = 1;
 } finally {
 	for (const b of Object.values(browsers)) await b.close();
