@@ -114,6 +114,34 @@ try {
 	// Los runners de CI dibujan por software (sin GPU): los FPS absolutos no sirven para juzgar
 	// rendimiento. Sólo se exige que ocultar al rival no frene al host respecto de antes.
 	if (ha.ticksPerSec < pa.ticksPerSec * 0.6) throw new Error(`con el rival oculto el host cae de ${pa.ticksPerSec} a ${ha.ticksPerSec} pasos/s`);
+	// Tiempo ilimitado: regla común a ambos peers, sin reloj ni time-over.
+	const goOf = (c) => withTimeout(c.page.evaluate(() => window.__mugenPerfGo), 10000, "perfGo");
+	for (const c of [a, b]) {
+		const g = await goOf(c);
+		log(`${c.name}: maxRoundTime=${g.maxRoundTime} curRoundTime=${g.curRoundTime} matchTime=${g.matchTime}`);
+		if (g.maxRoundTime !== -1 || g.curRoundTime !== -1) throw new Error(`${c.name}: la ronda tiene límite de tiempo (${g.maxRoundTime}/${g.curRoundTime})`);
+	}
+	// Cambio de tamaño en plena pelea (16:10): sin reiniciar, sin deformar y sin franjas negras.
+	await b.page.setViewportSize({ width: 1280, height: 800 });
+	await b.page.waitForTimeout(2500);
+	const geo = await b.page.evaluate(() => {
+		const r = document.getElementById("ikemen-canvas").getBoundingClientRect();
+		const amb = document.getElementById("mugen-ambient");
+		let lum = -1;
+		if (amb) { const px = amb.getContext("2d").getImageData(0, 0, amb.width, amb.height).data; let t = 0; for (let i = 0; i < px.length; i += 4) t += px[i] + px[i + 1] + px[i + 2]; lum = t / (px.length / 4) / 3; }
+		return { w: r.width, h: r.height, bars: document.documentElement.classList.contains("mo-has-bars"), lum, fs: !!document.getElementById("mugen-fs") };
+	});
+	log(`16:10 → canvas ${geo.w}x${geo.h} (aspecto ${(geo.w / geo.h).toFixed(3)}), márgenes rellenos=${geo.bars}, brillo relleno=${geo.lum.toFixed(1)}, botón pantalla completa=${geo.fs}`);
+	if (Math.abs(geo.w / geo.h - 16 / 9) > 0.01) throw new Error("el canvas se deformó al cambiar el tamaño");
+	if (!geo.bars || geo.lum <= 1) throw new Error("los márgenes no se rellenan con la escena");
+	if (!geo.fs) throw new Error("falta el botón de pantalla completa");
+	const ra = await perfOf(a), rb = await perfOf(b);
+	log(`tras redimensionar → host lógica ${ra.ticksPerSec}/s, invitado lógica ${rb.ticksPerSec}/s`);
+	if (rb.ticksPerSec < pb.ticksPerSec * 0.6) throw new Error(`al redimensionar el invitado cae de ${pb.ticksPerSec} a ${rb.ticksPerSec} pasos/s`);
+	for (const c of [a, b]) {
+		const g = await goOf(c);
+		if (g.curRoundTime !== -1) throw new Error(`${c.name}: el tiempo de ronda empezó a correr`);
+	}
 	const rtt = await a.page.evaluate(() => window.__mugenNetState.np?.stats.rtt);
 	log(`RTT del canal: ${rtt} ms`);
 	console.log("NETPLAY E2E OK");

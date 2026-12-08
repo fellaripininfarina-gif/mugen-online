@@ -24,6 +24,7 @@ type jsEvent struct {
 
 type Window struct {
 	canvas     js.Value
+	ambientFn  js.Value // MUGEN-ONLINE
 	title      string
 	x, y, w, h int
 	fullscreen bool
@@ -69,6 +70,7 @@ func (s *System) newWindow(w, h int) (*Window, error) {
 		h:          h,
 		fullscreen: fullscreen,
 		rafCh:      make(chan struct{}, 1),
+		ambientFn:  js.Global().Get("__mugenAmbientFrame"), // MUGEN-ONLINE
 	}
 
 	window.rafCb = js.FuncOf(func(this js.Value, args []js.Value) interface{} {
@@ -162,6 +164,12 @@ func (w *Window) registerEventListeners() {
 func (w *Window) SwapBuffers() {
 	t0 := time.Now()
 	perfWork(t0) // MUGEN-ONLINE: diagnóstico de rendimiento (perf_js.go)
+	// MUGEN-ONLINE: relleno ambiental de los márgenes (web/ambient.js). Se invoca aquí,
+	// en la misma tarea JS en que se dibujó el fotograma, para poder copiarlo. El script
+	// decide solo cuándo copiar (pocas veces por segundo y solo si hay márgenes visibles).
+	if w.ambientFn.Truthy() {
+		w.ambientFn.Invoke()
+	}
 	// Drain any stale tick left by a late rAF/watchdog pair last frame.
 	select {
 	case <-w.rafCh:
@@ -239,15 +247,19 @@ func (w *Window) GetClipboardString() string {
 }
 
 func (w *Window) toggleFullscreen() {
+	// MUGEN-ONLINE: la página maneja la pantalla completa (web/screen.js) sobre el
+	// contenedor, no sobre el canvas: así el navegador no estira el canvas y el
+	// estado no se desincroniza si el usuario sale con Esc.
+	if fn := js.Global().Get("__mugenToggleFullscreen"); fn.Truthy() {
+		fn.Invoke()
+		w.fullscreen = js.Global().Get("document").Get("fullscreenElement").Truthy()
+		return
+	}
 	doc := js.Global().Get("document")
-	if w.fullscreen {
-		if doc.Get("fullscreenElement").Truthy() {
-			doc.Call("exitFullscreen")
-		}
-	} else {
-		if w.canvas.Get("requestFullscreen").Truthy() {
-			w.canvas.Call("requestFullscreen")
-		}
+	if doc.Get("fullscreenElement").Truthy() {
+		doc.Call("exitFullscreen")
+	} else if w.canvas.Get("requestFullscreen").Truthy() {
+		w.canvas.Call("requestFullscreen")
 	}
 	w.fullscreen = !w.fullscreen
 }

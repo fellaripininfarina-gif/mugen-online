@@ -2299,11 +2299,20 @@ func (ti *FightScreenTime) reset() {
 	ti.top.Reset()
 }
 
+// MUGEN-ONLINE: con tiempo infinito no se dibuja el reloj (ni fondo ni símbolo).
+const forceInfiniteRoundTime = true
+
 func (ti *FightScreenTime) bgDraw(layerno int16) {
+	if sys.maxRoundTime < 0 {
+		return
+	}
 	ti.bg.Draw(float32(ti.pos[0])+sys.fightScreen.offsetX, float32(ti.pos[1]), layerno, sys.fightScreen.scale)
 }
 
 func (ti *FightScreenTime) draw(layerno int16, f map[int]*Fnt) {
+	if sys.maxRoundTime < 0 {
+		return
+	}
 	if sys.curFramesPerCount > 0 &&
 		ti.counter[0].font[0] >= 0 && getFont(f, ti.counter[0].font[0]) != nil {
 		var timeval int32 = -1

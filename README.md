@@ -36,6 +36,8 @@ Local: `bash build/wasm.sh` y luego `node web/dev-server.mjs 8080`.
 | Motor en navegador, menú y pelea local | ✅ Verificado en Chrome (build 203a5bb) |
 | Hosting con link público | ✅ https://mugen-online.web.app (Firebase Hosting) |
 | Menú, perfil, salas con código (MGN-XXXX), lobby 1vs1/2vs2, listos, anfitrión, amigos e invitaciones | 🧪 Implementado; reglas probadas en emulador; E2E con 4 navegadores en CI (docs/LOBBY-Y-SALAS.md) |
+| Rondas sin límite de tiempo (sin reloj ni time-over, regla común local y online) | 🧪 Forzado en el motor; verificado en la prueba online de CI |
+| Pantalla sin franjas negras: área de pelea 16:9 igual para todos, márgenes rellenos con la escena difuminada, pantalla completa | 🧪 Verificado en CI (cambio a 16:10 en plena pelea) |
 | Primer personaje MUGEN | ⏳ Esperando paquete |
 | Combate online 1vs1 (WebRTC, netcode por retardo del motor) | 🧪 Funciona en prueba automática con 2 navegadores independientes; falta prueba real entre dos redes distintas; rollback pendiente (docs/ARQUITECTURA-ONLINE-WEB.md) |
 | Online 2vs2 con 4 navegadores | ⏳ Diseñado |

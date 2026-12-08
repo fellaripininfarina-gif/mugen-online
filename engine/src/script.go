@@ -6778,6 +6778,12 @@ func systemScriptInit(l *lua.LState) {
 			t += sys.curFramesPerCount - 1
 		}
 		sys.maxRoundTime = t
+		// MUGEN-ONLINE: regla del juego, rondas sin límite de tiempo (sin time-over).
+		// Se fuerza aquí para que ningún parámetro de personaje, opción o
+		// argumento pueda reactivarlo; ambos peers ejecutan este mismo código.
+		if forceInfiniteRoundTime {
+			sys.maxRoundTime = -1
+		}
 		return 0
 	})
 	luaRegister(l, "setTeamMode", func(*lua.LState) int {

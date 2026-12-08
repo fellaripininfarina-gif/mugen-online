@@ -90,6 +90,9 @@ func perfReport(now uint64) {
 	o.Set("netWaitsPerSec", float64(perf.netWaits)/sec)
 	o.Set("netDelay", float64(perf.netDelay)/8) // fotogramas de retardo de entrada
 	o.Set("netAhead", perf.netAhead)
+	o.Set("maxRoundTime", sys.maxRoundTime) // MUGEN-ONLINE: -1 = sin límite de tiempo
+	o.Set("curRoundTime", sys.curRoundTime)
+	o.Set("matchTime", sys.matchTime)
 	perf.netWaits = 0
 	js.Global().Set("__mugenPerfGo", o)
 	perf.lastGC, perf.lastPauseNs = ms.NumGC, ms.PauseTotalNs
