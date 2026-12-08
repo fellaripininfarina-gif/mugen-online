@@ -119,7 +119,7 @@ try {
 		if (!card.tier) throw new Error("la ficha del selector no muestra el indicador de tier");
 	}
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
-	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Kung Fu Man/);
+	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Gojo/);
 	await p1.id("fight").click();
 	for (const p of [p1, p2, p3, p4]) await expectText(p, "netplay-wip", /en desarrollo/);
 	await shot(p4, "partida-preparada");
