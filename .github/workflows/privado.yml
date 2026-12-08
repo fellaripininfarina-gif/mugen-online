@@ -1,0 +1,66 @@
+# Prueba PRIVADA de personajes sin licencia de redistribución confirmada.
+# Compila y corre los E2E contra un servidor local dentro del runner:
+# NO publica en Firebase Hosting ni sube el sitio como artifact descargable.
+# (El lobby y el online siguen usando la Realtime Database del proyecto para
+# la señalización, igual que el sitio público.)
+name: Prueba privada (sin publicar)
+
+on:
+  push:
+    branches: [gojo-privado]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privado-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: E2E ${{ matrix.suite }} (servidor local)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [tiers, lobby, netplay]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: engine/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Pillow
+        run: python3 -m pip install --quiet pillow || pip3 install --quiet --break-system-packages pillow
+      - name: Compilar wasm + contenido
+        run: bash build/wasm.sh
+      - name: Tamaños
+        run: du -h web/ikemen.wasm web/content.zip
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox
+      - name: Servidor local
+        run: |
+          HOST=:: nohup node web/dev-server.mjs 8080 > /tmp/server.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/version.txt && exit 0; sleep 1; done
+          cat /tmp/server.log; exit 1
+      - name: Ejecutar E2E
+        working-directory: tests/e2e
+        env:
+          BASE_URL: http://localhost:8080
+        run: node ${{ matrix.suite }}.e2e.mjs
+        timeout-minutes: 30
+      - name: Capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: privado-capturas-${{ matrix.suite }}-${{ github.run_number }}
+          path: tests/e2e/shots
+          retention-days: 7

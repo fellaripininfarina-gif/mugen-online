@@ -297,3 +297,13 @@ original hand-drawn characters self-published on GitHub by their author
 - Engine-side content (`engine/data`, `engine/external`, `engine/font`) is
   distributed under the Ikemen GO project's licenses (MIT source; bundled
   asset licenses per `engine/LICENCE.txt`).
+
+### chars/GojoShinjuku/ — Satoru Gojo (Shinjuku), Stardust Style (Ronixxx) — 217 MB
+- Enviado por el dueño del proyecto (GojoShinjuku.rar). Tier base S (content/data/tiers.json).
+- **Licencia: el paquete no trae readme ni permiso de redistribución.** Solo vive en la rama
+  privada `gojo-privado` y se prueba con `.github/workflows/privado.yml` (servidor local en el
+  runner). No pasar a `main` (que publica en Firebase Hosting) hasta tener el permiso.
+- `=/spr.sff` (181 MB) supera el límite de 100 MB de GitHub: está partido en `spr.sff.part-NN`
+  con su `spr.sff.sha256`; `build/wasm.sh` lo reensambla y verifica antes de empaquetar.
+- Mecánicas originales que se respetan: Awakening Stardust (helper 99100, ~33 s, regenera vida),
+  y `DefenceMulSet .7` en simul (2vs2), que hace que reciba ~1,43× daño en 2vs2.

@@ -54,7 +54,8 @@ def data_value(cid, key, default):
 
 
 for c in chars:
-    cid = c["id"].split("/")[0].removesuffix(".zip").lower()
+    folder = c["id"].split("/")[0].removesuffix(".zip")  # carpeta real (Linux distingue mayúsculas)
+    cid = folder.lower()  # clave en tiers.json (el motor también la pasa a minúsculas)
     entry = (tiers.get("personajes") or {}).get(cid)
     t = entry.get("tier") if isinstance(entry, dict) else entry
     if t is not None and str(t).upper() in tiers["tiers"]:
@@ -69,8 +70,8 @@ for c in chars:
         if formas:
             c["formas"] = formas
     else:
-        c.update(tier=None, vida=data_value(cid, "life", 1000), ataque=data_value(cid, "attack", 100), defensa=data_value(cid, "defence", 100))
-    d = root / "content/chars" / cid / (cid + ".def")
+        c.update(tier=None, vida=data_value(folder, "life", 1000), ataque=data_value(folder, "attack", 100), defensa=data_value(folder, "defence", 100))
+    d = root / "content/chars" / folder / (folder + ".def")
     if d.exists():
         portraits.main([cid, str(d)])
     if (root / "web/portraits" / (cid + ".png")).exists():

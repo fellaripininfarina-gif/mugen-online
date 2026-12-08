@@ -42,7 +42,7 @@ function expectStats(p, tier) {
 
 try {
 	// ---------- 1vs1 S contra 5 ----------
-	const m = await match("partida=kfm,kfm&ai=8&ai1=8&tiers=S,5", "S-vs-5");
+	const m = await match("partida=GojoShinjuku,GojoShinjuku&ai=8&ai1=8&tiers=S,5", "S-vs-5");
 	let ps = await m.players();
 	expectStats(ps[0], "S");
 	expectStats(ps[1], "5");
@@ -70,12 +70,14 @@ try {
 	// en MUGEN ese daño se divide por la defensa del que lo recibe pero no usa el ataque.
 	const extra = (p) => p.lifeMax - p.life - p.dmgFinal;
 	log(`daño fuera de HitDef (agarres, etc.): Tier S ${extra(s)}, Tier 5 ${extra(five)}`);
-	check(extra(s) >= 0 && extra(five) >= 0, "la barra de vida refleja todo el daño registrado");
+	// Gojo (sistema Stardust) recupera vida en el Awakening (LifeAdd), así que la vida perdida puede
+	// ser menor que el daño registrado: queda como dato, no como condición.
+	check(s.life <= s.lifeMax && five.life <= five.lifeMax, "la vida nunca supera la vida máxima del tier");
 	check(!m.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), "sin errores en la página");
 	await m.close();
 
 	// ---------- 2vs2 local con S, 1, 2, 3 ----------
-	const m2 = await match("partida=kfm,kfm,kfm,kfm&ai=4&ai1=4&tiers=S,1,2,3", "2vs2");
+	const m2 = await match("partida=GojoShinjuku,GojoShinjuku,GojoShinjuku,GojoShinjuku&ai=4&ai1=4&tiers=S,1,2,3", "2vs2");
 	await m2.page.waitForTimeout(3000);
 	const q = await m2.players();
 	log(`2vs2: ${q.map((p) => `P${p.p}=${p.tier}(${p.lifeMax}/${p.attack}/${p.defence})`).join(" ")}`);
@@ -91,7 +93,7 @@ try {
 	const CYC = 160, F = (k) => encodeURIComponent(`(gametime % ${CYC}) >= ${k * CYC / 4}`);
 	const formas = `${F(1)}|${F(2)}|${F(3)}`;
 	const bases = ["5", "3", "1", "S"];
-	const m3 = await match(`partida=kfm,kfm,kfm,kfm&ai=4&ai1=4&tiers=${bases.join(",")}&vida1=40` + [1, 2, 3, 4].map((i) => `&formas${i}=${formas}`).join(""), "formas");
+	const m3 = await match(`partida=GojoShinjuku,GojoShinjuku,GojoShinjuku,GojoShinjuku&ai=4&ai1=4&tiers=${bases.join(",")}&vida1=40` + [1, 2, 3, 4].map((i) => `&formas${i}=${formas}`).join(""), "formas");
 	const ORD = ["S", "1", "2", "3", "4", "5"];
 	const raise = (t, n) => ORD[Math.max(0, ORD.indexOf(t) - n)];
 	let evs = [];

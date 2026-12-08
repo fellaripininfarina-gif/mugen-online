@@ -92,7 +92,7 @@ try {
 	log("todos listos → INICIAR habilitado");
 
 	await p1.id("start").click();
-	for (const p of [p1, p2, p3, p4]) await p.id("char-kfm").waitFor({ timeout: T });
+	for (const p of [p1, p2, p3, p4]) await p.id("char-GojoShinjuku").waitFor({ timeout: T });
 	await shot(p2, "seleccion");
 	log("selección de personaje sincronizada en los 4");
 
@@ -102,16 +102,16 @@ try {
 	await errorIs(p5, /en partida/);
 	log("unirse a sala en partida: rechazado");
 
-	for (const p of [p1, p2, p3, p4]) await p.id("char-kfm").click();
+	for (const p of [p1, p2, p3, p4]) await p.id("char-GojoShinjuku").click();
 	// Selector: ficha con nombre, tier, vida, ataque, defensa e imagen (valores de roster.json ← tiers.json)
 	{
 		await p1.page.waitForFunction(() => { const i = document.querySelector('[data-testid="char-card"] img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: T }).catch(() => {});
 		const card = await p1.page.evaluate(async () => {
 			const r = await (await fetch("roster.json", { cache: "no-store" })).json();
-			const c = r.chars.find((x) => x.id === "kfm");
+			const c = r.chars.find((x) => x.id === "GojoShinjuku");
 			const q = (s) => document.querySelector(`[data-testid="${s}"]`);
 			const img = document.querySelector('[data-testid="char-card"] img');
-			return { c, vida: q("stat-vida")?.innerText, ataque: q("stat-ataque")?.innerText, defensa: q("stat-defensa")?.innerText, tier: q("tier-kfm")?.innerText, img: img ? img.naturalWidth : 0, txt: q("char-card")?.innerText };
+			return { c, vida: q("stat-vida")?.innerText, ataque: q("stat-ataque")?.innerText, defensa: q("stat-defensa")?.innerText, tier: q("tier-GojoShinjuku")?.innerText, img: img ? img.naturalWidth : 0, txt: q("char-card")?.innerText };
 		});
 		log(`ficha del selector: ${JSON.stringify(card.txt)} (imagen ${card.img}px)`);
 		if (!card.c || !card.vida?.includes(String(card.c.vida)) || !card.ataque?.includes(String(card.c.ataque)) || !card.defensa?.includes(String(card.c.defensa))) throw new Error("la ficha del selector no muestra las estadísticas del personaje");

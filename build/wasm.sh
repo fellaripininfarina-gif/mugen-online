@@ -53,6 +53,20 @@ fi
 
 # 3. content.zip from engine content dirs overlaid with content/
 #    (content/ wins on path conflicts: zip updates entries added twice)
+# MUGEN-ONLINE: archivos de personajes mayores al límite de GitHub (100 MB) se
+# guardan partidos como <archivo>.part-NN junto a <archivo>.sha256; acá se
+# reensamblan y se verifica el hash antes de empaquetar.
+if [[ -d "$ROOT/content/chars" ]]; then
+	while IFS= read -r first; do
+		base="${first%.part-00}"
+		cat "$base".part-* > "$base"
+		if [[ -f "$base.sha256" ]]; then
+			echo "$(cat "$base.sha256")  $base" | sha256sum -c --quiet - || { echo "error: hash distinto en $base" >&2; exit 1; }
+		fi
+		echo "==> reensamblado $(basename "$base") ($(du -h "$base" | cut -f1))"
+	done < <(find "$ROOT/content/chars" -name '*.part-00')
+fi
+
 echo "==> packaging web/content.zip"
 rm -f "$ROOT/web/content.zip"
 # exclusions: Vulkan-only shader binaries (no Vulkan on WebGL2), Windows .ico
@@ -65,7 +79,7 @@ if [[ -d "$ROOT/content" ]]; then
 		[[ -d "$d" ]] && overlay_dirs+=("$(basename "$d")")
 	done
 	if [[ ${#overlay_dirs[@]} -gt 0 ]]; then
-		(cd "$ROOT/content" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md')
+		(cd "$ROOT/content" && zip -q -r "$ROOT/web/content.zip" "${overlay_dirs[@]}" -x '*.git*' -x 'MANIFEST.md' -x '*.part-[0-9][0-9]' -x '*.sha256')
 	fi
 fi
 echo "==> done: $(du -h "$ROOT/web/content.zip" | cut -f1) content.zip"
