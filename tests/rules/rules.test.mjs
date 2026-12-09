@@ -117,7 +117,7 @@ test("iniciar: sólo anfitrión, todos listos, misma versión", async () => {
   await set(ref(db("u1"), "rooms/R1/match/picks/u1"), "kfm");
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));     // falta votar y sortear el mapa
   await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { votingAt: Date.now() - 1 }));
-  await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { draw: { cands: "stages/mountainpath.def", winner: "stages/mountainpath.def", at: Date.now() - 1 }, stage: "stages/mountainpath.def" }));
+  await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { draw: { cands: MAPAS[0], winner: MAPAS[0], at: Date.now() - 1 }, stage: MAPAS[0] }));
   await assertSucceeds(set(ref(db("u1"), "rooms/R1/status"), "fighting"));
   // volver al lobby conservando la sala
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "lobby"));      // hay listos en true
@@ -131,7 +131,9 @@ async function selectState(extraMatch = {}) {
   await seed("rooms/R1/status", "select");
   await seed("rooms/R1/match", { id: "m1", startedAt: Date.now() - 1, picks: { u1: "kfm", u2: "kfm" }, ...extraMatch });
 }
-const MAP_A = "stages/mountainpath.def", MAP_B = "stages/rooftop.def";
+// Mapas votables = [ExtraStages] de select.def (las reglas se generan de ahí). Con un solo mapa, A y B coinciden.
+const MAPAS = (() => { const t = readFileSync(new URL("../../content/data/select.def", import.meta.url), "utf8"); const i = t.search(/^\[ExtraStages\]/mi); return t.slice(i + 1).split(/\r?\n/).slice(1).map((l) => l.split(";")[0].trim()).filter((l) => /^stages\/.+\.def/.test(l)).map((l) => l.split(",")[0]); })();
+const MAP_A = MAPAS[0], MAP_B = MAPAS[1] || MAPAS[0];
 
 test("votación de mapa: sólo con la votación abierta, cada uno su voto, mapas válidos", async () => {
   await selectState();

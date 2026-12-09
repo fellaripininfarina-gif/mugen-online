@@ -311,7 +311,7 @@ async function toFight() { await set(ref(db, `rooms/${S.roomId}/status`), "fight
 // (match.votingAt). Cada jugador escribe SOLO su voto (match.votes/<uid>) y todos ven todos.
 // Con todos los votos (o a los 20 s) el anfitrión sortea entre los mapas VOTADOS
 // (match.draw = {cands, winner}) y fija match.stage; después pasa a "fighting".
-const VOTE_MS = 20000, SPIN_HOLD_MS = 2200, LOAD_WAIT_MS = 120000;
+const VOTE_MS = 20000, SPIN_HOLD_MS = 3000;
 function roomScreen(r) {
 	if (r.status === "lobby") return "lobby";
 	if (r.status === "select") { const m = r.match || {}; return m.draw ? "draw" : m.votingAt ? "vote" : "select"; }
@@ -391,8 +391,10 @@ function drawFrame() {
 function startDrawLoop() {
 	if (S._rafOn) return;
 	S._rafOn = true;
+	// rAF da la animación fluida; el temporizador la mantiene viva si la pestaña está en segundo plano.
 	const loop = () => { if (S.screen !== "draw") { S._rafOn = false; return; } drawFrame(); requestAnimationFrame(loop); };
 	requestAnimationFrame(loop);
+	const iv = setInterval(() => { if (S.screen !== "draw") { clearInterval(iv); return; } drawFrame(); }, 80);
 }
 // Barra de carga (pantalla "match"): avance real de la descarga + conexión + todos listos.
 function hudTick() {

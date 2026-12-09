@@ -78,13 +78,15 @@ try {
 	await a.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	await a.id("fight").click();
 	log("selección hecha, votando mapa");
-	for (const c of [a, b]) await c.id("stage-mountainpath").click({ timeout: T }); // los dos votan el mismo: gana ese
-	for (const c of [a, b]) await c.page.waitForFunction(() => /MAPA ELEGIDO: Mountainpath/.test(document.querySelector('[data-testid="draw-result"]')?.innerText || ""), null, { timeout: T });
+	const ros = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
+	const mapa = ros.stages[0], mapaNom = ros.stageInfo?.[mapa]?.name || mapa;
+	for (const c of [a, b]) await c.id("stage-" + mapa.replace(/^stages\/|\.def$/g, "")).click({ timeout: T }); // los dos votan el mismo: gana ese
+	await Promise.all([a, b].map((c) => c.page.waitForFunction((n) => (document.querySelector('[data-testid="draw-result"]')?.innerText || "") === "MAPA ELEGIDO: " + n, mapaNom, { timeout: T, polling: 50 })));
 	log("sorteo: votaron el mismo mapa y ganó ese en ambos");
 	for (const c of [a, b]) await c.page.waitForFunction(() => window.__mugenNetState && window.__mugenNetState.started, null, { timeout: 180000 });
 	for (const c of [a, b]) {
 		const arr = await c.page.evaluate(() => window.__mugenNetState.log.join("\n"));
-		if (!/-s stages\/mountainpath\.def/.test(arr)) throw new Error("el motor no arrancó con el mapa sorteado");
+		if (!arr.includes("-s " + mapa + " ")) throw new Error("el motor no arrancó con el mapa sorteado");
 	}
 	log("motores arrancados en el mapa sorteado");
 	log("canal WebRTC abierto en ambos y motores arrancados");

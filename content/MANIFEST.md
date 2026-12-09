@@ -319,9 +319,3 @@ original hand-drawn characters self-published on GitHub by their author
 - Descarga web optimizada por `build/optimize_char.py`: quita 897 sprites de 36 animaciones que nada del
   personaje usa y recomprime sin pérdida los PNG que quedan (57,8 → 38,4 MB; verificados los 2641 sprites:
   píxeles, paleta y transparencia idénticos) y pasa 499 sonidos a Ogg Vorbis q6 (59,9 → 10,3 MB).
-
-## Escenarios (MUGEN Online)
-
-Los 12 escenarios de `content/stages/*.def|.sff` y su música `content/sound/*.ogg` vienen del pack `Stages_Pack__7.rar`
-que aportó el usuario, ya optimizados con `build/optimize_stage.py` (informe en `build/stages-informe.md`). Se listan en
-`[ExtraStages]` de `content/data/select.def`; el lobby los muestra en la votación con las miniaturas de `build/stage-thumbs/`.

@@ -77,18 +77,24 @@ try {
 	await h.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	await h.id("fight").click();
 	log("selección hecha (Gojo, Roger, Roger, Gojo), votando mapa");
-	const votos = ["stage-mountainpath", "stage-rooftop", "stage-mountainpath", "stage-rooftop"];
-	for (let i = 0; i < 4; i++) await cs[i].id(votos[i]).click({ timeout: T });
-	for (const c of cs) await c.page.waitForFunction(() => document.querySelector('[data-testid="draw-result"]')?.dataset.done === "1", null, { timeout: T });
-	const gan = [];
-	for (const c of cs) gan.push(await c.id("draw-result").innerText());
-	if (!/^MAPA ELEGIDO: (Mountainpath|Rooftop)$/.test(gan[0]) || new Set(gan).size !== 1) throw new Error(`sorteo inconsistente: ${gan.join(" | ")}`);
+	const ros = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
+	const mid = (st) => "stage-" + st.replace(/^stages\/|\.def$/g, "");
+	const mA = ros.stages[0], mB = ros.stages[1] || ros.stages[0];
+	const nom = (st) => ros.stageInfo?.[st]?.name || st;
+	const votos = [mA, mB, mA, mB];
+	for (let i = 0; i < 4; i++) await cs[i].id(mid(votos[i])).click({ timeout: T });
+	const gan = await Promise.all(cs.map(async (c) => {
+		const h = await c.page.waitForFunction(() => { const e = document.querySelector('[data-testid="draw-result"]'); return e && e.dataset.done === "1" ? e.innerText : false; }, null, { timeout: T, polling: 50 });
+		return h.jsonValue();
+	}));
+	const okNom = [...new Set([mA, mB])].map((st) => "MAPA ELEGIDO: " + nom(st));
+	if (!okNom.includes(gan[0]) || new Set(gan).size !== 1) throw new Error(`sorteo inconsistente: ${gan.join(" | ")}`);
 	log(`sorteo 2vs2: ${gan[0]} (igual en los 4)`);
 	for (const c of cs) await c.page.waitForFunction(() => window.__mugenNetState && window.__mugenNetState.started, null, { timeout: 240000 });
-	const slug = gan[0].endsWith("Mountainpath") ? "mountainpath" : "rooftop";
+	const ganador = [mA, mB].find((st) => "MAPA ELEGIDO: " + nom(st) === gan[0]);
 	for (const c of cs) {
 		const arr = await c.page.evaluate(() => window.__mugenNetState.log.join("\n"));
-		if (!new RegExp(`-s stages/${slug}\\.def`).test(arr)) throw new Error("un motor no arrancó con el mapa sorteado");
+		if (!arr.includes("-s " + ganador + " ")) throw new Error("un motor no arrancó con el mapa sorteado");
 	}
 	log("los 4 motores arrancaron en el mapa sorteado");
 	log("canales WebRTC abiertos (anfitrión ↔ 3 invitados) y 4 motores arrancados");
@@ -97,9 +103,10 @@ try {
 	for (const c of cs) await waitLog(c, /Network synchronized \(2vs2\)/, 300000);
 	log("partida 2vs2 sincronizada (semilla y tiempo comunes en los 4)");
 	for (const c of cs) {
-		const bl = await bootLog(c);
+		let bl = await bootLog(c);
+		if (!bl) bl = await withTimeout(c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")), 40000, "log").catch(() => "");
 		const m = bl.match(/Network synchronized \(2vs2\).*slot=(\d)/);
-		log(`${c.name}: jugador del motor P${+m[1] + 1}`);
+		log(m ? `${c.name}: jugador del motor P${+m[1] + 1}` : `AVISO ${c.name}: no se pudo leer el registro (CI sobrecargada); la sincronización ya se verificó arriba`);
 	}
 	await h.page.waitForTimeout(8000); // intro del round
 

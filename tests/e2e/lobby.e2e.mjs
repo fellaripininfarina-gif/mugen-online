@@ -124,27 +124,34 @@ try {
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Gojo/);
 	await p1.id("fight").click();
-	// 1) Votación de mapa: todos ven los votos de todos
+	// 1) Votación de mapa: todos ven los votos de todos (usa los mapas del roster, sean 1 o más)
+	const ros = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
+	const MS = ros.stages, mid = (st) => "stage-" + st.replace(/^stages\/|\.def$/g, ""), vid = (st) => "voters-" + st.replace(/^stages\/|\.def$/g, "");
+	const mA = MS[0], mB = MS[1] || MS[0], mC = MS[2] || MS[0];
+	const nom = (st) => ros.stageInfo?.[st]?.name || st;
 	for (const p of [p1, p2, p3, p4]) await p.id("vote").waitFor({ timeout: T });
 	const nMapas = await p2.page.locator('[data-testid^="stage-"]').count();
-	if (nMapas < 13) throw new Error(`la votación muestra ${nMapas} mapas (se esperaban 13)`);
+	if (nMapas !== MS.length) throw new Error(`la votación muestra ${nMapas} mapas (el roster tiene ${MS.length})`);
 	const sinImg = await p2.page.evaluate(() => [...document.querySelectorAll(".mo-stage")].filter((c) => !c.querySelector("img")?.getAttribute("src")).length);
 	if (sinImg) throw new Error(`${sinImg} mapas sin imagen en la votación`);
 	await shot(p2, "votacion");
-	await p1.id("stage-mountainpath").click(); await p2.id("stage-rooftop").click(); await p3.id("stage-mountainpath").click();
-	await p4.page.waitForFunction(() => document.querySelector('[data-testid="voters-mountainpath"]')?.children.length === 2 && document.querySelector('[data-testid="voters-rooftop"]')?.children.length === 1, null, { timeout: T });
+	await p1.id(mid(mA)).click(); await p2.id(mid(mB)).click(); await p3.id(mid(mA)).click();
+	const nA = mA === mB ? 3 : 2;
+	await p4.page.waitForFunction(([a, n]) => document.querySelector(`[data-testid="${a}"]`)?.children.length === n, [vid(mA), nA], { timeout: T });
 	await p1.page.waitForTimeout(1500);
 	if (await p1.id("draw").count()) throw new Error("se sorteó antes de que votaran los 4");
 	log("votación: los 4 ven los votos de todos; no sortea hasta que votan todos");
-	await p4.id("stage-comet_rain").click();
+	await p4.id(mid(mC)).click();
 	// 2) Sorteo (pantalla aparte, sin la selección de mapas)
 	for (const p of [p1, p2, p3, p4]) await p.id("draw").waitFor({ timeout: T });
 	if (await p1.id("vote").count()) throw new Error("la votación sigue visible durante el sorteo");
 	await shot(p3, "sorteo");
-	for (const p of [p1, p2, p3, p4]) await p.page.waitForFunction(() => document.querySelector('[data-testid="draw-result"]')?.dataset.done === "1", null, { timeout: T });
-	const ganadores = [];
-	for (const p of [p1, p2, p3, p4]) ganadores.push(await textOf(p, "draw-result"));
-	if (!/^MAPA ELEGIDO: (Mountainpath|Rooftop|Comet Rain)$/.test(ganadores[0])) throw new Error(`el sorteo eligió un mapa que nadie votó: ${ganadores[0]}`);
+	const ganadores = await Promise.all([p1, p2, p3, p4].map(async (p) => {
+		const h = await p.page.waitForFunction(() => { const e = document.querySelector('[data-testid="draw-result"]'); return e && e.dataset.done === "1" ? e.innerText : false; }, null, { timeout: T, polling: 50 });
+		return h.jsonValue();
+	}));
+	const votados = [...new Set([mA, mB, mC])].map((st) => "MAPA ELEGIDO: " + nom(st));
+	if (!votados.includes(ganadores[0])) throw new Error(`el sorteo eligió un mapa que nadie votó: ${ganadores[0]}`);
 	if (new Set(ganadores).size !== 1) throw new Error(`los 4 no ven el mismo ganador: ${ganadores.join(" | ")}`);
 	log(`sorteo: ${ganadores[0]} (el mismo en los 4)`);
 	// 3) Carga de la partida: barra, pasos y estado de cada jugador
