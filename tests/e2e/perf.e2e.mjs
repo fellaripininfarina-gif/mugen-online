@@ -26,7 +26,7 @@ page.on("console", (m) => logs.push(m.text()));
 page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
 const cdp = await page.context().newCDPSession(page);
 
-await page.goto(`${BASE}/?perf=1&invitado=1&partida=${PARTIDA}&ai=4&ai1=4`);
+await page.goto(`${BASE}/?perf=1&invitado=1&partida=${PARTIDA}&ai=4&ai1=4&s=stages%2Fstage0-720.def`);
 await page.waitForFunction(() => (window.__mugenPerfGo?.players || []).length >= 2 && window.__mugenPerfGo.matchTime > 0, null, { timeout: 300000, polling: 1000 });
 log(`pelea en curso (${PARTIDA})`);
 await page.waitForTimeout(5000);

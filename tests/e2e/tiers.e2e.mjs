@@ -31,7 +31,10 @@ async function match(query, label) {
 	page.on("console", (m) => logs.push(m.text()));
 	page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
 	const t0 = Date.now();
-	await page.goto(`${BASE}/?perf=1&invitado=1&${query}`);
+	// Sin &s= el motor elige un mapa al azar entre los de la lista: se fija el de entrenamiento
+	// (liviano, sin serie) para que estas pruebas no dependan del sorteo ni de la localía.
+	const mapa = /(^|&)s=/.test(query) ? "" : "&s=" + encodeURIComponent("stages/stage0-720.def");
+	await page.goto(`${BASE}/?perf=1&invitado=1&${query}${mapa}`);
 	const players = async () => page.evaluate(() => window.__mugenPerfGo?.players || []);
 	await page.waitForFunction(() => (window.__mugenPerfGo?.players || []).length >= 2 && window.__mugenPerfGo.matchTime > 0, null, { timeout: 240000, polling: 1000 });
 	const pre = logs.find((l) => l.startsWith("fs: boot prefetch done")) || "";
