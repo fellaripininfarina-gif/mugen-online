@@ -90,15 +90,25 @@ try {
 	}
 	await h.page.waitForTimeout(8000); // intro del round
 
-	// Cada uno mueve su propio personaje
+	// Cada uno mueve su propio personaje. En CI (sin GPU, 4 motores) la presentación del
+	// round tarda: se insiste hasta que alguien se mueva (máx. 4 min).
 	const keys = [["ArrowRight", "z"], ["ArrowLeft", "x"], ["ArrowRight", "a"], ["ArrowLeft", "s"]];
-	await Promise.all(cs.map(async (c, i) => {
-		await c.page.keyboard.down(keys[i][0]);
-		await c.page.waitForTimeout(1200);
-		await c.page.keyboard.up(keys[i][0]);
-		for (let k = 0; k < 10; k++) { await c.page.keyboard.press(keys[i][1]); await c.page.waitForTimeout(250); }
-	}));
-	log("los 4 mandaron teclas");
+	const pos = async () => { const e = JSON.parse((await goOf(h)).estado || "{}"); const k = Object.keys(e).sort((x, y) => x - y); return k.length ? e[k[k.length - 1]].replace(/:\d+,/g, ":") : ""; };
+	const inicio = await pos();
+	const finTeclas = Date.now() + 240000;
+	let ronda = 0;
+	while (Date.now() < finTeclas) {
+		ronda++;
+		await Promise.all(cs.map(async (c, i) => {
+			await c.page.keyboard.down(keys[i][0]);
+			await c.page.waitForTimeout(2500);
+			await c.page.keyboard.up(keys[i][0]);
+			for (let k = 0; k < 4; k++) { await c.page.keyboard.press(keys[i][1]); await c.page.waitForTimeout(300); }
+		}));
+		const ahora = await pos();
+		if (ahora && ahora !== inicio) break;
+	}
+	log(`los 4 mandaron teclas (${ronda} tandas); posiciones ${inicio} → ${await pos()}`);
 	await h.page.waitForTimeout(4000);
 
 	// La pelea avanza en los 4 (sin bloqueo del lockstep)
@@ -118,7 +128,7 @@ try {
 
 	// Misma pelea en los 4: huella de vida y posición de cada jugador cada 20 pasos
 	// (engine/src/perf_js.go). Se comparan los mismos matchTime en los cuatro.
-	await h.page.waitForTimeout(15000);
+	await h.page.waitForTimeout(10000);
 	const est = await Promise.all(cs.map(async (c) => JSON.parse((await goOf(c)).estado || "{}")));
 	const comunes = Object.keys(est[0]).filter((t) => est.every((e) => t in e)).sort((x, y) => x - y);
 	log(`huellas comunes: ${comunes.length} (matchTime ${comunes[0]}…${comunes[comunes.length - 1]})`);

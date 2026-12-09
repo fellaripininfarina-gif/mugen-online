@@ -164,6 +164,14 @@ try {
 	// Cambio de tamaño en plena pelea (16:10): sin reiniciar, sin deformar y sin franjas negras.
 	await b.page.setViewportSize({ width: 1280, height: 800 });
 	await b.page.waitForTimeout(2500);
+	// En CI (sin GPU) el relleno de los márgenes puede tardar en pintarse: hasta 20 s.
+	await b.page.waitForFunction(() => {
+		const amb = document.getElementById("mugen-ambient");
+		if (!amb || !document.documentElement.classList.contains("mo-has-bars")) return false;
+		const px = amb.getContext("2d").getImageData(0, 0, amb.width, amb.height).data;
+		let t = 0; for (let i = 0; i < px.length; i += 4) t += px[i] + px[i + 1] + px[i + 2];
+		return t / (px.length / 4) / 3 > 1;
+	}, null, { timeout: 20000, polling: 1000 }).catch(() => {});
 	const geo = await b.page.evaluate(() => {
 		const r = document.getElementById("ikemen-canvas").getBoundingClientRect();
 		const amb = document.getElementById("mugen-ambient");
