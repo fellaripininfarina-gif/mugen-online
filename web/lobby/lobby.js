@@ -802,11 +802,13 @@ function vSelect() {
 	${isHost() ? `<button class="mo-btn ghost" data-act="back-lobby">Cancelar y volver al lobby</button>` : ""}</section>`;
 }
 // ---------- práctica (local, sin conexión) ----------
-const PR = { me: null, rival: null, mode: "cpu", lvl: 4, step: "me" };
+const PR = { me: null, rival: null, mode: "cpu", lvl: 4, step: "me", stage: null };
 function vPractice() {
 	const chars = S.roster.chars;
 	PR.me = PR.me || chars[0]?.id; PR.rival = PR.rival || chars[1]?.id || chars[0]?.id;
 	const sel = PR.step === "me" ? PR.me : PR.rival;
+	const stages = S.roster.stages?.length ? S.roster.stages : ["stages/stage0-720.def"];
+	if (!PR.stage || !stages.includes(PR.stage)) PR.stage = stages[0];
 	const lvls = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="mo-btn small ${PR.mode === "cpu" && PR.lvl === n ? "primary" : "ghost"}" data-act="pr-lvl" data-id="${n}" data-testid="pr-lvl-${n}">${n}</button>`).join("");
 	return `<section class="mo-lobby" data-testid="practice"><h2>PRÁCTICA</h2>
 	<div class="mo-modes"><button class="mo-mode ${PR.step === "me" ? "on" : ""}" data-act="pr-step" data-id="me" data-testid="pr-step-me"><b>TU PERSONAJE</b><span>${esc(charName(PR.me))}</span></button>
@@ -816,11 +818,12 @@ function vPractice() {
 	<div class="mo-panel"><h3>Rival</h3>
 	<div class="mo-inline"><button class="mo-btn ${PR.mode === "dummy" ? "primary" : "ghost"}" data-act="pr-dummy" data-testid="pr-dummy">Muñeco (no ataca)</button>
 	<span class="mo-dim">CPU nivel:</span> ${lvls}</div></div>
+	<div class="mo-panel"><h3>Mapa</h3><div class="mo-stages">${stages.map((sp) => { const info = sInfo(sp); return `<button class="mo-stage ${PR.stage === sp ? "on" : ""}" data-act="pr-stage" data-id="${esc(sp)}" data-testid="pr-stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}</button>`; }).join("")}</div></div>
 	<div class="mo-inline"><button class="mo-btn ghost" data-go="menu">Volver</button>
 	<button class="mo-btn primary big" data-act="pr-start" data-testid="pr-start">¡A ENTRENAR!</button></div></section>`;
 }
 function startPractice() {
-	const argv = ["-p1", PR.me, "-p2", PR.rival, "-p2.ai", PR.mode === "dummy" ? "0" : String(PR.lvl), "-s", S.roster.stages?.[0] || "stages/stage0-720.def"];
+	const argv = ["-p1", PR.me, "-p2", PR.rival, "-p2.ai", PR.mode === "dummy" ? "0" : String(PR.lvl), "-s", PR.stage || S.roster.stages?.[0] || "stages/stage0-720.def"];
 	if (window.__mugenPreload) window.__mugenPreload({ chars: [PR.me, PR.rival], stage: argv[argv.length - 1] });
 	window.__mugenOnEngineExit = () => location.reload();
 	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenPracticeArgv = argv; toast("Práctica: " + argv.join(" ")); return; }
@@ -1057,6 +1060,7 @@ $root.addEventListener("click", (e) => {
 		"pr-pick": () => { PR[PR.step] = id; if (PR.step === "me") PR.step = "rival"; render(); },
 		"pr-lvl": () => { PR.mode = "cpu"; PR.lvl = +id; render(); },
 		"pr-dummy": () => { PR.mode = "dummy"; render(); },
+		"pr-stage": () => { PR.stage = id; render(); },
 		"pr-start": () => startPractice(),
 		"tr-size": () => { TS.size = +id; render(); },
 		"tr-new": () => { S.screen = "torneoSel"; render(); },

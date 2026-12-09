@@ -185,10 +185,14 @@ try {
 		let argv = await pg.waitForFunction(() => window.__mugenPracticeArgv, null, { timeout: T }).then((h) => h.jsonValue());
 		if (argv.join(" ").indexOf(`-p1 ${ids[1]} -p2 ${ids[0]} -p2.ai 6 -s `) !== 0) throw new Error("práctica CPU: argv " + argv.join(" "));
 		await pg.evaluate(() => { delete window.__mugenPracticeArgv; });
+		// Mapa elegible en la práctica: el último de la lista llega al motor con -s
+		const mapas = await pg.$$eval('[data-testid^="pr-stage-"]', (els) => els.map((e) => e.dataset.id));
+		await p5.id("pr-stage-" + mapas[mapas.length - 1].replace(/^stages\/|\.def$/g, "")).click();
 		await p5.id("pr-dummy").click();
 		await p5.id("pr-start").click();
 		argv = await pg.waitForFunction(() => window.__mugenPracticeArgv, null, { timeout: T }).then((h) => h.jsonValue());
 		if (!argv.join(" ").includes("-p2.ai 0")) throw new Error("práctica muñeco: argv " + argv.join(" "));
+		if (!argv.join(" ").endsWith("-s " + mapas[mapas.length - 1])) throw new Error("práctica: mapa elegido no llegó al motor: " + argv.join(" "));
 		console.log("OK práctica:", argv.join(" "));
 		await pg.getByText("Volver").first().click();
 	}
