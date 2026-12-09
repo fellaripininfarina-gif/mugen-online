@@ -51,6 +51,13 @@ func webNetDial() (net.Conn, error) {
 	if webConnCur != nil && !webConnCur.isClosed() {
 		return webConnCur, nil
 	}
+	c := newWebConn(b)
+	webConnCur = c
+	return c, nil
+}
+
+// newWebConn envuelve un canal de la página (bridge) como net.Conn.
+func newWebConn(b js.Value) *webConn {
 	c := &webConn{bridge: b, notify: make(chan struct{}, 1)}
 	c.onData = js.FuncOf(func(this js.Value, args []js.Value) any {
 		u8 := args[0]
@@ -71,8 +78,34 @@ func webNetDial() (net.Conn, error) {
 		return nil
 	})
 	b.Call("listen", c.onData, c.onClose)
-	webConnCur = c
-	return c, nil
+	return c
+}
+
+// MUGEN-ONLINE: 2vs2. La página expone en __mugenNet:
+//
+//	multi: true, slot: jugador local (0..3), players: 4,
+//	peers: [{slot, bridge}]  (anfitrión: un canal por invitado; invitado: solo el del anfitrión)
+func webNetMulti() (slot, players int, peers []*netPeer, ok bool) {
+	b := webNetBridge()
+	if b.IsUndefined() || !b.Get("multi").Truthy() {
+		return 0, 0, nil, false
+	}
+	slot, players = b.Get("slot").Int(), b.Get("players").Int()
+	ps := b.Get("peers")
+	for i := 0; i < ps.Length(); i++ {
+		p := ps.Index(i)
+		br := p.Get("bridge")
+		for !br.Call("ready").Bool() {
+			time.Sleep(50 * time.Millisecond)
+		}
+		peers = append(peers, &netPeer{slot: p.Get("slot").Int(), conn: newWebConn(br)})
+	}
+	return slot, players, peers, true
+}
+
+func webNetIsMulti() bool {
+	b := webNetBridge()
+	return !b.IsUndefined() && b.Get("multi").Truthy()
 }
 
 type webConn struct {

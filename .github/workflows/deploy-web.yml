@@ -190,6 +190,48 @@ jobs:
           path: tests/e2e/shots
           retention-days: 14
 
+  e2e-online-2v2:
+    name: E2E combate online 2vs2 (4 navegadores)
+    needs: build-and-deploy
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            content/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Esperar a que el sitio sirva este build
+        run: |
+          for i in $(seq 1 30); do
+            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
+            case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
+            sleep 10
+          done
+          exit 1
+      - name: Ejecutar E2E del combate online 2vs2
+        working-directory: tests/e2e
+        env:
+          BASE_URL: https://mugen-online.pages.dev
+        run: node netplay2v2.e2e.mjs
+        timeout-minutes: 18
+      - name: Capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-online-2v2-capturas-${{ github.run_number }}
+          path: tests/e2e/shots
+          retention-days: 14
+
   e2e-tiers:
     name: E2E tiers (S contra 5 y 2vs2 local)
     needs: build-and-deploy

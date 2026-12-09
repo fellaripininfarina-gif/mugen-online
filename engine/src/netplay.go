@@ -191,6 +191,10 @@ type NetConnection struct {
 	uiInputDebounced bool
 	headerWritten    bool
 	loadingPhase     LoadingPhase
+	// MUGEN-ONLINE: 2vs2 online (netplay_multi.go)
+	multi  bool
+	remIns []int
+	peers  []*netPeer
 }
 
 func NewNetConnection() *NetConnection {
@@ -306,6 +310,10 @@ func (nc *NetConnection) Accept(port string) error {
 		nc.host = true
 		nc.conn = nil
 		nc.locIn, nc.remIn = nc.GetHostGuestRemap()
+		if webNetIsMulti() {
+			nc.startWebMulti(true)
+			return nil
+		}
 		SafeGo(func() { nc.webHandshake(true) })
 		return nil
 	}
@@ -381,6 +389,10 @@ func (nc *NetConnection) Connect(server, port string) {
 
 	// MUGEN-ONLINE: ver Accept.
 	if webNetAvailable() {
+		if webNetIsMulti() {
+			nc.startWebMulti(false)
+			return
+		}
 		SafeGo(func() { nc.webHandshake(false) })
 		return
 	}
@@ -641,8 +653,17 @@ func (nc *NetConnection) Synchronize() error {
 
 	// Reset local and remote input buffers for the current time
 	nc.buf[nc.locIn].reset(nc.time)
-	nc.buf[nc.remIn].reset(nc.time)
+	for _, r := range nc.remotes() {
+		nc.buf[r].reset(nc.time)
+	}
 	nc.st = NS_Playing
+
+	if nc.multi { // MUGEN-ONLINE: 2vs2 (netplay_multi.go)
+		nc.startMultiPlay()
+		nc.Update()
+		log.Printf("Network synchronized (2vs2): seed=%d pmTime=%d time=%d host=%v slot=%d", seed, pmTime, nc.time, nc.host, nc.locIn)
+		return nil
+	}
 
 	// Start sending inputs to remote peer in a goroutine
 	sendBuf := &nc.buf[nc.locIn]
@@ -868,10 +889,10 @@ func (nc *NetConnection) Update() bool {
 		case NS_Playing:
 			for {
 				// Determine the earliest frame that has been processed by both local and remote buffers
-				foo := Min(nc.buf[nc.locIn].senT, nc.buf[nc.remIn].senT)
+				foo := nc.minSenT() // MUGEN-ONLINE: todos los rivales (1 en 1vs1, 3 en 2vs2)
 
 				// Calculate network delay difference between local and remote input buffers
-				tmp := nc.buf[nc.remIn].inpT + nc.delay>>3 - nc.buf[nc.locIn].inpT
+				tmp := nc.minRemoteInpT() + nc.delay>>3 - nc.buf[nc.locIn].inpT
 
 				// Adjust local buffer to synchronize with remote
 				if tmp >= 0 {
@@ -896,7 +917,9 @@ func (nc *NetConnection) Update() bool {
 
 				// Update current frame time for local and remote buffers
 				nc.buf[nc.locIn].curT = nc.time
-				nc.buf[nc.remIn].curT = nc.time
+				for _, r := range nc.remotes() {
+					nc.buf[r].curT = nc.time
+				}
 
 				// Write inputs to replay file
 				if nc.recording != nil {
@@ -911,7 +934,7 @@ func (nc *NetConnection) Update() bool {
 				}
 
 				nc.time++
-				perfNetDelay(nc.delay, nc.buf[nc.remIn].inpT-nc.time)
+				perfNetDelay(nc.delay, nc.minRemoteInpT()-nc.time)
 
 				// Ensure local buffer writes any remaining frames
 				if nc.time >= foo {
@@ -1767,4 +1790,25 @@ func (nc *NetConnection) webHandshake(host bool) {
 		nc.conn = c
 		return
 	}
+}
+
+// MUGEN-ONLINE: arma el 2vs2 con los canales que abrió la página.
+func (nc *NetConnection) startWebMulti(host bool) {
+	nc.multi = true
+	SafeGo(func() {
+		slot, players, peers, ok := webNetMulti()
+		if !ok || len(peers) == 0 {
+			nc.st = NS_Error
+			return
+		}
+		nc.locIn = slot
+		nc.remIns = nc.remIns[:0]
+		for i := 0; i < players && i < len(nc.buf); i++ {
+			if i != slot {
+				nc.remIns = append(nc.remIns, i)
+			}
+		}
+		nc.remIn = nc.remIns[0]
+		nc.multiHandshake(host, peers)
+	})
 }

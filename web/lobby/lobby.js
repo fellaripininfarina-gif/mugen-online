@@ -309,28 +309,53 @@ async function backToLobby() {
 	await update(ref(db, `rooms/${S.roomId}`), u);
 }
 
-// ---------- combate online 1vs1 (WebRTC + netcode del motor) ----------
+// ---------- combate online 1vs1 y 2vs2 (WebRTC + netcode del motor) ----------
+// 1vs1: un canal entre los dos. 2vs2: estrella; el anfitrión (lugar 0) abre un canal con
+// cada invitado y el motor reenvía las entradas (engine/src/netplay_multi.go).
 const NET = { np: null, matchId: null, started: false, error: "", log: [], timer: null };
 window.__mugenNetState = NET; // pruebas E2E
 const netLog = (m) => { NET.log.push(m); console.log(m); };
+// lugar del lobby → jugador del motor (equipo azul = P1 y P3, rojo = P2 y P4)
+const ENGINE_SLOT = { 0: 0, 1: 2, 2: 1, 3: 3 };
+const netSlots = (r) => slotsFor(r.mode);
 
 function syncNetplay(r) {
-	const inMatch = r.mode === "1v1" && r.match && r.match.id && (r.status === "select" || r.status === "fighting");
-	const p0 = (r.slots || {})["0"], p2 = (r.slots || {})["2"];
-	const mine = S.uid === p0 || S.uid === p2;
-	if (!inMatch || !mine || !p0 || !p2 || sessionStorage.getItem("mugen-played") === r.match?.id) { if (!NET.started) stopNetplay(); return; }
+	const inMatch = r.match && r.match.id && (r.status === "select" || r.status === "fighting");
+	const slots = r.slots || {};
+	const uids = netSlots(r).map((s) => slots[s]);
+	const hostUid = slots["0"];
+	const mine = uids.includes(S.uid);
+	if (!inMatch || !mine || uids.some((u) => !u) || sessionStorage.getItem("mugen-played") === r.match?.id) { if (!NET.started) stopNetplay(); return; }
 	if (NET.matchId !== r.match.id) {
 		stopNetplay();
 		NET.matchId = r.match.id; NET.error = "";
-		const isHost = S.uid === p0;
-		NET.np = createNetplay({ db, D, roomId: S.roomId, matchId: r.match.id, myUid: S.uid, peerUid: isHost ? p2 : p0, isHost, log: netLog });
-		window.__mugenNet = NET.np.bridge;
+		const isHost = S.uid === hostUid;
+		const mk = (peerUid, pair) => createNetplay({ db, D, roomId: S.roomId, matchId: r.match.id, myUid: S.uid, peerUid, isHost, pair, log: netLog });
+		if (r.mode === "1v1") {
+			NET.np = mk(isHost ? slots["2"] : hostUid, false);
+			window.__mugenNet = NET.np.bridge;
+		} else {
+			const peers = (isHost ? uids.filter((u) => u !== S.uid) : [hostUid]).map((u) => ({ uid: u, np: mk(u, true) }));
+			const mySlot = ENGINE_SLOT[r.players[S.uid].slot];
+			const bridge = {
+				multi: true, slot: mySlot, players: 4,
+				peers: peers.map((p) => ({ slot: ENGINE_SLOT[r.players[p.uid].slot], bridge: p.np.bridge })),
+				ready: () => peers.every((p) => p.np.bridge.ready()),
+				send: () => false, listen: () => {},
+			};
+			NET.np = {
+				bridge, peers,
+				on: (f) => { const offs = peers.map((p) => p.np.on(f)); return () => offs.forEach((o) => o()); },
+				close: () => peers.forEach((p) => p.np.close()),
+			};
+			window.__mugenNet = bridge;
+		}
 		NET.np.on((ev) => {
-			if (ev === "failed") { NET.error = "No se pudo establecer la conexión directa con tu rival (puede ser la red/NAT). Volvé al lobby e intentá de nuevo."; render(); }
+			if (ev === "failed") { NET.error = "No se pudo establecer la conexión directa con un rival (puede ser la red/NAT). Volvé al lobby e intentá de nuevo."; render(); }
 			if (ev === "open" || ev === "close") { render(); maybeStartOnline(); }
 		});
 		clearTimeout(NET.timer);
-		NET.timer = setTimeout(() => { if (!NET.np?.bridge.ready() && !NET.started) { NET.error = NET.error || "La conexión con tu rival está tardando demasiado (posible bloqueo de red/NAT)."; render(); } }, 25000);
+		NET.timer = setTimeout(() => { if (!NET.np?.bridge.ready() && !NET.started) { NET.error = NET.error || "La conexión con los rivales está tardando demasiado (posible bloqueo de red/NAT)."; render(); } }, 25000);
 	}
 	maybeStartOnline();
 }
@@ -346,9 +371,10 @@ function maybeStartOnline() {
 	const r = R();
 	if (NET.started || !r || r.status !== "fighting" || !NET.np || !NET.np.bridge.ready()) return;
 	if (sessionStorage.getItem("mugen-played") === r.match.id) return; // ya se jugó (volvimos tras recargar)
+	if (new URLSearchParams(location.search).has("sinmotor")) return; // pruebas del lobby: solo verificar los canales
 	const picks = r.match.picks || {};
-	const p0 = r.slots["0"], p2 = r.slots["2"];
-	const isHost = S.uid === p0;
+	const sl = r.slots;
+	const isHost = S.uid === sl["0"];
 	NET.started = true;
 	sessionStorage.setItem("mugen-room", S.roomId);
 	sessionStorage.setItem("mugen-played", r.match.id);
@@ -357,12 +383,14 @@ function maybeStartOnline() {
 		if (isHost) await backToLobby().catch(() => {});
 		location.reload();
 	};
-	const argv = ["-p1", picks[p0], "-p2", picks[p2], "-s", r.match.stage || "stages/stage0-720.def", "-ip", isHost ? "" : "rival"];
+	const argv = ["-p1", picks[sl["0"]], "-p2", picks[sl["2"]]];
+	if (r.mode === "2v2") argv.push("-p3", picks[sl["1"]], "-p4", picks[sl["3"]], "-tmode1", "1", "-tmode2", "1");
+	argv.push("-s", r.match.stage || "stages/stage0-720.def", "-ip", isHost ? "" : "rival");
 	// Pruebas: ?pruebatiers=4,5&pruebaformas1=... Entran en la huella que el motor compara
-	// entre los dos navegadores: si no son idénticos en ambos, la conexión se rechaza.
+	// entre los navegadores: si no son idénticos en todos, la conexión se rechaza.
 	const tq = new URLSearchParams(location.search);
-	(tq.get("pruebatiers") || "").split(",").forEach((t, i) => { if (t && i < 2) argv.push("-tier" + (i + 1), t); });
-	for (let i = 1; i <= 2; i++) if (tq.get("pruebaformas" + i)) argv.push("-formas" + i, tq.get("pruebaformas" + i));
+	(tq.get("pruebatiers") || "").split(",").forEach((t, i) => { if (t && i < 4) argv.push("-tier" + (i + 1), t); });
+	for (let i = 1; i <= 4; i++) if (tq.get("pruebaformas" + i)) argv.push("-formas" + i, tq.get("pruebaformas" + i));
 	netLog("arrancando motor online: " + argv.join(" "));
 	$root.innerHTML = "";
 	$root.classList.add("gone");
@@ -601,7 +629,7 @@ function vLobby() {
 	<button class="mo-btn ${m.ready ? "" : "primary"} big" data-act="ready" data-testid="ready">${m.ready ? "CANCELAR LISTO" : "LISTO"}</button>
 	${isHost() ? `<button class="mo-btn primary big" data-act="start" data-testid="start" ${probs.length ? "disabled" : ""}>INICIAR</button>` : `<span class="mo-dim">Esperando al anfitrión…</span>`}
 	</div>${isHost() && probs.length ? `<p class="mo-dim center" data-testid="start-blockers">${esc(probs[0])}</p>` : ""}
-	<p class="mo-note">${r.mode === "1v1" ? "Combate online 1vs1: conexión directa entre navegadores (WebRTC). <b>Versión inicial</b>: con redes muy restrictivas puede no conectar." : "<b>El combate online 2vs2 todavía está en desarrollo</b>: el lobby y la selección funcionan, la pelea con 4 navegadores es la próxima etapa."}</p>
+	<p class="mo-note">${r.mode === "1v1" ? "Combate online 1vs1: conexión directa entre navegadores (WebRTC). <b>Versión inicial</b>: con redes muy restrictivas puede no conectar." : "Combate online 2vs2: el anfitrión se conecta directo con cada jugador (WebRTC). <b>Versión inicial</b>: con redes muy restrictivas puede no conectar."}</p>
 	</section>`;
 }
 
@@ -644,13 +672,14 @@ function vMatch() {
 	const r = R();
 	const picks = (r.match && r.match.picks) || {};
 	const side = (team) => occupied(r).filter(([s]) => (team === 0 ? +s < 2 : +s >= 2)).map(([s, u]) => `<div>${esc(r.players[u]?.avatar)} ${esc(r.players[u]?.name)} <b>${esc(charName(picks[u]))}</b></div>`).join("");
-	const online1v1 = r.mode === "1v1";
-	const st = NET.np ? (NET.np.bridge.ready() ? "Conectado con tu rival. Iniciando el combate…" : "Conectando con tu rival…") : "Preparando conexión…";
+	const online1v1 = true; // 1vs1 y 2vs2 online
+	const many = r.mode === "2v2";
+	const st = NET.np ? (NET.np.bridge.ready() ? (many ? "Conectados los 4 jugadores. Iniciando el combate…" : "Conectado con tu rival. Iniciando el combate…") : (many ? "Conectando con los rivales…" : "Conectando con tu rival…")) : "Preparando conexión…";
 	return `<section class="mo-panel"><h2>PARTIDA PREPARADA</h2>
 	<div class="mo-teams small"><div class="mo-team blue">${side(0)}</div><div class="mo-vs">VS</div><div class="mo-team red">${side(1)}</div></div>
 	${online1v1 ? `<div class="mo-wip ok" data-testid="netplay-status">${NET.error ? `<b>${esc(NET.error)}</b>` : `<div class="mo-spin small"></div> ${esc(st)}`}</div>
 	<p class="mo-dim">Cada uno juega con sus teclas del Jugador 1 (Configuración → Cambiar teclas).</p>`
-	: `<div class="mo-wip" data-testid="netplay-wip"><b>Combate online 2vs2 en desarrollo.</b> La sala, los equipos y las elecciones ya están sincronizados, pero el combate con 4 navegadores es la próxima etapa. Por ahora el online funciona en 1vs1.</div>`}
+	: ""}
 	${isHost() ? `<button class="mo-btn ${online1v1 && !NET.error ? "ghost" : "primary"}" data-act="back-lobby" data-testid="back-lobby">Volver al lobby</button>` : `<p class="mo-dim">El anfitrión puede volver al lobby y la sala se mantiene.</p>`}</section>`;
 }
 

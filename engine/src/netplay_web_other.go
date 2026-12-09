@@ -15,6 +15,10 @@ func webNetDial() (net.Conn, error) { return nil, errors.New("web netplay no dis
 
 func loadingYield() {}
 
+func webNetIsMulti() bool { return false }
+
+func webNetMulti() (slot, players int, peers []*netPeer, ok bool) { return }
+
 func perfSleep(time.Duration)       {}
 func perfNow() (t time.Time)        { return }
 func perfSeg(int, time.Time)        {}

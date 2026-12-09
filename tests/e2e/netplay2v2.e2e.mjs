@@ -1,0 +1,147 @@
+// E2E del combate online 2vs2: cuatro navegadores independientes (cada uno con su
+// sesión) crean/unen una sala 2vs2, eligen, se conectan por WebRTC en estrella
+// (anfitrión ↔ cada invitado) y los cuatro motores corren la misma pelea en lockstep.
+// Es una simulación en un solo servidor de CI, no cuatro PCs reales.
+// Uso: BASE_URL=https://mugen-online.web.app node netplay2v2.e2e.mjs
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
+const T = 30000;
+mkdirSync("shots", { recursive: true });
+const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"];
+const all = [];
+let step = 0;
+const t0 = Date.now();
+const log = (m) => console.log(`[${++step}] +${((Date.now() - t0) / 1000).toFixed(0)}s ${m}`);
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("tiempo agotado: " + what)), ms))]);
+setTimeout(() => {
+	console.error("VIGÍA: la prueba superó 16 minutos");
+	for (const c of all) console.error(`--- ${c.name} ---\n` + c.logs.slice(-40).join("\n"));
+	process.exit(1);
+}, 16 * 60 * 1000).unref();
+
+async function client(name) {
+	const browser = await chromium.launch({ args: ARGS });
+	const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+	const c = { name, browser, page, id: (s) => page.getByTestId(s), logs: [] };
+	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
+	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
+	all.push(c);
+	await page.goto(BASE + "/?perf=1");
+	await c.id("profile-name").fill(name, { timeout: T });
+	await c.id("profile-save").click();
+	await c.id("menu-create").waitFor({ timeout: T });
+	return c;
+}
+const bootLog = (c) => withTimeout(c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")), 10000, "log").catch(() => "");
+const waitLog = (c, re, ms) => c.page.waitForFunction((src) => new RegExp(src).test((window.__ikemenBootLog || []).join("\n")), re.source, { timeout: ms, polling: 500 });
+const goOf = (c) => withTimeout(c.page.evaluate(() => window.__mugenPerfGo), 15000, "perfGo");
+
+async function diffPct(a, b) {
+	const [pa, pb] = await withTimeout(Promise.all([a.page.screenshot({ timeout: 60000 }), b.page.screenshot({ timeout: 60000 })]), 90000, "capturas");
+	return withTimeout(a.page.evaluate(async ([x, y]) => {
+		const load = (s) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = "data:image/png;base64," + s; });
+		const [ia, ib] = await Promise.all([load(x), load(y)]);
+		const cv = new OffscreenCanvas(ia.width, ia.height), g = cv.getContext("2d");
+		g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, ia.width, ia.height).data;
+		g.clearRect(0, 0, ia.width, ia.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, ia.width, ia.height).data;
+		let diff = 0, content = 0;
+		for (let i = 0; i < da.length; i += 4) {
+			if (Math.abs(da[i] - db[i]) > 40 || Math.abs(da[i + 1] - db[i + 1]) > 40 || Math.abs(da[i + 2] - db[i + 2]) > 40) diff++;
+			if (da[i] + da[i + 1] + da[i + 2] > 30) content++;
+		}
+		return { diffPct: +(100 * diff / (da.length / 4)).toFixed(2), contentPct: +(100 * content / (da.length / 4)).toFixed(1) };
+	}, [pa.toString("base64"), pb.toString("base64")]), 60000, "comparación");
+}
+
+try {
+	const cs = await Promise.all(["Anfitrion", "Invitado1", "Invitado2", "Invitado3"].map(client));
+	const [h, ...gs] = cs;
+	log("4 navegadores independientes con sesión propia");
+	await h.id("menu-create").click();
+	await h.id("create-2v2").click();
+	const code = (await h.id("room-code").innerText({ timeout: T })).trim();
+	for (const g of gs) {
+		await g.id("menu-join").click();
+		await g.id("join-code").fill(code);
+		await g.id("join-submit").click();
+		await g.id("room-code").waitFor({ timeout: T });
+	}
+	log(`sala 2vs2 ${code} con 4 jugadores`);
+	for (const c of cs) await c.id("ready").click();
+	await h.page.waitForFunction(() => !document.querySelector('[data-testid="start"]').disabled, null, { timeout: T });
+	await h.id("start").click();
+	const picks = ["GojoShinjuku", "Roger", "Roger", "GojoShinjuku"];
+	for (let i = 0; i < 4; i++) await cs[i].id("char-" + picks[i]).click({ timeout: T });
+	await h.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
+	await h.id("fight").click();
+	log("selección hecha (Gojo, Roger, Roger, Gojo), iniciando");
+	for (const c of cs) await c.page.waitForFunction(() => window.__mugenNetState && window.__mugenNetState.started, null, { timeout: 90000 });
+	log("canales WebRTC abiertos (anfitrión ↔ 3 invitados) y 4 motores arrancados");
+	for (const c of cs) await waitLog(c, /netplay 2vs2: conectado/, 240000);
+	log("apretón de manos del netcode completo en los 4");
+	for (const c of cs) await waitLog(c, /Network synchronized \(2vs2\)/, 300000);
+	log("partida 2vs2 sincronizada (semilla y tiempo comunes en los 4)");
+	for (const c of cs) {
+		const bl = await bootLog(c);
+		const m = bl.match(/Network synchronized \(2vs2\).*slot=(\d)/);
+		log(`${c.name}: jugador del motor P${+m[1] + 1}`);
+	}
+	await h.page.waitForTimeout(8000); // intro del round
+
+	// Cada uno mueve su propio personaje
+	const keys = [["ArrowRight", "z"], ["ArrowLeft", "x"], ["ArrowRight", "a"], ["ArrowLeft", "s"]];
+	await Promise.all(cs.map(async (c, i) => {
+		await c.page.keyboard.down(keys[i][0]);
+		await c.page.waitForTimeout(1200);
+		await c.page.keyboard.up(keys[i][0]);
+		for (let k = 0; k < 10; k++) { await c.page.keyboard.press(keys[i][1]); await c.page.waitForTimeout(250); }
+	}));
+	log("los 4 mandaron teclas");
+	await h.page.waitForTimeout(4000);
+
+	// La pelea avanza en los 4 (sin bloqueo del lockstep)
+	const t1 = await Promise.all(cs.map(goOf));
+	await h.page.waitForTimeout(5000);
+	const t2 = await Promise.all(cs.map(goOf));
+	for (let i = 0; i < 4; i++) {
+		const adv = t2[i].matchTime - t1[i].matchTime;
+		log(`${cs[i].name}: matchTime ${t1[i].matchTime} → ${t2[i].matchTime} (+${adv}), ${t2[i].players.length} personajes`);
+		if (!(adv > 0)) throw new Error(`${cs[i].name}: la pelea no avanza`);
+		if (t2[i].players.length < 4) throw new Error(`${cs[i].name}: no están los 4 personajes`);
+	}
+	// Mismos personajes y tiers en los 4
+	const sig = (g) => JSON.stringify((g.players || []).map((p) => [p.p, p.id, p.tierBase]));
+	for (let i = 1; i < 4; i++) if (sig(t2[i]) !== sig(t2[0])) throw new Error(`${cs[i].name}: personajes distintos ${sig(t2[i])} vs ${sig(t2[0])}`);
+	log("mismos 4 personajes y tiers en todos: " + sig(t2[0]));
+
+	// Misma pelea en las 4 pantallas (puede haber unos cuadros de diferencia al capturar)
+	for (const g of gs) {
+		let d = await diffPct(h, g);
+		for (let k = 0; k < 2 && d.diffPct > 12; k++) { await h.page.waitForTimeout(1500); const d2 = await diffPct(h, g); if (d2.diffPct < d.diffPct) d = d2; }
+		log(`pantalla anfitrión vs ${g.name}: diferencia ${d.diffPct}% (contenido ${d.contentPct}%)`);
+		if (d.contentPct < 5) throw new Error("capturas vacías: el motor no dibuja");
+		if (d.diffPct > 12) throw new Error(`anfitrión y ${g.name} difieren ${d.diffPct}%: posible desincronización`);
+	}
+	for (let i = 0; i < 4; i++) await cs[i].page.screenshot({ path: `shots/2v2-${cs[i].name}.png` }).catch(() => {});
+	const fatal = (l) => /PAGEERROR|Synchronization error|Cannot connect|BOOT-ERROR|datos distintos/.test(l);
+	for (const c of cs) {
+		const bad = c.logs.concat((await bootLog(c)).split("\n")).filter(fatal);
+		if (bad.length) throw new Error(`${c.name}: ${bad.slice(0, 3).join(" | ")}`);
+	}
+	const perf = await Promise.all(cs.map((c) => withTimeout(c.page.evaluate(() => window.__mugenPerf), 10000, "perf").catch(() => ({}))));
+	log("lógica por navegador (pasos/s, CI sin GPU): " + perf.map((p, i) => `${cs[i].name} ${p.ticksPerSec}`).join(", "));
+	console.log("NETPLAY 2VS2 E2E OK");
+} catch (e) {
+	console.error("NETPLAY 2VS2 E2E FALLÓ en el paso", step + 1, e.message);
+	process.exitCode = 1;
+} finally {
+	for (const c of all) {
+		console.log(`--- ${c.name} (log del motor) ---`);
+		console.log((await bootLog(c)).split("\n").filter((l) => /netplay|Network|Tier|error|Error/i.test(l)).slice(-20).join("\n"));
+		await c.page.screenshot({ path: `shots/final-${c.name}.png`, timeout: 20000 }).catch(() => {});
+		await withTimeout(c.browser.close(), 20000, "cerrar").catch(() => {});
+	}
+}
+process.exit(process.exitCode || 0);

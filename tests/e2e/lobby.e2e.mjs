@@ -19,7 +19,7 @@ async function client(name, engine) {
 	const page = await ctx.newPage();
 	page.on("pageerror", (e) => errors.push(`${name}: pageerror ${e.name} ${e.message} ${e.stack || ""}`));
 	page.on("console", (m) => { if (m.type() === "error" && !/favicon|ikemen/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
-	await page.goto(BASE);
+	await page.goto(BASE + (BASE.includes("?") ? "&" : "?") + "sinmotor=1"); // el combate con motores se prueba en netplay2v2.e2e
 	await page.getByTestId("profile-name").fill(name, { timeout: T });
 	await page.getByTestId("profile-save").click();
 	await page.getByTestId("menu-create").waitFor({ timeout: T });
@@ -124,9 +124,9 @@ try {
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Gojo/);
 	await p1.id("fight").click();
-	for (const p of [p1, p2, p3, p4]) await expectText(p, "netplay-wip", /en desarrollo/);
+	for (const p of [p1, p2, p3, p4]) await p.page.waitForFunction(() => /Conectados los 4/.test(document.querySelector('[data-testid="netplay-status"]')?.innerText || ""), null, { timeout: 60000 });
 	await shot(p4, "partida-preparada");
-	log("partida preparada; los 4 ven el aviso de combate online en desarrollo");
+	log("partida 2vs2 preparada: los 4 navegadores conectados por WebRTC (anfitrión con cada invitado)");
 
 	await p1.id("back-lobby").click();
 	for (const p of [p1, p2, p3, p4]) await expectText(p, "room-code", new RegExp(code));

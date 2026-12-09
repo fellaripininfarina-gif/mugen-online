@@ -1,4 +1,4 @@
-// MUGEN Online — canal WebRTC 1vs1 entre los dos navegadores.
+// MUGEN Online — canal WebRTC entre dos navegadores (1vs1; en 2vs2, uno por invitado).
 // Señalización por Realtime Database en rooms/{room}/rtc/{matchId}/{uid}/{sdp|ice}.
 // El canal (confiable y ordenado) se expone como window.__mugenNet para el motor
 // (engine/src/netplay_js.go), que corre sobre él el netcode original de Ikemen.
@@ -8,9 +8,12 @@ const ICE_SERVERS = [
 	{ urls: "stun:stun.cloudflare.com:3478" },
 ];
 
-export function createNetplay({ db, D, roomId, matchId, myUid, peerUid, isHost, log = console.log }) {
+export function createNetplay({ db, D, roomId, matchId, myUid, peerUid, isHost, pair = false, log = console.log }) {
 	const { ref, set, push, onValue, onChildAdded, remove } = D;
 	const base = `rooms/${roomId}/rtc/${matchId}`;
+	// 2vs2: el anfitrión abre un canal por invitado, así que cada par usa su propia ruta.
+	const mine = pair ? `${base}/${myUid}/p/${peerUid}` : `${base}/${myUid}`;
+	const theirs = pair ? `${base}/${peerUid}/p/${myUid}` : `${base}/${peerUid}`;
 	const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
 	const unsubs = [];
 	let dc = null, closed = false;
@@ -46,7 +49,7 @@ export function createNetplay({ db, D, roomId, matchId, myUid, peerUid, isHost, 
 	}
 
 	pc.onicecandidate = (e) => {
-		if (e.candidate) push(ref(db, `${base}/${myUid}/ice`), JSON.stringify(e.candidate.toJSON())).catch((x) => log("ice push: " + x));
+		if (e.candidate) push(ref(db, `${mine}/ice`), JSON.stringify(e.candidate.toJSON())).catch((x) => log("ice push: " + x));
 	};
 	pc.onconnectionstatechange = () => {
 		log("netplay: conexión " + pc.connectionState);
@@ -55,7 +58,7 @@ export function createNetplay({ db, D, roomId, matchId, myUid, peerUid, isHost, 
 	};
 
 	// Candidatos ICE del rival
-	unsubs.push(onChildAdded(ref(db, `${base}/${peerUid}/ice`), (s) => {
+	unsubs.push(onChildAdded(ref(db, `${theirs}/ice`), (s) => {
 		try { pc.addIceCandidate(JSON.parse(s.val())).catch(() => {}); } catch { /* ignorar */ }
 	}));
 
@@ -64,21 +67,21 @@ export function createNetplay({ db, D, roomId, matchId, myUid, peerUid, isHost, 
 		(async () => {
 			const offer = await pc.createOffer();
 			await pc.setLocalDescription(offer);
-			await set(ref(db, `${base}/${myUid}/sdp`), JSON.stringify(pc.localDescription));
+			await set(ref(db, `${mine}/sdp`), JSON.stringify(pc.localDescription));
 		})().catch((e) => { log("offer: " + e); emit("failed"); });
-		unsubs.push(onValue(ref(db, `${base}/${peerUid}/sdp`), async (s) => {
+		unsubs.push(onValue(ref(db, `${theirs}/sdp`), async (s) => {
 			if (!s.exists() || pc.currentRemoteDescription) return;
 			try { await pc.setRemoteDescription(JSON.parse(s.val())); } catch (e) { log("answer: " + e); }
 		}));
 	} else {
 		pc.ondatachannel = (e) => setupChannel(e.channel);
-		unsubs.push(onValue(ref(db, `${base}/${peerUid}/sdp`), async (s) => {
+		unsubs.push(onValue(ref(db, `${theirs}/sdp`), async (s) => {
 			if (!s.exists() || pc.currentRemoteDescription) return;
 			try {
 				await pc.setRemoteDescription(JSON.parse(s.val()));
 				const ans = await pc.createAnswer();
 				await pc.setLocalDescription(ans);
-				await set(ref(db, `${base}/${myUid}/sdp`), JSON.stringify(pc.localDescription));
+				await set(ref(db, `${mine}/sdp`), JSON.stringify(pc.localDescription));
 			} catch (e) { log("offer recv: " + e); emit("failed"); }
 		}));
 	}
@@ -101,7 +104,7 @@ export function createNetplay({ db, D, roomId, matchId, myUid, peerUid, isHost, 
 			try { dc && dc.close(); } catch { /* */ }
 			try { pc.close(); } catch { /* */ }
 			if (onClose) onClose();
-			remove(ref(db, `${base}/${myUid}`)).catch(() => {});
+			remove(ref(db, mine)).catch(() => {});
 		},
 	};
 }
