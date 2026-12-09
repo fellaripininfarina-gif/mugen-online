@@ -253,6 +253,9 @@ func perfReport(now uint64) {
 	if b, err := json.Marshal(tierFormLog); err == nil {
 		o.Set("formas", string(b))
 	}
+	if b, err := json.Marshal(diagTail()); err == nil {
+		o.Set("diag", string(b))
+	}
 	perf.netWaits = 0
 	js.Global().Set("__mugenPerfGo", o)
 	perf.lastGC, perf.lastPauseNs = ms.NumGC, ms.PauseTotalNs

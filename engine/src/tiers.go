@@ -323,6 +323,7 @@ func tierIsHome(c *Char) bool {
 // tierFormsTick se ejecuta una vez por tick, después de los estados de los personajes.
 // Solo trabaja para personajes con formas registradas (evaluar 1–3 expresiones).
 func tierFormsTick() {
+	diagTick()
 	for i := 0; i < MaxSimul*2; i++ {
 		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
 			continue
@@ -415,4 +416,59 @@ func tierDamageLog(attacker, getter *Char, base, final int32, atkMul float32) {
 		d.cleanBase += int64(base)
 		d.cleanFinal += int64(final)
 	}
+}
+
+
+// ---- Diagnóstico de dibujo (se lee con ?perf=1 en __mugenPerfGo.diag): registra, sin costo
+// apreciable, cada vez que cambia lo que decide si un personaje se ve (animación, estado,
+// invisibilidad, transparencia, ventana de recorte, ángulo y proyección).
+type diagEvent struct {
+	T, P, St, Anim                 int32
+	Inv, NilAnim, Ang              bool
+	Trans                          int32
+	A0, A1                         int32
+	W0, W1, W2, W3                 float32
+	Proj                           int32
+	Pri                            int32
+	Sg, Sn                         int32
+	PX, PY                         float32
+	Scx, Scy                       float32
+}
+
+var (
+	diagLog  []diagEvent
+	diagLast [MaxPlayerNo]diagEvent
+)
+
+func diagTick() {
+	if len(diagLog) >= 1200 { // se conservan los últimos 600 eventos
+		diagLog = append([]diagEvent(nil), diagLog[len(diagLog)-600:]...)
+	}
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		e := diagEvent{T: int32(sys.tickCount), P: int32(i + 1), St: c.ss.no, Anim: c.animNo, Inv: c.asf(ASF_invisible), NilAnim: c.anim == nil,
+			Ang: c.csf(CSF_angledraw), Trans: int32(c.trans), A0: c.alpha[0], A1: c.alpha[1],
+			W0: c.window[0], W1: c.window[1], W2: c.window[2], W3: c.window[3], Proj: int32(c.projection), Pri: c.sprPriority,
+			PX: c.pos[0], PY: c.pos[1], Scx: c.size.xscale, Scy: c.size.yscale}
+		if c.anim != nil && c.anim.spr != nil {
+			e.Sg, e.Sn = int32(c.anim.spr.Group), int32(c.anim.spr.Number)
+		}
+		l := diagLast[i]
+		if e.St == l.St && e.Anim == l.Anim && e.Inv == l.Inv && e.NilAnim == l.NilAnim && e.Ang == l.Ang && e.Trans == l.Trans &&
+			e.A0 == l.A0 && e.W0 == l.W0 && e.W1 == l.W1 && e.W2 == l.W2 && e.W3 == l.W3 && e.Proj == l.Proj && e.Pri == l.Pri && e.Scx == l.Scx && e.Scy == l.Scy {
+			continue
+		}
+		diagLast[i] = e
+		diagLog = append(diagLog, e)
+	}
+}
+
+func diagTail() []diagEvent {
+	if len(diagLog) > 600 {
+		return diagLog[len(diagLog)-600:]
+	}
+	return diagLog
 }
