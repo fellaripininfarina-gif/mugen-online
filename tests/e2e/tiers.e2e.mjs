@@ -48,6 +48,27 @@ function expectStats(p, tier) {
 }
 
 try {
+	// ---------- Personajes nuevos: cargan y pelean con el tier de tiers.json ----------
+	for (const [q, label, esperado] of [
+		["partida=Goku,Vegeta,Wesker,Midoriya&ai=6&ai1=6", "nuevos-2vs2", { goku: "2", vegeta: "4", wesker: "3", midoriya: "3" }],
+		["partida=BrazilianMiku,Roger&ai=6&ai1=6", "miku-vs-roger", { brazilianmiku: "5", roger: "3" }],
+	]) {
+		const mn = await match(q, label);
+		const p0 = await mn.players();
+		await mn.page.waitForTimeout(30000);
+		const p1 = await mn.players();
+		const t1 = await mn.page.evaluate(() => window.__mugenPerfGo.matchTime);
+		log(`${label}: ${p1.map((p) => `P${p.p} ${p.id} T${p.tier} ${p.life}/${p.lifeMax}`).join(", ")} (matchTime ${t1})`);
+		for (const [id, t] of Object.entries(esperado)) {
+			const pl = p1.find((p) => p.id === id);
+			check(!!pl && pl.tierBase === t && pl.lifeMax >= TIERS[t].vida, `${id} carga con Tier ${t} (vida ${pl?.lifeMax})`);
+		}
+		check(p1.length === Object.keys(esperado).length && p0.length === p1.length, `${label}: están todos los personajes`);
+		const errs = mn.logs.filter((l) => /PAGEERROR|BOOT-ERROR|can't be read|is corrupted|Unrecognized S(FF|ND)|Unable to|Error loading/i.test(l));
+		check(errs.length === 0, `${label}: sin errores de carga${errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""}`);
+		await mn.close();
+	}
+
 	// ---------- 1vs1 S contra 5 ----------
 	const m = await match("partida=GojoShinjuku,GojoShinjuku&ai=8&ai1=8&tiers=S,5", "S-vs-5");
 	let ps = await m.players();
