@@ -10,13 +10,13 @@ const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-auth.js`),
 	import(`${SDK}/firebase-database.js`),
 ]);
-const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithPopup, setPersistence, browserLocalPersistence, inMemoryPersistence } = A;
+const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, linkWithPopup, signInWithCredential, browserPopupRedirectResolver, setPersistence, browserLocalPersistence, inMemoryPersistence } = A;
 const { getDatabase, ref, get, set, update, remove, onValue, onChildAdded, onDisconnect, serverTimestamp, push, child } = D;
 
 const app = initializeApp(firebaseConfig);
 // ?invitado=1: sesión temporal independiente (para probar 2 jugadores en una misma PC)
 const TEMP_SESSION = new URLSearchParams(location.search).has("invitado");
-const auth = TEMP_SESSION ? initializeAuth(app, { persistence: inMemoryPersistence }) : getAuth(app);
+const auth = TEMP_SESSION ? initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver }) : getAuth(app);
 const db = getDatabase(app);
 const $root = document.getElementById("lobby-root");
 
@@ -632,8 +632,19 @@ async function linkGoogle() {
 	const provider = new GoogleAuthProvider();
 	try { await linkWithPopup(auth.currentUser, provider); toast("Cuenta vinculada con Google."); render(); }
 	catch (e) {
-		if (e.code === "auth/credential-already-in-use") {
-			if (confirmBox("Esa cuenta de Google ya tiene un perfil. ¿Entrar con ella? (perderás el perfil invitado actual)")) await signInWithPopup(auth, provider);
+		if (e.code === "auth/credential-already-in-use" || e.code === "auth/email-already-in-use") {
+			// Esa cuenta de Google ya está atada a OTRO perfil. No se cambia de cuenta sola: tu perfil invitado
+			// actual (nombre y amigos) dejaría de usarse en este navegador. Solo si aceptás se entra con la otra.
+			const cred = GoogleAuthProvider.credentialFromError(e);
+			const mio = S.profile ? `«${S.profile.name}» (${Object.keys(S.friends || {}).length} amigos)` : "el actual";
+			if (cred && confirmBox(`Esa cuenta de Google ya tiene otro perfil.\n\nSi entrás con ella, tu perfil invitado ${mio} deja de usarse en este navegador y vas a ver el perfil y los amigos de la cuenta de Google.\n\n¿Entrar con la cuenta de Google? (Cancelar = no cambiar nada)`)) {
+				await signInWithCredential(auth, cred);
+				toast("Entraste con tu cuenta de Google.");
+			}
+		} else if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") {
+			toast("Vinculación cancelada.");
+		} else if (e.code === "auth/popup-blocked") {
+			fail("El navegador bloqueó la ventana de Google. Permití las ventanas emergentes de este sitio y probá de nuevo.");
 		} else throw e;
 	}
 }
