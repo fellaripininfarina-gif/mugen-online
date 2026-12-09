@@ -222,7 +222,10 @@ jobs:
         working-directory: tests/e2e
         env:
           BASE_URL: https://mugen-online.pages.dev
-        run: node netplay2v2.e2e.mjs
+        run: |
+          # registro de CPU/memoria del runner para diagnosticar cortes por sobrecarga
+          ( while true; do echo "[recursos] $(date +%T) $(uptime | sed 's/.*load/load/') | mem libre MB: $(free -m | awk '/Mem/{print $7}')"; sleep 20; done ) &
+          node netplay2v2.e2e.mjs
         timeout-minutes: 18
       - name: Capturas
         if: always()

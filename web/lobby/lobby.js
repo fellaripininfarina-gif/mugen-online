@@ -351,6 +351,7 @@ function syncNetplay(r) {
 			window.__mugenNet = bridge;
 		}
 		NET.np.on((ev) => {
+			if (NET.started && (ev === "failed" || ev === "close")) { netCut(); return; }
 			if (ev === "failed") { NET.error = "No se pudo establecer la conexión directa con un rival (puede ser la red/NAT). Volvé al lobby e intentá de nuevo."; render(); }
 			if (ev === "open" || ev === "close") { render(); maybeStartOnline(); }
 		});
@@ -358,6 +359,24 @@ function syncNetplay(r) {
 		NET.timer = setTimeout(() => { if (!NET.np?.bridge.ready() && !NET.started) { NET.error = NET.error || "La conexión con los rivales está tardando demasiado (posible bloqueo de red/NAT)."; render(); } }, 25000);
 	}
 	maybeStartOnline();
+}
+
+// Corte en plena pelea: avisar, cerrar los canales (el motor recibe EOF y termina)
+// y volver al lobby aunque el motor no responda.
+function netCut() {
+	if (NET.cut) return;
+	NET.cut = true;
+	netLog("conexión cortada durante la pelea");
+	const box = document.createElement("div");
+	box.className = "mo-cut"; box.dataset.testid = "net-cut";
+	box.textContent = "Se cortó la conexión con un jugador. Volviendo al lobby…";
+	document.body.appendChild(box);
+	try { NET.np && NET.np.close(); } catch {}
+	const r = R();
+	setTimeout(async () => {
+		if (r && S.uid === r.slots["0"]) await backToLobby().catch(() => {});
+		location.reload();
+	}, 3500);
 }
 
 function stopNetplay() {
@@ -503,7 +522,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, practice: vPractice, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -541,6 +560,7 @@ function vMenu() {
 	<div class="mo-hero"><h1>PELEÁ<br><span>EN LÍNEA</span></h1><p class="mo-dim">Salas privadas 1vs1 y 2vs2 con código de invitación.</p></div>
 	<div class="mo-cards">
 	${S.roomId ? `<button class="mo-card hot" data-go="lobby"><b>VOLVER A LA SALA</b><span>${esc(R()?.code || "")}</span></button>` : ""}
+	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
 	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
 	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
 	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
@@ -646,6 +666,34 @@ function vSelect() {
 	${isHost() ? `<button class="mo-btn primary big" data-act="fight" data-testid="fight" ${all ? "" : "disabled"}>${all ? "COMENZAR" : "Esperando elecciones…"}</button>` : ""}
 	${isHost() ? `<button class="mo-btn ghost" data-act="back-lobby">Cancelar y volver al lobby</button>` : ""}</section>`;
 }
+// ---------- práctica (local, sin conexión) ----------
+const PR = { me: null, rival: null, mode: "cpu", lvl: 4, step: "me" };
+function vPractice() {
+	const chars = S.roster.chars;
+	PR.me = PR.me || chars[0]?.id; PR.rival = PR.rival || chars[1]?.id || chars[0]?.id;
+	const sel = PR.step === "me" ? PR.me : PR.rival;
+	const lvls = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="mo-btn small ${PR.mode === "cpu" && PR.lvl === n ? "primary" : "ghost"}" data-act="pr-lvl" data-id="${n}" data-testid="pr-lvl-${n}">${n}</button>`).join("");
+	return `<section class="mo-lobby" data-testid="practice"><h2>PRÁCTICA</h2>
+	<div class="mo-modes"><button class="mo-mode ${PR.step === "me" ? "on" : ""}" data-act="pr-step" data-id="me" data-testid="pr-step-me"><b>TU PERSONAJE</b><span>${esc(charName(PR.me))}</span></button>
+	<button class="mo-mode ${PR.step === "rival" ? "on" : ""}" data-act="pr-step" data-id="rival" data-testid="pr-step-rival"><b>RIVAL</b><span>${esc(charName(PR.rival))}</span></button></div>
+	<div class="mo-selwrap"><div class="mo-roster">${chars.map((c) => `<button class="mo-char ${sel === c.id ? "on" : ""}" data-act="pr-pick" data-id="${esc(c.id)}" data-testid="pr-char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
+	${charCard(charInfo(sel) || chars[0])}</div>
+	<div class="mo-panel"><h3>Rival</h3>
+	<div class="mo-inline"><button class="mo-btn ${PR.mode === "dummy" ? "primary" : "ghost"}" data-act="pr-dummy" data-testid="pr-dummy">Muñeco (no ataca)</button>
+	<span class="mo-dim">CPU nivel:</span> ${lvls}</div></div>
+	<div class="mo-inline"><button class="mo-btn ghost" data-go="menu">Volver</button>
+	<button class="mo-btn primary big" data-act="pr-start" data-testid="pr-start">¡A ENTRENAR!</button></div></section>`;
+}
+function startPractice() {
+	const argv = ["-p1", PR.me, "-p2", PR.rival, "-p2.ai", PR.mode === "dummy" ? "0" : String(PR.lvl), "-s", S.roster.stages?.[0] || "stages/stage0-720.def"];
+	if (window.__mugenPreload) window.__mugenPreload({ chars: [PR.me, PR.rival], stage: argv[argv.length - 1] });
+	window.__mugenOnEngineExit = () => location.reload();
+	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenPracticeArgv = argv; toast("Práctica: " + argv.join(" ")); return; }
+	$root.innerHTML = "";
+	$root.classList.add("gone");
+	document.getElementById("credit").style.display = "none";
+	window.__mugenStartEngine(argv);
+}
 const charName = (id) => (S.roster.chars.find((c) => c.id === id) || { name: id }).name;
 const charInfo = (id) => S.roster.chars.find((c) => c.id === id);
 // Tiers: los valores vienen de roster.json, que se genera desde content/data/tiers.json
@@ -719,6 +767,11 @@ $root.addEventListener("click", (e) => {
 		"make-host": () => guard(() => set(ref(db, `rooms/${S.roomId}/host`), id)),
 		start: () => guard(startMatch),
 		pick: () => guard(() => pick(id)),
+		"pr-step": () => { PR.step = id; render(); },
+		"pr-pick": () => { PR[PR.step] = id; if (PR.step === "me") PR.step = "rival"; render(); },
+		"pr-lvl": () => { PR.mode = "cpu"; PR.lvl = +id; render(); },
+		"pr-dummy": () => { PR.mode = "dummy"; render(); },
+		"pr-start": () => startPractice(),
 		fight: () => guard(toFight),
 		"back-lobby": () => guard(backToLobby),
 		"friend-add": () => { const v = document.getElementById("friend-code").value; guard(async () => { await sendRequest(v); const el = document.getElementById("friend-code"); if (el) el.value = ""; }); },

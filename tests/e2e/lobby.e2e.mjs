@@ -135,6 +135,27 @@ try {
 
 	// Amigos: solicitud, aceptar, invitar
 	await p5.page.getByText("Volver").first().click();
+	// Práctica: elegir personaje, rival y modo; con ?sinmotor solo se verifica la línea de comandos
+	{
+		const pg = p5.page;
+		await p5.id("menu-practice").click({ timeout: T });
+		await p5.id("practice").waitFor({ timeout: T });
+		const ids = await pg.$$eval('[data-testid^="pr-char-"]', (els) => els.map((e) => e.dataset.testid.slice(8)));
+		if (ids.length < 2) throw new Error("práctica: roster vacío");
+		await p5.id("pr-char-" + ids[1]).click();
+		await p5.id("pr-char-" + ids[0]).click(); // pasa automáticamente a elegir rival
+		await p5.id("pr-lvl-6").click();
+		await p5.id("pr-start").click();
+		let argv = await pg.waitForFunction(() => window.__mugenPracticeArgv, null, { timeout: T }).then((h) => h.jsonValue());
+		if (argv.join(" ").indexOf(`-p1 ${ids[1]} -p2 ${ids[0]} -p2.ai 6 -s `) !== 0) throw new Error("práctica CPU: argv " + argv.join(" "));
+		await pg.evaluate(() => { delete window.__mugenPracticeArgv; });
+		await p5.id("pr-dummy").click();
+		await p5.id("pr-start").click();
+		argv = await pg.waitForFunction(() => window.__mugenPracticeArgv, null, { timeout: T }).then((h) => h.jsonValue());
+		if (!argv.join(" ").includes("-p2.ai 0")) throw new Error("práctica muñeco: argv " + argv.join(" "));
+		console.log("OK práctica:", argv.join(" "));
+		await pg.getByText("Volver").first().click();
+	}
 	// Controles: reasignar una tecla, que quede guardada tras recargar, intercambio y restaurar
 	{
 		const pg = p5.page;
