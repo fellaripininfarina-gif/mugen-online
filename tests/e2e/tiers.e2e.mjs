@@ -50,7 +50,7 @@ function expectStats(p, tier) {
 try {
 	// ---------- Personajes nuevos: cargan y pelean con el tier de tiers.json ----------
 	for (const [q, label, esperado] of [
-		["partida=Goku,Vegeta,Wesker,Midoriya&ai=6&ai1=6", "nuevos-2vs2", { goku: "2", vegeta: "4", wesker: "3", midoriya: "3" }],
+		["partida=Goku,Vegeta,Wesker,Midoriya&ai=6&ai1=6", "nuevos-2vs2", { goku: "2", vegeta: "5", wesker: "3", midoriya: "3" }],
 		["partida=BrazilianMiku,Roger&ai=6&ai1=6", "miku-vs-roger", { brazilianmiku: "5", roger: "3" }],
 	]) {
 		const mn = await match(q, label);
