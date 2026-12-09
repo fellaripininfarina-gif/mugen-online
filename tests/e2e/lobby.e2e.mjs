@@ -186,10 +186,10 @@ try {
 		await p5.page.getByText("Volver").first().click();
 		await p5.id("menu-friends").waitFor({ timeout: T });
 		log("controles: reasignar, intercambiar, cancelar, persistir tras recargar y restaurar");
-		// menú sin JUGAR: exactamente las cuatro opciones
+		// menú sin JUGAR: exactamente estas cinco opciones
 		const cards = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
 		if (await pg.locator('[data-testid="menu-play"]').count()) throw new Error("JUGAR sigue en el menú");
-		if (cards.join("|") !== "CREAR SALA|UNIRSE A SALA|AMIGOS|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
+		if (cards.join("|") !== "PRÁCTICA|CREAR SALA|UNIRSE A SALA|AMIGOS|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
 		// sonido: deslizadores, silenciar/restaurar, persistir y restablecer
 		await p5.id("menu-settings").click({ timeout: T });
 		await p5.id("vol-music").fill("30");
