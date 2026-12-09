@@ -171,6 +171,17 @@ try {
 
 	// Amigos: solicitud, aceptar, invitar
 	await p5.page.getByText("Volver").first().click();
+	// Novedades: el menú abre la pantalla y lista las actualizaciones con su fecha
+	{
+		const pg = p5.page;
+		await p5.id("menu-novedades").click({ timeout: T });
+		await pg.locator('[data-testid="news-item"]').first().waitFor({ timeout: T });
+		const n = await pg.locator('[data-testid="news-item"]').count();
+		const f = await pg.locator(".mo-news-date").first().innerText();
+		if (n < 1 || !/^\d{1,2} [a-z]{3} \d{4} · \d\d:\d\d$/.test(f)) throw new Error(`novedades: ${n} entradas, fecha "${f}"`);
+		await pg.getByText("Volver").first().click();
+		log(`novedades: ${n} entradas, la primera del ${f}`);
+	}
 	// Práctica: elegir personaje, rival y modo; con ?sinmotor solo se verifica la línea de comandos
 	{
 		const pg = p5.page;

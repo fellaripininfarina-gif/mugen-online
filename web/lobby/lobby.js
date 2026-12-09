@@ -666,7 +666,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -710,6 +710,7 @@ function vMenu() {
 	<button class="mo-card" data-go="torneo" data-testid="menu-torneo"><b>TORNEO</b><span>Eliminación directa contra la IA</span></button>
 	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
 	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
+	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
 	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil, cuenta, controles y sonido</span></button>
 	</div>
 	${inv.length ? `<div class="mo-panel"><h3>Invitaciones</h3>${inv.map(([rid, i]) => inviteRow(rid, i)).join("")}</div>` : ""}
@@ -744,6 +745,30 @@ function vFriends() {
 		${S.roomId ? `<button class="mo-btn small primary" data-act="invite" data-id="${esc(u)}" data-testid="friend-invite">Invitar</button>` : ""}
 		<button class="mo-btn small ghost" data-act="friend-remove" data-id="${esc(u)}">Eliminar</button></span></div>`).join("") : `<p class="mo-dim">Todavía no tenés amigos agregados. Compartí tu código.</p>`}
 	<button class="mo-btn ghost" data-go="${S.roomId ? "lobby" : "menu"}">Volver</button></section>`;
+}
+
+// ---------- novedades (web/novedades.json: una entrada por actualización) ----------
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function fechaAR(iso) {
+	// La fecha ya viene en hora de Argentina (-03:00): se lee tal cual, sin depender del huso del navegador.
+	const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso || "");
+	return m ? `${+m[3]} ${MESES[+m[2] - 1]} ${m[1]} · ${m[4]}:${m[5]}` : esc(iso);
+}
+async function cargarNovedades() {
+	if (S.novedades || S._novCargando) return;
+	S._novCargando = true;
+	try { S.novedades = (await (await fetch("novedades.json", { cache: "no-store" })).json()).novedades || []; }
+	catch { S.novedades = []; S.novError = "No se pudieron cargar las novedades."; }
+	S._novCargando = false;
+	if (S.screen === "novedades") render();
+}
+function vNovedades() {
+	cargarNovedades();
+	const lista = S.novedades;
+	return `<section class="mo-panel narrow"><h2>Novedades</h2>
+	${!lista ? `<p class="mo-dim">Cargando…</p>` : lista.length ? lista.map((n) => `<div class="mo-news" data-testid="news-item"><div class="mo-news-date">${fechaAR(n.fecha)}</div><b>${esc(n.titulo)}</b>
+	<ul>${(n.items || []).map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("") : `<p class="mo-dim">${esc(S.novError || "Todavía no hay novedades.")}</p>`}
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
 
 function vSettings() {
