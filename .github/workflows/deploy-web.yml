@@ -77,6 +77,15 @@ jobs:
           path: web
           retention-days: 14
 
+      - name: Liberar espacio en Firebase Hosting (borra versiones viejas, conserva la activa y las 2 últimas)
+        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+        continue-on-error: true
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pip install --quiet --break-system-packages google-auth requests 2>/dev/null || pip install --quiet google-auth requests
+          python3 firebase/limpiar_hosting.py "${{ vars.FIREBASE_PROJECT_ID }}" 2
+
       - name: Publicar en Firebase Hosting
         if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
         # Firebase Spark limita el almacenamiento de Hosting (error 429 al pasarse): si falla, que no
