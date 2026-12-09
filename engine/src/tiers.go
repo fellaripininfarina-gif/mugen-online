@@ -433,6 +433,9 @@ type diagEvent struct {
 	Sg, Sn                         int32
 	PX, PY                         float32
 	Scx, Scy                       float32
+	FG, FN                         int32 // sprite que pide el fotograma actual de la animación
+	SprNil, Dead                   bool  // sin sprite / sprite sin textura ni forma de obtenerla
+	SW, SH                         int32
 }
 
 var (
@@ -453,12 +456,23 @@ func diagTick() {
 			Ang: c.csf(CSF_angledraw), Trans: int32(c.trans), A0: c.alpha[0], A1: c.alpha[1],
 			W0: c.window[0], W1: c.window[1], W2: c.window[2], W3: c.window[3], Proj: int32(c.projection), Pri: c.sprPriority,
 			PX: c.pos[0], PY: c.pos[1], Scx: c.size.xscale, Scy: c.size.yscale}
-		if c.anim != nil && c.anim.spr != nil {
-			e.Sg, e.Sn = int32(c.anim.spr.Group), int32(c.anim.spr.Number)
+		if c.anim != nil {
+			if int(c.anim.curelem) >= 0 && int(c.anim.curelem) < len(c.anim.frames) {
+				if f := c.anim.curFrame(); f != nil {
+					e.FG, e.FN = int32(f.Group), int32(f.Number)
+				}
+			}
+			sp := c.anim.spr
+			e.SprNil = sp == nil
+			if sp != nil {
+				e.Sg, e.Sn = int32(sp.Group), int32(sp.Number)
+				e.SW, e.SH = int32(sp.Size[0]), int32(sp.Size[1])
+				e.Dead = sp.Tex == nil && !sp.hasLazy() && sp.coldepth <= 8
+			}
 		}
 		l := diagLast[i]
 		if e.St == l.St && e.Anim == l.Anim && e.Inv == l.Inv && e.NilAnim == l.NilAnim && e.Ang == l.Ang && e.Trans == l.Trans &&
-			e.A0 == l.A0 && e.W0 == l.W0 && e.W1 == l.W1 && e.W2 == l.W2 && e.W3 == l.W3 && e.Proj == l.Proj && e.Pri == l.Pri && e.Scx == l.Scx && e.Scy == l.Scy {
+			e.A0 == l.A0 && e.W0 == l.W0 && e.W1 == l.W1 && e.W2 == l.W2 && e.W3 == l.W3 && e.Proj == l.Proj && e.Pri == l.Pri && e.Scx == l.Scx && e.Scy == l.Scy && e.FG == l.FG && e.FN == l.FN && e.SprNil == l.SprNil && e.Dead == l.Dead {
 			continue
 		}
 		diagLast[i] = e
