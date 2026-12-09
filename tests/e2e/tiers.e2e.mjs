@@ -69,6 +69,32 @@ try {
 		await mn.close();
 	}
 
+	// ---------- Transformaciones reales de Goku y Vegeta (la IA se transforma al perder vida) ----------
+	{
+		const esperado = { 1: ["2", "1", "S"], 2: ["5", "4", "3", "2", "1", "S"] }; // P1 Goku, P2 Vegeta
+		const mt = await match("partida=Goku,Vegeta&ai=8&ai1=8&vida1=700", "transformaciones");
+		const fin = Date.now() + 240000;
+		let ev = [];
+		while (Date.now() < fin) {
+			await mt.page.waitForTimeout(10000);
+			ev = JSON.parse((await mt.page.evaluate(() => window.__mugenPerfGo?.formas)) || "[]");
+			if (ev.some((e) => e.P === 1 && e.Hasta >= 1) && ev.some((e) => e.P === 2 && e.Hasta >= 2)) break;
+		}
+		const nombre = { 1: "Goku", 2: "Vegeta" };
+		for (const e of ev) log(`${nombre[e.P]}: forma ${e.Desde}→${e.Hasta}, tier ${e.TierDesde}→${e.TierHasta}, vida ${e.VidaAntes}/${e.MaxAntes} → ${e.VidaDespues}/${e.MaxDespues}, ataque ${e.Ataque}, defensa ${e.Defensa}`);
+		for (const p of [1, 2]) {
+			const mine = ev.filter((e) => e.P === p);
+			if (!mine.length) { log(`AVISO ${nombre[p]} no llegó a transformarse en esta pelea`); continue; }
+			const malos = mine.filter((e) => {
+				const t = esperado[p][e.Hasta];
+				return !t || e.TierHasta !== t || e.MaxDespues !== TIERS[t].vida || e.Ataque !== TIERS[t].ataque || e.Defensa !== TIERS[t].defensa;
+			});
+			check(malos.length === 0, `${nombre[p]}: ${mine.length} cambios de forma, cada uno con el tier y las estadísticas de la tabla${malos.length ? " (mal: " + JSON.stringify(malos[0]) + ")" : ""}`);
+		}
+		check(!mt.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), "transformaciones: sin errores en la página");
+		await mt.close();
+	}
+
 	// ---------- 1vs1 S contra 5 ----------
 	const m = await match("partida=GojoShinjuku,GojoShinjuku&ai=8&ai1=8&tiers=S,5", "S-vs-5");
 	let ps = await m.players();
