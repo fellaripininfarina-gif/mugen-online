@@ -181,7 +181,7 @@ try {
 		// Pelea 1: argv con IA por tier; se gana y se avanza
 		await p5.id("tr-fight").click();
 		const argv = await pg.waitForFunction(() => window.__mugenTorneoArgv, null, { timeout: T }).then((h) => h.jsonValue());
-		if (!/^-p1 \S+ -p2 \S+ -p2\.ai 1 -tierai 1 -s /.test(argv.join(" "))) throw new Error("torneo argv: " + argv.join(" "));
+		if (!/^-p1 \S+ -p2 \S+ -p2\.ai 4 -s /.test(argv.join(" "))) throw new Error("torneo argv: " + argv.join(" "));
 		await pg.evaluate(() => window.__mugenTorneoAplicar(true));
 		await expectText(p5, "tr-msg", /Ganaste contra/i);
 		const rondaTxt = await textOf(p5, "tr-next");

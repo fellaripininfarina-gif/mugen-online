@@ -245,18 +245,6 @@ func perfReport(now uint64) {
 		e.Set("cleanHits", d.cleanHits)
 		e.Set("cleanBase", d.cleanBase)
 		e.Set("cleanFinal", d.cleanFinal)
-		if i < len(aiStats) && i < len(sys.aiInput) {
-			e.Set("aiTier", sys.aiInput[i].tb.tier)
-			a := aiStats[i]
-			e.Set("aiDecisions", a.decisions)
-			e.Set("aiAttacks", a.attacks)
-			e.Set("aiSpecials", a.specials)
-			e.Set("aiBlocks", a.blocks)
-			e.Set("aiDodges", a.dodges)
-			e.Set("aiPunishes", a.punishes)
-			e.Set("aiCounters", a.counters)
-			e.Set("aiCombos", a.combos)
-		}
 		pl.Call("push", e)
 	}
 	o.Set("players", pl)

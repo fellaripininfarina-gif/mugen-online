@@ -1859,10 +1859,6 @@ func (c *Command) GreaterCheckFail(i int, ibuf *InputBuffer) bool {
 
 type AiInput struct {
 	dir, dirt, at, bt, ct, xt, yt, zt, st, dt, wt, mt int32
-	// MUGEN-ONLINE: cerebro por tier (tier_ai.go). Con ov activo las direcciones salen de oU/oD/oL/oR.
-	ov             bool
-	oU, oD, oL, oR bool
-	tb             tierBrain
 }
 
 func (ai *AiInput) Buttons() [14]bool {
@@ -1920,18 +1916,10 @@ func (ai *AiInput) Update(level float32) {
 }
 
 // 0 = U, 1 = UR, 2 = R, 3 = DR, 4 = D, 5 = DL, 6 = L, 7 = UL
-func (ai *AiInput) U() bool {
-	return ai.ov && ai.oU || !ai.ov && ai.dirt != 0 && (ai.dir == 7 || ai.dir == 0 || ai.dir == 1)
-}
-func (ai *AiInput) D() bool {
-	return ai.ov && ai.oD || !ai.ov && ai.dirt != 0 && (ai.dir == 3 || ai.dir == 4 || ai.dir == 5)
-}
-func (ai *AiInput) L() bool {
-	return ai.ov && ai.oL || !ai.ov && ai.dirt != 0 && (ai.dir == 5 || ai.dir == 6 || ai.dir == 7)
-}
-func (ai *AiInput) R() bool {
-	return ai.ov && ai.oR || !ai.ov && ai.dirt != 0 && (ai.dir == 1 || ai.dir == 2 || ai.dir == 3)
-}
+func (ai *AiInput) U() bool { return ai.dirt != 0 && (ai.dir == 7 || ai.dir == 0 || ai.dir == 1) }
+func (ai *AiInput) D() bool { return ai.dirt != 0 && (ai.dir == 3 || ai.dir == 4 || ai.dir == 5) }
+func (ai *AiInput) L() bool { return ai.dirt != 0 && (ai.dir == 5 || ai.dir == 6 || ai.dir == 7) }
+func (ai *AiInput) R() bool { return ai.dirt != 0 && (ai.dir == 1 || ai.dir == 2 || ai.dir == 3) }
 func (ai *AiInput) a() bool { return ai.at != 0 }
 func (ai *AiInput) b() bool { return ai.bt != 0 }
 func (ai *AiInput) c() bool { return ai.ct != 0 }
@@ -2687,13 +2675,7 @@ func (cl *CommandList) InputUpdate(char *Char, controller int) bool {
 			idx := ^controller
 			if idx >= 0 && idx < len(sys.aiInput) {
 				aiLevel := sys.aiLevel[char.playerNo]
-				if tierAIOn() { // MUGEN-ONLINE: IA por tier; los ayudantes solo leen
-					if char.helperIndex == 0 {
-						sys.aiInput[idx].UpdateTier(char)
-					}
-				} else {
-					sys.aiInput[idx].Update(aiLevel)
-				}
+				sys.aiInput[idx].Update(aiLevel)
 				buttons = sys.aiInput[idx].Buttons()
 				char.analogAxes = [6]float32{0, 0, 0, 0, 0, 0}
 			}

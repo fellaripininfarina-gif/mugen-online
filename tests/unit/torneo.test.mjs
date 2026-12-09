@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import * as T from "../../web/lobby/torneo.js";
 
 const cfg = JSON.parse(readFileSync(new URL("../../content/data/tiers.json", import.meta.url), "utf8"));
-const dif = cfg.dificultadIA;
 const chars = Object.entries(cfg.personajes).map(([id, e]) => {
 	const tier = typeof e === "string" ? e : e.tier;
 	const st = cfg.tiers[tier];
@@ -14,8 +13,9 @@ const chars = Object.entries(cfg.personajes).map(([id, e]) => {
 // Generador pseudoaleatorio con semilla (resultados reproducibles)
 const semilla = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 
-test("la dificultad de la IA por tier es la pedida (90 a 40)", () => {
-	assert.deepEqual(dif, { S: 90, 1: 80, 2: 70, 3: 60, 4: 50, 5: 40 });
+test("los tiers no definen dificultad de IA: solo vida, ataque y defensa", () => {
+	assert.equal(cfg.dificultadIA, undefined);
+	assert.ok(Object.values(cfg.tiers).every((t) => Object.keys(t).sort().join() === "ataque,defensa,vida"));
 });
 
 test("crea torneos de 4, 8 y 16 con el personaje del jugador una sola vez", () => {
@@ -73,7 +73,7 @@ test("favorece tiers bajos al principio y altos cerca de la final, con variedad"
 	const finalistas = new Set();
 	for (let i = 0; i < 300; i++) {
 		const t = T.crearTorneo({ chars, jugadorId: "roger", size: 8, rng: semilla(i + 5000) });
-		while (t.estado === "en_curso") T.registrarResultado(t, true, dif, semilla(i));
+		while (t.estado === "en_curso") T.registrarResultado(t, true, semilla(i));
 		const [a, b] = T.competidores(t, 2, 0);
 		finalistas.add(t.part[a === t.pos ? b : a].id);
 	}
@@ -89,7 +89,7 @@ test("el cuadro es fijo, avanza por rondas y los resultados son los reales", () 
 		assert.ok(pc, "hay combate pendiente");
 		assert.equal(pc.ronda, rondas);
 		const antes = JSON.stringify(t.part);
-		T.registrarResultado(t, true, dif, semilla(rondas));
+		T.registrarResultado(t, true, semilla(rondas));
 		assert.equal(JSON.stringify(t.part), antes, "los participantes no cambian");
 		rondas++;
 	}
@@ -104,31 +104,30 @@ test("el cuadro es fijo, avanza por rondas y los resultados son los reales", () 
 
 test("perder elimina al jugador, completa el cuadro y permite otro torneo distinto", () => {
 	const t = T.crearTorneo({ chars, jugadorId: "goku", size: 8, rng: semilla(7) });
-	T.registrarResultado(t, true, dif, semilla(1));
-	T.registrarResultado(t, false, dif, semilla(2));
+	T.registrarResultado(t, true, semilla(1));
+	T.registrarResultado(t, false, semilla(2));
 	assert.equal(t.estado, "eliminado");
 	assert.notEqual(T.campeon(t), t.pos);
 	assert.ok(T.campeon(t) !== null);
 	assert.equal(T.proximoCombate(t), null);
-	assert.throws(() => T.registrarResultado(t, true, dif));
+	assert.throws(() => T.registrarResultado(t, true));
 	const otro = T.crearTorneo({ chars, jugadorId: "goku", size: 8, rng: semilla(8) });
 	assert.notEqual(otro.id, undefined);
 	assert.equal(otro.estado, "en_curso");
 	assert.ok(otro.rondas.every((r) => r.every((m) => m.ganador === null)), "un torneo nuevo no hereda resultados");
 });
 
-test("simulación IA contra IA coherente con estadísticas y dificultad", () => {
-	const gana = (a, b, n = 3000) => { const r = semilla(11); let w = 0; for (let i = 0; i < n; i++) if (T.simularCombate(a, b, dif, r).ganador === "a") w++; return w / n; };
+test("simulación entre dos personajes de la computadora, coherente con sus estadísticas", () => {
+	const gana = (a, b, n = 3000) => { const r = semilla(11); let w = 0; for (let i = 0; i < n; i++) if (T.simularCombate(a, b, r).ganador === "a") w++; return w / n; };
 	const S = { tier: "S", vida: 1500, ataque: 150, defensa: 150 }, C = { tier: "5", vida: 1000, ataque: 50, defensa: 100 };
 	assert.ok(gana(S, C) > 0.95, "S supera claramente a 5");
 	assert.ok(gana(C, S) < 0.05);
 	const x = { tier: "3", vida: 1200, ataque: 90, defensa: 120 };
 	const esp = gana(x, { ...x });
 	assert.ok(esp > 0.45 && esp < 0.55, `espejo equilibrado (${esp})`);
-	// mismas estadísticas: la dificultad del tier inclina el resultado a favor del tier más alto
+	// mismas estadísticas: el tier por sí solo no inclina el resultado
 	const sa = { ...x, tier: "S" }, c5 = { ...x, tier: "5" };
-	assert.ok(gana(sa, c5) > 0.7, "con iguales estadísticas, S gana más que 5");
-	assert.ok(gana(sa, c5) < 1, "pero 5 puede dar la sorpresa");
+	assert.ok(Math.abs(gana(sa, c5) - 0.5) < 0.05, "con iguales estadísticas, el combate es parejo");
 });
 
 test("tamaños 4/8/16: nombres de ronda", () => {

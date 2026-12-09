@@ -721,7 +721,7 @@ function aplicarResultadoTorneo() {
 function aplicarVictoria(gano) {
 	const t = S.tr;
 	const rival = t.part[TR.proximoCombate(t).rival];
-	TR.registrarResultado(t, gano, S.roster.dificultadIA);
+	TR.registrarResultado(t, gano);
 	saveTr(t);
 	S.screen = "cuadro";
 	S.trMsg = gano
@@ -735,8 +735,8 @@ function startTorneoFight() {
 	if (!pc) return;
 	const rival = t.part[pc.rival];
 	const stage = S.roster.stages?.[0] || "stages/stage0-720.def";
-	// IA por tier (engine/src/tier_ai.go): -tierai 1. El nivel de IA lo fija el motor según el tier actual del rival.
-	const argv = ["-p1", t.jugadorId, "-p2", rival.id, "-p2.ai", "1", "-tierai", "1", "-s", stage];
+	// La IA del rival es la normal del motor, con el mismo nivel para todos: el tier solo cambia vida, ataque y defensa.
+	const argv = ["-p1", t.jugadorId, "-p2", rival.id, "-p2.ai", "4", "-s", stage];
 	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenTorneoArgv = argv; toast("Torneo: " + argv.join(" ")); return; }
 	const marca = { id: t.id, ronda: pc.ronda, m: pc.m, winner: -1 };
 	try { localStorage.setItem(TR_FIGHT, JSON.stringify(marca)); } catch { /* */ }
@@ -757,7 +757,7 @@ function vTorneo() {
 	const t = S.tr;
 	const sizes = [4, 8, 16].map((n) => `<button class="mo-btn small ${TS.size === n ? "primary" : "ghost"}" data-act="tr-size" data-id="${n}" data-testid="tr-size-${n}">${n} participantes</button>`).join("");
 	return `<section class="mo-panel narrow" data-testid="torneo-hub"><h2>${esc(TR.NOMBRE)}</h2>
-	<p class="mo-dim">Eliminación directa contra personajes controlados por la IA. Cuanto más alto el tier del rival, más inteligente pelea: reacciona más rápido, bloquea, encadena combos y usa mejor sus técnicas.</p>
+	<p class="mo-dim">Eliminación directa contra personajes controlados por la computadora. El tier de cada rival cambia su vida, ataque y defensa.</p>
 	${t ? `<div class="mo-panel"><h3>${t.estado === "en_curso" ? "Torneo en curso" : t.estado === "campeon" ? "Último torneo: ¡campeón!" : "Último torneo: eliminado"}</h3>
 	<div class="mo-inline"><button class="mo-btn primary" data-act="tr-open" data-testid="tr-continue">${t.estado === "en_curso" ? "CONTINUAR" : "VER CUADRO"}</button>
 	<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">${t.estado === "en_curso" ? "Abandonar torneo" : "Borrar"}</button></div></div>` : ""}
@@ -781,7 +781,6 @@ function vTorneoSel() {
 function vCuadro() {
 	const t = S.tr;
 	if (!t) return vTorneo();
-	const dif = S.roster.dificultadIA || {};
 	const row = (idx, mt) => {
 		if (idx === null || idx === undefined) return `<div class="mo-br-p tbd">Por definir</div>`;
 		const p = t.part[idx];
@@ -798,7 +797,7 @@ function vCuadro() {
 	if (t.estado === "en_curso" && pc) {
 		const rv = t.part[pc.rival];
 		pie = `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(TR.nombreRonda(t.size, pc.ronda))} — próximo rival</h3>
-		<div class="mo-next-in">${rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div><b>${esc(rv.nombre)}</b>${rv.repetido ? " (repetido)" : ""}<br>${tierBadge({ id: rv.id + "-nx", tier: rv.tier }, true)} <span class="mo-dim">${rv.tier ? "IA " + (dif[rv.tier] ?? "?") + "/100" : "IA 60/100 (tier pendiente)"} · vida ${rv.vida} · ataque ${rv.ataque} · defensa ${rv.defensa}</span></div></div>
+		<div class="mo-next-in">${rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div><b>${esc(rv.nombre)}</b>${rv.repetido ? " (repetido)" : ""}<br>${tierBadge({ id: rv.id + "-nx", tier: rv.tier }, true)} <span class="mo-dim">vida ${rv.vida} · ataque ${rv.ataque} · defensa ${rv.defensa}</span></div></div>
 		<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-fight" data-testid="tr-fight">PELEAR</button>
 		<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Abandonar torneo</button></div></div>`;
 	} else if (t.estado === "campeon") {

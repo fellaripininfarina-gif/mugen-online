@@ -1,12 +1,11 @@
-// MUGEN Online — lógica del modo TORNEO (un jugador contra IA, eliminación directa).
+// MUGEN Online — lógica del modo TORNEO (un jugador contra la computadora, eliminación directa).
 // Módulo puro (sin DOM ni red): lo usa lobby.js y lo prueban los tests de Node.
 //
 // - El cuadro lo arma crearTorneo y queda fijo: nadie cambia de personaje a mitad del torneo.
 // - Los rivales salen del catálogo real (roster.json), con preferencia de dificultad por ronda:
 //   cerca del jugador en el cuadro (primeras rondas) pesan los tiers bajos, y en el lado de la
 //   final pesan los altos. Es solo una preferencia de generación; nunca reemplaza rivales después.
-// - Los combates entre dos IA se resuelven con simularCombate (coherente con vida, ataque,
-//   defensa y dificultad del tier); la pelea del jugador se juega en el motor.
+// - Los combates entre dos personajes de la computadora se resuelven con simularCombate (coherente con vida, ataque y defensa); la pelea del jugador se juega en el motor.
 // - Tamaños soportados: 2^k con 2 <= tamaño <= 16 (por defecto 8).
 
 export const NOMBRE = "TORNEO DE ARTES MARCIALES";
@@ -102,12 +101,12 @@ export function proximoCombate(t) {
 	return null;
 }
 
-// Combate entre dos IA: lanzamientos coherentes con vida, ataque, defensa y dificultad.
-// Devuelve { ganador: 'a' | 'b', vidaA, vidaB, turnos }. dif: { S: 90, ... } (de roster.json).
-export function simularCombate(a, b, dif, rng = Math.random) {
+// Combate entre dos personajes de la computadora: lanzamientos coherentes con vida, ataque y defensa.
+// Devuelve { ganador: 'a' | 'b', vidaA, vidaB, turnos }.
+export function simularCombate(a, b, rng = Math.random) {
 	// "Día" de cada luchador en este combate: ±30 % de rendimiento, para que haya sorpresas.
 	const dia = [0.7 + 0.6 * rng(), 0.7 + 0.6 * rng()];
-	const habil = (x) => ((dif?.[x.tier] ?? 55) / 100) * (x === a ? dia[0] : dia[1]);
+	const habil = (x) => 0.6 * (x === a ? dia[0] : dia[1]);
 	let va = a.vida || 1000, vb = b.vida || 1000;
 	let turnos = 0;
 	while (va > 0 && vb > 0 && turnos < 2000) {
@@ -129,13 +128,13 @@ export function simularCombate(a, b, dif, rng = Math.random) {
 }
 
 // Simula todos los combates de la ronda actual donde no juega el jugador.
-function simularRonda(t, dif, rng) {
+function simularRonda(t, rng) {
 	const r = t.ronda;
 	t.rondas[r].forEach((mt, m) => {
 		if (mt.ganador !== null) return;
 		const [a, b] = competidores(t, r, m);
 		if (a === t.pos || b === t.pos) return;
-		const res = simularCombate(t.part[a], t.part[b], dif, rng);
+		const res = simularCombate(t.part[a], t.part[b], rng);
 		mt.ganador = res.ganador === "a" ? a : b;
 		mt.simulado = true;
 		mt.vidas = [res.vidaA, res.vidaB];
@@ -144,7 +143,7 @@ function simularRonda(t, dif, rng) {
 
 // Registra el resultado del combate del jugador, resuelve a los demás y avanza de ronda.
 // gano: true/false. Devuelve el torneo (el mismo objeto, modificado).
-export function registrarResultado(t, gano, dif, rng = Math.random) {
+export function registrarResultado(t, gano, rng = Math.random) {
 	const pc = proximoCombate(t);
 	if (!pc) throw new Error("No hay un combate pendiente del jugador");
 	const mt = t.rondas[pc.ronda][pc.m];
@@ -153,19 +152,19 @@ export function registrarResultado(t, gano, dif, rng = Math.random) {
 	if (!gano) {
 		t.estado = "eliminado";
 		// el resto del cuadro se completa para mostrar quién habría salido campeón
-		completar(t, dif, rng);
+		completar(t, rng);
 		return t;
 	}
-	simularRonda(t, dif, rng);
+	simularRonda(t, rng);
 	if (t.ronda === t.rondas.length - 1) { t.estado = "campeon"; return t; }
 	t.ronda++;
-	simularRonda(t, dif, rng); // los combates de la nueva ronda en los que no juega el jugador
+	simularRonda(t, rng); // los combates de la nueva ronda en los que no juega el jugador
 	return t;
 }
 
-function completar(t, dif, rng) {
+function completar(t, rng) {
 	while (true) {
-		simularRonda(t, dif, rng);
+		simularRonda(t, rng);
 		if (t.ronda >= t.rondas.length - 1) break;
 		t.ronda++;
 	}
