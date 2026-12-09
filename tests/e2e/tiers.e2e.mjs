@@ -54,6 +54,7 @@ try {
 	// ---------- Personajes nuevos: cargan y pelean con el tier de tiers.json ----------
 	for (const [q, label, esperado] of [
 		["partida=Goku,Vegeta,Wesker,Midoriya&ai=6&ai1=6", "nuevos-2vs2", { goku: "2", vegeta: "5", wesker: "3", midoriya: "3" }],
+		["partida=VegitoSSB,Ichigo,Rangiku,Springtrap&ai=6&ai1=6", "nuevos2-2vs2", { vegitossb: "S", ichigo: "3", rangiku: "3", springtrap: "5" }],
 	]) {
 		const mn = await match(q, label);
 		const p0 = await mn.players();
