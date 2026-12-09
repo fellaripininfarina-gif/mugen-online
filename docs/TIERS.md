@@ -54,7 +54,7 @@ Si un personaje usa el controlador propio de Ikemen `ModifyPlayer` con `attack`/
 
 Un personaje que pelea en un mapa de **su misma serie** sube **1 tier** (tope S). Se configura en `content/data/tiers.json`:
 
-- `series`: la serie de cada personaje (carpeta en minúsculas). Hoy: Gojo = Jujutsu Kaisen, Roger = One Piece, Goku y Vegeta = Dragon Ball, Midoriya = My Hero Academia, Wesker = Resident Evil, Brazilian Miku = Vocaloid.
+- `series`: la serie de cada personaje (carpeta en minúsculas). Hoy: Gojo = Jujutsu Kaisen, Roger = One Piece, Goku y Vegeta = Dragon Ball, Midoriya = My Hero Academia, Wesker = Resident Evil.
 - `mapas`: la serie de cada mapa (nombre del `.def` en minúsculas, sin extensión). Hoy: `world-tournament` = Dragon Ball.
 - `localia`: cuántos tiers sube (1).
 
