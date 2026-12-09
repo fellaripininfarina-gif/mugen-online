@@ -436,6 +436,8 @@ type diagEvent struct {
 	FG, FN                         int32 // sprite que pide el fotograma actual de la animación
 	SprNil, Dead                   bool  // sin sprite / sprite sin textura ni forma de obtenerla
 	SW, SH                         int32
+	NoDraw, BackupNil, HP          bool // lo que decidiría el dibujo: sin sprite visible (tras el respaldo), sin respaldo, en pausa de golpe
+	DG, DN                         int32 // sprite que se dibujaría
 }
 
 var (
@@ -470,9 +472,23 @@ func diagTick() {
 				e.Dead = sp.Tex == nil && !sp.hasLazy() && sp.coldepth <= 8
 			}
 		}
+		if c.anim != nil {
+			an := c.anim
+			if c.animNo >= 0 && c.anim.spr == nil && c.animBackup != nil {
+				an = c.animBackup
+			}
+			e.BackupNil = c.animBackup == nil
+			e.HP = c.hitPause()
+			e.NoDraw = an.spr == nil || (an.spr.Tex == nil && !an.spr.hasLazy() && an.spr.coldepth <= 8)
+			if an.spr != nil {
+				e.DG, e.DN = int32(an.spr.Group), int32(an.spr.Number)
+			}
+		} else {
+			e.NoDraw = true
+		}
 		l := diagLast[i]
 		if e.St == l.St && e.Anim == l.Anim && e.Inv == l.Inv && e.NilAnim == l.NilAnim && e.Ang == l.Ang && e.Trans == l.Trans &&
-			e.A0 == l.A0 && e.W0 == l.W0 && e.W1 == l.W1 && e.W2 == l.W2 && e.W3 == l.W3 && e.Proj == l.Proj && e.Pri == l.Pri && e.Scx == l.Scx && e.Scy == l.Scy && e.FG == l.FG && e.FN == l.FN && e.SprNil == l.SprNil && e.Dead == l.Dead {
+			e.A0 == l.A0 && e.W0 == l.W0 && e.W1 == l.W1 && e.W2 == l.W2 && e.W3 == l.W3 && e.Proj == l.Proj && e.Pri == l.Pri && e.Scx == l.Scx && e.Scy == l.Scy && e.FG == l.FG && e.FN == l.FN && e.SprNil == l.SprNil && e.Dead == l.Dead && e.NoDraw == l.NoDraw && e.HP == l.HP && e.DG == l.DG && e.DN == l.DN {
 			continue
 		}
 		diagLast[i] = e
