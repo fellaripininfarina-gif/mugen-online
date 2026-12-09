@@ -246,6 +246,15 @@ def rooms_rules():
                               f"({OLD}.child('match').child('id').val() === $match || !newData.exists())",
                     "sdp": {".validate": "newData.isString() && newData.val().length <= 20000"},
                     "ice": {"$k": {".validate": "newData.isString() && newData.val().length <= 2000"}},
+                    # 2vs2: el anfitrión abre un canal por invitado; cada par tiene su ruta
+                    "p": {
+                        "$peer": {
+                            ".validate": f"{OLD}.child('players').child($peer).exists()",
+                            "sdp": {".validate": "newData.isString() && newData.val().length <= 20000"},
+                            "ice": {"$k": {".validate": "newData.isString() && newData.val().length <= 2000"}},
+                            "$other": {".validate": False},
+                        }
+                    },
                     "$other": {".validate": False},
                 }
             },
