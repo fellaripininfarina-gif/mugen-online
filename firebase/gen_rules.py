@@ -5,8 +5,33 @@ Las reglas de RTDB no tienen funciones, así que las expresiones repetidas se ar
 Uso: python3 firebase/gen_rules.py > database.rules.json
 """
 import json
+import pathlib
+import re
 
 AUTH = "auth != null"
+
+
+def allowed_stages():
+    """Escenarios votables: la sección [ExtraStages] de content/data/select.def (única fuente).
+    Las reglas solo aceptan votos y sorteos de esa lista; al agregar un mapa hay que regenerar."""
+    sel = pathlib.Path(__file__).resolve().parent.parent / "content/data/select.def"
+    out, sec = [], None
+    for raw in sel.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.split(";", 1)[0].strip()
+        m = re.match(r"^\[(.+)\]$", line)
+        if m:
+            sec = m.group(1).strip().lower()
+        elif sec == "extrastages" and line:
+            out.append(line.split(",")[0].strip())
+    bad = [x for x in out if not re.fullmatch(r"stages/[A-Za-z0-9_.-]{1,60}\.def", x)]
+    if bad or not out:
+        raise SystemExit(f"escenarios inválidos o ausentes en select.def: {bad}")
+    return out
+
+
+def stage_regex():
+    alts = "|".join(re.sub(r"([./])", r"\\\1", x) for x in allowed_stages())
+    return f"/^({alts})$/"
 ME = "auth.uid"
 
 
@@ -124,7 +149,8 @@ def rooms_rules():
         f"(!data.exists() && newData.val() === 'lobby' && {host(nr1)} === {ME})",
         f"({host(OLD)} === {ME} && data.val() === 'lobby' && newData.val() === 'select' && {start_valid(OLD)} "
         f"&& {nr1}.child('match').child('id').exists())",
-        f"({host(OLD)} === {ME} && data.val() === 'select' && newData.val() === 'fighting' && {all_picked(nr1)})",
+        f"({host(OLD)} === {ME} && data.val() === 'select' && newData.val() === 'fighting' && {all_picked(nr1)} && "
+        f"{nr1}.child('match').child('draw').child('winner').exists())",
         f"({host(OLD)} === {ME} && (data.val() === 'select' || data.val() === 'fighting') && newData.val() === 'results')",
         f"({host(OLD)} === {ME} && data.val() !== 'lobby' && newData.val() === 'lobby' && {all_not_ready(nr1)})",
     ])
@@ -186,6 +212,31 @@ def rooms_rules():
         "id": {".validate": "newData.isString() && newData.val().length <= 40"},
         "stage": {".validate": "newData.isString() && newData.val().length <= 80"},
         "startedAt": {".validate": "newData.isNumber() && newData.val() <= now"},
+        # votación de mapa: el anfitrión la abre (votingAt); cada jugador escribe SOLO su voto
+        "votingAt": {".validate": f"newData.isNumber() && newData.val() <= now && {status(OLD)} === 'select'"},
+        "votes": {
+            "$uid": {
+                ".write": f"$uid === {ME} && {is_member(OLD)} && {status(OLD)} === 'select' && "
+                          f"{OLD}.child('match').child('votingAt').exists() && !{OLD}.child('match').child('draw').exists()",
+                ".validate": f"newData.isString() && newData.val().matches({stage_regex()})",
+            }
+        },
+        # sorteo: lo escribe el anfitrión (permiso del nodo match) entre mapas válidos
+        "draw": {
+            ".validate": f"newData.hasChildren(['cands', 'winner', 'at']) && {status(OLD)} === 'select' && "
+                         f"newData.parent().child('votingAt').exists()",
+            "cands": {".validate": "newData.isString() && newData.val().length <= 900"},
+            "winner": {".validate": f"newData.isString() && newData.val().matches({stage_regex()})"},
+            "at": {".validate": "newData.isNumber() && newData.val() <= now"},
+            "$other": {".validate": False},
+        },
+        # carga: cada jugador marca que terminó de descargar; la pelea arranca con todos listos
+        "loaded": {
+            "$uid": {
+                ".write": f"$uid === {ME} && {is_member(OLD)} && {status(OLD)} === 'fighting'",
+                ".validate": "newData.val() === true",
+            }
+        },
         "picks": {
             "$uid": {
                 ".write": f"$uid === {ME} && {is_member(OLD)} && {status(OLD)} === 'select'",

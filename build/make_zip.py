@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MUGEN-ONLINE: arma web/content.zip de forma determinista.
 
-Mismo contenido => mismos bytes: rutas en orden alfabético, fecha fija y permisos
+Mismo contenido => mismos bytes: rutas en orden alfabético (salvo escenarios pesados, al final), fecha fija y permisos
 fijos. Así, entre publicaciones, las piezas de la descarga que no cambiaron conservan
 su hash (y su nombre), y el navegador y Cloudflare las reutilizan.
 
@@ -14,6 +14,14 @@ import fnmatch, os, sys, zipfile
 EXCLUDE = ["*.git*", "*.spv", "external/icons/*.ico", "external/icons/icon-src/*",
            "MANIFEST.md", "*.part-[0-9][0-9]", "*.sha256", "*.optimizacion.txt"]
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
+
+
+def pesado_al_final(rel):
+    """Los .sff de escenarios y su música (.ogg) van al final del zip. El motor lee TODOS los
+    .def de escenarios al arrancar (los lista en la votación); si cada .def quedara pegado a su
+    .sff de varios MB, el arranque bajaría una pieza de 4 MiB por mapa. Así los .def quedan
+    juntos y al elegir un mapa solo se bajan su .sff y su .ogg."""
+    return (rel.startswith("stages/") and rel.endswith(".sff")) or (rel.startswith("sound/") and rel.endswith(".ogg"))
 
 
 def excluded(rel):
@@ -46,7 +54,7 @@ def main():
             zi.external_attr = (0o40755 << 16) | 0x10
             zi.create_system = 3
             z.writestr(zi, b"")
-        for rel in sorted(files):
+        for rel in sorted(files, key=lambda r: (pesado_al_final(r), r)):
             zi = zipfile.ZipInfo(rel, FIXED_DATE)
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16

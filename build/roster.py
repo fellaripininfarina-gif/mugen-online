@@ -77,7 +77,23 @@ for c in chars:
     if (root / "web/portraits" / (cid + ".png")).exists():
         c["retrato"] = "portraits/" + cid + ".png"
 
-out = {"chars": chars, "stages": stages or ["stages/stage0-720.def"], "tierOrden": tiers["orden"]}
+# Escenarios: nombre visible (del .def) y miniatura (build/stage-thumbs/<slug>.jpg, la genera
+# build/stage_thumb.py a mano al agregar un escenario). El lobby las usa en la votación de mapa.
+import shutil  # noqa: E402
+stages = stages or ["stages/stage0-720.def"]
+thumbs = root / "build/stage-thumbs"
+(root / "web/stage-thumbs").mkdir(parents=True, exist_ok=True)
+stage_info = {}
+for sp in stages:
+    d = root / "content" / sp
+    nm = re.search(r'^\s*name\s*=\s*"?([^"\r\n;]+)', d.read_text(errors="replace"), re.M | re.I) if d.exists() else None
+    info = {"name": (nm.group(1).strip() if nm else pathlib.Path(sp).stem)}
+    th = thumbs / (pathlib.Path(sp).stem + ".jpg")
+    if th.exists():
+        shutil.copyfile(th, root / "web/stage-thumbs" / th.name)
+        info["thumb"] = "stage-thumbs/" + th.name
+    stage_info[sp] = info
+out = {"chars": chars, "stages": stages, "stageInfo": stage_info, "tierOrden": tiers["orden"]}
 dest = root / "web/roster.json"
 dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
 print("==> roster.json:", len(chars), "personajes,", len(stages), "escenarios")

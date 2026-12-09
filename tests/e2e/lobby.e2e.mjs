@@ -124,7 +124,36 @@ try {
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	for (const s of ["0", "1", "2", "3"]) await expectText(p2, `pick-${s}`, /Gojo/);
 	await p1.id("fight").click();
+	// 1) Votación de mapa: todos ven los votos de todos
+	for (const p of [p1, p2, p3, p4]) await p.id("vote").waitFor({ timeout: T });
+	const nMapas = await p2.page.locator('[data-testid^="stage-"]').count();
+	if (nMapas < 13) throw new Error(`la votación muestra ${nMapas} mapas (se esperaban 13)`);
+	const sinImg = await p2.page.evaluate(() => [...document.querySelectorAll(".mo-stage")].filter((c) => !c.querySelector("img")?.getAttribute("src")).length);
+	if (sinImg) throw new Error(`${sinImg} mapas sin imagen en la votación`);
+	await shot(p2, "votacion");
+	await p1.id("stage-mountainpath").click(); await p2.id("stage-rooftop").click(); await p3.id("stage-mountainpath").click();
+	await p4.page.waitForFunction(() => document.querySelector('[data-testid="voters-mountainpath"]')?.children.length === 2 && document.querySelector('[data-testid="voters-rooftop"]')?.children.length === 1, null, { timeout: T });
+	await p1.page.waitForTimeout(1500);
+	if (await p1.id("draw").count()) throw new Error("se sorteó antes de que votaran los 4");
+	log("votación: los 4 ven los votos de todos; no sortea hasta que votan todos");
+	await p4.id("stage-comet_rain").click();
+	// 2) Sorteo (pantalla aparte, sin la selección de mapas)
+	for (const p of [p1, p2, p3, p4]) await p.id("draw").waitFor({ timeout: T });
+	if (await p1.id("vote").count()) throw new Error("la votación sigue visible durante el sorteo");
+	await shot(p3, "sorteo");
+	for (const p of [p1, p2, p3, p4]) await p.page.waitForFunction(() => document.querySelector('[data-testid="draw-result"]')?.dataset.done === "1", null, { timeout: T });
+	const ganadores = [];
+	for (const p of [p1, p2, p3, p4]) ganadores.push(await textOf(p, "draw-result"));
+	if (!/^MAPA ELEGIDO: (Mountainpath|Rooftop|Comet Rain)$/.test(ganadores[0])) throw new Error(`el sorteo eligió un mapa que nadie votó: ${ganadores[0]}`);
+	if (new Set(ganadores).size !== 1) throw new Error(`los 4 no ven el mismo ganador: ${ganadores.join(" | ")}`);
+	log(`sorteo: ${ganadores[0]} (el mismo en los 4)`);
+	// 3) Carga de la partida: barra, pasos y estado de cada jugador
+	for (const p of [p1, p2, p3, p4]) await p.id("loading").waitFor({ timeout: T });
+	const mapaCarga = await textOf(p2, "load-map");
+	if (!ganadores[0].endsWith(mapaCarga)) throw new Error(`la carga muestra otro mapa (${mapaCarga})`);
 	for (const p of [p1, p2, p3, p4]) await p.page.waitForFunction(() => /Conectados los 4/.test(document.querySelector('[data-testid="netplay-status"]')?.innerText || ""), null, { timeout: 60000 });
+	for (const p of [p1, p2, p3, p4]) await p.page.waitForFunction(() => document.querySelector('[data-testid="load-pct"]')?.innerText === "100%" && [0, 1, 2, 3].every((s) => /Listo/.test(document.querySelector(`[data-testid="loader-${s}"]`)?.innerText || "")), null, { timeout: 180000 });
+	log("barra de carga al 100% con los 4 jugadores en 'Listo'");
 	await shot(p4, "partida-preparada");
 	log("partida 2vs2 preparada: los 4 navegadores conectados por WebRTC (anfitrión con cada invitado)");
 

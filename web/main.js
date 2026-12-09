@@ -45,34 +45,43 @@ window.__ikemenBootLog = [];
 	// los jugadores están en la sala, así que al arrancar la pelea el índice, los datos
 	// base, el motor compilado y los personajes elegidos ya suelen estar listos.
 	let progressSink = null; // boot() muestra el progreso de lo que falte
-	const report = (label) => (done, total) => { if (progressSink) progressSink(label, done, total); };
+	// Avance real de la precarga (0..1 por etapa) para la barra de carga del lobby.
+	const PS = { index: 0, core: 0, wasm: 0, paths: 0 };
+	const pathProg = new Map();
+	const report = (label, key) => (done, total) => {
+		if (key && total > 0) PS[key] = Math.max(PS[key], Math.min(0.99, done / total));
+		if (progressSink) progressSink(label, done, total);
+	};
 	let pIndex = null, pCore = null, pWasm = null, lazyMode = false;
 	const pChars = new Map();
 	function ensureIndex() {
 		if (!pIndex) pIndex = (async () => {
+			const fin = () => { PS.index = 1; };
 			if (globalThis.__mugenSplit) await globalThis.__mugenSplit.load(["content.zip", "ikemen.wasm"]);
 			if (new URLSearchParams(location.search).get("eager") === "1") {
 				await mountZip("content.zip", "/ikemen", report("Downloading content…"));
 				console.log("fs: eager mode forced (?eager=1)");
+				fin();
 				return;
 			}
-			const res = await mountZipIndex("content.zip", "/ikemen", { onProgress: report("Downloading content…") });
+			const res = await mountZipIndex("content.zip", "/ikemen", { onProgress: report("Downloading content…", "index") });
 			lazyMode = !!res.lazy;
 			console.log(res.lazy ? "fs: lazy index mounted, " + res.files + " files" : "fs: host lacks Range support, downloaded full bundle");
+			fin();
 		})();
 		return pIndex;
 	}
 	// data/ y font/ (motif, lifebar, fuentes), external/ (scripts lua del arranque),
 	// video/ (logo). chars/, stages/ y sound/ quedan a demanda o se precargan aparte.
 	function ensureCore() {
-		if (!pCore) pCore = ensureIndex().then(() => lazyMode ? prefetchLazy("/ikemen", ["data/", "font/", "external/", "video/"], report("Downloading core data…")) : null);
+		if (!pCore) pCore = ensureIndex().then(() => lazyMode ? prefetchLazy("/ikemen", ["data/", "font/", "external/", "video/"], report("Downloading core data…", "core")) : null).then((v) => { PS.core = 1; return v; });
 		return pCore;
 	}
 	// Archivos de un personaje (y del escenario), en paralelo y guardados en caché.
 	function ensurePaths(prefixes) {
 		return ensureIndex().then(() => Promise.all(prefixes.filter(Boolean).map((p) => {
 			const k = p.toLowerCase();
-			if (!pChars.has(k)) pChars.set(k, (lazyMode ? prefetchLazy("/ikemen", [k], report("Downloading fighters…")) : Promise.resolve()).catch((e) => { pChars.delete(k); throw e; }));
+			if (!pChars.has(k)) pChars.set(k, (lazyMode ? prefetchLazy("/ikemen", [k], (d, t) => { pathProg.set(k, [d, t]); report("Downloading fighters…")(d, t); }) : Promise.resolve()).then((v) => { pathProg.set(k, [1, 1]); return v; }).catch((e) => { pChars.delete(k); pathProg.delete(k); throw e; }));
 			return pChars.get(k);
 		})));
 	}
@@ -91,18 +100,35 @@ window.__ikemenBootLog = [];
 			const resp = await wasmBytesResponse();
 			try { return await WebAssembly.compileStreaming(resp.clone()); }
 			catch (e) { return await WebAssembly.compile(await resp.arrayBuffer()); }
-		})();
+		})().then((m) => { PS.wasm = 1; return m; });
 		pWasm.catch(() => { pWasm = null; });
 		return pWasm;
 	}
+	// Personajes + escenario (.def/.sff) + su música (sound/<mismo nombre>.ogg)
 	const charPrefixes = (chars, stage) => (chars || []).filter(Boolean).map((c) => "chars/" + String(c).replace(/^chars\//i, "").replace(/\/.*$/, "") + "/")
-		.concat(stage ? [String(stage).replace(/\.def$/i, "")] : []);
+		.concat(stage ? [String(stage).replace(/\.def$/i, ""), "sound/" + String(stage).replace(/\.def$/i, "").replace(/^.*\//, "")] : []);
+	let wanted = [];
 	window.__mugenPreload = (opts) => {
 		opts = opts || {};
-		const swallow = (p) => p.catch((e) => console.warn("precarga:", e));
-		swallow(ensureCore());
-		swallow(ensureWasm());
-		if ((opts.chars && opts.chars.length) || opts.stage) swallow(ensurePaths(charPrefixes(opts.chars, opts.stage)));
+		const swallow = (p) => p.then(() => true, (e) => { console.warn("precarga:", e); return false; });
+		const jobs = [swallow(ensureCore()), swallow(ensureWasm())];
+		if ((opts.chars && opts.chars.length) || opts.stage) {
+			wanted = charPrefixes(opts.chars, opts.stage).filter(Boolean).map((p) => p.toLowerCase());
+			jobs.push(swallow(ensurePaths(wanted)));
+		}
+		return Promise.all(jobs).then((r) => r.every(Boolean));
+	};
+	// Estado para la barra de carga: porcentaje total y etapa actual (pesos según el tamaño típico).
+	window.__mugenPreloadStatus = () => {
+		let d = 0, t = 0;
+		for (const k of wanted) { const v = pathProg.get(k); if (v) { d += v[0]; t += v[1]; } }
+		const paths = wanted.length && wanted.every((k) => pathProg.has(k) && pathProg.get(k)[0] >= pathProg.get(k)[1]) ? 1 : (t > 0 ? Math.min(0.99, d / t) : 0);
+		const ws = { index: 0.05, core: 0.2, wasm: 0.4, paths: 0.35 };
+		const v = { index: PS.index, core: PS.core, wasm: PS.wasm, paths };
+		let pct = 0;
+		for (const k in ws) pct += ws[k] * v[k];
+		const step = v.index < 1 ? "Preparando los archivos del juego" : v.wasm < 1 ? "Descargando el motor de juego" : v.core < 1 ? "Descargando datos base" : paths < 1 ? "Descargando el mapa y los personajes" : "Todo descargado";
+		return { pct: Math.min(1, pct), step, done: pct >= 0.999 };
 	};
 
 	async function boot(argv) {

@@ -115,10 +115,69 @@ test("iniciar: sólo anfitrión, todos listos, misma versión", async () => {
   await assertFails(set(ref(db("u2"), "rooms/R1/match/picks/u1"), "kfm"));
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));     // falta una elección
   await set(ref(db("u1"), "rooms/R1/match/picks/u1"), "kfm");
+  await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));     // falta votar y sortear el mapa
+  await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { votingAt: Date.now() - 1 }));
+  await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { draw: { cands: "stages/mountainpath.def", winner: "stages/mountainpath.def", at: Date.now() - 1 }, stage: "stages/mountainpath.def" }));
   await assertSucceeds(set(ref(db("u1"), "rooms/R1/status"), "fighting"));
   // volver al lobby conservando la sala
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "lobby"));      // hay listos en true
   await assertSucceeds(update(ref(db("u1")), { "rooms/R1/status": "lobby", "rooms/R1/players/u1/ready": false, "rooms/R1/players/u2/ready": false, "rooms/R1/match": null, "rooms/R1/rtc": null }));
+});
+
+// Pone la sala R1 en "select" con los personajes elegidos (1vs1: u1 y u2).
+async function selectState(extraMatch = {}) {
+  await createRoom();
+  await join("u2", "2");
+  await seed("rooms/R1/status", "select");
+  await seed("rooms/R1/match", { id: "m1", startedAt: Date.now() - 1, picks: { u1: "kfm", u2: "kfm" }, ...extraMatch });
+}
+const MAP_A = "stages/mountainpath.def", MAP_B = "stages/rooftop.def";
+
+test("votación de mapa: sólo con la votación abierta, cada uno su voto, mapas válidos", async () => {
+  await selectState();
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votes/u2"), MAP_A));           // la votación no está abierta
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votingAt"), Date.now() - 1));  // abrirla es del anfitrión
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/match/votingAt"), Date.now() - 1));
+  await assertFails(set(ref(db("u1"), "rooms/R1/match/votingAt"), Date.now() + 99999)); // el reloj lo pone el servidor
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/match/votes/u2"), MAP_A));
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/match/votes/u2"), MAP_B));        // puede cambiar su voto
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votes/u1"), MAP_A));           // no vota por otro
+  await assertFails(set(ref(db("u3"), "rooms/R1/match/votes/u3"), MAP_A));           // ni un ajeno a la sala
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votes/u2"), "stages/../x.def")); // mapa inexistente
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votes/u2"), "stages/nada.def"));
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votes/u2"), 5));
+  await assertSucceeds(get(ref(db("u1"), "rooms/R1/match/votes")));                  // todos ven todos
+  await assertSucceeds(get(ref(db("u2"), "rooms/R1/match/votes")));
+});
+
+test("sorteo: sólo el anfitrión, mapa válido, y bloquea los votos", async () => {
+  await selectState({ votingAt: Date.now() - 1, votes: { u1: MAP_A, u2: MAP_B } });
+  const draw = (w, extra = {}) => ({ draw: { cands: `${MAP_A},${MAP_B}`, winner: w, at: Date.now() - 1, ...extra }, stage: w });
+  await assertFails(update(ref(db("u2"), "rooms/R1/match"), draw(MAP_A)));           // no es el anfitrión
+  await assertFails(update(ref(db("u1"), "rooms/R1/match"), draw("stages/nada.def"))); // ganador inválido
+  await assertFails(update(ref(db("u1"), "rooms/R1/match"), draw(MAP_A, { extra: 1 }))); // campos de más
+  await assertFails(update(ref(db("u1"), "rooms/R1/match"), draw(MAP_A, { at: Date.now() + 99999 })));
+  await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), draw(MAP_B)));
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/votes/u2"), MAP_A));           // sorteado: votos cerrados
+  await assertFails(set(ref(db("u2"), "rooms/R1/status"), "fighting"));              // sólo el anfitrión avanza
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/status"), "fighting"));
+});
+
+test("no se puede pelear sin sorteo aunque todos hayan votado", async () => {
+  await selectState({ votingAt: Date.now() - 1, votes: { u1: MAP_A, u2: MAP_A } });
+  await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));
+});
+
+test("carga: cada jugador marca la suya, sólo en pelea, y todos la ven", async () => {
+  await selectState({ votingAt: Date.now() - 1, draw: { cands: MAP_A, winner: MAP_A, at: Date.now() - 1 }, stage: MAP_A });
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/loaded/u2"), true));           // todavía en selección
+  await seed("rooms/R1/status", "fighting");
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/match/loaded/u2"), true));
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/loaded/u1"), true));           // no marca por otro
+  await assertFails(set(ref(db("u3"), "rooms/R1/match/loaded/u3"), true));
+  await assertFails(set(ref(db("u1"), "rooms/R1/match/loaded/u1"), "si"));
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/match/loaded/u1"), true));
+  await assertSucceeds(get(ref(db("u2"), "rooms/R1/match/loaded")));
 });
 
 test("traspaso de anfitrión sólo si el anfitrión está ausente", async () => {

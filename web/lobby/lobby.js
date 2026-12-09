@@ -196,8 +196,9 @@ async function enterRoom(roomId) {
 		const r = snap.val();
 		if (!r || !r.players || !r.players[S.uid]) { kicked("Ya no estás en la sala."); return; }
 		S.room = r;
-		S.screen = r.status === "lobby" ? "lobby" : r.status === "select" ? "select" : "match";
+		S.screen = roomScreen(r);
 		syncNetplay(r);
+		hostTick(r);
 		render();
 	}, () => kicked("Saliste de la sala."));
 	S.screen = "lobby";
@@ -305,6 +306,133 @@ async function pick(charId) { await set(ref(db, `rooms/${S.roomId}/match/picks/$
 
 async function toFight() { await set(ref(db, `rooms/${S.roomId}/status`), "fighting"); }
 
+// ---------- votación de mapa, sorteo y carga ----------
+// Flujo (dentro de status "select"): elegidos los personajes, el anfitrión abre la votación
+// (match.votingAt). Cada jugador escribe SOLO su voto (match.votes/<uid>) y todos ven todos.
+// Con todos los votos (o a los 20 s) el anfitrión sortea entre los mapas VOTADOS
+// (match.draw = {cands, winner}) y fija match.stage; después pasa a "fighting".
+const VOTE_MS = 20000, SPIN_HOLD_MS = 2200, LOAD_WAIT_MS = 120000;
+function roomScreen(r) {
+	if (r.status === "lobby") return "lobby";
+	if (r.status === "select") { const m = r.match || {}; return m.draw ? "draw" : m.votingAt ? "vote" : "select"; }
+	return "match";
+}
+const sInfo = (p) => (S.roster.stageInfo && S.roster.stageInfo[p]) || { name: stageName(p) };
+async function startVoting() { await set(ref(db, `rooms/${S.roomId}/match/votingAt`), serverTimestamp()); }
+async function vote(stage) {
+	const r = R();
+	if (!r || r.status !== "select" || !r.match?.votingAt || r.match.draw) return;
+	await set(ref(db, `rooms/${S.roomId}/match/votes/${S.uid}`), stage);
+}
+function hostTick(r) {
+	if (!r || r.host !== S.uid || r.status !== "select") return;
+	const m = r.match || {};
+	if (!m.votingAt || m.draw || S._drawing === m.id) return;
+	const online = occupied(r).map(([, u]) => u).filter((u) => r.players[u]?.online !== false);
+	const votes = m.votes || {};
+	if ((online.length && online.every((u) => votes[u])) || now() >= m.votingAt + VOTE_MS) {
+		S._drawing = m.id;
+		doDraw(r).catch(() => { S._drawing = null; });
+	}
+}
+async function doDraw(r) {
+	const all = S.roster.stages || [];
+	const votes = r.match.votes || {};
+	const online = occupied(r).map(([, u]) => u).filter((u) => r.players[u]?.online !== false);
+	let cands = [...new Set(online.map((u) => votes[u]).filter((v) => v && all.includes(v)))];
+	if (!cands.length) cands = all.slice(); // nadie votó: entra cualquier mapa
+	const winner = cands[Math.floor(Math.random() * cands.length)];
+	await update(ref(db, `rooms/${S.roomId}/match`), { draw: { cands: cands.join(","), winner, at: serverTimestamp() }, stage: winner });
+}
+async function markLoaded() { await set(ref(db, `rooms/${S.roomId}/match/loaded/${S.uid}`), true); }
+const allLoaded = (r) => occupied(r).every(([, u]) => r.match?.loaded?.[u]);
+
+// Plan del sorteo: la ruleta recorre los mapas candidatos frenando de a poco hasta el ganador.
+function drawPlan(cands, winner) {
+	const n = cands.length, wi = Math.max(0, cands.indexOf(winner));
+	if (n <= 1) return { seq: [], times: [], spin: 0, total: SPIN_HOLD_MS, wi };
+	let steps = Math.max(14, n + 1); while (steps % n !== wi) steps++;
+	const seq = [], times = []; let t = 0;
+	for (let i = 1; i <= steps; i++) { seq.push(i % n); t += 70 + Math.pow(i / steps, 2.4) * 330; times.push(t); }
+	return { seq, times, spin: t, total: t + SPIN_HOLD_MS, wi };
+}
+function drawState(r) {
+	const m = r.match;
+	if (S._drawMatch !== m.id) {
+		S._drawMatch = m.id; S._drawT0 = performance.now(); S._drawFired = false; S._drawLast = "";
+		const cands = String(m.draw.cands || "").split(",").filter(Boolean);
+		S._plan = { cands, ...drawPlan(cands, m.draw.winner) };
+	}
+	return S._plan;
+}
+// Se llama en cada fotograma: actualiza el DOM directo (render() lo reconstruye y no debe reiniciar la ruleta).
+function drawFrame() {
+	const r = R();
+	if (!r || S.screen !== "draw" || !r.match?.draw) return;
+	const plan = drawState(r), el = performance.now() - S._drawT0;
+	let k = -1; while (k + 1 < plan.times.length && plan.times[k + 1] <= el) k++;
+	const done = el >= plan.spin;
+	const idx = done ? plan.wi : (k < 0 ? 0 : plan.seq[k]);
+	const key = idx + ":" + done;
+	if (key !== S._drawLast) {
+		S._drawLast = key;
+		const cand = plan.cands[idx], info = sInfo(cand);
+		const img = document.getElementById("draw-img"), nm = document.getElementById("draw-name");
+		if (img && info.thumb) img.src = info.thumb;
+		if (nm) nm.textContent = info.name;
+		document.querySelectorAll(".mo-tile").forEach((t) => t.classList.toggle("on", t.dataset.s === cand));
+		const box = document.getElementById("draw-reel"); if (box) box.classList.toggle("won", done);
+		const res = document.getElementById("draw-result");
+		if (res) res.textContent = done ? "MAPA ELEGIDO: " + info.name : (plan.cands.length > 1 ? "Sorteando…" : "");
+		if (res) res.dataset.done = done ? "1" : "0";
+	}
+	if (el >= plan.total && isHost() && !S._drawFired) { S._drawFired = true; toFight().catch(() => { S._drawFired = false; }); }
+}
+function startDrawLoop() {
+	if (S._rafOn) return;
+	S._rafOn = true;
+	const loop = () => { if (S.screen !== "draw") { S._rafOn = false; return; } drawFrame(); requestAnimationFrame(loop); };
+	requestAnimationFrame(loop);
+}
+// Barra de carga (pantalla "match"): avance real de la descarga + conexión + todos listos.
+function hudTick() {
+	const r = R();
+	if (!r || S.screen !== "match" || r.status !== "fighting" || !r.match) return;
+	const m = r.match, picks = Object.values(m.picks || {}).filter(Boolean);
+	const sig = m.id + "|" + m.stage + "|" + picks.sort().join(",");
+	if (S._loadSig !== sig && window.__mugenPreload) {
+		S._loadSig = sig; S._loadT0 = S._loadT0 || now();
+		window.__mugenPreload({ chars: picks, stage: m.stage || "stages/stage0-720.def" }).then(() => { if (S._loadSig === sig && !R()?.match?.loaded?.[S.uid]) markLoaded().catch(() => {}); });
+	}
+	const st = window.__mugenPreloadStatus ? window.__mugenPreloadStatus() : { pct: 1, step: "", done: true };
+	const net = !!(NET.np && NET.np.bridge.ready()), mine = !!m.loaded?.[S.uid], everyone = allLoaded(r);
+	const pct = Math.round(100 * Math.min(1, st.pct * 0.8 + (net ? 0.1 : 0) + (everyone ? 0.1 : 0)));
+	const q = (id) => document.getElementById(id);
+	if (q("load-fill")) q("load-fill").style.width = pct + "%";
+	if (q("load-pct")) q("load-pct").textContent = pct + "%";
+	const step = !st.done ? st.step : !mine ? "Terminando la descarga" : !net ? "Conectando con los rivales" : !everyone ? "Esperando a los demás jugadores" : "Iniciando el combate";
+	if (q("load-step")) q("load-step").textContent = step;
+	const marks = { dl: st.done, net, all: everyone };
+	document.querySelectorAll("[data-lstep]").forEach((li) => li.classList.toggle("ok", !!marks[li.dataset.lstep]));
+	if (everyone) maybeStartOnline();
+}
+setInterval(hudTick, 150);
+setInterval(() => {
+	try {
+		const r = R();
+		hostTick(r);
+		// Respaldo: con la pestaña oculta requestAnimationFrame se detiene; el anfitrión igual pasa a la pelea.
+		if (r && S.screen === "draw" && r.match?.draw && isHost()) {
+			const plan = drawState(r);
+			if (!S._drawFired && performance.now() - S._drawT0 >= plan.total + 300) { S._drawFired = true; toFight().catch(() => { S._drawFired = false; }); }
+		}
+	} catch {}
+}, 500);
+setInterval(() => {
+	const el = document.getElementById("vote-count"), r = R();
+	if (el && r?.match?.votingAt) el.textContent = Math.max(0, Math.ceil((r.match.votingAt + VOTE_MS - now()) / 1000));
+}, 250);
+
 async function backToLobby() {
 	const u = { status: "lobby", match: null, rtc: null };
 	for (const [, uid] of occupied()) u[`players/${uid}/ready`] = false;
@@ -391,6 +519,7 @@ function stopNetplay() {
 function maybeStartOnline() {
 	const r = R();
 	if (NET.started || !r || r.status !== "fighting" || !NET.np || !NET.np.bridge.ready()) return;
+	if (!new URLSearchParams(location.search).has("sinmotor") && !allLoaded(r)) return; // la pelea empieza cuando TODOS terminaron de cargar
 	if (sessionStorage.getItem("mugen-played") === r.match.id) return; // ya se jugó (volvimos tras recargar)
 	if (new URLSearchParams(location.search).has("sinmotor")) return; // pruebas del lobby: solo verificar los canales
 	const picks = r.match.picks || {};
@@ -513,7 +642,7 @@ const confirmBox = (msg) => window.confirm(msg);
 // elegidos (main.js: __mugenPreload), para que al empezar la pelea ya estén listos.
 function preloadForRoom() {
 	const r = R();
-	if (!window.__mugenPreload || !r || !["lobby", "select", "match"].includes(S.screen)) return;
+	if (!window.__mugenPreload || !r || !["lobby", "select", "vote", "draw", "match"].includes(S.screen)) return;
 	const picks = Object.values((r.match && r.match.picks) || {}).filter(Boolean);
 	const sig = picks.sort().join(",") + "|" + ((r.match && r.match.stage) || "");
 	if (S._preloadSig === sig) return;
@@ -524,7 +653,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -533,6 +662,7 @@ function render() {
 	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${v()}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
 	for (const [k, v] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = v; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
+	if (S.screen === "draw") { S._drawLast = ""; startDrawLoop(); }
 }
 
 function topbar() {
@@ -665,7 +795,7 @@ function vSelect() {
 	<div class="mo-selwrap"><div class="mo-roster">${S.roster.chars.map((c) => `<button class="mo-char ${picks[S.uid] === c.id ? "on" : ""}" data-act="pick" data-id="${esc(c.id)}" data-testid="char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
 	${charCard(charInfo(picks[S.uid]) || S.roster.chars[0])}</div>
 	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="pick-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${picks[u] ? esc(charName(picks[u])) : "eligiendo…"}</b>${picks[u] ? " " + tierBadge(charInfo(picks[u]), true) : ""}</div>`).join("")}</div>
-	<p class="mo-dim">Escenario: ${esc(stageName(r.match?.stage))}</p>
+	<p class="mo-dim">Al comenzar, todos votan el mapa y se sortea entre los votados.</p>
 	${isHost() ? `<button class="mo-btn primary big" data-act="fight" data-testid="fight" ${all ? "" : "disabled"}>${all ? "COMENZAR" : "Esperando elecciones…"}</button>` : ""}
 	${isHost() ? `<button class="mo-btn ghost" data-act="back-lobby">Cancelar y volver al lobby</button>` : ""}</section>`;
 }
@@ -840,15 +970,49 @@ function vMatch() {
 	const r = R();
 	const picks = (r.match && r.match.picks) || {};
 	const side = (team) => occupied(r).filter(([s]) => (team === 0 ? +s < 2 : +s >= 2)).map(([s, u]) => `<div>${esc(r.players[u]?.avatar)} ${esc(r.players[u]?.name)} <b>${esc(charName(picks[u]))}</b></div>`).join("");
-	const online1v1 = true; // 1vs1 y 2vs2 online
 	const many = r.mode === "2v2";
 	const st = NET.np ? (NET.np.bridge.ready() ? (many ? "Conectados los 4 jugadores. Iniciando el combate…" : "Conectado con tu rival. Iniciando el combate…") : (many ? "Conectando con los rivales…" : "Conectando con tu rival…")) : "Preparando conexión…";
-	return `<section class="mo-panel"><h2>PARTIDA PREPARADA</h2>
+	const info = sInfo(r.match?.stage), loaded = r.match?.loaded || {};
+	const rows = occupied(r).sort().map(([s, u]) => { const p = r.players[u] || {}; const ok = !!loaded[u]; return `<div class="mo-loader ${ok ? "ok" : ""}" data-testid="loader-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(p.avatar || "")} ${esc(p.name)} <b>${ok ? "Listo ✓" : p.online === false ? "Desconectado" : "Cargando…"}</b></div>`; }).join("");
+	return `<section class="mo-panel mo-loading" data-testid="loading"><h2>PREPARANDO LA PARTIDA</h2>
+	<div class="mo-load-map">${info.thumb ? `<img src="${esc(info.thumb)}" alt="">` : ""}<span>Mapa: <b data-testid="load-map">${esc(info.name)}</b></span></div>
 	<div class="mo-teams small"><div class="mo-team blue">${side(0)}</div><div class="mo-vs">VS</div><div class="mo-team red">${side(1)}</div></div>
-	${online1v1 ? `<div class="mo-wip ok" data-testid="netplay-status">${NET.error ? `<b>${esc(NET.error)}</b>` : `<div class="mo-spin small"></div> ${esc(st)}`}</div>
-	<p class="mo-dim">Cada uno juega con sus teclas del Jugador 1 (Configuración → Cambiar teclas).</p>`
-	: ""}
-	${isHost() ? `<button class="mo-btn ${online1v1 && !NET.error ? "ghost" : "primary"}" data-act="back-lobby" data-testid="back-lobby">Volver al lobby</button>` : `<p class="mo-dim">El anfitrión puede volver al lobby y la sala se mantiene.</p>`}</section>`;
+	<div class="mo-bar"><i id="load-fill" style="width:0%"></i></div>
+	<div class="mo-load-line"><b id="load-pct" data-testid="load-pct">0%</b><span id="load-step" data-testid="load-step">Preparando…</span></div>
+	<ul class="mo-lsteps"><li data-lstep="dl">Descargar el mapa y los personajes</li><li data-lstep="net">Conectar con los rivales</li><li data-lstep="all">Esperar a que todos terminen de cargar</li></ul>
+	<div class="mo-loaders">${rows}</div>
+	<div class="mo-wip ok" data-testid="netplay-status">${NET.error ? `<b>${esc(NET.error)}</b>` : `<div class="mo-spin small"></div> ${esc(st)}`}</div>
+	<p class="mo-dim">Cada uno juega con sus teclas del Jugador 1 (Configuración → Cambiar teclas).</p>
+	${isHost() ? `<button class="mo-btn ghost" data-act="back-lobby" data-testid="back-lobby">Volver al lobby</button>` : `<p class="mo-dim">El anfitrión puede volver al lobby y la sala se mantiene.</p>`}</section>`;
+}
+
+// ---------- votación de mapa y sorteo ----------
+function vVote() {
+	const r = R(), m = r.match || {}, votes = m.votes || {};
+	const stages = S.roster.stages || [];
+	const team = (u) => { const sl = Object.entries(r.slots || {}).find(([, x]) => x === u); return sl && +sl[0] >= 2 ? "red" : "blue"; };
+	const left = Math.max(0, Math.ceil((m.votingAt + VOTE_MS - now()) / 1000));
+	const list = occupied(r).sort();
+	const cards = stages.map((sp) => {
+		const info = sInfo(sp), vs = list.filter(([, u]) => votes[u] === sp);
+		return `<button class="mo-stage ${votes[S.uid] === sp ? "on" : ""}" data-act="vote" data-id="${esc(sp)}" data-testid="stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">
+		${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>
+		<span class="mo-voters" data-testid="voters-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${vs.map(([, u]) => `<i class="${team(u)}" title="${esc(r.players[u]?.name || "")}">${esc(r.players[u]?.avatar || "")} ${esc(r.players[u]?.name || "")}</i>`).join("")}</span></button>`;
+	}).join("");
+	return `<section class="mo-lobby mo-vote" data-testid="vote"><h2>VOTÁ EL MAPA</h2>
+	<p class="mo-dim">Se sortea entre los mapas más votados por los jugadores. Si todos votan el mismo, juegan ese. Tiempo: <b id="vote-count" data-testid="vote-count">${left}</b> s</p>
+	<div class="mo-stages">${cards}</div>
+	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="voted-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${votes[u] ? esc(sInfo(votes[u]).name) : "votando…"}</b></div>`).join("")}</div></section>`;
+}
+function vDraw() {
+	const r = R(), plan = drawState(r);
+	const first = sInfo(plan.cands[0] || r.match.draw.winner);
+	const msg = plan.cands.length > 1 ? "Sorteando entre los mapas votados…" : "Todos votaron el mismo mapa.";
+	return `<section class="mo-lobby mo-draw" data-testid="draw"><h2>SORTEO DE MAPA</h2>
+	<p class="mo-dim">${esc(msg)}</p>
+	<div class="mo-reel" id="draw-reel">${first.thumb ? `<img id="draw-img" src="${esc(first.thumb)}" alt="">` : `<img id="draw-img" alt="">`}<b id="draw-name">${esc(first.name)}</b></div>
+	<div class="mo-tiles">${plan.cands.map((c) => { const i = sInfo(c); return `<div class="mo-tile" data-s="${esc(c)}">${i.thumb ? `<img src="${esc(i.thumb)}" alt="">` : ""}<small>${esc(i.name)}</small></div>`; }).join("")}</div>
+	<p class="mo-draw-res" id="draw-result" data-testid="draw-result" data-done="0">Sorteando…</p></section>`;
 }
 
 // ---------- controles (teclas configurables, web/teclas.js) ----------
@@ -870,7 +1034,7 @@ function vControls() {
 // ---------- eventos ----------
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
-	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? ({ lobby: "lobby", select: "select" }[S.room.status] || "match") : go.dataset.go; render(); return; }
+	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? roomScreen(S.room) : go.dataset.go; render(); return; }
 	const b = e.target.closest("[data-act], [data-av]");
 	if (!b || b.disabled) return;
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
@@ -903,7 +1067,8 @@ $root.addEventListener("click", (e) => {
 		"tr-abandon": () => { S.tr = null; saveTr(null); S.trMsg = ""; S.screen = "torneo"; render(); },
 		"tr-again": () => { S.tr = null; saveTr(null); S.trMsg = ""; S.screen = "torneoSel"; render(); },
 		"tr-fight": () => startTorneoFight(),
-		fight: () => guard(toFight),
+		fight: () => guard(startVoting),
+		vote: () => guard(() => vote(id)),
 		"back-lobby": () => guard(backToLobby),
 		"friend-add": () => { const v = document.getElementById("friend-code").value; guard(async () => { await sendRequest(v); const el = document.getElementById("friend-code"); if (el) el.value = ""; }); },
 		"req-accept": () => guard(() => acceptRequest(id)),
