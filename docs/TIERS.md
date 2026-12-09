@@ -50,6 +50,10 @@ Todo lo demás se multiplica encima, así que:
 
 Si un personaje usa el controlador propio de Ikemen `ModifyPlayer` con `attack`/`defence`, reemplaza su base a propósito. Eso lo decide el autor del personaje y se respeta.
 
+## Curación al transformarse
+
+Cada vez que un personaje **sube** de forma recupera el 15 % de su vida máxima (ya con la vida máxima de la forma nueva), sin pasar del máximo. Volver a la forma base no cura. Se ajusta con `curaForma` en `content/data/tiers.json` (0 la desactiva).
+
 ## Localía (mapa de la misma serie)
 
 Un personaje que pelea en un mapa de **su misma serie** sube **1 tier** (tope S). Se configura en `content/data/tiers.json`:

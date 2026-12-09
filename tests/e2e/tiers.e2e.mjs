@@ -217,7 +217,8 @@ try {
 	for (const e of evs) {
 		const base = bases[e.P - 1], want = raise(base, e.Hasta), T = TIERS[want];
 		const dMax = TIERS[e.TierHasta].vida - TIERS[e.TierDesde].vida;
-		const lifeOk = e.VidaDespues - e.VidaAntes === dMax || e.VidaDespues === 0 || e.VidaDespues === e.MaxDespues;
+		const heal = e.Hasta > e.Desde ? Math.floor(e.MaxDespues * 15 / 100) : 0;
+		const lifeOk = e.VidaDespues === Math.min(e.MaxDespues, e.VidaAntes + dMax + heal) || e.VidaDespues === 0 || e.VidaDespues === e.MaxDespues;
 		const ok = e.TierHasta === want && e.MaxDespues - e.MaxAntes === dMax && e.Ataque === T.ataque && e.Defensa === T.defensa && lifeOk && e.Desde !== e.Hasta;
 		if (!ok) { bad++; if (bad <= 5) log(`   INCORRECTO: ${JSON.stringify(e)} (esperado Tier ${want})`); }
 	}
@@ -232,10 +233,10 @@ try {
 	const backs = evs.filter((e) => e.Hasta === 0);
 	check(backs.length > 0 && backs.every((e) => e.TierHasta === bases[e.P - 1]), `regreso a la forma base devuelve el tier base (${backs.length} regresos)`);
 	const ups = (p) => evs.filter((e) => e.P === p && e.Desde === 0 && e.Hasta === 1);
-	check([1, 2, 3].some((p) => ups(p).length >= 2) && [1, 2, 3].every((p) => ups(p).every((e) => e.MaxDespues - e.VidaDespues === e.MaxAntes - e.VidaAntes || e.VidaDespues === e.MaxDespues)), "transformaciones repetidas sin acumular bonificaciones");
+	check([1, 2, 3].some((p) => ups(p).length >= 2) && [1, 2, 3].every((p) => ups(p).every((e) => e.VidaDespues === Math.min(e.MaxDespues, e.VidaAntes + (e.MaxDespues - e.MaxAntes) + Math.floor(e.MaxDespues * 0.15)))), "transformaciones repetidas sin acumular bonificaciones");
 	const lowFirst = evs.find((e) => e.P === 1);
 	if (lowFirst) log(`poca vida: primer cambio de P1 ${lowFirst.VidaAntes}/${lowFirst.MaxAntes} → ${lowFirst.VidaDespues}/${lowFirst.MaxDespues}`);
-	check(!!lowFirst && lowFirst.VidaAntes <= 100 && lowFirst.VidaDespues === lowFirst.VidaAntes + 100, "transformación con poca vida: suma solo los 100 de vida máxima nuevos");
+	check(!!lowFirst && lowFirst.VidaAntes <= 100 && lowFirst.VidaDespues === Math.min(lowFirst.MaxDespues, lowFirst.VidaAntes + 100 + Math.floor(lowFirst.MaxDespues * 0.15)), "transformación con poca vida: suma los 100 de vida máxima nuevos y cura el 15% de la vida máxima");
 	const hud = await m3.page.evaluate(() => (window.__mugenTierHUDState?.() || []).map((p) => `${p.p}:${p.tier}`).join(" "));
 	const chips = await m3.page.evaluate(() => [...document.querySelectorAll(".mo-tierchip")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
 	log(`indicador en pantalla: ${chips} (estado ${hud})`);

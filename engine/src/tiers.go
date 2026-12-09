@@ -62,12 +62,13 @@ type tierConfig struct {
 	Tiers      map[string]tierStats       `json:"tiers"`
 	Personajes map[string]json.RawMessage `json:"personajes"`
 	// Localía: sube "localia" tiers a quien pelea en un mapa de su misma serie.
-	Localia int               `json:"localia"`
-	Series  map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
-	Mapas   map[string]string `json:"mapas"`  // nombre del .def del mapa (minúsculas, sin extensión) → serie
-	chars      map[string]*tierCharDef
-	hash       string
-	err        error
+	Localia   int               `json:"localia"`
+	CuraForma int               `json:"curaForma"`
+	Series    map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
+	Mapas     map[string]string `json:"mapas"`  // nombre del .def del mapa (minúsculas, sin extensión) → serie
+	chars     map[string]*tierCharDef
+	hash      string
+	err       error
 }
 
 // Estado de tiers de un jugador (vive en CharGlobalInfo).
@@ -362,6 +363,10 @@ func tierFormsTick() {
 		if c.life < 0 {
 			c.life = 0 // reglas normales de derrota del motor
 		}
+		// Curación al transformarse: sube de forma → recupera curaForma % de la vida máxima nueva.
+		if cura := loadTiers().CuraForma; level > ts.level && cura > 0 && c.life > 0 {
+			c.life = Min(c.lifeMax, c.life+c.lifeMax*int32(cura)/100)
+		}
 		c.gi().attackBase, c.gi().defenceBase = newSt.Ataque, newSt.Defensa
 		nombre := "forma base"
 		if level > 0 {
@@ -418,26 +423,25 @@ func tierDamageLog(attacker, getter *Char, base, final int32, atkMul float32) {
 	}
 }
 
-
 // ---- Diagnóstico de dibujo (se lee con ?perf=1 en __mugenPerfGo.diag): registra, sin costo
 // apreciable, cada vez que cambia lo que decide si un personaje se ve (animación, estado,
 // invisibilidad, transparencia, ventana de recorte, ángulo y proyección).
 type diagEvent struct {
-	T, P, St, Anim                 int32
-	Inv, NilAnim, Ang              bool
-	Trans                          int32
-	A0, A1                         int32
-	W0, W1, W2, W3                 float32
-	Proj                           int32
-	Pri                            int32
-	Sg, Sn                         int32
-	PX, PY                         float32
-	Scx, Scy                       float32
-	FG, FN                         int32 // sprite que pide el fotograma actual de la animación
-	SprNil, Dead                   bool  // sin sprite / sprite sin textura ni forma de obtenerla
-	SW, SH                         int32
-	NoDraw, BackupNil, HP          bool // lo que decidiría el dibujo: sin sprite visible (tras el respaldo), sin respaldo, en pausa de golpe
-	DG, DN                         int32 // sprite que se dibujaría
+	T, P, St, Anim        int32
+	Inv, NilAnim, Ang     bool
+	Trans                 int32
+	A0, A1                int32
+	W0, W1, W2, W3        float32
+	Proj                  int32
+	Pri                   int32
+	Sg, Sn                int32
+	PX, PY                float32
+	Scx, Scy              float32
+	FG, FN                int32 // sprite que pide el fotograma actual de la animación
+	SprNil, Dead          bool  // sin sprite / sprite sin textura ni forma de obtenerla
+	SW, SH                int32
+	NoDraw, BackupNil, HP bool  // lo que decidiría el dibujo: sin sprite visible (tras el respaldo), sin respaldo, en pausa de golpe
+	DG, DN                int32 // sprite que se dibujaría
 }
 
 var (
