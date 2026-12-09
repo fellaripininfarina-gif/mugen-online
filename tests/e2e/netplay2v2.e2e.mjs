@@ -94,7 +94,8 @@ try {
 	// round tarda: se insiste hasta que alguien se mueva (máx. 4 min).
 	const keys = [["ArrowRight", "z"], ["ArrowLeft", "x"], ["ArrowRight", "a"], ["ArrowLeft", "s"]];
 	const pos = async () => { const e = JSON.parse((await goOf(h)).estado || "{}"); const k = Object.keys(e).sort((x, y) => x - y); return k.length ? e[k[k.length - 1]].replace(/:\d+,/g, ":") : ""; };
-	const inicio = await pos();
+	let inicio = "";
+	for (let k = 0; k < 60 && !inicio; k++) { inicio = await pos(); if (!inicio) await h.page.waitForTimeout(2000); }
 	const finTeclas = Date.now() + 240000;
 	let ronda = 0;
 	while (Date.now() < finTeclas) {
