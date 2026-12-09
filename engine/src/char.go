@@ -13031,7 +13031,11 @@ func (cl *CharList) commandUpdate() {
 			// The way this only allows one command to be cheated at a time may be the cause of issue #2022
 			cheat := int32(-1)
 			if root.controller < 0 {
-				if sys.roundState() == 2 && RandF32(0, sys.aiLevel[i]/2+32) > 32 { // TODO: Balance AI scaling
+				if tierAIOn() && i < len(sys.aiInput) { // MUGEN-ONLINE: el cerebro por tier decide los especiales
+					if tb := &sys.aiInput[i].tb; tb.cheatT > 0 {
+						cheat = tb.cheatCmd
+					}
+				} else if sys.roundState() == 2 && RandF32(0, sys.aiLevel[i]/2+32) > 32 { // TODO: Balance AI scaling
 					cheat = Rand(0, int32(len(root.cmd[root.ss.sb.playerNo].Commands))-1)
 				}
 			}

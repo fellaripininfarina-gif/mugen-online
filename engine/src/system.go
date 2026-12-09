@@ -3721,7 +3721,8 @@ func (s *System) drawDebugText() {
 // Called to start each match, on hard reset with shift+F4,
 // and at the start of any round where a new character tags in for turns mode
 func (s *System) runMatch() (reload bool) {
-	defer gcMatchEnd() // MUGEN-ONLINE: gc_web.go
+	defer gcMatchEnd()        // MUGEN-ONLINE: gc_web.go
+	defer matchResultNotify() // MUGEN-ONLINE: resultado para el modo Torneo (perf_js.go)
 	// Reset variables
 	s.matchTime = 0
 	s.fightLoopEnd = false

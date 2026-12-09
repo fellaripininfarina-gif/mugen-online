@@ -3,6 +3,7 @@
 // sólo muestra errores claros antes de intentar escrituras que las reglas rechazarían.
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import { createNetplay } from "./netplay.js";
+import * as TR from "./torneo.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-app.js`),
@@ -79,6 +80,7 @@ async function init() {
 		listenSocial();
 		if (!S.profile) { S.screen = "profile"; render(); return; }
 		S.screen = "menu";
+		aplicarResultadoTorneo(); // si volvemos de una pelea de torneo, registra el resultado
 		const lastRoom = sessionStorage.getItem("mugen-room");
 		if (lastRoom && await rejoinRoom(lastRoom)) return;
 		if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await guard(() => joinByCode(c)); }
@@ -522,7 +524,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, practice: vPractice, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, lobby: vLobby, select: vSelect, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -560,9 +562,10 @@ function vMenu() {
 	<div class="mo-hero"><h1>PELEÁ<br><span>EN LÍNEA</span></h1><p class="mo-dim">Salas privadas 1vs1 y 2vs2 con código de invitación.</p></div>
 	<div class="mo-cards">
 	${S.roomId ? `<button class="mo-card hot" data-go="lobby"><b>VOLVER A LA SALA</b><span>${esc(R()?.code || "")}</span></button>` : ""}
-	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
 	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
 	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
+	<button class="mo-card" data-go="torneo" data-testid="menu-torneo"><b>TORNEO</b><span>Eliminación directa contra la IA</span></button>
+	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
 	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
 	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil, cuenta, controles y sonido</span></button>
 	</div>
@@ -694,6 +697,124 @@ function startPractice() {
 	document.getElementById("credit").style.display = "none";
 	window.__mugenStartEngine(argv);
 }
+// ---------- torneo (un jugador contra la IA; lógica en torneo.js) ----------
+const TR_KEY = "mugen.torneo", TR_FIGHT = "mugen.torneo.fight";
+const loadTr = () => { try { const t = JSON.parse(localStorage.getItem(TR_KEY)); return t && t.v === 1 ? t : null; } catch { return null; } };
+const saveTr = (t) => { try { if (t) localStorage.setItem(TR_KEY, JSON.stringify(t)); else localStorage.removeItem(TR_KEY); } catch { /* sin almacenamiento */ } };
+S.tr = loadTr();
+S.trMsg = "";
+const TS = { me: null, size: 8 };
+window.__mugenTorneo = TR; // para pruebas E2E
+
+function aplicarResultadoTorneo() {
+	let raw = null;
+	try { raw = localStorage.getItem(TR_FIGHT); localStorage.removeItem(TR_FIGHT); } catch { /* */ }
+	if (!raw) return;
+	let f; try { f = JSON.parse(raw); } catch { return; }
+	const t = S.tr;
+	const pc = t && TR.proximoCombate(t);
+	if (!pc || t.id !== f.id || pc.ronda !== f.ronda || pc.m !== f.m) return; // peleas viejas no afectan a otro torneo
+	S.screen = "cuadro";
+	if (f.winner !== 0 && f.winner !== 1) { S.trMsg = "El combate no terminó: podés volver a empezarlo."; return; }
+	aplicarVictoria(f.winner === 0);
+}
+function aplicarVictoria(gano) {
+	const t = S.tr;
+	const rival = t.part[TR.proximoCombate(t).rival];
+	TR.registrarResultado(t, gano, S.roster.dificultadIA);
+	saveTr(t);
+	S.screen = "cuadro";
+	S.trMsg = gano
+		? (t.estado === "campeon" ? "¡Ganaste la final!" : `¡Ganaste contra ${rival.nombre}! Avanzás a la ${TR.nombreRonda(t.size, t.ronda).toLowerCase()}.`)
+		: `Perdiste contra ${rival.nombre}. Quedaste eliminado.`;
+}
+window.__mugenTorneoAplicar = (gano) => { aplicarVictoria(!!gano); render(); }; // solo pruebas con ?sinmotor
+
+function startTorneoFight() {
+	const t = S.tr, pc = t && TR.proximoCombate(t);
+	if (!pc) return;
+	const rival = t.part[pc.rival];
+	const stage = S.roster.stages?.[0] || "stages/stage0-720.def";
+	// IA por tier (engine/src/tier_ai.go): -tierai 1. El nivel de IA lo fija el motor según el tier actual del rival.
+	const argv = ["-p1", t.jugadorId, "-p2", rival.id, "-p2.ai", "1", "-tierai", "1", "-s", stage];
+	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenTorneoArgv = argv; toast("Torneo: " + argv.join(" ")); return; }
+	const marca = { id: t.id, ronda: pc.ronda, m: pc.m, winner: -1 };
+	try { localStorage.setItem(TR_FIGHT, JSON.stringify(marca)); } catch { /* */ }
+	if (window.__mugenPreload) window.__mugenPreload({ chars: [t.jugadorId, rival.id], stage });
+	window.__mugenOnEngineExit = () => {
+		const r = window.__mugenMatchResult;
+		marca.winner = r ? r.winner : -1;
+		try { localStorage.setItem(TR_FIGHT, JSON.stringify(marca)); } catch { /* */ }
+		location.reload();
+	};
+	$root.innerHTML = "";
+	$root.classList.add("gone");
+	document.getElementById("credit").style.display = "none";
+	window.__mugenStartEngine(argv);
+}
+
+function vTorneo() {
+	const t = S.tr;
+	const sizes = [4, 8, 16].map((n) => `<button class="mo-btn small ${TS.size === n ? "primary" : "ghost"}" data-act="tr-size" data-id="${n}" data-testid="tr-size-${n}">${n} participantes</button>`).join("");
+	return `<section class="mo-panel narrow" data-testid="torneo-hub"><h2>${esc(TR.NOMBRE)}</h2>
+	<p class="mo-dim">Eliminación directa contra personajes controlados por la IA. Cuanto más alto el tier del rival, más inteligente pelea: reacciona más rápido, bloquea, encadena combos y usa mejor sus técnicas.</p>
+	${t ? `<div class="mo-panel"><h3>${t.estado === "en_curso" ? "Torneo en curso" : t.estado === "campeon" ? "Último torneo: ¡campeón!" : "Último torneo: eliminado"}</h3>
+	<div class="mo-inline"><button class="mo-btn primary" data-act="tr-open" data-testid="tr-continue">${t.estado === "en_curso" ? "CONTINUAR" : "VER CUADRO"}</button>
+	<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">${t.estado === "en_curso" ? "Abandonar torneo" : "Borrar"}</button></div></div>` : ""}
+	<h3>Nuevo torneo</h3><div class="mo-inline">${sizes}</div>
+	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-new" data-testid="tr-new">${t && t.estado === "en_curso" ? "EMPEZAR UNO NUEVO (se pierde el actual)" : "NUEVO TORNEO"}</button>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></div></section>`;
+}
+
+function vTorneoSel() {
+	const chars = S.roster.chars;
+	TS.me = TS.me || chars[0]?.id;
+	return `<section class="mo-lobby" data-testid="torneo-sel"><h2>ELEGÍ TU PERSONAJE</h2>
+	<p class="mo-dim">Torneo de ${TS.size} participantes. Vas a usar este personaje hasta el final.</p>
+	<div class="mo-selwrap"><div class="mo-roster">${chars.map((c) => `<button class="mo-char ${TS.me === c.id ? "on" : ""}" data-act="tr-pick" data-id="${esc(c.id)}" data-testid="tr-char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
+	${charCard(charInfo(TS.me) || chars[0])}</div>
+	<div class="mo-inline"><button class="mo-btn ghost" data-go="torneo">Volver</button>
+	<button class="mo-btn primary big" data-act="tr-create" data-testid="tr-create">COMENZAR TORNEO</button></div></section>`;
+}
+
+// Cuadro: una columna por ronda; los puestos sin definir se muestran como "Por definir".
+function vCuadro() {
+	const t = S.tr;
+	if (!t) return vTorneo();
+	const dif = S.roster.dificultadIA || {};
+	const row = (idx, mt) => {
+		if (idx === null || idx === undefined) return `<div class="mo-br-p tbd">Por definir</div>`;
+		const p = t.part[idx];
+		const cls = [p.esJugador ? "me" : "", mt.ganador === idx ? "win" : mt.ganador !== null ? "lose" : ""].join(" ");
+		return `<div class="mo-br-p ${cls}" data-testid="br-${esc(p.id)}">${p.retrato ? `<img src="${esc(p.retrato)}" alt="">` : ""}<span>${esc(p.nombre)}${p.repetido ? ' <em title="El catálogo tiene pocos personajes: se repite">(repetido)</em>' : ""}</span>${tierBadge({ id: p.id + "-br", tier: p.tier }, true)}</div>`;
+	};
+	const cols = t.rondas.map((ms, r) => `<div class="mo-br-col"><h4>${esc(TR.nombreRonda(t.size, r))}</h4>${ms.map((mt, m) => {
+		const [a, b] = TR.competidores(t, r, m);
+		return `<div class="mo-br-m ${r === t.ronda && t.estado === "en_curso" && (a === t.pos || b === t.pos) ? "now" : ""}">${row(a, mt)}${row(b, mt)}</div>`;
+	}).join("")}</div>`).join("");
+	const pc = TR.proximoCombate(t);
+	const yo = t.part[t.pos];
+	let pie = "";
+	if (t.estado === "en_curso" && pc) {
+		const rv = t.part[pc.rival];
+		pie = `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(TR.nombreRonda(t.size, pc.ronda))} — próximo rival</h3>
+		<div class="mo-next-in">${rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div><b>${esc(rv.nombre)}</b>${rv.repetido ? " (repetido)" : ""}<br>${tierBadge({ id: rv.id + "-nx", tier: rv.tier }, true)} <span class="mo-dim">${rv.tier ? "IA " + (dif[rv.tier] ?? "?") + "/100" : "IA 60/100 (tier pendiente)"} · vida ${rv.vida} · ataque ${rv.ataque} · defensa ${rv.defensa}</span></div></div>
+		<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-fight" data-testid="tr-fight">PELEAR</button>
+		<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Abandonar torneo</button></div></div>`;
+	} else if (t.estado === "campeon") {
+		pie = `<div class="mo-panel mo-champ" data-testid="tr-champion"><h2>¡CAMPEÓN!</h2>${yo.retrato ? `<img src="${esc(yo.retrato)}" alt="">` : ""}<h3>${esc(yo.nombre)}</h3><p>Ganó el ${esc(TR.NOMBRE.toLowerCase())}.</p>
+		<div class="mo-inline"><button class="mo-btn primary" data-act="tr-again" data-testid="tr-again">Otro torneo</button><button class="mo-btn ghost" data-go="menu">Menú</button></div></div>`;
+	} else {
+		const cam = t.part[TR.campeon(t)];
+		pie = `<div class="mo-panel" data-testid="tr-eliminated"><h3>Quedaste eliminado</h3><p class="mo-dim">Campeón del torneo: <b>${esc(cam ? cam.nombre : "—")}</b>.</p>
+		<div class="mo-inline"><button class="mo-btn primary" data-act="tr-again" data-testid="tr-again">Nuevo torneo</button><button class="mo-btn ghost" data-go="menu">Menú</button></div></div>`;
+	}
+	return `<section class="mo-lobby mo-cuadro" data-testid="cuadro"><h2>${esc(t.nombre)}</h2>
+	<p class="mo-dim">Tu personaje: <b>${esc(yo.nombre)}</b> ${tierBadge({ id: yo.id + "-me", tier: yo.tier }, true)} · ${t.size} participantes</p>
+	${S.trMsg ? `<div class="mo-wip ok" data-testid="tr-msg">${esc(S.trMsg)}</div>` : ""}
+	<div class="mo-bracket">${cols}</div>${pie}
+	${t.estado === "en_curso" ? `<button class="mo-btn ghost" data-go="menu">Volver al menú (el torneo se guarda)</button>` : ""}</section>`;
+}
 const charName = (id) => (S.roster.chars.find((c) => c.id === id) || { name: id }).name;
 const charInfo = (id) => S.roster.chars.find((c) => c.id === id);
 // Tiers: los valores vienen de roster.json, que se genera desde content/data/tiers.json
@@ -772,6 +893,17 @@ $root.addEventListener("click", (e) => {
 		"pr-lvl": () => { PR.mode = "cpu"; PR.lvl = +id; render(); },
 		"pr-dummy": () => { PR.mode = "dummy"; render(); },
 		"pr-start": () => startPractice(),
+		"tr-size": () => { TS.size = +id; render(); },
+		"tr-new": () => { S.screen = "torneoSel"; render(); },
+		"tr-pick": () => { TS.me = id; render(); },
+		"tr-create": () => {
+			S.tr = TR.crearTorneo({ chars: S.roster.chars, jugadorId: TS.me, size: TS.size });
+			saveTr(S.tr); S.trMsg = ""; S.screen = "cuadro"; render();
+		},
+		"tr-open": () => { S.trMsg = ""; S.screen = "cuadro"; render(); },
+		"tr-abandon": () => { S.tr = null; saveTr(null); S.trMsg = ""; S.screen = "torneo"; render(); },
+		"tr-again": () => { S.tr = null; saveTr(null); S.trMsg = ""; S.screen = "torneoSel"; render(); },
+		"tr-fight": () => startTorneoFight(),
 		fight: () => guard(toFight),
 		"back-lobby": () => guard(backToLobby),
 		"friend-add": () => { const v = document.getElementById("friend-code").value; guard(async () => { await sendRequest(v); const el = document.getElementById("friend-code"); if (el) el.value = ""; }); },

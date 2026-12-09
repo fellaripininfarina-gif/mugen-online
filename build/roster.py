@@ -77,7 +77,7 @@ for c in chars:
     if (root / "web/portraits" / (cid + ".png")).exists():
         c["retrato"] = "portraits/" + cid + ".png"
 
-out = {"chars": chars, "stages": stages or ["stages/stage0-720.def"], "tierOrden": tiers["orden"]}
+out = {"chars": chars, "stages": stages or ["stages/stage0-720.def"], "tierOrden": tiers["orden"], "dificultadIA": tiers.get("dificultadIA", {})}
 dest = root / "web/roster.json"
 dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
 print("==> roster.json:", len(chars), "personajes,", len(stages), "escenarios")

@@ -245,6 +245,18 @@ func perfReport(now uint64) {
 		e.Set("cleanHits", d.cleanHits)
 		e.Set("cleanBase", d.cleanBase)
 		e.Set("cleanFinal", d.cleanFinal)
+		if i < len(aiStats) && i < len(sys.aiInput) {
+			e.Set("aiTier", sys.aiInput[i].tb.tier)
+			a := aiStats[i]
+			e.Set("aiDecisions", a.decisions)
+			e.Set("aiAttacks", a.attacks)
+			e.Set("aiSpecials", a.specials)
+			e.Set("aiBlocks", a.blocks)
+			e.Set("aiDodges", a.dodges)
+			e.Set("aiPunishes", a.punishes)
+			e.Set("aiCounters", a.counters)
+			e.Set("aiCombos", a.combos)
+		}
 		pl.Call("push", e)
 	}
 	o.Set("players", pl)
@@ -284,4 +296,29 @@ func tierHUDNotify() {
 		arr.Call("push", e)
 	}
 	fn.Invoke(arr)
+}
+
+// MUGEN-ONLINE: resultado de la partida para el modo Torneo (web/lobby/lobby.js lo lee al
+// terminar el motor). winner: 0 = equipo 1, 1 = equipo 2, -1 = se abandonó sin ganador.
+func matchResultNotify() {
+	winner := -1
+	for t := 0; t < 2; t++ {
+		if sys.wins[t] > 0 && sys.wins[t] >= sys.matchWins[t] {
+			winner = t
+		}
+	}
+	if winner < 0 && sys.wins[0] != sys.wins[1] && sys.esc {
+		winner = -1 // abandono: no cuenta como victoria de nadie
+	}
+	o := js.Global().Get("Object").New()
+	o.Set("winner", winner)
+	o.Set("wins1", sys.wins[0])
+	o.Set("wins2", sys.wins[1])
+	o.Set("matchTime", sys.matchTime)
+	for i := 0; i < 2; i++ {
+		if len(sys.chars[i]) > 0 && sys.chars[i][0] != nil {
+			o.Set("life"+string(rune('1'+i)), sys.chars[i][0].life)
+		}
+	}
+	js.Global().Set("__mugenMatchResult", o)
 }

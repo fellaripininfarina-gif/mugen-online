@@ -156,6 +156,55 @@ try {
 		console.log("OK práctica:", argv.join(" "));
 		await pg.getByText("Volver").first().click();
 	}
+	// Torneo: cuadro de 8, avance por rondas, derrota, campeón y guardado (sin motor: ?sinmotor)
+	{
+		const pg = p5.page;
+		await p5.id("menu-torneo").click({ timeout: T });
+		await p5.id("torneo-hub").waitFor({ timeout: T });
+		await p5.id("tr-new").click();
+		await p5.id("torneo-sel").waitFor({ timeout: T });
+		const ids = await pg.$$eval('[data-testid^="tr-char-"]', (els) => els.map((e) => e.dataset.testid.slice(8)));
+		await p5.id("tr-char-" + ids[0]).click();
+		await p5.id("tr-create").click();
+		await p5.id("cuadro").waitFor({ timeout: T });
+		const nPart = await pg.$$eval(".mo-br-col:first-child .mo-br-p", (e) => e.length);
+		if (nPart !== 8) throw new Error("el cuadro debe tener 8 participantes en la primera ronda, hay " + nPart);
+		const cols = await pg.$$eval(".mo-br-col h4", (e) => e.map((x) => x.innerText.trim()));
+		if (cols.join("|") !== "CUARTOS DE FINAL|SEMIFINAL|FINAL") throw new Error("rondas: " + cols.join("|"));
+		await expectText(p5, "tr-next", /próximo rival/i);
+		// El cuadro queda guardado: recargar y continuar
+		await pg.reload();
+		await p5.id("menu-torneo").click({ timeout: T });
+		await p5.id("tr-continue").click({ timeout: T });
+		await p5.id("cuadro").waitFor({ timeout: T });
+		const sig = await pg.evaluate(() => JSON.stringify(window.__mugenLobby.tr.part.map((p) => p.id)));
+		// Pelea 1: argv con IA por tier; se gana y se avanza
+		await p5.id("tr-fight").click();
+		const argv = await pg.waitForFunction(() => window.__mugenTorneoArgv, null, { timeout: T }).then((h) => h.jsonValue());
+		if (!/^-p1 \S+ -p2 \S+ -p2\.ai 1 -tierai 1 -s /.test(argv.join(" "))) throw new Error("torneo argv: " + argv.join(" "));
+		await pg.evaluate(() => window.__mugenTorneoAplicar(true));
+		await expectText(p5, "tr-msg", /Ganaste contra/i);
+		const rondaTxt = await textOf(p5, "tr-next");
+		if (!/SEMIFINAL/.test(rondaTxt)) throw new Error("tras ganar debe tocar la semifinal: " + rondaTxt);
+		if (await pg.evaluate(() => JSON.stringify(window.__mugenLobby.tr.part.map((p) => p.id))) !== sig) throw new Error("el cuadro cambió a mitad del torneo");
+		await pg.evaluate(() => window.__mugenTorneoAplicar(true));
+		await expectText(p5, "tr-next", /FINAL/);
+		await pg.evaluate(() => window.__mugenTorneoAplicar(true));
+		await p5.id("tr-champion").waitFor({ timeout: T });
+		// Torneo nuevo: otra selección, y perder elimina
+		await p5.id("tr-again").click();
+		await p5.id("tr-char-" + ids[1]).click();
+		await p5.id("tr-create").click();
+		await p5.id("cuadro").waitFor({ timeout: T });
+		await pg.evaluate(() => window.__mugenTorneoAplicar(false));
+		await p5.id("tr-eliminated").waitFor({ timeout: T });
+		await p5.id("tr-again").click();
+		await p5.id("torneo-sel").waitFor({ timeout: T });
+		console.log("OK torneo: cuadro de 8, avance, campeón, derrota y guardado");
+		await pg.getByText("Volver").first().click();
+		await p5.id("torneo-hub").waitFor({ timeout: T });
+		await pg.getByText("Volver").first().click();
+	}
 	// Controles: reasignar una tecla, que quede guardada tras recargar, intercambio y restaurar
 	{
 		const pg = p5.page;
@@ -186,10 +235,10 @@ try {
 		await p5.page.getByText("Volver").first().click();
 		await p5.id("menu-friends").waitFor({ timeout: T });
 		log("controles: reasignar, intercambiar, cancelar, persistir tras recargar y restaurar");
-		// menú sin JUGAR: exactamente estas cinco opciones
+		// menú sin JUGAR: exactamente estas seis opciones
 		const cards = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
 		if (await pg.locator('[data-testid="menu-play"]').count()) throw new Error("JUGAR sigue en el menú");
-		if (cards.join("|") !== "PRÁCTICA|CREAR SALA|UNIRSE A SALA|AMIGOS|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
+		if (cards.join("|") !== "CREAR SALA|UNIRSE A SALA|TORNEO|PRÁCTICA|AMIGOS|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
 		// sonido: deslizadores, silenciar/restaurar, persistir y restablecer
 		await p5.id("menu-settings").click({ timeout: T });
 		await p5.id("vol-music").fill("30");
