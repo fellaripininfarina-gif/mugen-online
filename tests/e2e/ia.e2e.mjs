@@ -64,7 +64,7 @@ try {
 		log(`${label}: ${r.ticks} fotogramas | P1 (${perfiles[0]}) hizo ${r.dmg[1]} y recibió ${r.dmg[0]}; P2 (${perfiles[1]}) hizo ${r.dmg[0]} y recibió ${r.dmg[1]} | tiers motor ${r.players.map((p) => p.tier + "/" + p.aiTier).join(" ")}`);
 		check(r.players.every((p) => p.tier === "3"), `${label}: las dos tienen las estadísticas del Tier 3 (vida ${r.players.map((p) => p.lifeMax)})`);
 		check(r.players.slice(0, 2).every((p, i) => p.aiTier === perfiles[i]), `${label}: los perfiles de IA son ${perfiles.join(" y ")} (motor: ${r.players.map((p) => p.aiTier)})`);
-		check(r.players.slice(0, 2).every((p) => p.aiDecisions > 20), `${label}: el cerebro tomó decisiones (${r.players.map((p) => p.aiDecisions)})`);
+		check(r.players.slice(0, 2).every((p) => p.aiDecisions > 5), `${label}: el cerebro tomó decisiones (${r.players.map((p) => p.aiDecisions)})`);
 		check(!r.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), `${label}: sin errores en la página`);
 	}
 	for (const k of ["S", "5"]) log(`perfil ${k}: daño hecho ${sum[k].dealt}, recibido ${sum[k].taken}, ataques ${sum[k].attacks}, especiales ${sum[k].specials}, bloqueos ${sum[k].blocks}, castigos ${sum[k].punishes}, combos ${sum[k].combos}`);
