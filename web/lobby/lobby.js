@@ -630,17 +630,16 @@ async function rejectInvite(rid) { await remove(ref(db, `invites/${S.uid}/${rid}
 
 async function linkGoogle() {
 	const provider = new GoogleAuthProvider();
+	toast("Abriendo Google…");
 	try { await linkWithPopup(auth.currentUser, provider); toast("Cuenta vinculada con Google."); render(); }
 	catch (e) {
 		if (e.code === "auth/credential-already-in-use" || e.code === "auth/email-already-in-use") {
 			// Esa cuenta de Google ya está atada a OTRO perfil. No se cambia de cuenta sola: tu perfil invitado
 			// actual (nombre y amigos) dejaría de usarse en este navegador. Solo si aceptás se entra con la otra.
 			const cred = GoogleAuthProvider.credentialFromError(e);
-			const mio = S.profile ? `«${S.profile.name}» (${Object.keys(S.friends || {}).length} amigos)` : "el actual";
-			if (cred && confirmBox(`Esa cuenta de Google ya tiene otro perfil.\n\nSi entrás con ella, tu perfil invitado ${mio} deja de usarse en este navegador y vas a ver el perfil y los amigos de la cuenta de Google.\n\n¿Entrar con la cuenta de Google? (Cancelar = no cambiar nada)`)) {
-				await signInWithCredential(auth, cred);
-				toast("Entraste con tu cuenta de Google.");
-			}
+			if (!cred) fail("Esa cuenta de Google ya está usada por otro perfil y no se pudo continuar. Probá de nuevo.");
+			S.linkPending = { cred }; // se muestra un cartel dentro del juego (el aviso del navegador a veces no aparece)
+			render();
 		} else if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") {
 			toast("Vinculación cancelada.");
 		} else if (e.code === "auth/popup-blocked") {
@@ -648,7 +647,14 @@ async function linkGoogle() {
 		} else throw e;
 	}
 }
-const confirmBox = (msg) => window.confirm(msg);
+async function linkEntrar() {
+	const p = S.linkPending; if (!p) return;
+	S.linkPending = null;
+	await signInWithCredential(auth, p.cred);
+	S.screen = "menu";
+	toast("Entraste con tu cuenta de Google.");
+}
+function linkCancelar() { S.linkPending = null; toast("No se cambió nada: seguís con tu perfil actual."); }
 
 // ---------- vistas ----------
 // En la sala se adelanta la descarga y compilación del motor y de los personajes
@@ -777,6 +783,11 @@ function vSettings() {
 	return `<section class="mo-panel narrow"><h2>Configuración</h2>
 	<div class="mo-row"><span>Perfil: <b>${esc(S.profile.avatar)} ${esc(S.profile.name)}</b></span><button class="mo-btn small" data-go="profile">Editar</button></div>
 	<div class="mo-row"><span>Cuenta: ${google ? "vinculada con Google" : "invitado (se guarda en este navegador)"}</span>${google ? "" : `<button class="mo-btn small" data-act="link-google">Vincular Google</button>`}</div>
+	${S.linkPending ? `<div class="mo-panel" data-testid="link-pending"><h3>Esa cuenta de Google ya tiene otro perfil</h3>
+	<p>No se puede unir a tu perfil actual <b>${esc(S.profile?.name || "")}</b> (${Object.keys(S.friends || {}).length} amigos).</p>
+	<p class="mo-dim">Si entrás con Google, este perfil invitado deja de usarse en este navegador y ves el perfil y los amigos de tu cuenta de Google.</p>
+	<div class="mo-row"><button class="mo-btn primary" data-act="link-cancel" data-testid="link-cancel">Seguir con mi perfil actual</button>
+	<button class="mo-btn small ghost" data-act="link-go" data-testid="link-go">Entrar con Google</button></div></div>` : ""}
 	<p class="mo-dim">Vinculá Google para conservar tu perfil y amigos en otros dispositivos.</p>
 	<h3>Sonido</h3>
 	${globalThis.__mugenAudio ? globalThis.__mugenAudio.panelHTML() : ""}
@@ -1120,6 +1131,8 @@ $root.addEventListener("click", (e) => {
 		"inv-accept": () => guard(() => acceptInvite(id)),
 		"inv-reject": () => guard(() => rejectInvite(id)),
 		"link-google": () => guard(linkGoogle),
+		"link-go": () => guard(linkEntrar),
+		"link-cancel": () => { linkCancelar(); },
 		"ctl-pick": () => { S.ctlWait = S.ctlWait === id ? null : id; render(); },
 		"ctl-reset": () => { globalThis.__mugenTeclas.reset(1); S.ctlWait = null; toast("Teclas restauradas."); render(); },
 		copy: () => navigator.clipboard.writeText(b.dataset.text).then(() => toast("Copiado."), () => toast(b.dataset.text)),
