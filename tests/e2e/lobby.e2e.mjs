@@ -29,7 +29,7 @@ async function client(name, engine) {
 }
 const textOf = (c, id) => c.id(id).innerText({ timeout: T });
 async function expectText(c, id, re) {
-	await c.page.waitForFunction(([id, src]) => { const el = document.querySelector(`[data-testid="${id}"]`); return el && new RegExp(src).test(el.innerText); }, [id, re.source], { timeout: T + 60000 });
+	await c.page.waitForFunction(([id, src, flags]) => { const el = document.querySelector(`[data-testid="${id}"]`); return el && new RegExp(src, flags).test(el.innerText); }, [id, re.source, re.flags], { timeout: T + 60000 });
 }
 async function join(c, code) {
 	await c.id("menu-join").click();
