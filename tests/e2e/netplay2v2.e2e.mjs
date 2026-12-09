@@ -38,7 +38,7 @@ const bootLog = (c) => withTimeout(c.page.evaluate(() => (window.__ikemenBootLog
 const waitLog = (c, re, ms) => c.page.waitForFunction((src) => new RegExp(src).test((window.__ikemenBootLog || []).join("\n")), re.source, { timeout: ms, polling: 500 });
 const goOf = (c) => withTimeout(c.page.evaluate(() => window.__mugenPerfGo), 15000, "perfGo");
 
-async function diffPct(a, b) {
+async function _diffPct(a, b) { // sin uso: en CI 4 motores hacen que las capturas expiren
 	const [pa, pb] = await withTimeout(Promise.all([a.page.screenshot({ timeout: 60000 }), b.page.screenshot({ timeout: 60000 })]), 90000, "capturas");
 	return withTimeout(a.page.evaluate(async ([x, y]) => {
 		const load = (s) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = "data:image/png;base64," + s; });
@@ -116,15 +116,20 @@ try {
 	for (let i = 1; i < 4; i++) if (sig(t2[i]) !== sig(t2[0])) throw new Error(`${cs[i].name}: personajes distintos ${sig(t2[i])} vs ${sig(t2[0])}`);
 	log("mismos 4 personajes y tiers en todos: " + sig(t2[0]));
 
-	// Misma pelea en las 4 pantallas (puede haber unos cuadros de diferencia al capturar)
-	for (const g of gs) {
-		let d = await diffPct(h, g);
-		for (let k = 0; k < 2 && d.diffPct > 12; k++) { await h.page.waitForTimeout(1500); const d2 = await diffPct(h, g); if (d2.diffPct < d.diffPct) d = d2; }
-		log(`pantalla anfitrión vs ${g.name}: diferencia ${d.diffPct}% (contenido ${d.contentPct}%)`);
-		if (d.contentPct < 5) throw new Error("capturas vacías: el motor no dibuja");
-		if (d.diffPct > 12) throw new Error(`anfitrión y ${g.name} difieren ${d.diffPct}%: posible desincronización`);
+	// Misma pelea en los 4: huella de vida y posición de cada jugador cada 20 pasos
+	// (engine/src/perf_js.go). Se comparan los mismos matchTime en los cuatro.
+	await h.page.waitForTimeout(15000);
+	const est = await Promise.all(cs.map(async (c) => JSON.parse((await goOf(c)).estado || "{}")));
+	const comunes = Object.keys(est[0]).filter((t) => est.every((e) => t in e)).sort((x, y) => x - y);
+	log(`huellas comunes: ${comunes.length} (matchTime ${comunes[0]}…${comunes[comunes.length - 1]})`);
+	if (comunes.length < 3) throw new Error("muy pocas huellas comunes para comparar");
+	for (const t of comunes) {
+		for (let i = 1; i < 4; i++) if (est[i][t] !== est[0][t]) throw new Error(`desincronización en matchTime ${t}: ${cs[0].name} ${est[0][t]} | ${cs[i].name} ${est[i][t]}`);
 	}
-	for (let i = 0; i < 4; i++) await cs[i].page.screenshot({ path: `shots/2v2-${cs[i].name}.png` }).catch(() => {});
+	log(`estado idéntico en los 4 en ${comunes.length} momentos; último: ${est[0][comunes[comunes.length - 1]]}`);
+	const movio = new Set(comunes.map((t) => est[0][t])).size > 1;
+	if (!movio) throw new Error("el estado no cambió en toda la pelea (¿llegan las entradas?)");
+	for (let i = 0; i < 4; i++) await cs[i].page.screenshot({ path: `shots/2v2-${cs[i].name}.png`, timeout: 30000 }).catch(() => {});
 	const fatal = (l) => /PAGEERROR|Synchronization error|Cannot connect|BOOT-ERROR|datos distintos/.test(l);
 	for (const c of cs) {
 		const bad = c.logs.concat((await bootLog(c)).split("\n")).filter(fatal);

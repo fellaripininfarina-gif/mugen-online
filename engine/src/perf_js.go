@@ -132,7 +132,34 @@ func perfWaited(t0 time.Time) {
 
 func perfSleep(d time.Duration) { perf.sleepNs += d.Nanoseconds() }
 func perfSkip()                 { perf.skips++ }
-func perfTick()                 { perf.ticks++ }
+func perfTick() {
+	perf.ticks++
+	syncSnap()
+}
+
+// MUGEN-ONLINE: huella del estado de la pelea cada 20 pasos (vida y posición de cada
+// jugador). En el online todos los navegadores deben tener la misma huella para el
+// mismo matchTime; las pruebas E2E las comparan sin depender de capturas.
+var snapLast int32 = -1
+var snaps = map[int32]string{}
+
+func syncSnap() {
+	t := sys.matchTime
+	if t <= 0 || t%20 != 0 || t == snapLast {
+		return
+	}
+	snapLast = t
+	b := make([]byte, 0, 96)
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		b = append(b, fmt.Sprintf("%d:%d,%d,%d;", i+1, c.life, int32(c.pos[0]), int32(c.pos[1]))...)
+	}
+	snaps[t] = string(b)
+	delete(snaps, t-20*40) // solo las últimas 40
+}
 
 // La espera dormida ocurre después de SwapBuffers y antes del próximo trabajo:
 // se descuenta del trabajo medido en el siguiente fotograma.
@@ -189,6 +216,9 @@ func perfReport(now uint64) {
 	o.Set("curRoundTime", sys.curRoundTime)
 	o.Set("matchTime", sys.matchTime)
 	o.Set("tiersHash", tiersHash())
+	if b, err := json.Marshal(snaps); err == nil {
+		o.Set("estado", string(b))
+	}
 	// MUGEN-ONLINE: estadísticas aplicadas y daño recibido por jugador (solo lectura).
 	pl := js.Global().Get("Array").New()
 	for i := 0; i < MaxSimul*2; i++ {
