@@ -21,7 +21,10 @@ package main
 // Se activa con -tierai 1 (solo partidas locales; el online no usa IA). Para pruebas,
 // -aiprofN <tier> fuerza el perfil del jugador N sin tocar sus estadísticas.
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 type aiProfile struct {
 	level      int32   // nivel 1..8 que ve el script del personaje (AILevel)
@@ -227,6 +230,11 @@ func (ai *AiInput) UpdateTier(c *Char) {
 		b.inited = true
 		b.cheatCmd = -1
 		b.think = 1
+		// Solo pruebas: -simvel N corre la lógica N veces más rápido (sin esperar al dibujo), para medir
+		// muchas peleas en una máquina lenta. No cambia el comportamiento de la IA (todo va en fotogramas).
+		if v, err := strconv.ParseFloat(sys.cmdFlags["-simvel"], 32); err == nil && v >= 1 && v <= 32 {
+			sys.debugAccel = float32(v)
+		}
 		if c.playerNo >= 0 && c.playerNo < 8 {
 			b.prof = strings.ToUpper(sys.cmdFlags["-aiprof"+string(rune('1'+c.playerNo))])
 		}

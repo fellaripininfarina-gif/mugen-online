@@ -208,6 +208,7 @@ window.__ikemenBootLog = [];
 		for (let i = 1; i <= 4; i++) if (qs.get("vida" + i)) argv.push("-p" + i + ".life", qs.get("vida" + i));
 		// IA por tier (modo Torneo): &tierai=1 la activa; &aiprof=S,5 fuerza el perfil de cada jugador sin tocar sus estadísticas.
 		if (qs.get("tierai") === "1") argv.push("-tierai", "1");
+		if (qs.get("simvel")) argv.push("-simvel", qs.get("simvel")); // solo pruebas: lógica más rápida que el dibujo
 		(qs.get("aiprof") || "").split(",").forEach((t, i) => { if (t && i < 4) argv.push("-aiprof" + (i + 1), t); });
 		window.__mugenStartEngine(argv);
 	}

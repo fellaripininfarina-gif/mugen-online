@@ -11,8 +11,9 @@ import path from "node:path";
 
 const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
 const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"];
-const TICKS = +(process.env.IA_TICKS || 5400); // fotogramas de juego a medir por pelea (90 s a 60 fps)
-const MAX_MS = +(process.env.IA_MAX_MS || 420000);
+const TICKS = +(process.env.IA_TICKS || 9000); // fotogramas de juego a medir por pelea (150 s a 60 fps)
+const MAX_MS = +(process.env.IA_MAX_MS || 300000);
+const VEL = process.env.IA_SIMVEL || "10"; // la lógica corre 10 veces más rápido que el dibujo (solo pruebas)
 mkdirSync("shots", { recursive: true });
 const t0 = Date.now();
 let step = 0;
@@ -51,8 +52,8 @@ async function pelea(query, label, { ticks = TICKS, hasta, maxMs = MAX_MS } = {}
 try {
 	// ---------- Mismo personaje y mismas estadísticas: perfil S contra perfil 5 ----------
 	const sum = { S: { dealt: 0, taken: 0, blocks: 0, attacks: 0, specials: 0, punishes: 0, combos: 0, decisions: 0 }, 5: { dealt: 0, taken: 0, blocks: 0, attacks: 0, specials: 0, punishes: 0, combos: 0, decisions: 0 } };
-	for (const [prof, label] of [["S,5", "S-izq"], ["5,S", "S-der"]]) {
-		const r = await pelea(`partida=Roger,Roger&ai=1&ai1=1&tiers=3,3&tierai=1&aiprof=${prof}&vida1=1200&vida2=1200`, label);
+	for (const [prof, label] of [["S,5", "S-izq"], ["5,S", "S-der"], ["S,5", "S-izq-2"], ["5,S", "S-der-2"]]) {
+		const r = await pelea(`partida=Roger,Roger&ai=1&ai1=1&tiers=3,3&tierai=1&simvel=${VEL}&aiprof=${prof}&vida1=1200&vida2=1200`, label);
 		const perfiles = prof.split(",");
 		r.players.slice(0, 2).forEach((p, i) => {
 			const k = perfiles[i];
@@ -75,7 +76,7 @@ try {
 	check(sum.S.punishes + sum.S.combos >= sum[5].punishes + sum[5].combos, `el perfil S castiga y combea al menos tanto como el 5 (${sum.S.punishes + sum.S.combos} contra ${sum[5].punishes + sum[5].combos})`);
 
 	// ---------- El perfil sigue al tier actual al transformarse ----------
-	const rt = await pelea("partida=Goku,Vegeta&ai=1&ai1=1&tierai=1&vida1=700", "transformacion", {
+	const rt = await pelea("partida=Goku,Vegeta&ai=1&ai1=1&tierai=1&simvel=" + VEL + "&vida1=700", "transformacion", {
 		maxMs: 240000,
 		hasta: (c) => c.players.find((p) => p.formLevel > 0 && p.aiTier === p.tier) || null,
 	});
