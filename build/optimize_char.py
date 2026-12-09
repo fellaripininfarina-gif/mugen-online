@@ -70,6 +70,14 @@ def reachable_actions(acts, code):
     for a in acts:
         if a in lits or a < 200 or 5000 <= a < 6000 or a >= 9000 or any(lo <= a <= hi for lo, hi in ranges):
             keep.add(a)
+    # Variantes por desplazamiento: muchos personajes eligen la animación sumando un múltiplo de
+    # 1000 a una estándar según su forma (p. ej. "anim = 5000 + var(10)" con var(10) = 1000, 3000:
+    # golpes de transformación 6000+ y 8000+, o poses 2000+ y 11000+). El número final no aparece
+    # escrito en el código, así que se conserva toda animación que sea una alcanzable más k*1000.
+    base = set(keep)
+    for a in acts:
+        if a not in keep and any((a - 1000 * k) in base for k in range(1, 13)):
+            keep.add(a)
     return keep
 
 
