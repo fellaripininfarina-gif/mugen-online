@@ -23,7 +23,7 @@ setTimeout(() => {
 
 async function client(name) {
 	const browser = await chromium.launch({ args: ARGS });
-	const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+	const page = await browser.newPage({ viewport: { width: 480, height: 270 } }); // chico: 4 motores dibujando por software en un mismo servidor de CI
 	const c = { name, browser, page, id: (s) => page.getByTestId(s), logs: [] };
 	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
 	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
