@@ -61,6 +61,10 @@ type tierConfig struct {
 	Orden      []string                   `json:"orden"`
 	Tiers      map[string]tierStats       `json:"tiers"`
 	Personajes map[string]json.RawMessage `json:"personajes"`
+	// Localía: sube "localia" tiers a quien pelea en un mapa de su misma serie.
+	Localia int               `json:"localia"`
+	Series  map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
+	Mapas   map[string]string `json:"mapas"`  // nombre del .def del mapa (minúsculas, sin extensión) → serie
 	chars      map[string]*tierCharDef
 	hash       string
 	err        error
@@ -74,6 +78,8 @@ type tierForm struct {
 
 type tierState struct {
 	base    string // tier base ("" = pendiente)
+	eff     string // tier base de esta ronda: el base subido por localía (igual a base sin localía)
+	home    bool   // juega de local (mapa de su misma serie)
 	cur     string // tier actual
 	level   int    // forma actual (0 = base)
 	forms   []tierForm
@@ -221,7 +227,7 @@ func applyTierStats(c *Char) {
 		ts.origSet = true
 	}
 	tier, forms := tierDefFor(c.playerNo, gi.def)
-	ts.base, ts.cur, ts.level, ts.forms = tier, tier, 0, nil
+	ts.base, ts.eff, ts.home, ts.cur, ts.level, ts.forms = tier, tier, false, tier, 0, nil
 	st := ts.orig
 	if tier != "" {
 		st = loadTiers().Tiers[tier]
@@ -255,6 +261,7 @@ func applyTierStats(c *Char) {
 // la recalcula el motor desde el tier base); si la condición de una forma sigue
 // cumpliéndose, el primer tick de la ronda la vuelve a aplicar.
 func tierRoundReset() {
+	cfg := loadTiers()
 	for i := 0; i < MaxSimul*2; i++ {
 		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
 			continue
@@ -264,11 +271,53 @@ func tierRoundReset() {
 		if ts.base == "" {
 			continue
 		}
-		st := loadTiers().Tiers[ts.base]
-		ts.cur, ts.level = ts.base, 0
-		c.gi().attackBase, c.gi().defenceBase = st.Ataque, st.Defensa
+		// Localía: en un mapa de su misma serie sube cfg.Localia tiers (tope S). Se decide acá,
+		// al empezar la ronda, con el mapa ya cargado; es igual en los dos navegadores porque
+		// el mapa y tiers.json (con series y mapas) son iguales y entran en la huella.
+		home := tierIsHome(c)
+		ts.home = home
+		ts.eff = ts.base
+		if home {
+			ts.eff = tierRaise(ts.base, cfg.Localia)
+		}
+		st := cfg.Tiers[ts.eff]
+		ts.cur, ts.level = ts.eff, 0
+		gi := c.gi()
+		gi.data.life, gi.data.attack, gi.data.defence = st.Vida, st.Ataque, st.Defensa
+		gi.attackBase, gi.defenceBase = st.Ataque, st.Defensa
+		c.lifeMax = st.Vida
+		if home {
+			LogMessage("Localía: P%d (%s) juega de local en %s: tier %s→%s (vida %d, ataque %d, defensa %d)",
+				c.playerNo+1, charTierID(gi.def), tierStageID(), ts.base, ts.eff, st.Vida, st.Ataque, st.Defensa)
+		}
 	}
 	tierHUDDirty = true
+}
+
+// tierStageID es el nombre del .def del mapa actual, en minúsculas y sin extensión.
+func tierStageID() string {
+	if sys.stage == nil {
+		return ""
+	}
+	d := filepath.ToSlash(sys.stage.def)
+	b := filepath.Base(d)
+	return strings.ToLower(strings.TrimSuffix(b, filepath.Ext(b)))
+}
+
+func tierNormSeries(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// tierIsHome: la serie del personaje coincide con la del mapa. Sin serie (personaje o mapa
+// que no figura en tiers.json) no hay localía.
+func tierIsHome(c *Char) bool {
+	cfg := loadTiers()
+	if cfg.err != nil || cfg.Localia <= 0 {
+		return false
+	}
+	ms := tierNormSeries(cfg.Mapas[tierStageID()])
+	if ms == "" {
+		return false
+	}
+	return tierNormSeries(cfg.Series[charTierID(c.gi().def)]) == ms
 }
 
 // tierFormsTick se ejecuta una vez por tick, después de los estados de los personajes.
@@ -302,7 +351,7 @@ func tierFormsTick() {
 		for k := 0; k < level; k++ {
 			up += ts.forms[k].def.Sube
 		}
-		newTier := tierRaise(ts.base, up)
+		newTier := tierRaise(ts.eff, up)
 		oldSt, newSt := loadTiers().Tiers[ts.cur], loadTiers().Tiers[newTier]
 		oldMax, oldLife := c.lifeMax, c.life
 		delta := newSt.Vida - oldSt.Vida

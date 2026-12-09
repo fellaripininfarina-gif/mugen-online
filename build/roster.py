@@ -71,6 +71,8 @@ for c in chars:
             c["formas"] = formas
     else:
         c.update(tier=None, vida=data_value(folder, "life", 1000), ataque=data_value(folder, "attack", 100), defensa=data_value(folder, "defence", 100))
+    if (tiers.get("series") or {}).get(cid):
+        c["serie"] = tiers["series"][cid]  # localía: ver content/data/tiers.json
     d = root / "content/chars" / folder / (folder + ".def")
     if d.exists():
         portraits.main([cid, str(d)])
@@ -92,6 +94,9 @@ for sp in stages:
     if th.exists():
         shutil.copyfile(th, root / "web/stage-thumbs" / th.name)
         info["thumb"] = "stage-thumbs/" + th.name
+    serie = (tiers.get("mapas") or {}).get(pathlib.Path(sp).stem.lower())
+    if serie:
+        info["serie"] = serie
     stage_info[sp] = info
 out = {"chars": chars, "stages": stages, "stageInfo": stage_info, "tierOrden": tiers["orden"]}
 dest = root / "web/roster.json"

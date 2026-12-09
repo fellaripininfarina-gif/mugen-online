@@ -69,6 +69,26 @@ try {
 		await mn.close();
 	}
 
+	// ---------- Localía: en un mapa de su misma serie el personaje sube 1 tier (tope S) ----------
+	{
+		const cfg = JSON.parse(readFileSync(new URL("../../content/data/tiers.json", import.meta.url)));
+		const orden = cfg.orden, base = (id) => (typeof cfg.personajes[id] === "string" ? cfg.personajes[id] : cfg.personajes[id].tier);
+		const subido = (t) => orden[Math.max(0, orden.indexOf(t) - cfg.localia)];
+		const [mapa, serieMapa] = Object.entries(cfg.mapas)[0];
+		for (const [label, st] of [["local", `stages/${mapa}.def`], ["visita", "stages/stage0-720.def"]]) {
+			const ml = await match(`partida=Goku,Vegeta,Wesker,GojoShinjuku&ai=6&ai1=6&s=${encodeURIComponent(st)}`, "localia-" + label);
+			const pl = await ml.players();
+			for (const p of pl) {
+				const home = label === "local" && cfg.series[p.id] === serieMapa;
+				const t = home ? subido(base(p.id)) : base(p.id);
+				check(p.local === home && p.tierEfectivo === t, `localía (${label}): ${p.id} ${home ? "de local" : "sin localía"}: tier ${p.tierEfectivo} = ${t}`);
+				if (p.formLevel === 0) check(p.lifeMax === TIERS[t].vida && p.attackBase === TIERS[t].ataque && p.defenceBase === TIERS[t].defensa, `localía (${label}): ${p.id} con las estadísticas del Tier ${t} (vida ${p.lifeMax})`);
+			}
+			check(!ml.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), `localía (${label}): sin errores en la página`);
+			await ml.close();
+		}
+	}
+
 	// ---------- Transformaciones reales de Goku y Vegeta (la IA se transforma al perder vida) ----------
 	{
 		const esperado = { 1: ["2", "1", "S"], 2: ["5", "4", "3", "2", "1", "S"] }; // P1 Goku, P2 Vegeta

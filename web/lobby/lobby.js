@@ -998,7 +998,7 @@ function vVote() {
 	const cards = stages.map((sp) => {
 		const info = sInfo(sp), vs = list.filter(([, u]) => votes[u] === sp);
 		return `<button class="mo-stage ${votes[S.uid] === sp ? "on" : ""}" data-act="vote" data-id="${esc(sp)}" data-testid="stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">
-		${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>
+		${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home" title="Los personajes de esta serie pelean con +1 tier en este mapa">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}
 		<span class="mo-voters" data-testid="voters-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${vs.map(([, u]) => `<i class="${team(u)}" title="${esc(r.players[u]?.name || "")}">${esc(r.players[u]?.avatar || "")} ${esc(r.players[u]?.name || "")}</i>`).join("")}</span></button>`;
 	}).join("");
 	return `<section class="mo-lobby mo-vote" data-testid="vote"><h2>VOTÁ EL MAPA</h2>

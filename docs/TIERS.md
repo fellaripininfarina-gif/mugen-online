@@ -50,6 +50,26 @@ Todo lo demás se multiplica encima, así que:
 
 Si un personaje usa el controlador propio de Ikemen `ModifyPlayer` con `attack`/`defence`, reemplaza su base a propósito. Eso lo decide el autor del personaje y se respeta.
 
+## Localía (mapa de la misma serie)
+
+Un personaje que pelea en un mapa de **su misma serie** sube **1 tier** (tope S). Se configura en `content/data/tiers.json`:
+
+- `series`: la serie de cada personaje (carpeta en minúsculas). Hoy: Gojo = Jujutsu Kaisen, Roger = One Piece, Goku y Vegeta = Dragon Ball, Midoriya = My Hero Academia, Wesker = Resident Evil, Brazilian Miku = Vocaloid.
+- `mapas`: la serie de cada mapa (nombre del `.def` en minúsculas, sin extensión). Hoy: `world-tournament` = Dragon Ball.
+- `localia`: cuántos tiers sube (1).
+
+Reglas:
+
+- Sin serie (personaje o mapa que no figura) no hay bonificación. `stage0-720` no tiene serie.
+- Se decide al empezar cada ronda con el mapa ya elegido. Reemplaza vida, ataque y defensa por los del tier subido, con la misma tabla oficial (no se inventan valores).
+- Con el tier subido, las **transformaciones** suman encima: forma = tier de localía + lo que sube cada forma, siempre con tope en S. Ejemplo: Goku (tier 2) en World Tournament empieza en Tier 1 y llega a S con su primera forma.
+- Un Tier S de local sigue en S.
+- Es parte de `tiers.json`, así que entra en la huella que se compara al conectar en el online. Los dos navegadores calculan lo mismo porque tienen el mismo mapa y la misma configuración.
+- En pantalla: la ficha de tier muestra "LOCAL" y la tarjeta del mapa en la votación avisa qué serie juega de local.
+- Prueba: `tests/e2e/tiers.e2e.mjs` (Goku, Vegeta, Wesker y Gojo en World Tournament y en el mapa de entrenamiento).
+
+Para agregar un mapa de una serie: se pone en `mapas` con el nombre de su `.def`. Para un personaje nuevo: se pone en `series`.
+
 ## Online
 
 - Al conectarse, los dos navegadores comparan una huella (SHA-256) de `tiers.json`. Si no coincide, la conexión se rechaza antes de pelear (config estricta del netcode).
