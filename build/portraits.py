@@ -149,8 +149,9 @@ def portrait(def_path):
 def main(args):
     OUT.mkdir(parents=True, exist_ok=True)
     for cid, path in zip(args[0::2], args[1::2]):
+        manual = pathlib.Path(path).parent / "retrato.png"  # retrato elegido a mano (tiene prioridad)
         try:
-            img = portrait(path)
+            img = Image.open(manual) if manual.exists() else portrait(path)
         except Exception as e:  # un retrato roto no debe romper el build
             print(f"   retrato de {cid}: no se pudo leer ({e})")
             continue
