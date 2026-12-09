@@ -77,7 +77,7 @@ try {
 		let ev = [];
 		while (Date.now() < fin) {
 			await mt.page.waitForTimeout(10000);
-			ev = JSON.parse((await mt.page.evaluate(() => window.__mugenPerfGo?.formas)) || "[]");
+			ev = JSON.parse((await mt.page.evaluate(() => window.__mugenPerfGo?.formas)) || "[]") || [];
 			if (ev.some((e) => e.P === 1 && e.Hasta >= 1) && ev.some((e) => e.P === 2 && e.Hasta >= 2)) break;
 		}
 		const nombre = { 1: "Goku", 2: "Vegeta" };
