@@ -215,6 +215,8 @@ func perfReport(now uint64) {
 	o.Set("maxRoundTime", sys.maxRoundTime) // MUGEN-ONLINE: -1 = sin límite de tiempo
 	o.Set("curRoundTime", sys.curRoundTime)
 	o.Set("matchTime", sys.matchTime)
+	o.Set("powerShare", sys.cfg.Options.Team.PowerShare)
+	o.Set("simulLoseOnKO", sys.cfg.Options.Simul.LoseOnKO)
 	o.Set("tiersHash", tiersHash())
 	if b, err := json.Marshal(snaps); err == nil {
 		o.Set("estado", string(b))

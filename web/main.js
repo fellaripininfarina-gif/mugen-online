@@ -242,6 +242,7 @@ window.__ikemenBootLog = [];
 		const argv = ["-p1", c[0] || "GojoShinjuku", "-p2", c[1] || "GojoShinjuku", "-p2.ai", ai];
 		if (c.length >= 4) argv.push("-p3", c[2], "-p4", c[3], "-p3.ai", ai, "-p4.ai", ai, "-tmode1", "1", "-tmode2", "1");
 		if (qs.get("s")) argv.push("-s", qs.get("s"));
+		if (qs.get("coophist")) argv.push("-coophist", "1"); // pruebas: poder propio y el equipo sigue si cae uno
 		if (qs.get("ai1")) argv.push("-p1.ai", qs.get("ai1"));
 		// Pruebas locales: &tiers=S,5[,..] fuerza el tier de cada jugador. El motor solo lo
 		// acepta en partidas locales; en el online manda siempre data/tiers.json.
