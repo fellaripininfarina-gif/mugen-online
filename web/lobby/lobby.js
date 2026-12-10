@@ -1980,8 +1980,8 @@ function histResHtml(r, coop) {
 	const volver = coop ? "" : `<div class="mo-inline"><button class="mo-btn primary big" data-act="hist-libro" data-testid="hist-volver-libro">VOLVER AL LIBRO</button></div>`;
 	if (r.tipo === "victoria" && r.liberado) {
 		const c = charInfo(r.liberado) || { name: r.liberado };
-		return `<section class="mo-panel mo-champ mo-liberado" data-testid="hist-liberado"><div class="mo-sello"></div><h2>PERSONAJE LIBERADO</h2>
-		${c.retrato ? `<img src="${esc(c.retrato)}" alt="">` : ""}<h3 data-testid="hist-lib-nombre">${esc(c.name)}</h3><p>${esc(u.nombre)} · ${tierBadge(c, true)}</p>
+		return `<section class="mo-panel mo-champ mo-liberado" data-testid="hist-liberado"><div class="mo-unlock" data-testid="hist-unlock" aria-hidden="true"><span class="mo-unlock-ring"></span><span class="mo-unlock-ring r2"></span><span class="mo-unlock-lock">\u{1F512}</span></div><h2>PERSONAJE LIBERADO</h2>
+		${c.retrato ? `<img class="mo-unlock-img" src="${esc(c.retrato)}" alt="">` : ""}<h3 class="mo-unlock-name" data-testid="hist-lib-nombre">${esc(c.name)}</h3><p>${esc(u.nombre)} · ${tierBadge(c, true)}</p>
 		<p>El Sello Anti-Espiral se rompió y ${esc(c.name)} recuperó el control. Quedó desbloqueado para siempre: ya podés usarlo en Historia, Torneo y online.</p>${antiMsg(r)}${volver}</section>`;
 	}
 	let cuerpo = "";
@@ -2021,6 +2021,23 @@ async function histCoopCrear() {
 	if (H.yo && libre(charInfo(H.yo))) { H.co = H.yo; try { localStorage.setItem(HC_CHAR, H.yo); } catch { /* */ } }
 	await createRoom("1v1", { story: true });
 	await set(ref(db, `rooms/${S.roomId}/sto`), { uni: H.uni, key: H.key, n: 0 });
+}
+// Misiones que el anfitrión puede elegir sin cerrar la sala: la próxima sin ganar de cada universo (la actual, si no se ganó, también).
+function stoOpciones(r) {
+	const out = [];
+	for (const u of S.unis) {
+		const pr = ST.proximaPelea(u, S.story.hechos);
+		if (!pr || !ST.puedeJugar(u, pr.pelea, S.story.hechos)) continue;
+		out.push({ u, p: pr.pelea, actual: !!(r.sto && r.sto.uni === u.id && r.sto.key === pr.pelea.key) });
+	}
+	return out;
+}
+async function stoElegir(uniId, key) {
+	const r = R(), u = uniDe(uniId), p = u && peleaDe(u, key);
+	if (!r || !isHost() || !p || !ST.puedeJugar(u, p, S.story.hechos)) fail("Esa misión todavía no está disponible.");
+	if (r.status !== "lobby") fail("Esperá a que termine el combate para elegir otra misión.");
+	await set(ref(db, `rooms/${S.roomId}/sto`), { uni: uniId, key, n: (r.sto && r.sto.n) || 0 });
+	H.res = null;
 }
 async function stoTerminar(w) {
 	const n = ((R() && R().sto && R().sto.n) || 0) + 1;
@@ -2062,7 +2079,7 @@ function vHistSala() {
 	const fila = ([s, uid]) => { const pl = r.players[uid] || { name: "…" }; return `<div class="mo-slot ${pl.ready ? "ready" : ""} ${pl.online ? "" : "offline"} ${uid === S.uid ? "mine" : ""}" data-testid="hist-jug-${s}"><span class="mo-av big">${esc(pl.avatar || "")}</span><div class="mo-pname"><b>${esc(pl.name)}</b>${r.host === uid ? `<i class="mo-crown">ANFITRIÓN</i>` : ""}<small><span class="mo-dot ${pl.online ? "on" : ""}"></span>${pl.online ? "conectado" : "desconectado"}${pl.version !== r.version ? " · otra versión" : ""}</small></div><span class="mo-state">${pl.ready ? "LISTO" : "…"}</span></div>`; };
 	let acciones;
 	if (r.status === "select") acciones = `<span class="mo-dim" data-testid="hist-preparando"><span class="mo-spin small"></span> Preparando el combate…</span>`;
-	else if (host) acciones = `<button class="mo-btn primary big" data-act="start" data-testid="hist-combatir" ${probs.length || hecha ? "disabled" : ""}>COMBATIR</button>${hecha ? `<p class="mo-dim center">Esta misión ya está cumplida: salí de la sala y viajá desde el Libro.</p>` : probs.length ? `<p class="mo-dim center" data-testid="start-blockers">${esc(probs[0])}</p>` : ""}`;
+	else if (host) acciones = `<button class="mo-btn primary big" data-act="start" data-testid="hist-combatir" ${probs.length || hecha ? "disabled" : ""}>COMBATIR</button>${hecha ? `<p class="mo-dim center">Esta misión ya está cumplida: elegí otra misión más abajo (el grupo sigue en la sala).</p>` : probs.length ? `<p class="mo-dim center" data-testid="start-blockers">${esc(probs[0])}</p>` : ""}`;
 	else acciones = `<span class="mo-dim" data-testid="hist-espera">Esperando que el anfitrión inicie el combate…</span>`;
 	let res = "";
 	if (r.sto.res && r.sto.n > 0) {
@@ -2071,11 +2088,19 @@ function vHistSala() {
 		if (H.res && H.res.nroom === r.sto.n) res += histResHtml(H.res, true);
 	}
 	const me_ = hcChar();
+	let otras = "";
+	if (r.status === "lobby") {
+		const ops = stoOpciones(r);
+		otras = host
+			? `<div class="mo-panel" data-testid="hist-otra"><h3>${r.sto.res ? "Elegir otra misión" : "Cambiar de misión"}</h3><p class="mo-dim">La sala sigue abierta: elegí la próxima misión sin que se cierre el grupo.</p>
+			<div class="mo-otras">${ops.map((o) => `<button class="mo-btn small ${o.actual ? "primary" : "ghost"}" data-act="sto-elegir" data-id="${esc(o.u.id)}|${esc(o.p.key)}" data-testid="hist-otra-${esc(o.u.id)}">${esc(o.u.nombre)} · vs ${esc(charName(o.p.rival))} · ${esc(tierTxt(o.p.tier))}${o.actual ? " (actual)" : ""}</button>`).join("") || `<span class="mo-dim">No quedan misiones disponibles.</span>`}</div></div>`
+			: (r.sto.res ? `<p class="mo-dim center" data-testid="hist-otra-espera">El anfitrión puede elegir otra misión: el grupo sigue en la sala.</p>` : "");
+	}
 	return `<section class="mo-lobby mo-arcade" data-testid="hist-sala"><div class="mo-lobbyhead"><div><small>MISIÓN CON UN AMIGO · ${esc(u.nombre.toUpperCase())}</small><h2 class="mo-code" data-testid="room-code">${esc(r.code)}</h2></div>
 	<div class="mo-share"><button class="mo-btn small" data-act="copy" data-text="${esc(r.code)}">Copiar código</button><button class="mo-btn small" data-act="copy" data-text="${esc(shareLink(r.code))}">Copiar link</button>
 	${navigator.share ? `<button class="mo-btn small" data-act="share">Compartir</button>` : ""}<button class="mo-btn small" data-go="friends" data-testid="hist-invitar">Invitar amigos</button></div></div>
 	<div class="mo-panel mo-next" data-testid="hist-sala-mision"><h3>${esc(t.objetivo)}</h3><div class="mo-next-in">${rv && rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div>${tierBadge({ id: "hs-" + p.key, tier: p.tier }, true)} <span class="mo-dim">Los dos juntos contra un enemigo · IA nivel ${plan.nivel} · Mapa: ${esc(sInfo(plan.mapa).name)}</span><br><span class="mo-recompensa">RECOMPENSA: ${esc(t.recompensa)}</span></div></div></div>
-	<div class="mo-arc-jug">${jug.map(fila).join("")}</div>${res}
+	<div class="mo-arc-jug">${jug.map(fila).join("")}</div>${res}${otras}
 	<h3>Tu guerrero</h3><div class="mo-selwrap">${rosterGrid(S.roster.chars, me_, "hco-pick", "hco-char-")}${charCard(charInfo(me_))}</div>
 	<div class="mo-lobbyfoot"><button class="mo-btn ghost" data-act="leave" data-testid="leave">Salir de la misión</button>${acciones}</div></section>`;
 }
@@ -2112,6 +2137,7 @@ $root.addEventListener("click", (e) => {
 		"hist-confirmar": () => { if (H.yo && libre(charInfo(H.yo))) { S.screen = "histPrep"; render(); } },
 		"hist-pelear": () => histPelear(),
 		"hist-amigo": () => guard(histCoopCrear),
+		"sto-elegir": () => { const [uni, key] = String(id).split("|"); guard(() => stoElegir(uni, key)); },
 		"hco-pick": () => { S.grpOpen = null; H.co = id; try { localStorage.setItem(HC_CHAR, id); } catch { /* */ } render(); },
 		"hist-reintentar": () => { S.screen = H.yo ? "histPrep" : "histGuerrero"; render(); },
 		pag: () => { const [k, n] = String(id).split(":"); S.pag = S.pag || {}; S.pag[k] = +n || 0; render(); },
