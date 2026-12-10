@@ -1,4 +1,4 @@
-# MUGEN Online
+# Shonen Rivals
 
 **Jugar: https://mugen-online.web.app**
 

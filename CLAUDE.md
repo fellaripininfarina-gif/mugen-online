@@ -1,4 +1,4 @@
-# MUGEN Online: reglas del proyecto
+# Shonen Rivals: reglas del proyecto
 
 ## Novedades (obligatorio)
 

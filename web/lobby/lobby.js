@@ -751,9 +751,9 @@ function rosterGrid(chars, selId, act, tp) {
 }
 
 function topbar() {
-	if (!S.profile) return `<header class="mo-top"><div class="mo-logo">MUGEN<b>ONLINE</b></div></header>`;
+	if (!S.profile) return `<header class="mo-top"><div class="mo-logo">SHONEN<b>RIVALS</b></div></header>`;
 	const nReq = Object.keys(S.requests).length, nInv = Object.keys(S.invites).length;
-	return `<header class="mo-top"><div class="mo-logo" data-go="menu">MUGEN<b>ONLINE</b></div>
+	return `<header class="mo-top"><div class="mo-logo" data-go="menu">SHONEN<b>RIVALS</b></div>
 	<nav>${S.roomId && !S.tduel ? `<button class="mo-pill live" data-go="lobby">SALA ${esc(R()?.code || "")}</button>` : ""}${S.tnId && S.tn ? `<button class="mo-pill live" data-go="tn" data-testid="nav-tn">TORNEO ${esc(S.tn.code)}</button>` : ""}
 	<button class="mo-pill" data-go="friends" data-testid="nav-friends">AMIGOS${nReq + nInv ? `<i>${nReq + nInv}</i>` : ""}</button></nav>
 	<div class="mo-me"><span class="mo-av">${esc(S.profile.avatar || "")}</span><span>${esc(S.profile.name)}</span><small>${esc(S.profile.friendCode)}</small></div></header>`;
@@ -1827,7 +1827,7 @@ $root.addEventListener("click", (e) => {
 		"ctl-pick": () => { S.ctlWait = S.ctlWait === id ? null : id; render(); },
 		"ctl-reset": () => { globalThis.__mugenTeclas.reset(1); S.ctlWait = null; toast("Teclas restauradas."); render(); },
 		copy: () => navigator.clipboard.writeText(b.dataset.text).then(() => toast("Copiado."), () => toast(b.dataset.text)),
-		share: () => navigator.share({ title: "MUGEN Online", text: `Unite a mi sala ${R().code}`, url: shareLink(R().code) }).catch(() => {}),
+		share: () => navigator.share({ title: "Shonen Rivals", text: `Unite a mi sala ${R().code}`, url: shareLink(R().code) }).catch(() => {}),
 	};
 	if (acts[b.dataset.act]) acts[b.dataset.act]();
 });
