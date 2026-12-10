@@ -319,8 +319,13 @@ try {
 			const w = f.page.locator('[data-act="tn-win"]').first();
 			await w.waitFor({ timeout: T });
 			const antes = await f.page.evaluate(() => JSON.stringify(window.__mugenLobby.tn.cuadro));
-			await w.click();
-			await f.page.waitForFunction((a) => JSON.stringify(window.__mugenLobby.tn.cuadro) !== a, antes, { timeout: T });
+			// el clic se ignora si la acción anterior sigue confirmándose en el servidor: se reintenta
+			let cambio = false;
+			for (let k = 0; k < 4 && !cambio; k++) {
+				await f.page.locator('[data-act="tn-win"]').first().click();
+				cambio = await f.page.waitForFunction((a) => JSON.stringify(window.__mugenLobby.tn.cuadro) !== a, antes, { timeout: 6000 }).then(() => true, () => false);
+			}
+			if (!cambio) throw new Error("torneo con amigos: el cuadro no avanzó tras dar por ganador a alguien");
 		}
 		for (const p of [f, g]) await p.id("tn-champion").waitFor({ timeout: T });
 		log("torneo con amigos: el cuadro avanzó hasta el campeón y lo ven los dos");
