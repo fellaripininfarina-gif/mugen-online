@@ -29,6 +29,8 @@ Revisar que el daño base de sus golpes sea parecido al de la mayoría: `python3
 
 ## Transformaciones: siempre suben un tier (obligatorio)
 
+**Regla del usuario: todo lo que le cambie el aspecto al personaje (nueva forma, armadura, modo, máscara, etc.) cuenta como transformación y sube 1 tier.** No alcanza con buscar comentarios: en los personajes con plantilla Stardust Style la transformación existe si `var(3) := N` con N distinto de 0 en su `main.cns` (se activa con abajo + X y la forma queda marcada en `var(2)`); en los demás hay que leer los estados. Revisar siempre al agregar un personaje.
+
 Todo personaje que se transforme (por su propio comando, como viene de fábrica; NO se agrega botón D ni se cambian comandos) debe registrar sus formas en `formas` de `content/data/tiers.json`: cada forma sube 1 tier y así se ve en su recuadro del selector ("Transformaciones: ... T1 → S"). Se busca la variable que marca la forma en su código (ver `docs/TIERS.md`) y se anota en su `CAMBIOS.md`.
 
 ## Menú
