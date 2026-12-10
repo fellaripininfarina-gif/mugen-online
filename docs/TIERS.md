@@ -44,7 +44,7 @@ Todo lo demás se multiplica encima, así que:
 - **Diferencias reales con la tabla oficial:**
   - S contra 5: los golpes del S hacen **×1,5** (150/100); los del 5 hacen **×0,667** (100/150).
   - Entre tiers iguales el daño es el original (150/150 = 1).
-  - Además el S tiene 2500 de vida contra 2000.
+  - Además el S tiene 1200 de vida contra 800.
 
 ### Excepción
 
@@ -117,9 +117,9 @@ Las formas superiores de cada personaje se registran en el mismo `tiers.json`:
 ### Reglas
 
 - **Forma actual:** la más alta cuya condición se cumple. El tier actual es el tier base subido 1 por cada forma, con tope en S.
-- **Tope en S:** un Tier S que se transforma sigue en S, con 2500 / 150 / 150. Conserva sus sprites, animaciones y habilidades.
+- **Tope en S:** un Tier S que se transforma sigue en S, con 1200 / 150 / 150. Conserva sus sprites, animaciones y habilidades.
 - **No se acumula:** el tier se **deriva** de la forma actual, no se suma por evento. Activar varias veces la misma forma no da bonificaciones extra, y volver a la forma base devuelve el tier base.
-- **Vida al cambiar de tier:** la vida máxima cambia la diferencia de la tabla (±100 por tier) y la vida actual cambia exactamente lo mismo, así que el daño acumulado se conserva.
+- **Vida al cambiar de tier:** la vida máxima cambia la diferencia de la tabla (±80 por tier) y la vida actual cambia exactamente lo mismo, así que el daño acumulado se conserva.
   - Al bajar no supera la nueva vida máxima.
   - Si al bajar la vida llega a 0, se aplica la derrota normal del motor.
   - Un personaje derrotado no cambia de forma.

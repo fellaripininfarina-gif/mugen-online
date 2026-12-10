@@ -1846,7 +1846,8 @@ async function histResultado(uniId, key, winner, nroom = null) {
 	const fin = (res) => { H.res = { ...res, uniId, key, nroom }; if (nroom == null) S.screen = "histRes"; };
 	if (winner !== 0) { fin({ tipo: winner === 1 ? "derrota" : "nofin" }); return; }
 	const r = ST.resolverVictoria(u, p, S.story, S.roster.chars);
-	if (r.rechazado || r.repetido) { fin({ tipo: "repetido" }); return; }
+	if (r.rechazado) { fin({ tipo: "rechazado" }); return; }
+	if (r.repetido) { fin({ tipo: "repetido" }); return; }
 	const cambios = { [`hechos/${p.key}`]: true, [`visitados/${u.id}`]: true };
 	if (r.liberado) cambios[`libres/${r.liberado}`] = true;
 	try { await guardarHistoria(cambios); }
@@ -1970,6 +1971,7 @@ function histResHtml(r, coop) {
 	let cuerpo = "";
 	if (r.tipo === "victoria") cuerpo = `<h2>¡VICTORIA!</h2><p>${p.eco ? "El eco se desvaneció." : `${esc(charName(p.rival))} quedó fuera de combate.`}${r.etapaNueva ? ` Se abrió la etapa ${esc(tierTxt(r.etapaNueva))} de ${esc(u.nombre)}.` : ""}${r.completo ? ` ¡${esc(u.nombre)} quedó completamente liberado!` : ""}</p>${antiMsg(r)}`;
 	else if (r.tipo === "derrota") cuerpo = `<h2>DERROTA</h2><p>El sello resistió. Podés reintentar con el mismo guerrero u otro.</p>`;
+	else if (r.tipo === "rechazado") cuerpo = `<h2>Todavía no llegaste a esta etapa</h2><p class="mo-dim">Para tu cuenta no se registró: completá antes las etapas anteriores de ${esc(u.nombre)} en tu Libro del Multiverso.</p>`;
 	else if (r.tipo === "repetido") cuerpo = `<h2>Combate ya registrado</h2><p class="mo-dim">Ese combate ya estaba ganado o todavía no estaba habilitado.</p>`;
 	else if (r.tipo === "error") cuerpo = `<h2>No se guardó el progreso</h2><p class="mo-dim">Revisá tu conexión y repetí el combate.</p>`;
 	else cuerpo = `<h2>El combate no terminó</h2><p class="mo-dim">Podés volver a empezarlo.</p>`;
@@ -2013,7 +2015,7 @@ function stoAuto(r) {
 	if (!r || !r.story || !me()) return;
 	const info = stoInfo(r);
 	if (!info) return;
-	if (isHost() && r.sto.res && r.sto.n > 0) {
+	if (r.sto.res && r.sto.n > 0) { // los dos guardan la misión en su propia cuenta
 		const k = `mugen-sto:${S.roomId}`;
 		let visto = 0; try { visto = +sessionStorage.getItem(k) || 0; } catch { /* */ }
 		if (r.sto.n > visto && !S._stoProc) {
@@ -2040,7 +2042,7 @@ function vHistSala() {
 	const info = stoInfo(r), host = isHost(), jug = occupied(r).sort();
 	if (!info) return `<section class="mo-panel narrow" data-testid="hist-sala"><h2>Misión con un amigo</h2><p class="mo-dim">Preparando la misión…</p><button class="mo-btn ghost" data-act="leave" data-testid="leave">Salir</button></section>`;
 	const { u, p, plan } = info, t = ST.textoIntro(u, p, S.roster.chars, S.data), rv = charInfo(p.rival), probs = startProblems(r);
-	const hecha = !!(host ? S.story.hechos[p.key] : false);
+	const hecha = !!(host && S.story.hechos[p.key]);
 	const fila = ([s, uid]) => { const pl = r.players[uid] || { name: "…" }; return `<div class="mo-slot ${pl.ready ? "ready" : ""} ${pl.online ? "" : "offline"} ${uid === S.uid ? "mine" : ""}" data-testid="hist-jug-${s}"><span class="mo-av big">${esc(pl.avatar || "")}</span><div class="mo-pname"><b>${esc(pl.name)}</b>${r.host === uid ? `<i class="mo-crown">ANFITRIÓN</i>` : ""}<small><span class="mo-dot ${pl.online ? "on" : ""}"></span>${pl.online ? "conectado" : "desconectado"}${pl.version !== r.version ? " · otra versión" : ""}</small></div><span class="mo-state">${pl.ready ? "LISTO" : "…"}</span></div>`; };
 	let acciones;
 	if (r.status === "select") acciones = `<span class="mo-dim" data-testid="hist-preparando"><span class="mo-spin small"></span> Preparando el combate…</span>`;
@@ -2050,8 +2052,7 @@ function vHistSala() {
 	if (r.sto.res && r.sto.n > 0) {
 		const base = r.sto.res === "v" ? "¡Ganaron la misión!" : r.sto.res === "d" ? "Perdieron: pueden reintentar." : "El combate no terminó: pueden reintentarlo.";
 		res = `<div class="mo-wip ok" data-testid="hist-sala-res">${esc(base)}</div>`;
-		if (host && H.res && H.res.nroom === r.sto.n) res += histResHtml(H.res, true);
-		else if (!host && r.sto.res === "v") res += `<p class="mo-dim">La recompensa de la misión es de ${esc(r.players[r.host]?.name || "tu amigo")}: vos lo ayudaste a liberarlo.</p>`;
+		if (H.res && H.res.nroom === r.sto.n) res += histResHtml(H.res, true);
 	}
 	const me_ = hcChar();
 	return `<section class="mo-lobby mo-arcade" data-testid="hist-sala"><div class="mo-lobbyhead"><div><small>MISIÓN CON UN AMIGO · ${esc(u.nombre.toUpperCase())}</small><h2 class="mo-code" data-testid="room-code">${esc(r.code)}</h2></div>
