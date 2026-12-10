@@ -429,7 +429,7 @@ try {
 		// menú sin JUGAR: exactamente estas ocho opciones
 		const cards = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
 		if (await pg.locator('[data-testid="menu-play"]').count()) throw new Error("JUGAR sigue en el menú");
-		if (cards.join("|") !== "CREAR SALA|UNIRSE A SALA|ARCADE|TORNEO|PRÁCTICA|AMIGOS|NOVEDADES|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
+		if (cards.join("|") !== "CREAR SALA|UNIRSE A SALA|ARCADE|TORNEO|HISTORIA|PRÁCTICA|AMIGOS|NOVEDADES|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
 		// sonido: deslizadores, silenciar/restaurar, persistir y restablecer
 		await p5.id("menu-settings").click({ timeout: T });
 		await p5.id("vol-music").fill("30");
