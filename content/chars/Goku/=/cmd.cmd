@@ -102,10 +102,6 @@ time = 1
 name = "back_z"
 command = /$B, z
 time = 1
-[Command]
-name = "btn_d"
-command = d
-time = 1
 [command]
 name = "down_x"
 command = /$D, x

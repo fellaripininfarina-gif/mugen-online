@@ -27,6 +27,10 @@ Si un personaje nuevo es otra versión de uno que ya está (por ejemplo un segun
 
 Revisar que el daño base de sus golpes sea parecido al de la mayoría: `python3 build/dano_tier.py` (informe) y, si se pasa mucho, `python3 build/dano_tier.py --aplicar <Carpeta>` (baja, nunca sube; ver `docs/TIERS.md`). Anotarlo en el `CAMBIOS.md` del personaje y en novedades.
 
+## Transformaciones: siempre suben un tier (obligatorio)
+
+Todo personaje que se transforme (por su propio comando, como viene de fábrica; NO se agrega botón D ni se cambian comandos) debe registrar sus formas en `formas` de `content/data/tiers.json`: cada forma sube 1 tier y así se ve en su recuadro del selector ("Transformaciones: ... T1 → S"). Se busca la variable que marca la forma en su código (ver `docs/TIERS.md`) y se anota en su `CAMBIOS.md`.
+
 ## Menú
 
 El menú principal es JUGAR (historia, arcade, torneo, práctica, sala → crear/unirse), AMIGOS, NOVEDADES y CONFIGURACIÓN. Las pruebas E2E entran con el helper `go(page, "menu-jugar", ...)`.

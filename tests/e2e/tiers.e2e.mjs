@@ -94,21 +94,6 @@ try {
 		}
 	}
 
-	// ---------- Botón D (tecla Q): los personajes con transformación se transforman al apretarlo ----------
-	for (const pj of ["Goku", "Shanks", "Vegeta", "Kenpachi", "Pucci"]) {
-		const md = await match(`partida=${pj},Dante&ai=0`, "botonD-" + pj); // P1 humano, P2 quieto
-		const fin = Date.now() + 120000;
-		let ev = [];
-		while (Date.now() < fin) {
-			await md.page.keyboard.press("KeyQ");
-			await md.page.waitForTimeout(3000);
-			ev = (JSON.parse((await md.page.evaluate(() => window.__mugenPerfGo?.formas)) || "[]") || []).filter((e) => e.P === 1);
-			if (ev.some((e) => e.Hasta >= 1)) break;
-		}
-		check(ev.some((e) => e.Hasta >= 1), `${pj}: el botón D lo transforma (${ev.length ? "forma " + ev[0].Desde + "→" + ev[0].Hasta + ", tier " + ev[0].TierDesde + "→" + ev[0].TierHasta : "sin cambio de forma"})`);
-		await md.close();
-	}
-
 	// ---------- Transformaciones reales de Goku y Vegeta (la IA se transforma al perder vida) ----------
 	{
 		const esperado = { 1: ["2", "1", "S"], 2: ["5", "4", "3", "2", "1", "S"] }; // P1 Goku, P2 Vegeta
