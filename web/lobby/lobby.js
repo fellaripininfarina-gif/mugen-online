@@ -678,10 +678,16 @@ function render() {
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
 	if (S._screenDrawn !== S.screen) { for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
-	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${v()}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
+	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
 	for (const [k, v] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = v; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
 	if (S.screen === "draw") { S._drawLast = ""; startDrawLoop(); }
+}
+
+// Botón "Volver" también arriba: toma el destino del "Volver" que ya trae cada pantalla abajo.
+function conVolverArriba(html) {
+	const m = /<button[^>]*data-go="([^"]+)"[^>]*>\s*Volver/.exec(html);
+	return m ? `<button class="mo-back" data-go="${m[1]}" data-testid="back-top">\u2190 Volver</button>${html}` : html;
 }
 
 function topbar() {
