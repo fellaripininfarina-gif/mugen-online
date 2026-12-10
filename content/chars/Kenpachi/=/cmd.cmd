@@ -104,6 +104,10 @@ name = "back_z"
 command = /$B, z
 time = 1
 [command]
+name = "btn_d"
+command = d
+time = 1
+[command]
 name = "down_x"
 command = /$D, x
 time = 1
@@ -578,7 +582,7 @@ type = changestate
 triggerall = life <= (lifemax / 2)
 triggerall = cond(name = "Link", ((stateno != [450, 455]) && !var(2)), cond(name = "Asta Staria", (var(2) < 2), 1))
 triggerall = (roundstate = 2) && (pos y = 0) && (ctrl) && !numexplod(99615)
-triggerall = command != "down_x"
+triggerall = command != "down_x" && command != "btn_d"
 trigger1 = ((!ailevel) && (command = "x"))
 trigger2 = ((ailevel) && ((p2bodydist x = [80 + (random % 21), 300]) && random < (ailevel * 5)))
 value = 99614
@@ -614,7 +618,7 @@ triggerall = (helper(30990), var(3)) > 0
 triggerall = cond((helper(30990), var(4) != 0), 1, cond(name = "Suzuya Juuzou" || name = "Asta Staria", (var(2) < 2), var(2) = 0))
 triggerall = (roundstate = 2) && (pos y = 0) && (ctrl)
 triggerall = (helper(30990), fvar(8) = 1)
-trigger1 = (!ailevel) && (command = "down_x")
+trigger1 = (!ailevel) && (command = "down_x" || command = "btn_d")
 trigger2 = ((ailevel) && (var(2) = 0) && (life <= 800) && (random<ailevel*2))
 value = cond((helper(30990), var(4) != 0), cond(var(2) != 0, helper(30990), var(4), helper(30990), var(3)), helper(30990), var(3))
 
