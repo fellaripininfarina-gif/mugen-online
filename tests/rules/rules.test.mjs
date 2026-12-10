@@ -330,11 +330,12 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden d
   await seed("friendCodes/ABCD-1234", "u1");
   await assertFails(st("u2", "hechos/dragon-ball_5_Vegeta", true));        // otro usuario no puede
   await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
-  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // salta etapas: falta tier 4
-  await assertFails(st("u1", "hechos/dragon-ball_4_eco", false));           // solo true
-  await assertFails(st("u1", "hechos/dragon-ball_4_inventado", true));      // clave inexistente
-  await assertSucceeds(st("u1", "hechos/dragon-ball_4_eco", true));
+  await assertFails(st("u1", "hechos/dragon-ball_2_Goku", true));           // salta etapas: falta el tier 3
+  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", false));   // solo true
+  await assertFails(st("u1", "hechos/dragon-ball_3_inventado", true));      // clave inexistente
+  await assertFails(st("u1", "hechos/dragon-ball_4_eco", true));            // ya no existen los ecos
   await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
+  await assertSucceeds(st("u1", "hechos/dragon-ball_2_Goku", true));
 });
 
 test("historia: un personaje se libera solo después de ganar su combate real", async () => {
@@ -344,7 +345,6 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertFails(st("libres/VegetaMajin", true));                         // sin combate ganado
   await assertFails(st("libres/Goku", true));
   await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
-  await assertSucceeds(st("hechos/dragon-ball_4_eco", true));
   await assertSucceeds(st("hechos/dragon-ball_3_VegetaMajin", true));
   await assertSucceeds(st("libres/VegetaMajin", true));
   await assertFails(st("libres/Goku", true));                                // otro combate, todavía no
