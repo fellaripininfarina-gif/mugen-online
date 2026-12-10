@@ -160,3 +160,7 @@ Fuerza tiers y formas; `vida1=40` empieza con poca vida.
 - 5→4, 3→2, transformaciones consecutivas, 1→S y un Tier S que se transforma.
 - Regreso a la forma base, transformaciones repetidas sin acumulación y transformación con poca vida.
 - Los valores de cada cambio.
+
+## Grupos (mismo personaje, varias versiones)
+
+En `content/data/tiers.json`, `grupos` asigna a cada carpeta de personaje (en minúsculas) el nombre de su grupo, por ejemplo `"vegeta2": "Vegeta"` junto con `"vegeta": "Vegeta"`. El selector muestra una sola tarjeta con el contador "N personajes"; al tocarla se abre el panel con las versiones. Un grupo de un solo miembro se ve como personaje suelto. Cada versión sigue siendo un personaje completo, con su propio tier y su propia serie.

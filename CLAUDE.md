@@ -18,3 +18,7 @@ Cada vez que se publica una actualización visible para los jugadores (personaje
 - Los mapas con `build/optimize_stage.py`; la miniatura con `build/stage_thumb.py`.
 - GitHub rechaza archivos de más de 100 MB: otro motivo para subir los comprimidos.
 - Las pruebas de CI corren después de publicar; no demoran que el cambio esté en línea.
+
+## Mismo personaje, varias versiones
+
+Si un personaje nuevo es otra versión de uno que ya está (por ejemplo un segundo Vegeta), se agrega con su propia carpeta y se le pone el mismo nombre de grupo que al otro en `grupos` de `content/data/tiers.json`. El selector los junta en una tarjeta "N personajes". Vegito, por ejemplo, NO es una versión de Vegeta: es otro personaje.

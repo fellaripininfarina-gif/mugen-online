@@ -184,6 +184,28 @@ try {
 		await pg.locator('[data-testid="back-top"]').click();
 		log(`novedades: ${n} entradas, la primera del ${f}`);
 	}
+	// Grupos de personajes (mismo personaje, varias versiones): una tarjeta "N personajes" que abre el panel
+	{
+		const pg = p5.page;
+		const [a, b] = await pg.evaluate(() => { const c = window.__mugenLobby.roster.chars; c[0].grupo = "GrupoPrueba"; c[1].grupo = "GrupoPrueba"; return [c[0].id, c[1].id]; });
+		await p5.id("menu-practice").click({ timeout: T });
+		await p5.id("practice").waitFor({ timeout: T });
+		if (await pg.locator('[data-testid="pr-char-' + a + '"]').count() !== 0) throw new Error("grupo: los miembros no deben verse sueltos");
+		const tarjeta = pg.locator('[data-testid="pr-char-grupo-GrupoPrueba"]');
+		if (!/2 personajes/.test(await tarjeta.innerText())) throw new Error("grupo: falta el contador '2 personajes'");
+		await tarjeta.click();
+		await p5.id("grp-panel").waitFor({ timeout: T });
+		await p5.id("pr-char-" + b).click(); // elige la versión: vuelve al selector
+		if (await pg.locator('[data-testid="grp-panel"]').count() !== 0) throw new Error("grupo: el panel debe cerrarse al elegir");
+		if (!(await pg.locator('[data-testid="pr-char-grupo-GrupoPrueba"]').getAttribute("class")).includes("on")) throw new Error("grupo: la tarjeta debe quedar marcada");
+		await pg.locator('[data-testid="pr-char-grupo-GrupoPrueba"]').click();
+		await p5.id("grp-close").click();
+		if (await pg.locator('[data-testid="grp-panel"]').count() !== 0) throw new Error("grupo: Volver al selector no cerró el panel");
+		await pg.evaluate(() => { for (const c of window.__mugenLobby.roster.chars) delete c.grupo; });
+		await pg.locator('[data-act="pr-step"][data-id="me"]').click(); // deja Práctica como estaba para el resto de la prueba
+		await pg.locator('[data-testid="back-top"]').click();
+		log("grupos de personajes: tarjeta con contador, panel de versiones y selección OK");
+	}
 	// Práctica: elegir personaje, rival y modo; con ?sinmotor solo se verifica la línea de comandos
 	{
 		const pg = p5.page;

@@ -4,6 +4,7 @@
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import { createNetplay } from "./netplay.js";
 import * as TR from "./torneo.js";
+import { agrupar } from "./grupos.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-app.js`),
@@ -677,7 +678,7 @@ function render() {
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
-	if (S._screenDrawn !== S.screen) { for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
+	if (S._screenDrawn !== S.screen) { S.grpOpen = null; for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
 	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
 	for (const [k, v] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = v; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
@@ -688,6 +689,24 @@ function render() {
 function conVolverArriba(html) {
 	const m = /<button[^>]*data-go="([^"]+)"[^>]*>\s*Volver/.exec(html);
 	return m ? `<button class="mo-back" data-go="${m[1]}" data-testid="back-top">\u2190 Volver</button>${html}` : html;
+}
+
+// Grilla de personajes. Los que comparten `grupo` se muestran como una sola tarjeta ("N personajes");
+// al tocarla se abre el panel con todas sus versiones y ahí se elige cuál.
+function rosterGrid(chars, selId, act, tp) {
+	const img = (c) => (c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
+	const card = (c) => `<button class="mo-char ${selId === c.id ? "on" : ""}" data-act="${act}" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`;
+	const items = agrupar(chars);
+	const abierto = S.grpOpen && items.find((it) => it.grupo === S.grpOpen);
+	if (abierto) {
+		return `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2190 Volver al selector</button><span>Versiones de ${esc(abierto.grupo)}</span></div>
+		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
+	}
+	return `<div class="mo-roster">${items.map((it) => {
+		if (!it.grupo) return card(it.c);
+		const c = it.miembros.find((m) => m.id === selId) || it.miembros[0];
+		return `<button class="mo-char ${it.miembros.some((m) => m.id === selId) ? "on" : ""}" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="${tp}grupo-${esc(it.grupo)}">${img(c)}${tierBadge(c)}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b></button>`;
+	}).join("")}</div>`;
 }
 
 function topbar() {
@@ -847,7 +866,7 @@ function vSelect() {
 	const list = occupied(r).sort();
 	const all = list.every(([, u]) => picks[u]);
 	return `<section class="mo-lobby"><h2>SELECCIÓN DE PERSONAJE</h2>
-	<div class="mo-selwrap"><div class="mo-roster">${S.roster.chars.map((c) => `<button class="mo-char ${picks[S.uid] === c.id ? "on" : ""}" data-act="pick" data-id="${esc(c.id)}" data-testid="char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
+	<div class="mo-selwrap">${rosterGrid(S.roster.chars, picks[S.uid], "pick", "char-")}
 	${charCard(charInfo(picks[S.uid]) || S.roster.chars[0])}</div>
 	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="pick-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${picks[u] ? esc(charName(picks[u])) : "eligiendo…"}</b>${picks[u] ? " " + tierBadge(charInfo(picks[u]), true) : ""}</div>`).join("")}</div>
 	<p class="mo-dim">Al comenzar, todos votan el mapa y se sortea entre los votados.</p>
@@ -866,7 +885,7 @@ function vPractice() {
 	return `<section class="mo-lobby" data-testid="practice"><h2>PRÁCTICA</h2>
 	<div class="mo-modes"><button class="mo-mode ${PR.step === "me" ? "on" : ""}" data-act="pr-step" data-id="me" data-testid="pr-step-me"><b>TU PERSONAJE</b><span>${esc(charName(PR.me))}</span></button>
 	<button class="mo-mode ${PR.step === "rival" ? "on" : ""}" data-act="pr-step" data-id="rival" data-testid="pr-step-rival"><b>RIVAL</b><span>${esc(charName(PR.rival))}</span></button></div>
-	<div class="mo-selwrap"><div class="mo-roster">${chars.map((c) => `<button class="mo-char ${sel === c.id ? "on" : ""}" data-act="pr-pick" data-id="${esc(c.id)}" data-testid="pr-char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
+	<div class="mo-selwrap">${rosterGrid(chars, sel, "pr-pick", "pr-char-")}
 	${charCard(charInfo(sel) || chars[0])}</div>
 	<div class="mo-panel"><h3>Rival</h3>
 	<div class="mo-inline"><button class="mo-btn ${PR.mode === "dummy" ? "primary" : "ghost"}" data-act="pr-dummy" data-testid="pr-dummy">Muñeco (no ataca)</button>
@@ -959,7 +978,7 @@ function vTorneoSel() {
 	TS.me = TS.me || chars[0]?.id;
 	return `<section class="mo-lobby" data-testid="torneo-sel"><h2>ELEGÍ TU PERSONAJE</h2>
 	<p class="mo-dim">Torneo de ${TS.size} participantes. Vas a usar este personaje hasta el final.</p>
-	<div class="mo-selwrap"><div class="mo-roster">${chars.map((c) => `<button class="mo-char ${TS.me === c.id ? "on" : ""}" data-act="tr-pick" data-id="${esc(c.id)}" data-testid="tr-char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : ""}${tierBadge(c)}<b>${esc(c.name)}</b></button>`).join("")}</div>
+	<div class="mo-selwrap">${rosterGrid(chars, TS.me, "tr-pick", "tr-char-")}
 	${charCard(charInfo(TS.me) || chars[0])}</div>
 	<div class="mo-inline"><button class="mo-btn ghost" data-go="torneo">Volver</button>
 	<button class="mo-btn primary big" data-act="tr-create" data-testid="tr-create">COMENZAR TORNEO</button></div></section>`;
@@ -1108,16 +1127,18 @@ $root.addEventListener("click", (e) => {
 		kick: () => guard(() => kick(id)),
 		"make-host": () => guard(() => set(ref(db, `rooms/${S.roomId}/host`), id)),
 		start: () => guard(startMatch),
-		pick: () => guard(() => pick(id)),
+		pick: () => { S.grpOpen = null; guard(() => pick(id)); },
+		"grp-open": () => { S.grpOpen = id; render(); },
+		"grp-close": () => { S.grpOpen = null; render(); },
 		"pr-step": () => { PR.step = id; render(); },
-		"pr-pick": () => { PR[PR.step] = id; if (PR.step === "me") PR.step = "rival"; render(); },
+		"pr-pick": () => { S.grpOpen = null; PR[PR.step] = id; if (PR.step === "me") PR.step = "rival"; render(); },
 		"pr-lvl": () => { PR.mode = "cpu"; PR.lvl = +id; render(); },
 		"pr-dummy": () => { PR.mode = "dummy"; render(); },
 		"pr-stage": () => { PR.stage = id; render(); },
 		"pr-start": () => startPractice(),
 		"tr-size": () => { TS.size = +id; render(); },
 		"tr-new": () => { S.screen = "torneoSel"; render(); },
-		"tr-pick": () => { TS.me = id; render(); },
+		"tr-pick": () => { S.grpOpen = null; TS.me = id; render(); },
 		"tr-create": () => {
 			S.tr = TR.crearTorneo({ chars: S.roster.chars, jugadorId: TS.me, size: TS.size });
 			saveTr(S.tr); S.trMsg = ""; S.screen = "cuadro"; render();
