@@ -84,7 +84,7 @@
       "$to": {
         ".read": "$to === auth.uid",
         "$room": {
-          ".write": "auth != null && ((newData.exists() && root.child('friends').child($to).child(auth.uid).exists() && root.child('rooms').child($room).child('players').child(auth.uid).exists()) || (!newData.exists() && ($to === auth.uid || data.child('fromUid').val() === auth.uid)))",
+          ".write": "auth != null && ((newData.exists() && root.child('friends').child($to).child(auth.uid).exists() && (root.child('rooms').child($room).child('players').child(auth.uid).exists() || root.child('torneos').child($room).child('jugadores').child(auth.uid).exists())) || (!newData.exists() && ($to === auth.uid || data.child('fromUid').val() === auth.uid)))",
           ".validate": "newData.hasChildren(['fromUid', 'fromName', 'code', 'at']) && newData.child('fromUid').val() === auth.uid",
           "fromUid": {
             ".validate": "newData.isString()"
@@ -93,7 +93,7 @@
             ".validate": "newData.isString() && newData.val().length <= 20"
           },
           "code": {
-            ".validate": "newData.isString() && newData.val().matches(/^MGN-[0-9A-Z]{4}$/)"
+            ".validate": "newData.isString() && newData.val().matches(/^(MGN|TRN)-[0-9A-Z]{4}$/)"
           },
           "at": {
             ".validate": "newData.isNumber() && newData.val() <= now"
@@ -114,6 +114,108 @@
         },
         "at": {
           ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "tcodigos": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((newData.exists() && (!data.exists() || !root.child('torneos').child(data.val()).exists()) && newData.parent().parent().child('torneos').child(newData.val()).child('host').val() === auth.uid && newData.parent().parent().child('torneos').child(newData.val()).child('code').val() === $code) || (!newData.exists() && (!root.child('torneos').child(data.val()).exists() || root.child('torneos').child(data.val()).child('host').val() === auth.uid)))",
+        ".validate": "$code.matches(/^TRN-[0-9A-Z]{4}$/) && newData.isString() && newData.val().length <= 40"
+      }
+    },
+    "torneos": {
+      "$tid": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && (root.child('torneos').child($tid).child('host').val() === auth.uid || !data.child('jugadores').exists())",
+        "host": {
+          ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && newData.parent().child('jugadores').child(auth.uid).exists()) || (data.val() === auth.uid && newData.parent().child('jugadores').child(newData.val()).exists()) || (newData.val() === auth.uid && root.child('torneos').child($tid).child('jugadores').child(auth.uid).exists() && (!root.child('torneos').child($tid).child('jugadores').child(root.child('torneos').child($tid).child('host').val()).exists() || (root.child('torneos').child($tid).child('jugadores').child(root.child('torneos').child($tid).child('host').val()).child('online').val() === false && root.child('torneos').child($tid).child('jugadores').child(root.child('torneos').child($tid).child('host').val()).child('lastSeen').val() < now - 15000))))",
+          ".validate": "newData.isString()"
+        },
+        "code": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('host').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().matches(/^TRN-[0-9A-Z]{4}$/) && newData.parent().parent().parent().child('tcodigos').child(newData.val()).val() === $tid"
+        },
+        "version": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('host').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "createdAt": {
+          ".write": "auth != null && !data.exists() && newData.parent().child('host').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "size": {
+          ".write": "auth != null && ((newData.parent().child('host').val() === auth.uid && !data.exists()) || (root.child('torneos').child($tid).child('host').val() === auth.uid && root.child('torneos').child($tid).child('estado').val() === 'espera'))",
+          ".validate": "newData.val() === 4 || newData.val() === 8"
+        },
+        "estado": {
+          ".write": "auth != null && ((!data.exists() && newData.val() === 'espera' && newData.parent().child('host').val() === auth.uid) || (root.child('torneos').child($tid).child('host').val() === auth.uid && ((data.val() === 'espera' && newData.val() === 'en_curso' && newData.parent().child('cuadro').exists()) || (data.val() === 'en_curso' && newData.val() === 'fin'))))",
+          ".validate": "newData.val() === 'espera' || newData.val() === 'en_curso' || newData.val() === 'fin'"
+        },
+        "jugadores": {
+          ".validate": "newData.val() === null || newData.numChildren() <= 4",
+          "$uid": {
+            ".write": "auth != null && (($uid === auth.uid && ((!data.exists() && (root.child('torneos').child($tid).child('estado').val() === 'espera' || !root.child('torneos').child($tid).exists())) || data.exists())) || (!newData.exists() && (root.child('torneos').child($tid).child('host').val() === auth.uid && root.child('torneos').child($tid).child('estado').val() === 'espera' || root.child('torneos').child($tid).child('jugadores').child(auth.uid).exists() && data.child('online').val() === false && data.child('lastSeen').val() < now - 60000)))",
+            ".validate": "newData.hasChildren(['name', 'online']) && newData.parent().parent().child('host').exists()",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+            },
+            "avatar": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
+            "char": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_. -]{1,40}$/)"
+            },
+            "online": {
+              ".validate": "newData.isBoolean()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "cuadro": {
+          ".write": "auth != null && root.child('torneos').child($tid).child('host').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length <= 40000"
+        },
+        "res": {
+          "$k": {
+            ".write": "auth != null && root.child('torneos').child($tid).child('jugadores').child(auth.uid).exists() && root.child('torneos').child($tid).child('estado').val() === 'en_curso' && newData.child('by').val() === auth.uid",
+            ".validate": "$k.matches(/^[0-9]_[0-9]$/) && newData.hasChildren(['w', 'by'])",
+            "w": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 8"
+            },
+            "by": {
+              ".validate": "newData.isString()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "duelo": {
+          "$k": {
+            ".write": "auth != null && root.child('torneos').child($tid).child('jugadores').child(auth.uid).exists() && root.child('torneos').child($tid).child('estado').val() === 'en_curso'",
+            ".validate": "$k.matches(/^[0-9]_[0-9]$/) && newData.hasChildren(['code', 'at'])",
+            "code": {
+              ".validate": "newData.isString() && newData.val().matches(/^MGN-[0-9A-Z]{4}$/)"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         },
         "$other": {
           ".validate": false

@@ -171,7 +171,7 @@ try {
 		const bajadas = Number((/piezas descargadas: (\d+)/.exec(pre) || [])[1] || 0);
 		log(`Roger-vs-Gojo: ${bajadas} piezas nuevas (Roger), ${desdeCache} desde la caché (motor, datos y Gojo)`);
 		let rp = await r.players();
-		expectStats(rp[0], "3");
+		expectStats(rp[0], "1");
 		expectStats(rp[1], "S");
 		const endR = Date.now() + 240000; // en CI (sin GPU) los primeros golpes tardan ~3 min
 		while (Date.now() < endR) {

@@ -228,3 +228,71 @@ test("perfil: sólo el dueño y con código propio", async () => {
   await assertFails(set(ref(db("u2"), "users/u1"), { name: "X", friendCode: "AAAA-1111" }));
   await assertFails(set(ref(db("u2"), "users/u2"), { name: "Dos", friendCode: "AAAA-1111" }));
 });
+
+// ---------- torneo con amigos ----------
+const J = (name, extra = {}) => ({ name, avatar: "a1", online: true, lastSeen: Date.now() - 1000, ...extra });
+async function createTorneo(uid = "u1") {
+  await assertSucceeds(update(ref(db(uid)), {
+    "torneos/T1/host": uid, "torneos/T1/code": "TRN-AB12", "torneos/T1/version": V, "torneos/T1/createdAt": Date.now() - 1000,
+    "torneos/T1/size": 8, "torneos/T1/estado": "espera", [`torneos/T1/jugadores/${uid}`]: J(uid),
+    "tcodigos/TRN-AB12": "T1",
+  }));
+}
+const joinT = (uid) => set(ref(db(uid), `torneos/T1/jugadores/${uid}`), J(uid));
+
+test("torneo: crear, unirse por código y máximo 4 jugadores", async () => {
+  await createTorneo();
+  await assertSucceeds(get(ref(db("u2"), "tcodigos/TRN-AB12")));
+  await assertSucceeds(get(ref(db("u2"), "torneos/T1/estado")));
+  await assertSucceeds(joinT("u2"));
+  await assertSucceeds(joinT("u3"));
+  await assertSucceeds(joinT("u4"));
+  await assertFails(joinT("u5"));                                           // quinto jugador
+  await assertFails(set(ref(db("u6"), "torneos/T1/jugadores/u7"), J("u7")));   // no puede anotar a otro
+  await assertFails(get(ref(anon(), "torneos/T1")));
+});
+
+test("torneo: el código no se pisa y el formato se valida", async () => {
+  await createTorneo();
+  await assertFails(update(ref(db("u9")), {
+    "torneos/T9/host": "u9", "torneos/T9/code": "TRN-AB12", "torneos/T9/version": V, "torneos/T9/size": 4, "torneos/T9/estado": "espera",
+    "torneos/T9/jugadores/u9": J("u9"), "tcodigos/TRN-AB12": "T9",
+  }));
+  await assertFails(set(ref(db("u9"), "tcodigos/trn-1"), "T9"));
+});
+
+test("torneo: solo el anfitrión arma el cuadro y lo inicia; los demás informan resultados", async () => {
+  await createTorneo();
+  await joinT("u2");
+  await assertFails(set(ref(db("u2"), "torneos/T1/cuadro"), "{}"));
+  await assertFails(set(ref(db("u1"), "torneos/T1/estado"), "en_curso"));      // sin cuadro todavía
+  await assertSucceeds(update(ref(db("u1")), { "torneos/T1/cuadro": "{\"v\":2}", "torneos/T1/estado": "en_curso" }));
+  await assertFails(joinT("u3"));                                            // ya empezó
+  await assertSucceeds(set(ref(db("u2"), "torneos/T1/res/0_1"), { w: 3, by: "u2" }));
+  await assertFails(set(ref(db("u2"), "torneos/T1/res/0_2"), { w: 3, by: "u1" }));   // firmado por otro
+  await assertFails(set(ref(db("u5"), "torneos/T1/res/0_3"), { w: 3, by: "u5" }));   // no es del torneo
+  await assertFails(set(ref(db("u2"), "torneos/T1/res/9"), { w: 3, by: "u2" }));     // clave inválida
+  await assertSucceeds(set(ref(db("u1"), "torneos/T1/cuadro"), "{\"v\":2,\"ronda\":1}"));
+  await assertSucceeds(set(ref(db("u2"), "torneos/T1/duelo/0_0"), { code: "MGN-ZZ99", at: Date.now() - 1 }));
+  await assertFails(set(ref(db("u2"), "torneos/T1/estado"), "fin"));
+  await assertSucceeds(set(ref(db("u1"), "torneos/T1/estado"), "fin"));
+});
+
+test("torneo: el anfitrión ausente pasa el rol; expulsar solo antes de empezar", async () => {
+  await createTorneo();
+  await joinT("u2");
+  await assertFails(set(ref(db("u2"), "torneos/T1/host"), "u2"));            // el anfitrión está conectado
+  await seed("torneos/T1/jugadores/u1/online", false);
+  await seed("torneos/T1/jugadores/u1/lastSeen", Date.now() - 20000);
+  await assertSucceeds(set(ref(db("u2"), "torneos/T1/host"), "u2"));
+  await assertSucceeds(remove(ref(db("u2"), "torneos/T1/jugadores/u1")));    // el nuevo anfitrión expulsa en espera
+  await assertSucceeds(remove(ref(db("u2"), "torneos/T1")));
+  await assertSucceeds(remove(ref(db("u2"), "tcodigos/TRN-AB12")));
+});
+
+test("torneo: invitar a un amigo desde el torneo", async () => {
+  await seed("friends/u1/u2", true); await seed("friends/u2/u1", true);
+  await createTorneo();
+  await assertSucceeds(set(ref(db("u1"), "invites/u2/T1"), { fromUid: "u1", fromName: "Uno", code: "TRN-AB12", at: Date.now() - 1 }));
+  await assertFails(set(ref(db("u3"), "invites/u2/T1"), { fromUid: "u3", fromName: "Tres", code: "TRN-AB12", at: Date.now() - 1 }));
+});

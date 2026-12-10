@@ -243,7 +243,10 @@ def rewrite_snd(path):
                 src, dst = pathlib.Path(td, f"{i}.wav"), pathlib.Path(td, f"{i}.ogg")
                 src.write_bytes(w)
                 r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-c:a", "libvorbis", "-q:a", OGG_QUALITY, str(dst)], capture_output=True)
-                if r.returncode == 0 and dst.exists() and dst.stat().st_size < len(w):
+                # Formatos que el motor no sabe leer (ADPCM, etc.: etiqueta distinta de PCM/float) se pasan a Ogg
+                # aunque pesen más: si no, ese sonido no se oye.
+                ilegible = len(w) >= 22 and struct.unpack_from("<H", w, 20)[0] not in (1, 3)
+                if r.returncode == 0 and dst.exists() and (ilegible or dst.stat().st_size < len(w)):
                     return (g, n, dst.read_bytes()), 1
             return (g, n, w), 0
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as ex:

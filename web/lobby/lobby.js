@@ -4,6 +4,7 @@
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import { createNetplay } from "./netplay.js";
 import * as TR from "./torneo.js";
+import * as TM from "./torneo_multi.js";
 import { agrupar } from "./grupos.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
@@ -82,6 +83,7 @@ async function init() {
 		if (!S.profile) { S.screen = "profile"; render(); return; }
 		S.screen = "menu";
 		aplicarResultadoTorneo(); // si volvemos de una pelea de torneo, registra el resultado
+		await tnRetomar(); // torneo con amigos: vuelve a entrar y, si veníamos de una pelea, informa el resultado
 		const lastRoom = sessionStorage.getItem("mugen-room");
 		if (lastRoom && await rejoinRoom(lastRoom)) return;
 		if (S.pendingCode) { const c = S.pendingCode; S.pendingCode = null; history.replaceState(null, "", location.pathname); await guard(() => joinByCode(c)); }
@@ -148,6 +150,7 @@ async function createRoom(mode) {
 }
 
 async function joinByCode(input) {
+	if (/^\s*TRN/i.test(String(input || ""))) return unirseTorneo(input);
 	const code = normCode(input);
 	if (!code) fail("Código inválido. Tiene la forma MGN-1234.");
 	const c = (await get(ref(db, `codes/${code}`))).val();
@@ -197,9 +200,10 @@ async function enterRoom(roomId) {
 		const r = snap.val();
 		if (!r || !r.players || !r.players[S.uid]) { kicked("Ya no estás en la sala."); return; }
 		S.room = r;
-		S.screen = roomScreen(r);
+		S.screen = S.tduel ? duelScreen(r) : roomScreen(r);
 		syncNetplay(r);
 		hostTick(r);
+		tnDuelAuto(r);
 		render();
 	}, () => kicked("Saliste de la sala."));
 	S.screen = "lobby";
@@ -210,7 +214,7 @@ function kicked(msg) {
 	if (!S.roomId) return;
 	const id = S.roomId;
 	if (S.offRoom) S.offRoom();
-	S.offRoom = null; S.roomId = null; S.room = null; S.screen = "menu";
+	S.offRoom = null; S.roomId = null; S.room = null; S.screen = S.tduel && S.tnId ? tnScreen() : "menu"; S.tduel = null;
 	sessionStorage.removeItem("mugen-room");
 	onDisconnect(ref(db, `rooms/${id}/players/${S.uid}/online`)).cancel().catch(() => {});
 	onDisconnect(ref(db, `rooms/${id}/players/${S.uid}/lastSeen`)).cancel().catch(() => {});
@@ -318,6 +322,8 @@ function roomScreen(r) {
 	if (r.status === "select") { const m = r.match || {}; return m.draw ? "draw" : m.votingAt ? "vote" : "select"; }
 	return "match";
 }
+// Duelo de torneo: lobby y selección se resuelven solos (ver tnDuelAuto); se ve una pantalla de espera.
+const duelScreen = (r) => { const s = roomScreen(r); return s === "lobby" || s === "select" ? "tnDuelo" : s; };
 const sInfo = (p) => (S.roster.stageInfo && S.roster.stageInfo[p]) || { name: stageName(p) };
 async function startVoting() { await set(ref(db, `rooms/${S.roomId}/match/votingAt`), serverTimestamp()); }
 async function vote(stage) {
@@ -533,6 +539,7 @@ function maybeStartOnline() {
 	sessionStorage.setItem("mugen-played", r.match.id);
 	window.__mugenOnEngineExit = async (code) => {
 		netLog("motor terminó: " + code);
+		tnGuardarDuelo(isHost);
 		if (isHost) await backToLobby().catch(() => {});
 		location.reload();
 	};
@@ -581,7 +588,7 @@ function listenSocial() {
 	onValue(ref(db, `invites/${S.uid}`), (s) => {
 		const prev = S.invites;
 		S.invites = s.val() || {};
-		for (const [rid, inv] of Object.entries(S.invites)) if (!prev[rid] && S.screen !== "loading") toast(`${inv.fromName} te invitó a la sala ${inv.code}`);
+		for (const [rid, inv] of Object.entries(S.invites)) if (!prev[rid] && S.screen !== "loading") toast(`${inv.fromName} te invitó ${/^TRN/.test(inv.code) ? "al torneo" : "a la sala"} ${inv.code}`);
 		render();
 	});
 	onValue(ref(db, `friends/${S.uid}`), (s) => {
@@ -618,6 +625,7 @@ async function acceptRequest(uid) {
 async function rejectRequest(uid) { await remove(ref(db, `friendRequests/${S.uid}/${uid}`)); }
 async function removeFriend(uid) { await update(ref(db), { [`friends/${S.uid}/${uid}`]: null, [`friends/${uid}/${S.uid}`]: null }); }
 async function invite(uid) {
+	if (S.tnId && S.tn && S.tn.estado === "espera" && !S.roomId) return tnInvitar(uid);
 	if (!S.roomId) fail("Primero creá o unite a una sala.");
 	await set(ref(db, `invites/${uid}/${S.roomId}`), { fromUid: S.uid, fromName: S.profile.name, code: R().code, at: serverTimestamp() });
 	toast(`Invitación enviada a ${S.friendInfo[uid]?.name || "tu amigo"}.`);
@@ -673,7 +681,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -713,7 +721,7 @@ function topbar() {
 	if (!S.profile) return `<header class="mo-top"><div class="mo-logo">MUGEN<b>ONLINE</b></div></header>`;
 	const nReq = Object.keys(S.requests).length, nInv = Object.keys(S.invites).length;
 	return `<header class="mo-top"><div class="mo-logo" data-go="menu">MUGEN<b>ONLINE</b></div>
-	<nav>${S.roomId ? `<button class="mo-pill live" data-go="lobby">SALA ${esc(R()?.code || "")}</button>` : ""}
+	<nav>${S.roomId && !S.tduel ? `<button class="mo-pill live" data-go="lobby">SALA ${esc(R()?.code || "")}</button>` : ""}${S.tnId && S.tn ? `<button class="mo-pill live" data-go="tn" data-testid="nav-tn">TORNEO ${esc(S.tn.code)}</button>` : ""}
 	<button class="mo-pill" data-go="friends" data-testid="nav-friends">AMIGOS${nReq + nInv ? `<i>${nReq + nInv}</i>` : ""}</button></nav>
 	<div class="mo-me"><span class="mo-av">${esc(S.profile.avatar || "")}</span><span>${esc(S.profile.name)}</span><small>${esc(S.profile.friendCode)}</small></div></header>`;
 }
@@ -773,7 +781,7 @@ function vFriends() {
 	${inv.length ? `<h3>Invitaciones</h3>${inv.map(([rid, i]) => inviteRow(rid, i)).join("")}` : ""}
 	<h3>Lista (${fr.length})</h3>
 	${fr.length ? fr.map(([u, i]) => `<div class="mo-row" data-testid="friend-row"><span><span class="mo-dot ${i.presence?.online ? "on" : ""}"></span>${esc(i.avatar || "")} <b>${esc(i.name || "…")}</b> <small>${esc(i.friendCode || "")} · ${i.presence?.online ? (i.presence.room ? "en una sala" : "en línea") : "desconectado"}</small></span><span>
-		${S.roomId ? `<button class="mo-btn small primary" data-act="invite" data-id="${esc(u)}" data-testid="friend-invite">Invitar</button>` : ""}
+		${S.roomId || (S.tnId && S.tn && S.tn.estado === "espera") ? `<button class="mo-btn small primary" data-act="invite" data-id="${esc(u)}" data-testid="friend-invite">Invitar</button>` : ""}
 		<button class="mo-btn small ghost" data-act="friend-remove" data-id="${esc(u)}">Eliminar</button></span></div>`).join("") : `<p class="mo-dim">Todavía no tenés amigos agregados. Compartí tu código.</p>`}
 	<button class="mo-btn ghost" data-go="${S.roomId ? "lobby" : "menu"}">Volver</button></section>`;
 }
@@ -969,8 +977,14 @@ function vTorneo() {
 	<div class="mo-inline"><button class="mo-btn primary" data-act="tr-open" data-testid="tr-continue">${t.estado === "en_curso" ? "CONTINUAR" : "VER CUADRO"}</button>
 	<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">${t.estado === "en_curso" ? "Abandonar torneo" : "Borrar"}</button></div></div>` : ""}
 	<h3>Nuevo torneo</h3><div class="mo-inline">${sizes}</div>
-	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-new" data-testid="tr-new">${t && t.estado === "en_curso" ? "EMPEZAR UNO NUEVO (se pierde el actual)" : "NUEVO TORNEO"}</button>
-	<button class="mo-btn ghost" data-go="menu">Volver</button></div></section>`;
+	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-new" data-testid="tr-new">${t && t.estado === "en_curso" ? "EMPEZAR UNO NUEVO (se pierde el actual)" : "NUEVO TORNEO"}</button></div>
+	<div class="mo-panel" data-testid="tn-hub"><h3>Torneo con amigos</h3>
+	<p class="mo-dim">Invitá a 1, 2 o 3 amigos: pelean entre ustedes y contra la computadora hasta el campeón.</p>
+	${S.tnId && S.tn ? `<div class="mo-inline"><button class="mo-btn primary" data-go="tn" data-testid="tn-open">VOLVER A MI TORNEO ${esc(S.tn.code)}</button></div>` : ""}
+	<div class="mo-inline">${[4, 8].map((n) => `<button class="mo-btn small ${TN.size === n ? "primary" : "ghost"}" data-act="tn-size-new" data-id="${n}" data-testid="tn-size-new-${n}">Cuadro de ${n}</button>`).join("")}
+	<button class="mo-btn primary" data-act="tn-new" data-testid="tn-new">CREAR TORNEO CON AMIGOS</button></div>
+	<div class="mo-inline"><input id="tn-join-code" maxlength="8" placeholder="TRN-4821" data-testid="tn-join-code" autocomplete="off"><button class="mo-btn" data-act="tn-join" data-testid="tn-join">Unirme con código</button></div></div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
 
 function vTorneoSel() {
@@ -1021,6 +1035,369 @@ function vCuadro() {
 	<div class="mo-bracket">${cols}</div>${pie}
 	${t.estado === "en_curso" ? `<button class="mo-btn ghost" data-go="menu">Volver al menú (el torneo se guarda)</button>` : ""}</section>`;
 }
+// ---------- torneo con amigos (2 a 4 jugadores; lógica pura en torneo_multi.js) ----------
+// Datos en torneos/<id> (ver firebase/gen_rules.py). El anfitrión es el único que escribe el cuadro:
+// cada jugador informa SOLO el resultado de sus combates (res) y el anfitrión los aplica.
+// Humano contra IA: se pelea en el navegador de cada uno. Humano contra humano: sala 1vs1 que se arma sola.
+const TN_KEY = "mugen.tn", TN_FIGHT = "mugen.tn.fight";
+const TN = { size: 8 };
+S.tnId = null; S.tn = null; S.tnT = null; S.tduel = null; S.tnMsg = "";
+window.__mugenTN = TM; // para pruebas E2E
+
+const tnCode = (input) => {
+	let c = String(input || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+	if (c.startsWith("TRN")) c = c.slice(3);
+	return c.length === 4 ? "TRN-" + c : null;
+};
+const tnShareLink = (code) => `${location.origin}${location.pathname}?sala=${code}`;
+const tnScreen = () => (S.tn && S.tn.estado === "espera" ? "tnSala" : "tnCuadro");
+const tnHost = () => S.tn && S.tn.host === S.uid;
+const tnJugadores = () => Object.entries((S.tn && S.tn.jugadores) || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0) || (a[0] < b[0] ? -1 : 1));
+const tnFicha = (extra = {}) => ({ name: S.profile.name, avatar: S.profile.avatar || AVATARS[0], online: true, lastSeen: serverTimestamp(), joinedAt: serverTimestamp(), ...extra });
+
+async function crearTorneoAmigos() {
+	if (S.roomId) fail("Salí de tu sala antes de crear un torneo.");
+	if (S.tnId) await salirTorneo();
+	const tid = push(child(ref(db), "torneos")).key;
+	for (let i = 0; i < 10; i++) {
+		const code = "TRN-" + rand(4);
+		const existing = (await get(ref(db, `tcodigos/${code}`))).val();
+		if (existing && (await get(ref(db, `torneos/${existing}/host`))).exists()) continue;
+		try {
+			await update(ref(db), {
+				[`torneos/${tid}/host`]: S.uid, [`torneos/${tid}/code`]: code, [`torneos/${tid}/version`]: S.version,
+				[`torneos/${tid}/createdAt`]: serverTimestamp(), [`torneos/${tid}/size`]: TN.size, [`torneos/${tid}/estado`]: "espera",
+				[`torneos/${tid}/jugadores/${S.uid}`]: tnFicha({ char: charPorDefecto() }),
+				[`tcodigos/${code}`]: tid,
+			});
+			await enterTorneo(tid);
+			return;
+		} catch (e) { if (!/PERMISSION/i.test(String(e))) throw e; }
+	}
+	fail("No se pudo reservar un código de torneo. Probá de nuevo.");
+}
+const charPorDefecto = () => (S.roster.chars[0] || {}).id;
+
+async function unirseTorneo(input) {
+	const code = tnCode(input);
+	if (!code) fail("Código inválido. Tiene la forma TRN-1234.");
+	const tid = (await get(ref(db, `tcodigos/${code}`))).val();
+	if (!tid) fail(`El torneo ${code} no existe.`);
+	if (tid === S.tnId) { S.screen = tnScreen(); return; }
+	const base = `torneos/${tid}`;
+	const [host, estado, version, jug] = await Promise.all(["host", "estado", "version", "jugadores"].map((k) => get(ref(db, `${base}/${k}`)).then((s) => s.val())));
+	if (!host) fail(`El torneo ${code} ya no existe.`);
+	if (version !== S.version) fail("Ese torneo usa otra versión del juego. Recargá la página (Ctrl+F5) y probá de nuevo.");
+	if (!(jug && jug[S.uid])) {
+		if (estado !== "espera") fail("Ese torneo ya empezó.");
+		if (Object.keys(jug || {}).length >= TM.MAX_HUMANOS) fail("Ese torneo está completo (4 jugadores).");
+	}
+	if (S.roomId) await leaveRoom();
+	if (S.tnId) await salirTorneo();
+	if (!(jug && jug[S.uid])) await set(ref(db, `${base}/jugadores/${S.uid}`), tnFicha({ char: charPorDefecto() }));
+	await enterTorneo(tid);
+}
+
+async function enterTorneo(tid) {
+	S.tnId = tid;
+	try { localStorage.setItem(TN_KEY, tid); } catch { /* */ }
+	const p = ref(db, `torneos/${tid}/jugadores/${S.uid}`);
+	await onDisconnect(child(p, "online")).set(false);
+	await onDisconnect(child(p, "lastSeen")).set(serverTimestamp());
+	await update(p, { online: true, lastSeen: serverTimestamp() }).catch(() => {});
+	if (S.tnOff) S.tnOff();
+	let primera = true;
+	S.tnOff = onValue(ref(db, `torneos/${tid}`), (snap) => {
+		const v = snap.val();
+		if (!v || !v.jugadores || !v.jugadores[S.uid]) { tnSalirLocal(primera ? "" : "Ya no estás en el torneo."); return; }
+		S.tn = v;
+		try { S.tnT = v.cuadro ? JSON.parse(v.cuadro) : null; } catch { S.tnT = null; }
+		if (primera || (!S.roomId && (S.screen === "tnSala" || S.screen === "tnCuadro"))) { if (!S.roomId) S.screen = tnScreen(); }
+		primera = false;
+		tnHostTick();
+		tnDuelPendiente();
+		render();
+	}, () => tnSalirLocal("Saliste del torneo."));
+	S.screen = "tnSala";
+	render();
+}
+
+function tnSalirLocal(msg) {
+	if (!S.tnId) return;
+	const id = S.tnId;
+	if (S.tnOff) S.tnOff();
+	S.tnOff = null; S.tnId = null; S.tn = null; S.tnT = null; S.tduel = null;
+	try { localStorage.removeItem(TN_KEY); } catch { /* */ }
+	const p = ref(db, `torneos/${id}/jugadores/${S.uid}`);
+	onDisconnect(child(p, "online")).cancel().catch(() => {});
+	onDisconnect(child(p, "lastSeen")).cancel().catch(() => {});
+	if (/^tn/.test(S.screen)) S.screen = "torneo";
+	if (msg) toast(msg);
+}
+
+async function salirTorneo() {
+	const t = S.tn, id = S.tnId;
+	if (!t || !id) return;
+	const otros = tnJugadores().filter(([u]) => u !== S.uid);
+	if (S.tduel && S.roomId) { S.tduel = null; await leaveRoom().catch(() => {}); }
+	S.tduel = null;
+	const off = S.tnOff; S.tnOff = null; if (off) off();
+	const p = ref(db, `torneos/${id}/jugadores/${S.uid}`);
+	await onDisconnect(child(p, "online")).cancel().catch(() => {});
+	await onDisconnect(child(p, "lastSeen")).cancel().catch(() => {});
+	if (!otros.length) await update(ref(db), { [`torneos/${id}`]: null, [`tcodigos/${t.code}`]: null });
+	else {
+		const u = {};
+		if (t.host === S.uid) u[`torneos/${id}/host`] = (otros.find(([, j]) => j.online) || otros[0])[0];
+		u[`torneos/${id}/jugadores/${S.uid}`] = null;
+		await update(ref(db), u);
+	}
+	S.tnId = null; S.tn = null; S.tnT = null;
+	try { localStorage.removeItem(TN_KEY); } catch { /* */ }
+	S.screen = "torneo";
+}
+
+async function tnElegirPersonaje(id) { await set(ref(db, `torneos/${S.tnId}/jugadores/${S.uid}/char`), id); }
+async function tnTamano(n) { if (tnHost() && S.tn.estado === "espera") await set(ref(db, `torneos/${S.tnId}/size`), n); }
+async function tnExpulsar(uid) { await set(ref(db, `torneos/${S.tnId}/jugadores/${uid}`), null); }
+
+function tnProblemas() {
+	const t = S.tn, out = [];
+	const js = tnJugadores();
+	if (js.length < 2) out.push(`Falta al menos un amigo (${js.length}/2).`);
+	if (js.length > t.size) out.push(`Hay ${js.length} jugadores: elegí un cuadro de 8.`);
+	for (const [, p] of js) {
+		if (!p.online) out.push(`${p.name} está desconectado.`);
+		if (!p.char || !charInfo(p.char)) out.push(`${p.name} no eligió personaje.`);
+	}
+	return out;
+}
+async function tnIniciar() {
+	const pr = tnProblemas();
+	if (pr.length) fail(pr[0]);
+	const humanos = tnJugadores().map(([uid, p]) => ({ uid, name: p.name, charId: p.char }));
+	const t = TM.crearCuadroMulti({ chars: S.roster.chars, humanos, size: S.tn.size });
+	await update(ref(db, `torneos/${S.tnId}`), { cuadro: JSON.stringify(t), estado: "en_curso" });
+}
+
+async function tnInvitar(uid) {
+	if (!S.tnId || !S.tn) fail("Primero creá un torneo.");
+	await set(ref(db, `invites/${uid}/${S.tnId}`), { fromUid: S.uid, fromName: S.profile.name, code: S.tn.code, at: serverTimestamp() });
+	toast(`Invitación enviada a ${S.friendInfo[uid]?.name || "tu amigo"}.`);
+}
+
+// El anfitrión aplica al cuadro los resultados que informaron los jugadores.
+function tnHostTick() {
+	const v = S.tn, t = S.tnT;
+	if (!v || !t || !tnHost() || v.estado !== "en_curso" || t.estado !== "en_curso" || S._tnEscribiendo) return;
+	let cambio = false;
+	for (const p of TM.pendientes(t)) {
+		const res = v.res && v.res[p.clave];
+		if (res && TM.registrar(t, p.ronda, p.m, res.w)) cambio = true;
+	}
+	if (!cambio) return;
+	S._tnEscribiendo = true;
+	const u = { [`torneos/${S.tnId}/cuadro`]: JSON.stringify(t) };
+	if (t.estado === "fin") u[`torneos/${S.tnId}/estado`] = "fin";
+	update(ref(db), u).catch(() => {}).finally(() => { S._tnEscribiendo = false; });
+}
+
+// ----- combates -----
+function tnPelear() {
+	const t = S.tnT, pc = t && TM.proximoDe(t, S.uid);
+	if (!pc) return;
+	if (S.tn.res && S.tn.res[pc.clave]) { toast("Tu resultado ya fue enviado: esperá a que se actualice el cuadro."); return; }
+	if (pc.contraHumano) return guard(() => tnDuelo(pc));
+	const yo = t.part[pc.yo], rival = t.part[pc.rival];
+	const stage = S.roster.stages?.[0] || "stages/stage0-720.def";
+	const argv = ["-p1", yo.id, "-p2", rival.id, "-p2.ai", "4", "-s", stage];
+	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenTorneoArgv = argv; toast("Torneo con amigos: " + argv.join(" ")); return; }
+	const marca = { tid: S.tnId, clave: pc.clave, yo: pc.yo, rival: pc.rival, w: -1, duelo: false };
+	try { localStorage.setItem(TN_FIGHT, JSON.stringify(marca)); } catch { /* */ }
+	if (window.__mugenPreload) window.__mugenPreload({ chars: [yo.id, rival.id], stage });
+	window.__mugenOnEngineExit = () => {
+		const r = window.__mugenMatchResult;
+		marca.w = r && (r.winner === 0 || r.winner === 1) ? (r.winner === 0 ? pc.yo : pc.rival) : -1;
+		try { localStorage.setItem(TN_FIGHT, JSON.stringify(marca)); } catch { /* */ }
+		location.reload();
+	};
+	$root.innerHTML = "";
+	$root.classList.add("gone");
+	document.getElementById("credit").style.display = "none";
+	window.__mugenStartEngine(argv);
+}
+
+// Duelo humano contra humano: el de menor lugar en el cuadro crea la sala 1vs1 y deja el código en
+// torneos/<id>/duelo/<clave>; el otro se une solo. Después todo es automático (listo, personaje, inicio).
+async function tnDuelo(pc) {
+	if (S.roomId) fail("Salí de tu sala antes de pelear en el torneo.");
+	const t = S.tnT, rv = t.part[pc.rival];
+	S.tduel = { tid: S.tnId, clave: pc.clave, yo: pc.yo, rival: pc.rival, char: t.part[pc.yo].id, rivalNombre: rv.jugador, creador: pc.yo < pc.rival, t0: now() };
+	S.screen = "tnDuelo";
+	if (S.tduel.creador) {
+		await createRoom("1v1");
+		await set(ref(db, `torneos/${S.tnId}/duelo/${pc.clave}`), { code: R().code, at: serverTimestamp() });
+	}
+	render();
+}
+function tnDuelPendiente() {
+	const d = S.tduel;
+	if (!d || d.creador || S.roomId || d.uniendo || !S.tn) return;
+	const du = S.tn.duelo && S.tn.duelo[d.clave];
+	if (!du || du.at < d.t0 - 20000 || now() - du.at > 120000) return;
+	d.uniendo = true;
+	joinByCode(du.code).catch((e) => { d.uniendo = false; S.error = humanError(e); render(); });
+}
+function tnDuelAuto(r) {
+	const d = S.tduel;
+	if (!d || !r || !me()) return;
+	if (r.status === "lobby") {
+		if (!me().ready && !S._tdReady) { S._tdReady = true; setReady(true).catch(() => {}).finally(() => { S._tdReady = false; }); }
+		if (isHost() && !S._tdStart && startProblems(r).length === 0) { S._tdStart = true; startMatch().catch(() => {}).finally(() => { S._tdStart = false; }); }
+	} else if (r.status === "select") {
+		const m = r.match || {};
+		if (!(m.picks && m.picks[S.uid]) && !S._tdPick) { S._tdPick = true; pick(d.char).catch(() => {}).finally(() => { S._tdPick = false; }); }
+		const todos = occupied(r).every(([, u]) => m.picks && m.picks[u]);
+		if (isHost() && todos && !m.votingAt && !S._tdVote) { S._tdVote = true; startVoting().catch(() => {}).finally(() => { S._tdVote = false; }); }
+	}
+}
+function tnGuardarDuelo(soyAnfitrion) {
+	const d = S.tduel;
+	if (!d) return;
+	const r = window.__mugenMatchResult;
+	const miEquipo = soyAnfitrion ? 0 : 1;
+	const w = r && (r.winner === 0 || r.winner === 1) ? (r.winner === miEquipo ? d.yo : d.rival) : -1;
+	try { localStorage.setItem(TN_FIGHT, JSON.stringify({ tid: d.tid, clave: d.clave, yo: d.yo, rival: d.rival, w, duelo: true })); } catch { /* */ }
+}
+async function tnCancelarDuelo() {
+	S.tduel = null;
+	if (S.roomId) await leaveRoom();
+	S.screen = S.tnId ? tnScreen() : "menu";
+}
+
+// Al volver de una pelea (la página se recarga al terminar el motor): informa el resultado.
+async function tnRetomar() {
+	let f = null;
+	try { const raw = localStorage.getItem(TN_FIGHT); localStorage.removeItem(TN_FIGHT); f = raw ? JSON.parse(raw) : null; } catch { /* */ }
+	let tid = null;
+	try { tid = (f && f.tid) || localStorage.getItem(TN_KEY); } catch { /* */ }
+	if (!tid) return;
+	try {
+		const mio = (await get(ref(db, `torneos/${tid}/jugadores/${S.uid}`))).val();
+		if (!mio) { localStorage.removeItem(TN_KEY); return; }
+		await enterTorneo(tid);
+		S.screen = "menu";
+		if (f) {
+			if (f.w >= 0) await set(ref(db, `torneos/${tid}/res/${f.clave}`), { w: f.w, by: S.uid }).catch(() => {});
+			else S.tnMsg = "El combate no terminó: podés volver a empezarlo.";
+			if (f.duelo) { const rid = sessionStorage.getItem("mugen-room"); sessionStorage.removeItem("mugen-room"); if (rid && await rejoinRoom(rid)) await leaveRoom().catch(() => {}); }
+			S.screen = "tnCuadro";
+		}
+	} catch (e) { console.error(e); }
+}
+
+// El anfitrión se pasa si el actual lleva 15 s sin conexión.
+setInterval(async () => {
+	const v = S.tn;
+	if (!v || !S.tnId || v.host === S.uid) return;
+	const h = v.jugadores && v.jugadores[v.host];
+	if (h && !(h.online === false && h.lastSeen < now() - HOST_TIMEOUT)) return;
+	const primero = tnJugadores().find(([u, j]) => u !== v.host && j.online);
+	if (primero && primero[0] === S.uid) await set(ref(db, `torneos/${S.tnId}/host`), S.uid).then(() => toast("Ahora sos el anfitrión del torneo.")).catch(() => {});
+}, 5000);
+
+// ----- pantallas -----
+function vTnSala() {
+	const t = S.tn;
+	if (!t) return vLoading();
+	const js = tnJugadores(), yo = t.jugadores[S.uid] || {}, host = tnHost(), pr = tnProblemas();
+	const lista = js.map(([u, p]) => `<div class="mo-slot ${p.online ? "" : "offline"} ${u === S.uid ? "mine" : ""}" data-testid="tn-player" data-uid="${esc(u)}">
+		<span class="mo-av big">${esc(p.avatar || "")}</span>
+		<div class="mo-pname"><b>${esc(p.name)}</b>${t.host === u ? `<i class="mo-crown">ANFITRIÓN</i>` : ""}
+		<small><span class="mo-dot ${p.online ? "on" : ""}"></span>${p.online ? "conectado" : "desconectado"}</small></div>
+		<span class="mo-state">${p.char && charInfo(p.char) ? esc(charName(p.char)) : "sin personaje"}</span>
+		${host && u !== S.uid ? `<span class="mo-hostops"><button class="mo-btn tiny ghost" data-act="tn-kick" data-id="${esc(u)}">Expulsar</button></span>` : ""}</div>`).join("");
+	const amigos = Object.keys(S.friends).map((f) => [f, S.friendInfo[f] || {}]).filter(([f]) => !(t.jugadores || {})[f])
+		.sort((a, b) => (b[1].presence?.online ? 1 : 0) - (a[1].presence?.online ? 1 : 0));
+	const sizes = TM.TAMANOS.map((n) => `<button class="mo-seg ${t.size === n ? "on" : ""}" ${host ? `data-act="tn-size" data-id="${n}"` : "disabled"} data-testid="tn-size-${n}">${n} participantes</button>`).join("");
+	return `<section class="mo-lobby" data-testid="tn-sala">
+	<div class="mo-lobbyhead"><div><small>TORNEO CON AMIGOS</small><h2 class="mo-code" data-testid="tn-code">${esc(t.code)}</h2></div>
+	<div class="mo-share"><button class="mo-btn small" data-act="copy" data-text="${esc(t.code)}">Copiar código</button><button class="mo-btn small" data-act="copy" data-text="${esc(tnShareLink(t.code))}">Copiar link</button></div></div>
+	<p class="mo-dim">Pueden jugar 2, 3 o 4 amigos. El resto del cuadro lo completa la computadora. Cuando todos estén unidos y hayan elegido personaje, el anfitrión inicia el torneo.</p>
+	<div class="mo-panel"><h3>Jugadores (${js.length}/${TM.MAX_HUMANOS})</h3>${lista}</div>
+	${amigos.length ? `<div class="mo-panel"><h3>Invitar amigos</h3>${amigos.map(([u, i]) => `<div class="mo-row" data-testid="tn-friend-row"><span><span class="mo-dot ${i.presence?.online ? "on" : ""}"></span>${esc(i.avatar || "")} <b>${esc(i.name || "…")}</b></span>
+		<button class="mo-btn small primary" data-act="tn-invite" data-id="${esc(u)}" data-testid="tn-invite">Invitar</button></div>`).join("")}</div>` : `<p class="mo-dim">Para invitar, agregá amigos desde AMIGOS o compartí el código.</p>`}
+	<div class="mo-panel"><h3>Tamaño del cuadro</h3><div class="mo-inline">${sizes}</div></div>
+	<h3>Tu personaje: ${esc(charName(yo.char))}</h3>
+	<div class="mo-selwrap">${rosterGrid(S.roster.chars, yo.char, "tn-pick", "tn-char-")}${charCard(charInfo(yo.char) || S.roster.chars[0])}</div>
+	<div class="mo-lobbyfoot"><button class="mo-btn ghost" data-act="tn-leave" data-testid="tn-leave">Salir del torneo</button>
+	${host ? `<button class="mo-btn primary big" data-act="tn-start" data-testid="tn-start" ${pr.length ? "disabled" : ""}>INICIAR TORNEO</button>` : `<span class="mo-dim">Esperando al anfitrión…</span>`}</div>
+	${host && pr.length ? `<p class="mo-dim center" data-testid="tn-blockers">${esc(pr[0])}</p>` : ""}</section>`;
+}
+
+function vTnCuadro() {
+	const t = S.tnT, v = S.tn;
+	if (!t || !v) return vTnSala();
+	const yoIdx = t.part.findIndex((p) => p.uid === S.uid);
+	const row = (idx, mt) => {
+		if (idx === null || idx === undefined) return `<div class="mo-br-p tbd">Por definir</div>`;
+		const p = t.part[idx];
+		const cls = [p.uid === S.uid ? "me" : "", mt.ganador === idx ? "win" : mt.ganador !== null ? "lose" : ""].join(" ");
+		return `<div class="mo-br-p ${cls}" data-testid="br-${esc(p.id)}">${p.retrato ? `<img src="${esc(p.retrato)}" alt="">` : ""}<span>${esc(p.nombre)}${p.jugador ? ` <em class="mo-br-j">${esc(p.jugador)}</em>` : ""}</span>${tierBadge({ id: p.id + "-br", tier: p.tier }, true)}</div>`;
+	};
+	const pc = TM.proximoDe(t, S.uid);
+	const cols = t.rondas.map((ms, r) => `<div class="mo-br-col"><h4>${esc(TM.nombreRonda(t.size, r))}</h4>${ms.map((mt, m) => {
+		const [a, b] = TM.competidores(t, r, m);
+		return `<div class="mo-br-m ${r === t.ronda && t.estado === "en_curso" && pc && pc.m === m ? "now" : ""}">${row(a, mt)}${row(b, mt)}</div>`;
+	}).join("")}</div>`).join("");
+	let pie = "";
+	if (t.estado === "en_curso") {
+		const enviado = pc && v.res && v.res[pc.clave];
+		if (pc) {
+			const rv = t.part[pc.rival];
+			pie = `<div class="mo-panel mo-next" data-testid="tn-next"><h3>${esc(TM.nombreRonda(t.size, pc.ronda))} — tu próximo combate</h3>
+			<div class="mo-next-in">${rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div><b>${esc(rv.nombre)}</b>${rv.jugador ? ` — <b>${esc(rv.jugador)}</b> (jugador)` : " (computadora)"}<br>${tierBadge({ id: rv.id + "-nx", tier: rv.tier }, true)}</div></div>
+			${enviado ? `<p class="mo-dim" data-testid="tn-sent">Resultado enviado. Esperando a que se actualice el cuadro…</p>`
+				: `<div class="mo-inline"><button class="mo-btn primary big" data-act="tn-fight" data-testid="tn-fight">${pc.contraHumano ? "PELEAR (online contra " + esc(rv.jugador) + ")" : "PELEAR"}</button></div>`}</div>`;
+		} else if (yoIdx >= 0 && TM.sigueEnCarrera(t, S.uid)) {
+			pie = `<div class="mo-panel" data-testid="tn-wait"><h3>Esperando a los demás combates</h3><p class="mo-dim">Cuando termine la ronda se arma la siguiente.</p></div>`;
+		} else {
+			pie = `<div class="mo-panel" data-testid="tn-out"><h3>Quedaste eliminado</h3><p class="mo-dim">Podés seguir el torneo desde acá.</p></div>`;
+		}
+		if (tnHost()) {
+			const pend = TM.pendientes(t);
+			pie += `<div class="mo-panel" data-testid="tn-host-tools"><h3>Herramientas del anfitrión</h3>
+			<p class="mo-dim">Si un jugador se desconectó o no puede jugar su combate, elegí vos quién avanza.</p>
+			${pend.map((p) => `<div class="mo-row"><span>${esc(t.part[p.a].nombre)} vs ${esc(t.part[p.b].nombre)}</span><span>
+			<button class="mo-btn small ghost" data-act="tn-win" data-id="${p.clave}:${p.a}">Gana ${esc(t.part[p.a].nombre)}</button>
+			<button class="mo-btn small ghost" data-act="tn-win" data-id="${p.clave}:${p.b}">Gana ${esc(t.part[p.b].nombre)}</button></span></div>`).join("")}</div>`;
+		}
+	} else {
+		const c = t.part[TM.campeon(t)];
+		pie = `<div class="mo-panel mo-champ" data-testid="tn-champion"><h2>¡CAMPEÓN!</h2>${c.retrato ? `<img src="${esc(c.retrato)}" alt="">` : ""}<h3>${esc(c.nombre)}${c.jugador ? ` — ${esc(c.jugador)}` : " (computadora)"}</h3>
+		<p>${c.uid === S.uid ? "¡Ganaste el torneo!" : "Terminó el torneo."}</p></div>`;
+	}
+	return `<section class="mo-lobby mo-cuadro" data-testid="tn-cuadro"><h2>${esc(t.nombre)}</h2>
+	<p class="mo-dim">Código ${esc(v.code)} · ${t.size} participantes · ${tnJugadores().map(([, p]) => esc(p.name)).join(", ")}</p>
+	${S.tnMsg ? `<div class="mo-wip ok" data-testid="tn-msg">${esc(S.tnMsg)}</div>` : ""}
+	<div class="mo-bracket">${cols}</div>${pie}
+	<div class="mo-inline"><button class="mo-btn ghost" data-go="menu">Volver al menú (el torneo sigue)</button>
+	<button class="mo-btn ghost" data-act="tn-leave" data-testid="tn-leave">${t.estado === "fin" ? "Cerrar torneo" : "Salir del torneo"}</button></div></section>`;
+}
+
+function vTnDuelo() {
+	const d = S.tduel;
+	if (!d) return vTnCuadro();
+	const r = R();
+	const estado = !r ? (d.creador ? "Creando la sala…" : `Esperando a que ${esc(d.rivalNombre)} abra el duelo…`)
+		: r.status === "lobby" ? "Conectando con el rival…" : r.status === "select" ? "Preparando el combate…" : "Cargando…";
+	return `<section class="mo-panel narrow" data-testid="tn-duelo"><h2>DUELO DE TORNEO</h2>
+	<p>Contra <b>${esc(d.rivalNombre)}</b>. Los personajes ya están elegidos; el mapa se sortea entre los votados.</p>
+	<div class="mo-center"><div class="mo-spin"></div><p data-testid="tn-duelo-estado">${estado}</p></div>
+	<p class="mo-dim">Los dos tienen que apretar PELEAR en el cuadro para que el duelo empiece.</p>
+	<button class="mo-btn ghost" data-act="tn-duelo-cancel" data-testid="tn-duelo-cancel">Cancelar</button></section>`;
+}
+
 const charName = (id) => (S.roster.chars.find((c) => c.id === id) || { name: id }).name;
 const charInfo = (id) => S.roster.chars.find((c) => c.id === id);
 // Tiers: los valores vienen de roster.json, que se genera desde content/data/tiers.json
@@ -1111,7 +1488,7 @@ function vControls() {
 // ---------- eventos ----------
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
-	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? roomScreen(S.room) : go.dataset.go; render(); return; }
+	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? roomScreen(S.room) : go.dataset.go === "tn" ? (S.tduel ? "tnDuelo" : tnScreen()) : go.dataset.go; render(); return; }
 	const b = e.target.closest("[data-act], [data-av]");
 	if (!b || b.disabled) return;
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
@@ -1147,6 +1524,18 @@ $root.addEventListener("click", (e) => {
 		"tr-abandon": () => { S.tr = null; saveTr(null); S.trMsg = ""; S.screen = "torneo"; render(); },
 		"tr-again": () => { S.tr = null; saveTr(null); S.trMsg = ""; S.screen = "torneoSel"; render(); },
 		"tr-fight": () => startTorneoFight(),
+		"tn-new": () => guard(crearTorneoAmigos),
+		"tn-join": () => { const v = document.getElementById("tn-join-code").value; guard(() => unirseTorneo(v)); },
+		"tn-size-new": () => { TN.size = +id; render(); },
+		"tn-size": () => guard(() => tnTamano(+id)),
+		"tn-pick": () => { S.grpOpen = null; guard(() => tnElegirPersonaje(id)); },
+		"tn-kick": () => guard(() => tnExpulsar(id)),
+		"tn-invite": () => guard(() => tnInvitar(id)),
+		"tn-start": () => guard(tnIniciar),
+		"tn-fight": () => tnPelear(),
+		"tn-leave": () => guard(salirTorneo),
+		"tn-win": () => { const [k, w] = id.split(":"); guard(() => set(ref(db, `torneos/${S.tnId}/res/${k}`), { w: +w, by: S.uid })); },
+		"tn-duelo-cancel": () => guard(tnCancelarDuelo),
 		fight: () => guard(startVoting),
 		vote: () => guard(() => vote(id)),
 		"back-lobby": () => guard(backToLobby),
@@ -1180,6 +1569,7 @@ window.addEventListener("keydown", (e) => {
 $root.addEventListener("keydown", (e) => {
 	if (e.key !== "Enter") return;
 	if (e.target.id === "join-code") $root.querySelector('[data-act="join"]').click();
+	if (e.target.id === "tn-join-code") $root.querySelector('[data-act="tn-join"]').click();
 	if (e.target.id === "friend-code") $root.querySelector('[data-act="friend-add"]').click();
 	if (e.target.id === "pf-name") $root.querySelector('[data-act="save-profile"]').click();
 });

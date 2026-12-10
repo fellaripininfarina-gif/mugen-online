@@ -280,6 +280,55 @@ try {
 		await p5.id("torneo-hub").waitFor({ timeout: T });
 		await pg.getByText("Volver").first().click();
 	}
+	// Torneo con amigos: crear, unirse por código, iniciar, pelear contra la IA y resolver el cuadro (sin motor)
+	{
+		const [f, g] = await Promise.all([client("Fer", "chromium"), client("Gus", "firefox")]);
+		await f.id("menu-torneo").click({ timeout: T });
+		await f.id("tn-new").click();
+		await f.id("tn-sala").waitFor({ timeout: T });
+		const tcode = (await textOf(f, "tn-code")).trim();
+		assert.match(tcode, /^TRN-[0-9A-Z]{4}$/);
+		await expectText(f, "tn-blockers", /Falta al menos un amigo/);
+		await g.id("menu-torneo").click({ timeout: T });
+		await g.id("tn-join-code").fill(tcode);
+		await g.id("tn-join").click();
+		await g.id("tn-sala").waitFor({ timeout: T });
+		for (const p of [f, g]) await p.page.waitForFunction(() => document.querySelectorAll('[data-testid="tn-player"]').length === 2, null, { timeout: T });
+		const ids = await f.page.$$eval('[data-testid^="tn-char-"]', (els) => els.map((e) => e.dataset.testid.slice(8)));
+		await f.id("tn-char-" + ids[0]).click();
+		await g.id("tn-char-" + ids[1]).click();
+		await f.page.waitForFunction(() => { const b = document.querySelector('[data-testid="tn-start"]'); return b && !b.disabled; }, null, { timeout: T });
+		await f.id("tn-start").click();
+		for (const p of [f, g]) await p.id("tn-cuadro").waitFor({ timeout: T });
+		for (const p of [f, g]) {
+			const n = await p.page.$$eval(".mo-br-col:first-child .mo-br-p", (e) => e.length);
+			if (n !== 8) throw new Error("torneo con amigos: el cuadro debe tener 8 participantes, hay " + n);
+		}
+		log(`torneo con amigos ${tcode}: 2 jugadores, cuadro de 8 igual para los dos`);
+		// Combate contra la computadora: argv del motor (si le tocó un humano, se resuelve más abajo)
+		for (const p of [f, g]) {
+			const btn = p.id("tn-fight");
+			if (await btn.count() && /^PELEAR$/.test((await btn.innerText()).trim())) {
+				await btn.click();
+				const argv = await p.page.waitForFunction(() => window.__mugenTorneoArgv, null, { timeout: T }).then((h) => h.jsonValue());
+				if (!/^-p1 \S+ -p2 \S+ -p2\.ai 4 -s /.test(argv.join(" "))) throw new Error("torneo con amigos argv: " + argv.join(" "));
+			}
+		}
+		// El anfitrión da por ganador a alguien en cada combate pendiente hasta que haya campeón
+		for (let i = 0; i < 12 && !(await f.id("tn-champion").count()); i++) {
+			const w = f.page.locator('[data-act="tn-win"]').first();
+			await w.waitFor({ timeout: T });
+			const antes = await f.page.evaluate(() => JSON.stringify(window.__mugenLobby.tn.cuadro));
+			await w.click();
+			await f.page.waitForFunction((a) => JSON.stringify(window.__mugenLobby.tn.cuadro) !== a, antes, { timeout: T });
+		}
+		for (const p of [f, g]) await p.id("tn-champion").waitFor({ timeout: T });
+		log("torneo con amigos: el cuadro avanzó hasta el campeón y lo ven los dos");
+		await g.id("tn-leave").click();
+		await g.id("torneo-hub").waitFor({ timeout: T });
+		await f.id("tn-leave").click();
+		await f.id("torneo-hub").waitFor({ timeout: T });
+	}
 	// Controles: reasignar una tecla, que quede guardada tras recargar, intercambio y restaurar
 	{
 		const pg = p5.page;

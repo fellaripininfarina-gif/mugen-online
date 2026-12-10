@@ -84,3 +84,13 @@ rooms/{roomId}
   web/lobby/netplay.js). Señalización por rooms/{id}/rtc. E2E en CI: dos Chromium independientes
   conectan, sincronizan la misma semilla y juegan con teclas; las pantallas difieren < 4 %.
   Pendiente: prueba entre dos redes reales, servidor TURN para NAT estrictos, rollback (GGPO) y 2vs2.
+
+## Torneo con amigos
+
+Datos en `torneos/<id>` y `tcodigos/<TRN-XXXX>` (reglas en `firebase/gen_rules.py`, función `torneos_rules`).
+
+- Entran 2 a 4 jugadores (invitación desde AMIGOS o código/link `?sala=TRN-XXXX`). Cada uno elige su personaje; el anfitrión elige cuadro de 4 u 8 y lo inicia. La computadora completa los lugares.
+- El anfitrión es el único que escribe `cuadro` (JSON armado por `web/lobby/torneo_multi.js`). Cada jugador informa solo el resultado de sus combates en `res/<ronda>_<m>`; el anfitrión los aplica y avanza la ronda. Si el anfitrión se desconecta 15 s, otro toma el rol.
+- Humano contra computadora: se pelea en el navegador de cada uno (como el torneo individual). Humano contra humano: el de menor lugar en el cuadro crea una sala 1vs1 normal y deja el código en `duelo/<clave>`; el otro se une solo y `tnDuelAuto` (lobby.js) marca listo, elige el personaje del torneo e inicia; el mapa se vota y sortea como siempre.
+- Al terminar el motor la página se recarga: `tnRetomar` lee el resultado guardado en `localStorage` (`mugen.tn.fight`) y lo informa.
+- El anfitrión tiene "Herramientas" para dar por ganador a alguien si un jugador se desconectó.
