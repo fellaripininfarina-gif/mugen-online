@@ -38,7 +38,7 @@ async function client(name, teclas) {
 	// Tiers y formas de prueba, idénticos en los dos navegadores (entran en la huella que
 	// compara el motor): host Tier 3 con 2 formas, invitado Tier 5 con 1 forma.
 	const F = (k) => encodeURIComponent(`(gametime % 160) >= ${k * 40}`);
-	await page.goto(BASE + `/?perf=1&pruebatiers=3,5&pruebaformas1=${F(1)}|${F(2)}&pruebaformas2=${F(2)}`);
+	await page.goto(BASE + `/?perf=1&sinpaginas=1&pruebatiers=3,5&pruebaformas1=${F(1)}|${F(2)}&pruebaformas2=${F(2)}`);
 	await c.id("profile-name").fill(name, { timeout: T });
 	await c.id("profile-save").click();
 	await c.id("menu-jugar").waitFor({ timeout: T });

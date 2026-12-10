@@ -25,7 +25,7 @@ async function client(name, engine, opts = {}) {
 	const page = await ctx.newPage();
 	page.on("pageerror", (e) => errors.push(`${name}: pageerror ${e.name} ${e.message} ${e.stack || ""}`));
 	page.on("console", (m) => { if (m.type() === "error" && !/favicon|ikemen/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
-	await page.goto(BASE + (BASE.includes("?") ? "&" : "?") + "sinmotor=1"); // el combate con motores se prueba en netplay2v2.e2e
+	await page.goto(BASE + (BASE.includes("?") ? "&" : "?") + "sinmotor=1&sinpaginas=1"); // el combate con motores se prueba en netplay2v2.e2e
 	await page.getByTestId("profile-name").fill(name, { timeout: T });
 	await page.getByTestId("profile-save").click();
 	await page.getByTestId("menu-jugar").waitFor({ timeout: T });

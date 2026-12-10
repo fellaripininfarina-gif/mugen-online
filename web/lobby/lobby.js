@@ -738,7 +738,7 @@ function render() {
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
-	if (S._screenDrawn !== S.screen) { S.grpOpen = null; for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
+	if (S._screenDrawn !== S.screen) { S.grpOpen = null; S.pag = {}; for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
 	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
 	for (const [k, v] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = v; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
@@ -749,6 +749,19 @@ function render() {
 function conVolverArriba(html) {
 	const m = /<button[^>]*data-go="([^"]+)"[^>]*>\s*Volver/.exec(html);
 	return m ? `<button class="mo-back" data-go="${m[1]}" data-testid="back-top">\u2190 Volver</button>${html}` : html;
+}
+
+// ---------- páginas: grillas de hasta 5x5 (25 por página) con pestañas ----------
+const POR_PAGINA = 25;
+const sinPaginas = () => new URLSearchParams(location.search).has("sinpaginas"); // solo pruebas E2E: todo en una página
+// Devuelve los elementos de la página actual de la grilla `clave` y la botonera (vacía si entra todo en una).
+function paginar(items, clave) {
+	if (sinPaginas() || items.length <= POR_PAGINA) return { items, nav: "" };
+	const n = Math.ceil(items.length / POR_PAGINA);
+	S.pag = S.pag || {};
+	const act = Math.min(Math.max(+S.pag[clave] || 0, 0), n - 1);
+	const nav = `<div class="mo-pages" data-testid="pag-${esc(clave)}">${Array.from({ length: n }, (_, i) => `<button class="mo-page ${i === act ? "on" : ""}" data-act="pag" data-id="${esc(clave)}:${i}" data-testid="pag-${esc(clave)}-${i + 1}">${i + 1}</button>`).join("")}<span class="mo-dim">Página ${act + 1} de ${n}</span></div>`;
+	return { items: items.slice(act * POR_PAGINA, (act + 1) * POR_PAGINA), nav };
 }
 
 // Grilla de personajes. Los que comparten `grupo` se muestran como una sola tarjeta ("N personajes");
@@ -764,12 +777,13 @@ function rosterGrid(chars, selId, act, tp) {
 		return `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2190 Volver al selector</button><span>Versiones de ${esc(abierto.grupo)}</span></div>
 		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
 	}
-	return `<div class="mo-roster">${items.map((it) => {
+	const pg = paginar(items, tp);
+	return `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => {
 		if (!it.grupo) return card(it.c);
 		const c = it.miembros.find((m) => m.id === selId) || it.miembros.find(libre) || it.miembros[0];
 		const todosBloq = !it.miembros.some(libre);
 		return `<button class="mo-char ${it.miembros.some((m) => m.id === selId) ? "on" : ""} ${todosBloq ? "locked" : ""}" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="${tp}grupo-${esc(it.grupo)}">${img(c)}${tierBadge(c)}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b>${todosBloq ? `<span class="mo-lock" aria-hidden="true">\u{1F512}</span>` : ""}</button>`;
-	}).join("")}</div>`;
+	}).join("")}</div></div>`;
 }
 
 function topbar() {
@@ -963,6 +977,7 @@ function vPractice() {
 	const sel = PR.step === "me" ? PR.me : PR.rival;
 	const stages = S.roster.stages?.length ? S.roster.stages : ["stages/stage0-720.def"];
 	if (!PR.stage || !stages.includes(PR.stage)) PR.stage = stages[0];
+	const pgMapas = paginar(stages, "pr-mapas");
 	const lvls = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="mo-btn small ${PR.mode === "cpu" && PR.lvl === n ? "primary" : "ghost"}" data-act="pr-lvl" data-id="${n}" data-testid="pr-lvl-${n}">${n}</button>`).join("");
 	return `<section class="mo-lobby" data-testid="practice"><h2>PRÁCTICA</h2>
 	<div class="mo-modes"><button class="mo-mode ${PR.step === "me" ? "on" : ""}" data-act="pr-step" data-id="me" data-testid="pr-step-me"><b>TU PERSONAJE</b><span>${esc(charName(PR.me))}</span></button>
@@ -972,7 +987,7 @@ function vPractice() {
 	<div class="mo-panel"><h3>Rival</h3>
 	<div class="mo-inline"><button class="mo-btn ${PR.mode === "dummy" ? "primary" : "ghost"}" data-act="pr-dummy" data-testid="pr-dummy">Muñeco (no ataca)</button>
 	<span class="mo-dim">CPU nivel:</span> ${lvls}</div></div>
-	<div class="mo-panel"><h3>Mapa</h3><div class="mo-stages">${stages.map((sp) => { const info = sInfo(sp); return `<button class="mo-stage ${PR.stage === sp ? "on" : ""}" data-act="pr-stage" data-id="${esc(sp)}" data-testid="pr-stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}</button>`; }).join("")}</div></div>
+	<div class="mo-panel"><h3>Mapa</h3>${pgMapas.nav}<div class="mo-stages">${pgMapas.items.map((sp) => { const info = sInfo(sp); return `<button class="mo-stage ${PR.stage === sp ? "on" : ""}" data-act="pr-stage" data-id="${esc(sp)}" data-testid="pr-stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}</button>`; }).join("")}</div></div>
 	<div class="mo-inline"><button class="mo-btn ghost" data-go="menu">Volver</button>
 	<button class="mo-btn primary big" data-act="pr-start" data-testid="pr-start">¡A ENTRENAR!</button></div></section>`;
 }
@@ -1735,7 +1750,8 @@ function vVote() {
 	const team = (u) => { const sl = Object.entries(r.slots || {}).find(([, x]) => x === u); return sl && +sl[0] >= 2 ? "red" : "blue"; };
 	const left = Math.max(0, Math.ceil((m.votingAt + VOTE_MS - now()) / 1000));
 	const list = occupied(r).sort();
-	const cards = stages.map((sp) => {
+	const pgVoto = paginar(stages, "vote-mapas");
+	const cards = pgVoto.items.map((sp) => {
 		const info = sInfo(sp), vs = list.filter(([, u]) => votes[u] === sp);
 		return `<button class="mo-stage ${votes[S.uid] === sp ? "on" : ""}" data-act="vote" data-id="${esc(sp)}" data-testid="stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">
 		${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home" title="Los personajes de esta serie pelean con +1 tier en este mapa">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}
@@ -1743,7 +1759,7 @@ function vVote() {
 	}).join("");
 	return `<section class="mo-lobby mo-vote" data-testid="vote"><h2>VOTÁ EL MAPA</h2>
 	<p class="mo-dim">Se sortea entre los mapas más votados por los jugadores. Si todos votan el mismo, juegan ese. Tiempo: <b id="vote-count" data-testid="vote-count">${left}</b> s</p>
-	<div class="mo-stages">${cards}</div>
+	${pgVoto.nav}<div class="mo-stages">${cards}</div>
 	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="voted-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${votes[u] ? esc(sInfo(votes[u]).name) : "votando…"}</b></div>`).join("")}</div></section>`;
 }
 function vDraw() {
@@ -2098,6 +2114,7 @@ $root.addEventListener("click", (e) => {
 		"hist-amigo": () => guard(histCoopCrear),
 		"hco-pick": () => { S.grpOpen = null; H.co = id; try { localStorage.setItem(HC_CHAR, id); } catch { /* */ } render(); },
 		"hist-reintentar": () => { S.screen = H.yo ? "histPrep" : "histGuerrero"; render(); },
+		pag: () => { const [k, n] = String(id).split(":"); S.pag = S.pag || {}; S.pag[k] = +n || 0; render(); },
 		"grp-open": () => { S.grpOpen = id; render(); },
 		"grp-close": () => { S.grpOpen = null; render(); },
 		"pr-step": () => { PR.step = id; render(); },

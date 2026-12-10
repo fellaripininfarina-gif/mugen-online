@@ -34,7 +34,7 @@ async function client(name) {
 	page.on("console", (m) => { const t = m.text(); c.logs.push(t); if (/netplay|motor|Network|Engine error|Error:/i.test(t) && !/already exited/.test(t)) console.log(`    (${name}) ${t.slice(0, 200)}`); });
 	page.on("pageerror", (e) => c.logs.push("PAGEERROR " + e.message));
 	all.push(c);
-	await page.goto(BASE + "/?perf=1");
+	await page.goto(BASE + "/?perf=1&sinpaginas=1");
 	await c.id("profile-name").fill(name, { timeout: T });
 	await c.id("profile-save").click();
 	await c.id("menu-jugar").waitFor({ timeout: T });

@@ -16,7 +16,7 @@ try {
 	const page = await ctx.newPage();
 	page.on("pageerror", (e) => errors.push(`pageerror ${e.message}`));
 	const id = (s) => page.getByTestId(s);
-	await page.goto(BASE + (BASE.includes("?") ? "&" : "?") + "sinmotor=1");
+	await page.goto(BASE + (BASE.includes("?") ? "&" : "?") + "sinmotor=1&sinpaginas=1");
 	await id("profile-name").fill("Viajero", { timeout: T });
 	await id("profile-save").click();
 	await id("menu-jugar").waitFor({ timeout: T });
