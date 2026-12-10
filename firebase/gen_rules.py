@@ -288,7 +288,7 @@ def rooms_rules():
         },
         "match": match_rules,
         # arcade cooperativo: la sala se marca al crearla y el anfitrión lleva el avance (peldaño, vidas, escalera)
-        "arcade": {".write": f"{AUTH} && !data.exists() && {host(nr1)} === {ME}", ".validate": "newData.val() === true"},
+        "arcade": {".write": f"{AUTH} && !data.exists() && !{OLD}.child('code').exists() && {host(nr1)} === {ME}", ".validate": "newData.val() === true"},
         "arc": {
             ".write": f"{AUTH} && {host(OLD)} === {ME} && {OLD}.child('arcade').val() === true",
             ".validate": "newData.hasChildren(['paso', 'vidas', 'estado', 'rivales', 'mapas'])",
