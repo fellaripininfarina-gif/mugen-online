@@ -27,8 +27,10 @@ try {
 	await page.keyboard.press("Escape");
 	await page.getByTestId("pausa").waitFor({ timeout: 5000 });
 	assert.equal(await page.getByTestId("pausa-aviso").count(), 0, "en local no hay aviso de online (se pausa)");
-	const a = await mt();
+	// el motor publica matchTime una vez por segundo: se deja pasar un ciclo para no leer un valor viejo
 	await page.waitForTimeout(2500);
+	const a = await mt();
+	await page.waitForTimeout(3500);
 	const b = await mt();
 	assert.equal(b, a, `la pelea está en pausa (matchTime ${a} → ${b})`);
 	log("Esc abre el cuadro y la pelea se pausa");
@@ -44,8 +46,9 @@ try {
 
 	await page.keyboard.press("Escape");
 	await page.getByTestId("pausa").waitFor({ state: "detached", timeout: 5000 });
+	await page.waitForTimeout(2500);
 	const c = await mt();
-	await page.waitForTimeout(3000);
+	await page.waitForTimeout(3500);
 	const d = await mt();
 	assert.ok(d > c, `la pelea sigue al cerrar (matchTime ${c} → ${d})`);
 	log("Esc cierra el cuadro y la pelea continúa");
