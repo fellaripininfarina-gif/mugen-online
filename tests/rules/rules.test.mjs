@@ -350,6 +350,11 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertFails(st("libres/Goku", true));                                // otro combate, todavía no
   await assertFails(st("libres/Vegeta", true));                              // tier 5: no se registra
   await assertFails(st("libres/PersonajeInventado", true));
+  // universo sin tier 5: se arranca por el tier más bajo (2) y ese enemigo también se libera
+  await assertFails(st("libres/YukiTsukumo", true));
+  await assertSucceeds(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));
+  await assertSucceeds(st("libres/YukiTsukumo", true));
+  await assertFails(st("hechos/jujutsu-kaisen_1_Sukuna", true));            // falta MeiMei, el otro del tier 2
 });
 
 test("historia: las salas solo aceptan personajes tier 5 o liberados", async () => {

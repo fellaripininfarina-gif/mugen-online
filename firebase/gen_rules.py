@@ -113,7 +113,7 @@ def story_rules():
                     cond += f" && newData.parent().child('{k}').val() === true"
                 hechos[key] = {".validate": cond}
                 if real:
-                    t = TIERS_ORDEN[i]
+                    t = key.split('_')[1]
                     if t != "5":
                         libres[real] = {".validate": f"newData.val() === true && newData.parent().parent().child('hechos').child('{key}').val() === true"}
     hechos["$other"] = {".validate": False}
