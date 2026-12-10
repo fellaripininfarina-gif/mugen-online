@@ -8,7 +8,7 @@
 		["up", "Arriba"], ["down", "Abajo"], ["left", "Izquierda"], ["right", "Derecha"],
 		["x", "Puño débil (X)"], ["y", "Puño medio (Y)"], ["z", "Puño fuerte (Z)"],
 		["a", "Patada débil (A)"], ["b", "Patada media (B)"], ["c", "Patada fuerte (C)"],
-		["start", "Start / pausa"], ["d", "Botón D"], ["w", "Botón W"],
+		["start", "Start / pausa"], ["d", "Botón D (transformarse)"], ["w", "Botón W"],
 	];
 	const DEFAULT = {
 		1: { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", a: "KeyZ", b: "KeyX", c: "KeyC", x: "KeyA", y: "KeyS", z: "KeyD", start: "Enter", d: "KeyQ", w: "KeyW" },

@@ -17,7 +17,7 @@ mkdirSync("shots", { recursive: true });
 const t0 = Date.now();
 let step = 0;
 const log = (m) => console.log(`[${++step}] +${((Date.now() - t0) / 1000).toFixed(0)}s ${m}`);
-setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 26 minutos"); process.exit(1); }, 26 * 60 * 1000).unref();
+setTimeout(() => { console.error("VIGÍA: la prueba de tiers superó 32 minutos"); process.exit(1); }, 32 * 60 * 1000).unref();
 const fails = [];
 const check = (ok, msg) => { log((ok ? "OK   " : "FALLA ") + msg); if (!ok) fails.push(msg); };
 
@@ -92,6 +92,21 @@ try {
 			check(!ml.logs.some((l) => /PAGEERROR|BOOT-ERROR/.test(l)), `localía (${label}): sin errores en la página`);
 			await ml.close();
 		}
+	}
+
+	// ---------- Botón D (tecla Q): los personajes con transformación se transforman al apretarlo ----------
+	for (const pj of ["Goku", "Shanks", "Vegeta"]) {
+		const md = await match(`partida=${pj},Dante&ai=0`, "botonD-" + pj); // P1 humano, P2 quieto
+		const fin = Date.now() + 120000;
+		let ev = [];
+		while (Date.now() < fin) {
+			await md.page.keyboard.press("KeyQ");
+			await md.page.waitForTimeout(3000);
+			ev = (JSON.parse((await md.page.evaluate(() => window.__mugenPerfGo?.formas)) || "[]") || []).filter((e) => e.P === 1);
+			if (ev.some((e) => e.Hasta >= 1)) break;
+		}
+		check(ev.some((e) => e.Hasta >= 1), `${pj}: el botón D lo transforma (${ev.length ? "forma " + ev[0].Desde + "→" + ev[0].Hasta + ", tier " + ev[0].TierDesde + "→" + ev[0].TierHasta : "sin cambio de forma"})`);
+		await md.close();
 	}
 
 	// ---------- Transformaciones reales de Goku y Vegeta (la IA se transforma al perder vida) ----------
