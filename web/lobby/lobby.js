@@ -143,7 +143,7 @@ async function createRoom(mode) {
 				[`codes/${code}`]: { room: roomId, at: serverTimestamp() },
 			});
 			await enterRoom(roomId);
-			return;
+			return code;
 		} catch (e) { if (!/PERMISSION/i.test(String(e))) throw e; } // otro creó el mismo código a la vez
 	}
 	fail("No se pudo reservar un código de sala. Probá de nuevo.");
@@ -1236,8 +1236,8 @@ async function tnDuelo(pc) {
 	S.tduel = { tid: S.tnId, clave: pc.clave, yo: pc.yo, rival: pc.rival, char: t.part[pc.yo].id, rivalNombre: rv.jugador, creador: pc.yo < pc.rival, t0: now() };
 	S.screen = "tnDuelo";
 	if (S.tduel.creador) {
-		await createRoom("1v1");
-		await set(ref(db, `torneos/${S.tnId}/duelo/${pc.clave}`), { code: R().code, at: serverTimestamp() });
+		const code = await createRoom("1v1");
+		await set(ref(db, `torneos/${S.tnId}/duelo/${pc.clave}`), { code, at: serverTimestamp() });
 	}
 	render();
 }
