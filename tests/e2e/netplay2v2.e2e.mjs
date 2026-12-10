@@ -38,6 +38,7 @@ async function client(name) {
 	await c.id("profile-name").fill(name, { timeout: T });
 	await c.id("profile-save").click();
 	await c.id("menu-jugar").waitFor({ timeout: T });
+	await page.evaluate(() => window.__mugenE2E.desbloquearTodo()); // la historia bloquea personajes: acá se prueba el combate, no el desbloqueo
 	return c;
 }
 const bootLog = (c) => withTimeout(c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")), 10000, "log").catch(() => "");

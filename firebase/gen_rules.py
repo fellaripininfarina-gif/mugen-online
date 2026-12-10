@@ -35,6 +35,100 @@ def stage_regex():
 ME = "auth.uid"
 
 
+# ---------- historia: personajes liberados y progreso (users/<uid>/story) ----------
+TIERS_ORDEN = ["5", "4", "3", "2", "1", "S"]
+
+
+def catalog():
+    """(id, tier, serie) de cada personaje de select.def con tier y serie en content/data/tiers.json.
+    Es la misma fuente que roster.json y la misma lógica que crearUniversos() de web/lobby/story.js."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    sel = (root / "content/data/select.def").read_text(encoding="utf-8", errors="replace")
+    tj = json.loads((root / "content/data/tiers.json").read_text(encoding="utf-8"))
+    out, sec = [], None
+    for raw in sel.splitlines():
+        line = raw.split(";", 1)[0].strip()
+        m = re.match(r"^\[(.+)\]$", line)
+        if m:
+            sec = m.group(1).strip().lower()
+            continue
+        if sec != "characters" or not line:
+            continue
+        name = line.split(",")[0].strip()
+        parts = [x.strip() for x in line.split(",")]
+        if name.lower() in ("randomselect", "empty", "") or any(x.replace(" ", "") == "exclude=1" for x in parts[1:]):
+            continue
+        cid = name.split("/")[0].removesuffix(".zip")
+        entry = (tj.get("personajes") or {}).get(cid.lower())
+        tier = entry.get("tier") if isinstance(entry, dict) else entry
+        serie = (tj.get("series") or {}).get(cid.lower())
+        if tier is not None and str(tier) in TIERS_ORDEN:
+            out.append({"id": cid, "tier": str(tier), "serie": serie})
+    return out
+
+
+def slug(s):
+    import unicodedata
+    s = unicodedata.normalize("NFD", s.lower())
+    s = "".join(c for c in s if not unicodedata.combining(c)).replace("'", "").replace("\u2019", "")
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def story_fights():
+    """{slug: [etapas]} con cada etapa = lista de (clave, personaje_real|None). Un combate de eco no libera a nadie."""
+    chars = [c for c in catalog() if c["serie"]]
+    unis = {}
+    for c in chars:
+        unis.setdefault(c["serie"], []).append(c)
+    res = {}
+    for nombre, cs in unis.items():
+        etapas = []
+        for t in TIERS_ORDEN:
+            reales = [c for c in cs if c["tier"] == t]
+            if reales:
+                etapas.append([(f"{slug(nombre)}_{t}_{c['id']}", c["id"]) for c in reales])
+            else:
+                etapas.append([(f"{slug(nombre)}_{t}_eco", None)])
+        res[slug(nombre)] = etapas
+    return res
+
+
+def tier5_regex():
+    ids = sorted(c["id"] for c in catalog() if c["tier"] == "5")
+    return "/^(" + "|".join(re.escape(i) for i in ids) + ")$/" if ids else "/^$/"
+
+
+def char_allowed(expr, uid_expr):
+    """Un jugador solo puede elegir personajes tier 5 o que ya liberó en la historia (solo sus propias elecciones)."""
+    return (f"({expr}.matches({tier5_regex()}) || "
+            f"root.child('users').child({uid_expr}).child('story').child('libres').child({expr}).val() === true)")
+
+
+def story_rules():
+    hechos, libres = {}, {}
+    for etapas in story_fights().values():
+        for i, etapa in enumerate(etapas):
+            for key, real in etapa:
+                prev = [k for k, _ in etapas[i - 1]] if i else []
+                cond = "newData.val() === true"
+                for k in prev:
+                    cond += f" && newData.parent().child('{k}').val() === true"
+                hechos[key] = {".validate": cond}
+                if real:
+                    t = TIERS_ORDEN[i]
+                    if t != "5":
+                        libres[real] = {".validate": f"newData.val() === true && newData.parent().parent().child('hechos').child('{key}').val() === true"}
+    hechos["$other"] = {".validate": False}
+    libres["$other"] = {".validate": False}
+    return {
+        "hechos": hechos,
+        "libres": libres,
+        "visitados": {"$u": {".validate": "$u.matches(/^[a-z0-9-]{1,40}$/) && newData.val() === true"}},
+        "aviso": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50"},
+        "$other": {".validate": False},
+    }
+
+
 def up(expr, n):
     return expr + ".parent()" * n
 
@@ -240,7 +334,7 @@ def rooms_rules():
         "picks": {
             "$uid": {
                 ".write": f"$uid === {ME} && {is_member(OLD)} && {status(OLD)} === 'select'",
-                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_. -]{1,40}$/)",
+                ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_. -]{1,40}$/) && " + char_allowed("newData.val()", "$uid"),
             }
         },
         "result": {
@@ -297,6 +391,17 @@ def rooms_rules():
             "estado": {".validate": "newData.val() === 'en_curso' || newData.val() === 'victoria' || newData.val() === 'fin'"},
             "rivales": {".validate": "newData.isString() && newData.val().length <= 450"},
             "mapas": {".validate": "newData.isString() && newData.val().length <= 900"},
+            "$other": {".validate": False},
+        },
+        # misión de la historia con un amigo: la sala se marca al crearla; el anfitrión guarda qué misión es y el resultado
+        "story": {".write": f"{AUTH} && !data.exists() && !{OLD}.child('code').exists() && {host(nr1)} === {ME}", ".validate": "newData.val() === true"},
+        "sto": {
+            ".write": f"{AUTH} && {host(OLD)} === {ME} && {OLD}.child('story').val() === true",
+            ".validate": "newData.hasChildren(['uni', 'key'])",
+            "uni": {".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,40}$/)"},
+            "key": {".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,40}_[5S1-4]_[A-Za-z0-9]{1,40}$/)"},
+            "res": {".validate": "newData.val() === 'v' || newData.val() === 'd' || newData.val() === 'n'"},
+            "n": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"},
             "$other": {".validate": False},
         },
         # señalización WebRTC del combate online (oferta/respuesta y candidatos ICE)
@@ -375,7 +480,7 @@ def torneos_rules():
                     ".validate": f"newData.hasChildren(['name', 'online']) && {nt}.child('host').exists()",
                     "name": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"},
                     "avatar": {".validate": "newData.isString() && newData.val().length <= 16"},
-                    "char": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_. -]{1,40}$/)"},
+                    "char": {".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_. -]{1,40}$/) && " + char_allowed("newData.val()", "$uid")},
                     "online": {".validate": "newData.isBoolean()"},
                     "lastSeen": {".validate": "newData.isNumber() && newData.val() <= now"},
                     "joinedAt": {".validate": "newData.isNumber() && newData.val() <= now"},
@@ -425,6 +530,7 @@ def rules():
                     "friendCode": {".validate": f"newData.isString() && "
                                                 f"{up('newData', 3)}.child('friendCodes').child(newData.val()).val() === $uid"},
                     "createdAt": {".validate": "newData.isNumber() && newData.val() <= now"},
+                    "story": story_rules(),
                     "$other": {".validate": False},
                 }
             },

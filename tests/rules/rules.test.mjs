@@ -111,10 +111,10 @@ test("iniciar: sólo anfitrión, todos listos, misma versión", async () => {
   await assertFails(join("u3", "1"));
   await assertFails(set(ref(db("u1"), "rooms/R1/mode"), "2v2"));
   // elecciones de personaje sincronizadas
-  await assertSucceeds(set(ref(db("u2"), "rooms/R1/match/picks/u2"), "kfm"));
-  await assertFails(set(ref(db("u2"), "rooms/R1/match/picks/u1"), "kfm"));
+  await assertSucceeds(set(ref(db("u2"), "rooms/R1/match/picks/u2"), "Vegeta"));
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/picks/u1"), "Vegeta"));
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));     // falta una elección
-  await set(ref(db("u1"), "rooms/R1/match/picks/u1"), "kfm");
+  await set(ref(db("u1"), "rooms/R1/match/picks/u1"), "Vegeta");
   await assertFails(set(ref(db("u1"), "rooms/R1/status"), "fighting"));     // falta votar y sortear el mapa
   await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { votingAt: Date.now() - 1 }));
   await assertSucceeds(update(ref(db("u1"), "rooms/R1/match"), { draw: { cands: MAPAS[0], winner: MAPAS[0], at: Date.now() - 1 }, stage: MAPAS[0] }));
@@ -129,7 +129,7 @@ async function selectState(extraMatch = {}) {
   await createRoom();
   await join("u2", "2");
   await seed("rooms/R1/status", "select");
-  await seed("rooms/R1/match", { id: "m1", startedAt: Date.now() - 1, picks: { u1: "kfm", u2: "kfm" }, ...extraMatch });
+  await seed("rooms/R1/match", { id: "m1", startedAt: Date.now() - 1, picks: { u1: "Vegeta", u2: "Vegeta" }, ...extraMatch });
 }
 // Mapas votables = [ExtraStages] de select.def (las reglas se generan de ahí). Con un solo mapa, A y B coinciden.
 const MAPAS = (() => { const t = readFileSync(new URL("../../content/data/select.def", import.meta.url), "utf8"); const i = t.search(/^\[ExtraStages\]/mi); return t.slice(i + 1).split(/\r?\n/).slice(1).map((l) => l.split(";")[0].trim()).filter((l) => /^stages\/.+\.def/.test(l)).map((l) => l.split(",")[0]); })();
@@ -321,4 +321,67 @@ test("arcade cooperativo: la sala se marca al crearla y solo el anfitrión lleva
   await assertFails(set(ref(db("u1"), "rooms/R1/arc"), arc()));
   // y la marca solo se pone al crearla
   await assertFails(set(ref(db("u1"), "rooms/R1/arcade"), true));
+});
+
+// ----- historia: personajes liberados y progreso -----
+test("historia: solo el dueño escribe su progreso y las misiones van en orden de tier", async () => {
+  const st = (uid, path, v) => set(ref(db(uid), `users/u1/story/${path}`), v);
+  await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234" });
+  await seed("friendCodes/ABCD-1234", "u1");
+  await assertFails(st("u2", "hechos/dragon-ball_5_Vegeta", true));        // otro usuario no puede
+  await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
+  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // salta etapas: falta tier 4
+  await assertFails(st("u1", "hechos/dragon-ball_4_eco", false));           // solo true
+  await assertFails(st("u1", "hechos/dragon-ball_4_inventado", true));      // clave inexistente
+  await assertSucceeds(st("u1", "hechos/dragon-ball_4_eco", true));
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
+});
+
+test("historia: un personaje se libera solo después de ganar su combate real", async () => {
+  const st = (path, v) => set(ref(db("u1"), `users/u1/story/${path}`), v);
+  await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234" });
+  await seed("friendCodes/ABCD-1234", "u1");
+  await assertFails(st("libres/VegetaMajin", true));                         // sin combate ganado
+  await assertFails(st("libres/Goku", true));
+  await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
+  await assertSucceeds(st("hechos/dragon-ball_4_eco", true));
+  await assertSucceeds(st("hechos/dragon-ball_3_VegetaMajin", true));
+  await assertSucceeds(st("libres/VegetaMajin", true));
+  await assertFails(st("libres/Goku", true));                                // otro combate, todavía no
+  await assertFails(st("libres/Vegeta", true));                              // tier 5: no se registra
+  await assertFails(st("libres/PersonajeInventado", true));
+});
+
+test("historia: las salas solo aceptan personajes tier 5 o liberados", async () => {
+  await createRoom();
+  await assertSucceeds(join("u2", "2"));
+  await seed("rooms/R1/status", "select");
+  await seed("rooms/R1/match", { id: "m1", startedAt: Date.now() - 1 });
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/match/picks/u1"), "Springtrap"));   // tier 5
+  await assertFails(set(ref(db("u1"), "rooms/R1/match/picks/u1"), "GojoShinjuku"));    // tier S bloqueado
+  await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234", story: { libres: { GojoShinjuku: true } } });
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/match/picks/u1"), "GojoShinjuku"));
+  await assertFails(set(ref(db("u2"), "rooms/R1/match/picks/u2"), "GojoShinjuku"));    // el amigo no lo tiene
+});
+
+test("historia con un amigo: la sala se marca al crearla y solo el anfitrión guarda la misión y el resultado", async () => {
+  const sala = (uid, extra = {}) => update(ref(db(uid)), {
+    "rooms/R1/host": uid, "rooms/R1/code": "MGN-AB12", "rooms/R1/mode": "1v1", "rooms/R1/status": "lobby",
+    "rooms/R1/version": V, "rooms/R1/createdAt": Date.now() - 1000,
+    "rooms/R1/slots/0": uid, [`rooms/R1/players/${uid}`]: P(uid, "0"), "codes/MGN-AB12": { room: "R1", at: Date.now() - 1000 }, ...extra,
+  });
+  await assertSucceeds(sala("u1", { "rooms/R1/story": true }));
+  await assertSucceeds(join("u2", "2"));
+  const sto = (extra = {}) => ({ uni: "jujutsu-kaisen", key: "jujutsu-kaisen_5_eco", ...extra });
+  await assertFails(set(ref(db("u2"), "rooms/R1/sto"), sto()));                       // un invitado no la escribe
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/sto"), sto()));
+  await assertSucceeds(update(ref(db("u1"), "rooms/R1/sto"), { res: "v", n: 1 }));
+  await assertFails(update(ref(db("u1"), "rooms/R1/sto"), { res: "ganaste" }));
+  await assertFails(update(ref(db("u1"), "rooms/R1/sto"), { key: "x y" }));
+  await assertFails(update(ref(db("u1"), "rooms/R1/sto"), { extra: 1 }));
+  await assertFails(set(ref(db("u1"), "rooms/R1/story"), false));                     // la marca no se cambia después
+  await env.clearDatabase();
+  await createRoom();
+  await assertFails(set(ref(db("u1"), "rooms/R1/sto"), sto()));                       // una sala común no tiene misión
+  await assertFails(set(ref(db("u1"), "rooms/R1/story"), true));                      // y la marca solo se pone al crearla
 });

@@ -20,7 +20,7 @@ const all = [];
 let step = 0;
 const log = (m) => console.log(`[${++step}] ${m}`);
 
-async function client(name, engine) {
+async function client(name, engine, opts = {}) {
 	const ctx = await browsers[engine].newContext(); // contexto aislado = jugador/sesión independiente
 	const page = await ctx.newPage();
 	page.on("pageerror", (e) => errors.push(`${name}: pageerror ${e.name} ${e.message} ${e.stack || ""}`));
@@ -29,6 +29,7 @@ async function client(name, engine) {
 	await page.getByTestId("profile-name").fill(name, { timeout: T });
 	await page.getByTestId("profile-save").click();
 	await page.getByTestId("menu-jugar").waitFor({ timeout: T });
+	if (!opts.bloqueados) await page.evaluate(() => window.__mugenE2E.desbloquearTodo()); // la historia bloquea personajes; el lobby se prueba con todos
 	const c = { name, ctx, page, id: (s) => page.getByTestId(s) };
 	all.push(c);
 	return c;
