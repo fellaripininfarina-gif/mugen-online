@@ -714,7 +714,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, historia: vHistoria, controls: vControls, practice: vPractice, arcade: vArcade, arcSolo: vArcSolo, arcSala: vArcSala, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, historia: vHistoria, jugar: vJugar, sala: vSala, controls: vControls, practice: vPractice, arcade: vArcade, arcSolo: vArcSolo, arcSala: vArcSala, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -777,12 +777,7 @@ function vMenu() {
 	<div class="mo-hero"><h1>PELEÁ<br><span>EN LÍNEA</span></h1><p class="mo-dim">Salas privadas 1vs1 y 2vs2 con código de invitación.</p></div>
 	<div class="mo-cards">
 	${S.roomId ? `<button class="mo-card hot" data-go="lobby"><b>VOLVER A LA SALA</b><span>${esc(R()?.code || "")}</span></button>` : ""}
-	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
-	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
-	<button class="mo-card" data-go="arcade" data-testid="menu-arcade"><b>ARCADE</b><span>10 peldaños hasta el jefe tier S · solo o con un amigo</span></button>
-	<button class="mo-card" data-go="torneo" data-testid="menu-torneo"><b>TORNEO</b><span>Eliminación directa contra la IA</span></button>
-	<button class="mo-card" data-go="historia" data-testid="menu-historia"><b>HISTORIA</b><span>Próximamente · desbloqueá personajes</span></button>
-	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
+	<button class="mo-card" data-go="jugar" data-testid="menu-jugar"><b>JUGAR</b><span>Historia, arcade, torneo, práctica y salas</span></button>
 	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
 	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil, cuenta, controles y sonido</span></button>
@@ -836,11 +831,32 @@ async function cargarNovedades() {
 	S._novCargando = false;
 	if (S.screen === "novedades") render();
 }
+function vJugar() {
+	return `<section class="mo-menu" data-testid="jugar"><div class="mo-hero"><h1>JUGAR</h1></div>
+	<div class="mo-cards">
+	<button class="mo-card" data-go="historia" data-testid="menu-historia"><b>HISTORIA</b><span>Próximamente · desbloqueá personajes</span></button>
+	<button class="mo-card" data-go="arcade" data-testid="menu-arcade"><b>ARCADE</b><span>10 peldaños hasta el jefe tier S · solo o con un amigo</span></button>
+	<button class="mo-card" data-go="torneo" data-testid="menu-torneo"><b>TORNEO</b><span>Eliminación directa contra la IA</span></button>
+	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
+	<button class="mo-card" data-go="sala" data-testid="menu-sala"><b>SALA</b><span>Creá una sala o unite a una con código</span></button>
+	</div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+}
+
+function vSala() {
+	return `<section class="mo-menu" data-testid="sala"><div class="mo-hero"><h1>SALA</h1><p class="mo-dim">Salas privadas 1vs1 y 2vs2 con código de invitación.</p></div>
+	<div class="mo-cards">
+	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
+	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
+	</div>
+	<button class="mo-btn ghost" data-go="jugar">Volver</button></section>`;
+}
+
 function vHistoria() {
 	return `<section class="mo-panel narrow" data-testid="historia"><h2>Historia</h2>
 	<p class="mo-soon">PRÓXIMAMENTE</p>
 	<p class="mo-dim">Una historia para jugar y desbloquear personajes. Estamos sumando más personajes y la vamos a ir armando de a poco.</p>
-	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+	<button class="mo-btn ghost" data-go="jugar">Volver</button></section>`;
 }
 
 function vNovedades() {

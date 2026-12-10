@@ -4,6 +4,12 @@
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
 
+// El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
+async function go(p, ...ids) {
+	for (const i of ids) await (p.id ? p.id(i) : p.getByTestId(i)).click({ timeout: T });
+}
+
+
 const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
 const T = 30000;
 mkdirSync("shots", { recursive: true });
@@ -35,7 +41,7 @@ async function client(name, teclas) {
 	await page.goto(BASE + `/?perf=1&pruebatiers=3,5&pruebaformas1=${F(1)}|${F(2)}&pruebaformas2=${F(2)}`);
 	await c.id("profile-name").fill(name, { timeout: T });
 	await c.id("profile-save").click();
-	await c.id("menu-create").waitFor({ timeout: T });
+	await c.id("menu-jugar").waitFor({ timeout: T });
 	return c;
 }
 const bootLog = (c) => withTimeout(c.page.evaluate(() => (window.__ikemenBootLog || []).join("\n")), 10000, "log").catch(() => "");
@@ -63,10 +69,10 @@ async function shotDiff(a, b, label) {
 try {
 	const [a, b] = await Promise.all([client("Host"), client("Guest", { x: "KeyM" })]); // el invitado cambió Puño débil a la M
 	log("2 navegadores independientes con sesión propia");
-	await a.id("menu-create").click();
+	await go(a, "menu-jugar", "menu-sala", "menu-create");
 	await a.id("create-1v1").click();
 	const code = (await a.id("room-code").innerText({ timeout: T })).trim();
-	await b.id("menu-join").click();
+	await go(b, "menu-jugar", "menu-sala", "menu-join");
 	await b.id("join-code").fill(code);
 	await b.id("join-submit").click();
 	await b.id("room-code").waitFor({ timeout: T });

@@ -3,6 +3,12 @@
 import { chromium, firefox } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+
+// El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
+async function go(p, ...ids) {
+	for (const i of ids) await (p.id ? p.id(i) : p.getByTestId(i)).click({ timeout: T });
+}
+
 mkdirSync("shots", { recursive: true });
 const shot = (c, n) => c.page.screenshot({ path: `shots/${n}.png` }).catch(() => {});
 
@@ -22,7 +28,7 @@ async function client(name, engine) {
 	await page.goto(BASE + (BASE.includes("?") ? "&" : "?") + "sinmotor=1"); // el combate con motores se prueba en netplay2v2.e2e
 	await page.getByTestId("profile-name").fill(name, { timeout: T });
 	await page.getByTestId("profile-save").click();
-	await page.getByTestId("menu-create").waitFor({ timeout: T });
+	await page.getByTestId("menu-jugar").waitFor({ timeout: T });
 	const c = { name, ctx, page, id: (s) => page.getByTestId(s) };
 	all.push(c);
 	return c;
@@ -32,7 +38,7 @@ async function expectText(c, id, re) {
 	await c.page.waitForFunction(([id, src, flags]) => { const el = document.querySelector(`[data-testid="${id}"]`); return el && new RegExp(src, flags).test(el.innerText); }, [id, re.source, re.flags], { timeout: T + 60000 });
 }
 async function join(c, code) {
-	await c.id("menu-join").click();
+	await go(c, "menu-jugar", "menu-sala", "menu-join");
 	await c.id("join-code").fill(code);
 	await c.id("join-submit").click();
 }
@@ -53,7 +59,7 @@ try {
 	log("errores de código inválido e inexistente");
 
 	// Crear sala 2v2 y unirse por código
-	await p1.id("menu-create").click();
+	await go(p1, "menu-jugar", "menu-sala", "menu-create");
 	await p1.id("create-2v2").click();
 	const code = (await textOf(p1, "room-code")).trim();
 	assert.match(code, /^MGN-[0-9A-Z]{4}$/);
@@ -188,7 +194,7 @@ try {
 	{
 		const pg = p5.page;
 		const [a, b] = await pg.evaluate(() => { const c = window.__mugenLobby.roster.chars; c[0].grupo = "GrupoPrueba"; c[1].grupo = "GrupoPrueba"; return [c[0].id, c[1].id]; });
-		await p5.id("menu-practice").click({ timeout: T });
+		await go(p5, "menu-jugar", "menu-practice");
 		await p5.id("practice").waitFor({ timeout: T });
 		if (await pg.locator('[data-testid="pr-char-' + a + '"]').count() !== 0) throw new Error("grupo: los miembros no deben verse sueltos");
 		const tarjeta = pg.locator('[data-testid="pr-char-grupo-GrupoPrueba"]');
@@ -209,7 +215,7 @@ try {
 	// Práctica: elegir personaje, rival y modo; con ?sinmotor solo se verifica la línea de comandos
 	{
 		const pg = p5.page;
-		await p5.id("menu-practice").click({ timeout: T });
+		await go(p5, "menu-jugar", "menu-practice");
 		await p5.id("practice").waitFor({ timeout: T });
 		const ids = await pg.$$eval('[data-testid^="pr-char-"]', (els) => els.map((e) => e.dataset.testid.slice(8)));
 		if (ids.length < 2) throw new Error("práctica: roster vacío");
@@ -234,7 +240,7 @@ try {
 	// Torneo: cuadro de 8, avance por rondas, derrota, campeón y guardado (sin motor: ?sinmotor)
 	{
 		const pg = p5.page;
-		await p5.id("menu-torneo").click({ timeout: T });
+		await go(p5, "menu-jugar", "menu-torneo");
 		await p5.id("torneo-hub").waitFor({ timeout: T });
 		await p5.id("tr-new").click();
 		await p5.id("torneo-sel").waitFor({ timeout: T });
@@ -249,7 +255,7 @@ try {
 		await expectText(p5, "tr-next", /próximo rival/i);
 		// El cuadro queda guardado: recargar y continuar
 		await pg.reload();
-		await p5.id("menu-torneo").click({ timeout: T });
+		await go(p5, "menu-jugar", "menu-torneo");
 		await p5.id("tr-continue").click({ timeout: T });
 		await p5.id("cuadro").waitFor({ timeout: T });
 		const sig = await pg.evaluate(() => JSON.stringify(window.__mugenLobby.tr.part.map((p) => p.id)));
@@ -283,7 +289,7 @@ try {
 	// Arcade en solitario: escalera de 10 peldaños (tier 5 → S), línea de comandos, avance y vidas (sin motor)
 	{
 		const a = await client("Ari", "chromium");
-		await a.id("menu-arcade").click({ timeout: T });
+		await go(a, "menu-jugar", "menu-arcade");
 		await a.id("arcade-hub").waitFor({ timeout: T });
 		await a.id("ar-solo").click();
 		await a.id("arcade-solo").waitFor({ timeout: T });
@@ -309,7 +315,7 @@ try {
 		await a.page.evaluate(() => { window.__mugenArcadeAplicar(1); window.__mugenArcadeAplicar(1); });
 		await a.id("ar-fin").waitFor({ timeout: T });
 		await a.page.reload();
-		await a.id("menu-arcade").click({ timeout: T });
+		await go(a, "menu-jugar", "menu-arcade");
 		await a.id("ar-continue").click({ timeout: T });
 		await a.id("ar-fin").waitFor({ timeout: T });
 		log("arcade solo: escalera 5→S, comando de pelea, avance, vidas y guardado");
@@ -319,7 +325,7 @@ try {
 	// Arcade con un amigo: sala marcada, los dos pasan a pelear contra un solo enemigo (sin motor)
 	{
 		const [f, g] = await Promise.all([client("Fer", "chromium"), client("Gus", "firefox")]);
-		await f.id("menu-arcade").click({ timeout: T });
+		await go(f, "menu-jugar", "menu-arcade");
 		await f.id("ar-coop").click({ timeout: T });
 		await f.id("arcade-sala").waitFor({ timeout: T });
 		const code = (await textOf(f, "room-code")).trim();
@@ -337,7 +343,7 @@ try {
 		for (const c of [f, g]) await c.id("arcade-sala").waitFor({ timeout: T });
 		await g.id("leave").click();
 		await f.id("leave").click();
-		await f.id("menu-arcade").waitFor({ timeout: T });
+		await f.id("menu-jugar").waitFor({ timeout: T });
 		log("arcade con amigo: vuelve a la sala y se sale");
 		await f.ctx.close(); await g.ctx.close();
 	}
@@ -345,13 +351,13 @@ try {
 	// Torneo con amigos: crear, unirse por código, iniciar, pelear contra la IA y resolver el cuadro (sin motor)
 	{
 		const [f, g] = await Promise.all([client("Fer", "chromium"), client("Gus", "firefox")]);
-		await f.id("menu-torneo").click({ timeout: T });
+		await go(f, "menu-jugar", "menu-torneo");
 		await f.id("tn-new").click();
 		await f.id("tn-sala").waitFor({ timeout: T });
 		const tcode = (await textOf(f, "tn-code")).trim();
 		assert.match(tcode, /^TRN-[0-9A-Z]{4}$/);
 		await expectText(f, "tn-blockers", /Falta al menos un amigo/);
-		await g.id("menu-torneo").click({ timeout: T });
+		await go(g, "menu-jugar", "menu-torneo");
 		await g.id("tn-join-code").fill(tcode);
 		await g.id("tn-join").click();
 		await g.id("tn-sala").waitFor({ timeout: T });
@@ -426,10 +432,18 @@ try {
 		await p5.page.getByText("Volver").first().click();
 		await p5.id("menu-friends").waitFor({ timeout: T });
 		log("controles: reasignar, intercambiar, cancelar, persistir tras recargar y restaurar");
-		// menú sin JUGAR: exactamente estas ocho opciones
+		// menú simplificado: JUGAR agrupa los modos y SALA
 		const cards = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
-		if (await pg.locator('[data-testid="menu-play"]').count()) throw new Error("JUGAR sigue en el menú");
-		if (cards.join("|") !== "CREAR SALA|UNIRSE A SALA|ARCADE|TORNEO|HISTORIA|PRÁCTICA|AMIGOS|NOVEDADES|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
+		if (cards.join("|") !== "JUGAR|AMIGOS|NOVEDADES|CONFIGURACIÓN") throw new Error("menú inesperado: " + cards.join(", "));
+		await go(p5, "menu-jugar");
+		const modos = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
+		if (modos.join("|") !== "HISTORIA|ARCADE|TORNEO|PRÁCTICA|SALA") throw new Error("JUGAR inesperado: " + modos.join(", "));
+		await go(p5, "menu-sala");
+		const sala = await pg.evaluate(() => [...document.querySelectorAll(".mo-cards .mo-card b")].map((b) => b.innerText.trim()));
+		if (sala.join("|") !== "CREAR SALA|UNIRSE A SALA") throw new Error("SALA inesperado: " + sala.join(", "));
+		await p5.page.getByText("Volver").first().click();
+		await p5.page.getByText("Volver").first().click();
+		await p5.id("menu-jugar").waitFor({ timeout: T });
 		// sonido: deslizadores, silenciar/restaurar, persistir y restablecer
 		await p5.id("menu-settings").click({ timeout: T });
 		await p5.id("vol-music").fill("30");

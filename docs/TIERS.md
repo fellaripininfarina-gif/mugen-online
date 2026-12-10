@@ -164,3 +164,11 @@ Fuerza tiers y formas; `vida1=40` empieza con poca vida.
 ## Grupos (mismo personaje, varias versiones)
 
 En `content/data/tiers.json`, `grupos` asigna a cada carpeta de personaje (en minúsculas) el nombre de su grupo, por ejemplo `"vegeta2": "Vegeta"` junto con `"vegeta": "Vegeta"`. El selector muestra una sola tarjeta con el contador "N personajes"; al tocarla se abre el panel con las versiones. Un grupo de un solo miembro se ve como personaje suelto. Cada versión sigue siendo un personaje completo, con su propio tier y su propia serie.
+
+## Daño parejo dentro de cada tier
+
+El motor multiplica el daño base de cada técnica por el ataque del tier, así que un personaje cuyos golpes base son
+mucho más fuertes que los de los demás rompe el balance aunque tenga el tier correcto. `build/dano_tier.py` compara los
+`damage` de los HitDef de cada personaje (mediana, cuartil 75 y percentil 90) contra la mediana de todos los personajes.
+Sin argumentos imprime el informe; con `--aplicar <Carpeta> ...` baja el daño de los que se pasan (nunca sube el de nadie,
+y conserva el orden entre los golpes de cada personaje). Se corre al agregar un personaje nuevo con tier.

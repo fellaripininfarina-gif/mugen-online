@@ -95,7 +95,7 @@ try {
 	}
 
 	// ---------- Botón D (tecla Q): los personajes con transformación se transforman al apretarlo ----------
-	for (const pj of ["Goku", "Shanks", "Vegeta", "Kenpachi"]) {
+	for (const pj of ["Goku", "Shanks", "Vegeta", "Kenpachi", "Pucci"]) {
 		const md = await match(`partida=${pj},Dante&ai=0`, "botonD-" + pj); // P1 humano, P2 quieto
 		const fin = Date.now() + 120000;
 		let ev = [];
