@@ -107,6 +107,10 @@ name = "back_z"
 command = /$B, z
 time = 1
 [command]
+name = "btn_d"
+command = d
+time = 1
+[command]
 name = "down_x"
 command = /$D, x
 time = 1
@@ -532,7 +536,7 @@ triggerall = !var(8) && MoveType != H
 triggerall = StateType != A && Pos Y >= 0
 triggerall = StateNo != 900 && StateNo != 140900 && StateNo != 240900 && StateNo != 248500 && StateNo != 249900
 triggerall = !NumHelper(80015) && !NumHelper(98510)
-trigger1 = Ctrl && (command = "down_x" || (command = "holddown" && command = "x"))
+trigger1 = Ctrl && (command = "down_x" || command = "btn_d" || (command = "holddown" && command = "x"))
 trigger2 = Var(2) = 3 && !var(14)
 trigger2 = Ctrl || StateNo = 115 || StateNo = 116
 trigger2 = command = "hold_s" && command = "holdback" && command != "holddown"
