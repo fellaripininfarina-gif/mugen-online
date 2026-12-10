@@ -87,8 +87,6 @@ def story_fights():
             reales = [c for c in cs if c["tier"] == t]
             if reales:
                 etapas.append([(f"{slug(nombre)}_{t}_{c['id']}", c["id"]) for c in reales])
-            else:
-                etapas.append([(f"{slug(nombre)}_{t}_eco", None)])
         res[slug(nombre)] = etapas
     return res
 

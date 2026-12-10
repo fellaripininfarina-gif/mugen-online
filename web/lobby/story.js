@@ -31,9 +31,9 @@ export const libresValidos = (chars, libres = {}) => chars.filter((c) => tierOk(
 
 // ----- universos y combates -----
 /**
- * Arma los universos a partir del catálogo. Por cada tier (5 → S) hay una etapa: un combate por cada personaje real
- * de ese tier; si no hay ninguno, un eco dimensional (copia hecha por Anti-Spiral de un personaje del universo,
- * con la dificultad del tier de la misión). Los personajes sin tier no entran.
+ * Arma los universos a partir del catálogo. Hay una etapa por cada tier (5 → S) que tenga personajes reales en el
+ * universo, con un combate por personaje y con su tier de siempre (no se les baja nada). Si el universo no tiene
+ * tier 5, se arranca por el tier más bajo que tenga. Los personajes sin tier no entran.
  */
 export function crearUniversos(chars, data = {}) {
 	const meta = data.universos || {};
@@ -46,15 +46,11 @@ export function crearUniversos(chars, data = {}) {
 	const orden = [...Object.keys(meta).filter((s) => porSerie.has(s)), ...[...porSerie.keys()].filter((s) => !(s in meta))];
 	return orden.map((nombre) => {
 		const cs = porSerie.get(nombre), slug = slugDe(nombre), m = meta[nombre] || {};
-		// base de los ecos: el personaje más flojo del universo (el primero si hay empate)
-		const base = cs.reduce((a, b) => (ordenDe(b.tier) < ordenDe(a.tier) ? b : a), cs[0]);
+		// solo hay etapas para los tiers que tienen personajes reales: se arranca por el más bajo del universo
 		const etapas = TIERS.map((tier) => {
 			const reales = cs.filter((c) => String(c.tier) === tier);
-			const peleas = reales.length
-				? reales.map((c) => ({ key: claveDe(slug, tier, c.id), tier, rival: c.id, eco: false }))
-				: [{ key: claveDe(slug, tier, "eco"), tier, rival: base.id, eco: true }];
-			return { tier, peleas };
-		});
+			return { tier, peleas: reales.map((c) => ({ key: claveDe(slug, tier, c.id), tier, rival: c.id, eco: false })) };
+		}).filter((e) => e.peleas.length);
 		return {
 			id: slug, slug, nombre, lugar: m.lugar || `Una distorsión dimensional ha envuelto el mundo de ${nombre}.`,
 			desc: m.desc || `El universo de ${nombre}.`, chars: cs.map((c) => c.id), etapas,
@@ -121,12 +117,7 @@ export const bajar = (t) => TIERS[Math.max(0, TIERS.indexOf(String(t)) - 1)];
  */
 export function planPelea(u, pelea, { stages = [], stageInfo = {}, coop = false } = {}) {
 	const propio = stages.find((s) => stageInfo[s] && stageInfo[s].serie === u.nombre) || null;
-	let mapa = propio || GENERICO, forzado = null;
-	if (pelea.eco) {
-		forzado = String(pelea.tier);
-		if (propio && pelea.tier === "5") mapa = GENERICO;
-		else if (propio) forzado = bajar(pelea.tier);
-	}
+	const mapa = propio || GENERICO, forzado = null;
 	return { rival: pelea.rival, mapa, tierForzado: forzado, nivel: nivelIA(pelea.tier, coop), local: mapa !== GENERICO };
 }
 /** Argumentos del motor para un combate de historia (1 jugador, o 2 en equipo contra la IA con `amigo`). */

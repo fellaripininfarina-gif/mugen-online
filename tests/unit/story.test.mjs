@@ -23,18 +23,18 @@ test("jugador nuevo: solo los tier 5 están libres; sin tier no se habilita", ()
 	assert.equal(ST.estaLibre(chars.find((c) => c.id === "Gojo"), { Gojo: true }), true);
 });
 
-test("cada universo del catálogo aparece y tiene las 6 etapas en orden 5→S", () => {
+test("cada universo del catálogo aparece y solo tiene las etapas de los tiers que existen, en orden", () => {
 	assert.deepEqual(unis.map((u) => u.nombre).sort(), ["Dragon Ball", "Five Nights at Freddy's", "Jujutsu Kaisen", "Resident Evil"]);
-	for (const u of unis) assert.deepEqual(u.etapas.map((e) => e.tier), ["5", "4", "3", "2", "1", "S"]);
+	assert.deepEqual(uni("Dragon Ball").etapas.map((e) => e.tier), ["5", "2", "S"]);
+	assert.deepEqual(uni("Jujutsu Kaisen").etapas.map((e) => e.tier), ["2", "1", "S"], "sin tier 5 se arranca por el más bajo");
+	assert.deepEqual(uni("Resident Evil").etapas.map((e) => e.tier), ["3"]);
 	assert.ok(!unis.some((u) => u.nombre === "Bleach"), "un universo sin personajes con tier no aparece");
 });
 
-test("etapas: personajes reales por tier y ecos donde faltan", () => {
-	const re = uni("Resident Evil");
-	assert.deepEqual(re.etapas.map((e) => e.peleas.map((p) => (p.eco ? "eco" : p.rival))), [["eco"], ["eco"], ["Wesker"], ["eco"], ["eco"], ["eco"]]);
+test("etapas: solo personajes reales, cada uno con su tier; no hay ecos", () => {
 	const db = uni("Dragon Ball");
-	assert.deepEqual(db.etapas[3].peleas.map((p) => p.rival).sort(), ["Broly", "Goku"]);
-	for (const e of re.etapas.filter((x) => x.peleas[0].eco)) assert.equal(e.peleas[0].rival, "Wesker", "el eco usa un personaje del universo");
+	assert.deepEqual(db.etapas[1].peleas.map((p) => p.rival).sort(), ["Broly", "Goku"]);
+	assert.ok(ST.todasLasPeleas(unis).every((p) => p.eco === false && chars.find((c) => c.id === p.rival).tier === p.tier));
 	const keys = ST.claves(unis);
 	assert.equal(new Set(keys).size, keys.length, "claves únicas");
 	for (const k of keys) assert.match(k, /^[a-z0-9-]+_[5S1-4]_[A-Za-z0-9]+$/);
@@ -44,45 +44,36 @@ test("las misiones se completan en orden de tier", () => {
 	const db = uni("Dragon Ball");
 	const p = (t, i = 0) => db.etapas.find((e) => e.tier === t).peleas[i];
 	assert.equal(ST.puedeJugar(db, p("5"), {}), true);
-	assert.equal(ST.puedeJugar(db, p("4"), {}), false);
+	assert.equal(ST.puedeJugar(db, p("2"), {}), false);
 	assert.equal(ST.puedeJugar(db, p("S"), {}), false, "no se salta a tier S");
-	let est = { hechos: {}, libres: {} };
-	const r = ST.resolverVictoria(db, p("S"), est, chars);
+	const r = ST.resolverVictoria(db, p("S"), { hechos: {}, libres: {} }, chars);
 	assert.equal(r.rechazado, true);
 	assert.deepEqual(r.hechos, {}, "una victoria fuera de orden no cuenta");
 	assert.deepEqual(r.libres, {});
-	for (const t of ["5", "4", "3"]) est = ST.resolverVictoria(db, p(t), est, chars);
-	assert.equal(ST.puedeJugar(db, p("2"), est.hechos), true);
-	assert.equal(ST.puedeJugar(db, p("1"), est.hechos), false);
 });
 
 test("una etapa con varios enemigos se completa con todos", () => {
 	const db = uni("Dragon Ball");
-	let est = { hechos: {}, libres: {} };
-	for (const t of ["5", "4", "3"]) est = ST.resolverVictoria(db, db.etapas.find((e) => e.tier === t).peleas[0], est, chars);
-	const e2 = db.etapas.find((e) => e.tier === "2");
+	let est = ST.resolverVictoria(db, db.etapas[0].peleas[0], { hechos: {}, libres: {} }, chars);
+	assert.equal(est.etapaNueva, "2");
+	const e2 = db.etapas[1];
 	est = ST.resolverVictoria(db, e2.peleas[0], est, chars);
 	assert.equal(est.etapaNueva, null, "falta uno");
-	assert.equal(ST.puedeJugar(db, db.etapas.find((e) => e.tier === "1").peleas[0], est.hechos), false);
+	assert.equal(ST.puedeJugar(db, db.etapas[2].peleas[0], est.hechos), false);
 	est = ST.resolverVictoria(db, e2.peleas[1], est, chars);
-	assert.equal(est.etapaNueva, "1");
+	assert.equal(est.etapaNueva, "S");
 });
 
-test("los reales liberan al personaje; los ecos y los tier 5 no", () => {
+test("ganarle a un enemigo real lo libera (menos los tier 5, que ya estaban libres)", () => {
 	const jjk = uni("Jujutsu Kaisen");
-	let est = { hechos: {}, libres: {} };
-	for (const e of jjk.etapas.slice(0, 3)) {
-		est = ST.resolverVictoria(jjk, e.peleas[0], est, chars);
-		assert.equal(est.liberado, null, "eco: nada que liberar");
-	}
-	assert.deepEqual(est.libres, {});
-	est = ST.resolverVictoria(jjk, jjk.etapas[3].peleas[0], est, chars);
-	assert.equal(est.liberado, "Yuki");
+	let est = ST.resolverVictoria(jjk, jjk.etapas[0].peleas[0], { hechos: {}, libres: {} }, chars);
+	assert.equal(est.liberado, "Yuki", "el primer enemigo es el de tier más bajo del universo");
 	assert.equal(est.libres.Yuki, true);
+	assert.equal(est.etapaNueva, "1");
 	const db = uni("Dragon Ball");
 	const r5 = ST.resolverVictoria(db, db.etapas[0].peleas[0], { hechos: {}, libres: {} }, chars);
 	assert.equal(r5.liberado, null, "Vegeta tier 5 ya estaba libre");
-	assert.equal(r5.etapaNueva, "4");
+	assert.equal(r5.etapaNueva, "2");
 	assert.deepEqual(r5.libres, {});
 });
 
@@ -101,12 +92,12 @@ test("cada universo guarda su propio progreso", () => {
 	let est = { hechos: {}, libres: {} };
 	est = ST.resolverVictoria(db, db.etapas[0].peleas[0], est, chars);
 	est = ST.resolverVictoria(re, re.etapas[0].peleas[0], est, chars);
-	assert.equal(ST.progreso(db, est.hechos).tierActual, "4");
-	assert.equal(ST.progreso(re, est.hechos).tierActual, "4");
+	assert.equal(ST.progreso(db, est.hechos).tierActual, "2");
+	assert.equal(ST.progreso(re, est.hechos).completo, true, "Resident Evil solo tiene a Wesker");
 	assert.equal(ST.progreso(fn, est.hechos).tierActual, "5");
 	assert.equal(est.visitados["dragon-ball"], true);
 	assert.equal(est.visitados["resident-evil"], true);
-	// volver a Dragon Ball y seguir con tier 4 no depende de Resident Evil
+	// volver a Dragon Ball y seguir con el tier 2 no depende de Resident Evil
 	assert.equal(ST.puedeJugar(db, db.etapas[1].peleas[0], est.hechos), true);
 });
 
@@ -125,23 +116,19 @@ test("IA: nivel por tier (40 a 90) y +1 en cooperativo con tope 8", () => {
 	assert.deepEqual(["S", "1", "2", "3", "4", "5"].map((t) => ST.DIFICULTAD[t]), [90, 80, 70, 60, 50, 40]);
 });
 
-test("planPelea: el eco usa el tier de la misión; el real no se toca", () => {
+test("planPelea: el enemigo siempre con su tier real, en el mapa de su serie si existe", () => {
 	const info = { "stages/uno.def": { serie: "Resident Evil" }, "stages/stage0-720.def": {} };
 	const stages = Object.keys(info);
 	const re = uni("Resident Evil");
-	const eco4 = ST.planPelea(re, re.etapas[1].peleas[0], { stages, stageInfo: info });
-	assert.equal(eco4.mapa, "stages/uno.def");
-	assert.equal(eco4.tierForzado, "5", "tier 4 efectivo = base 5 + localía");
-	assert.equal(eco4.nivel, 4);
-	const eco5 = ST.planPelea(re, re.etapas[0].peleas[0], { stages, stageInfo: info });
-	assert.equal(eco5.mapa, ST.GENERICO, "tier 5: mapa genérico (sin localía)");
-	assert.equal(eco5.tierForzado, "5");
-	const real = ST.planPelea(re, re.etapas[2].peleas[0], { stages, stageInfo: info });
-	assert.equal(real.tierForzado, null, "el tier real de Wesker no se cambia");
+	const real = ST.planPelea(re, re.etapas[0].peleas[0], { stages, stageInfo: info });
+	assert.equal(real.tierForzado, null, "no se le cambia el tier a nadie");
 	assert.equal(real.rival, "Wesker");
-	const sinMapa = ST.planPelea(uni("Jujutsu Kaisen"), uni("Jujutsu Kaisen").etapas[1].peleas[0], { stages, stageInfo: info });
+	assert.equal(real.mapa, "stages/uno.def");
+	assert.equal(real.nivel, 5);
+	const jjk = uni("Jujutsu Kaisen");
+	const sinMapa = ST.planPelea(jjk, jjk.etapas[0].peleas[0], { stages, stageInfo: info });
 	assert.equal(sinMapa.mapa, ST.GENERICO);
-	assert.equal(sinMapa.tierForzado, "4");
+	assert.equal(sinMapa.tierForzado, null);
 });
 
 test("argv del motor: solo, en equipo y con tier forzado", () => {
@@ -153,17 +140,14 @@ test("argv del motor: solo, en equipo y con tier forzado", () => {
 
 test("textos: distintos según personaje y universo; mencionan lo pedido", () => {
 	const jjk = uni("Jujutsu Kaisen");
-	const gojo = jjk.etapas[5].peleas[0];
+	const gojo = jjk.etapas[2].peleas[0];
 	const t = ST.textoIntro(jjk, gojo, chars, data);
 	assert.equal(t.universo, "JUJUTSU KAISEN");
 	assert.equal(t.objetivo, "LIBERAR A GOJO");
 	assert.match(t.recompensa, /GOJO.*TIER S/);
 	assert.match(t.cuerpo, /Anti-Spiral/);
-	const sukuna = ST.textoIntro(jjk, jjk.etapas[4].peleas[0], chars, data);
+	const sukuna = ST.textoIntro(jjk, jjk.etapas[1].peleas[0], chars, data);
 	assert.notEqual(t.cuerpo, sukuna.cuerpo);
-	const eco = ST.textoIntro(jjk, jjk.etapas[1].peleas[0], chars, data);
-	assert.equal(eco.eco, true);
-	assert.match(eco.objetivo, /ECO/);
 	const g1 = ST.textoGuerrero(jjk, gojo, "Vegeta", chars, data), g2 = ST.textoGuerrero(jjk, gojo, "Springtrap", chars, data);
 	assert.match(g1.cuerpo, /Vegeta/); assert.match(g1.cuerpo, /Gojo/); assert.match(g1.cuerpo, /Jujutsu Kaisen/);
 	assert.notEqual(g1.cuerpo, g2.cuerpo);
@@ -199,6 +183,6 @@ test("un personaje nuevo se integra solo: tier 5 libre, tier 4+ bloqueado, unive
 	assert.equal(ST.estaLibre(nuevos.find((c) => c.id === "Nuevo4"), {}), false);
 	const u = ST.crearUniversos(nuevos, data).find((x) => x.nombre === "Serie Nueva");
 	assert.ok(u);
+	assert.deepEqual(u.etapas.map((e) => e.tier), ["5", "4"]);
 	assert.equal(u.etapas[1].peleas[0].rival, "Nuevo4");
-	assert.equal(u.etapas[1].peleas[0].eco, false);
 });
