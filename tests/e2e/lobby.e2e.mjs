@@ -118,7 +118,7 @@ try {
 		if (!card.img) throw new Error("la ficha del selector no muestra la imagen del personaje");
 		if (!card.tier) throw new Error("la ficha del selector no muestra el indicador de tier");
 		const roger = await p1.page.evaluate(() => document.querySelector('[data-testid="tier-Roger"]')?.innerText || "");
-		if (!/3/.test(roger)) throw new Error(`Roger no aparece en el selector con Tier 3 ("${roger}")`);
+		if (!/1/.test(roger)) throw new Error(`Roger no aparece en el selector con Tier 1 ("${roger}")`);
 		log(`Roger en el selector: ${roger.replace(/\s+/g, " ")}`);
 	}
 	await p1.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
