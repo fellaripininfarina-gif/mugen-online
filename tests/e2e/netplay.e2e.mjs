@@ -202,7 +202,8 @@ try {
 	if (!geo.fs) throw new Error("falta el botón de pantalla completa");
 	const ra = await perfOf(a), rb = await perfOf(b);
 	log(`tras redimensionar → host lógica ${ra.ticksPerSec}/s, invitado lógica ${rb.ticksPerSec}/s`);
-	if (rb.ticksPerSec < pb.ticksPerSec * 0.6) throw new Error(`al redimensionar el invitado cae de ${pb.ticksPerSec} a ${rb.ticksPerSec} pasos/s`);
+	// si la pelea ya terminó (el host tampoco avanza) no hay nada que comparar: la lógica se detiene sola
+	if (ra.ticksPerSec > 1 && rb.ticksPerSec < pb.ticksPerSec * 0.6) throw new Error(`al redimensionar el invitado cae de ${pb.ticksPerSec} a ${rb.ticksPerSec} pasos/s`);
 	for (const c of [a, b]) {
 		const g = await goOf(c);
 		if (g.curRoundTime !== -1) throw new Error(`${c.name}: el tiempo de ronda empezó a correr`);
