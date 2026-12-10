@@ -53,7 +53,7 @@ export function crearUniversos(chars, data = {}) {
 		}).filter((e) => e.peleas.length);
 		return {
 			id: slug, slug, nombre, lugar: m.lugar || `Una distorsión dimensional ha envuelto el mundo de ${nombre}.`,
-			desc: m.desc || `El universo de ${nombre}.`, chars: cs.map((c) => c.id), etapas,
+			desc: m.desc || `El universo de ${nombre}.`, chars: [...cs].sort((a, b) => TIERS.indexOf(String(a.tier)) - TIERS.indexOf(String(b.tier))).map((c) => c.id), etapas,
 		};
 	});
 }
