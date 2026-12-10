@@ -168,11 +168,26 @@ window.__ikemenBootLog = [];
 		const result = { instance: await WebAssembly.instantiate(await wasmP, go.importObject) };
 		progressSink = null;
 
-		overlay.classList.add("hidden");
-		showControlsHint();
+		// El motor carga personajes y mapa de forma sincrónica (varios segundos) y no puede
+		// avisar su avance: se deja la barra visible, en movimiento, hasta que dibuja el primer
+		// cuadro de la pelea (__ikemenFPS). Si por algo no llegara, se retira a los 45 s.
+		setStatus("Cargando los personajes y el mapa…");
+		bar.classList.add("espera");
+		const t0 = Date.now();
+		const esperaIv = setInterval(() => {
+			if (typeof window.__ikemenFPS === "number" || Date.now() - t0 > 45000) {
+				clearInterval(esperaIv);
+				overlay.classList.add("hidden");
+				bar.classList.remove("espera");
+				showControlsHint();
+			}
+		}, 100);
+		// que se pinte la barra antes de que el motor ocupe la página
+		await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 30)); setTimeout(r, 150); });
 		let exitCode = 0;
 		go.exit = (code) => { exitCode = code; };
-		await go.run(result.instance); // resolves on normal exit, throws on panic/trap
+		try { await go.run(result.instance); } // resolves on normal exit, throws on panic/trap
+		finally { clearInterval(esperaIv); bar.classList.remove("espera"); }
 		const msg = "Engine exited with code " + exitCode;
 		window.__ikemenBootLog.push(msg);
 		// MUGEN-ONLINE: el lobby decide qué hacer al terminar (volver a la sala)
