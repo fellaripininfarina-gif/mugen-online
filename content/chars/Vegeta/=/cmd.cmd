@@ -50,10 +50,6 @@ time = 10
 name = "bb"
 command = B, B
 time = 10
-[Command]
-name = "btn_d"
-command = d
-time = 1
 [command]
 name = "awakening"
 command = x
@@ -476,31 +472,6 @@ type = PowerAdd
 triggerall = !IsHelper && RoundState = 2
 trigger1 = (Time = 0) && ((StateNo % 2000000 = 5000) || (StateNo % 2000000 = 5010) || (StateNo % 2000000 = 5020))
 value = 25 + (random % 15)
-ignorehitpause = 1
-[State -2, MUGEN-ONLINE: boton D = subir de forma (Super Saiyan > God > Blue > Blue Evolucion > Ultra Ego)]
-type = VarSet
-triggerall = !IsHelper && !ailevel && Alive
-triggerall = RoundState = 2 && ctrl && command = "btn_d"
-triggerall = var(2) = ifelse(var(29) >= 3,3,var(29)) && !var(8)
-trigger1 = var(29) <= 2 && !var(14)
-v = 2
-value = var(29) + 1
-ignorehitpause = 1
-[State -2, MUGEN-ONLINE: boton D, Blue Evolucion]
-type = VarSet
-triggerall = !IsHelper && !ailevel && Alive
-triggerall = RoundState = 2 && ctrl && command = "btn_d"
-trigger1 = var(29) = 3 && var(2) = 3 && !var(14) && !var(8)
-v = 14
-value = 1
-ignorehitpause = 1
-[State -2, MUGEN-ONLINE: boton D, Ultra Ego]
-type = VarSet
-triggerall = !IsHelper && !ailevel && Alive
-triggerall = RoundState = 2 && ctrl && command = "btn_d"
-trigger1 = var(29) = 4 && !var(8)
-v = 8
-value = 1
 ignorehitpause = 1
 [State -2]
 type = VarSet
