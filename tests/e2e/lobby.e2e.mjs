@@ -280,6 +280,68 @@ try {
 		await p5.id("torneo-hub").waitFor({ timeout: T });
 		await pg.getByText("Volver").first().click();
 	}
+	// Arcade en solitario: escalera de 10 peldaños (tier 5 → S), línea de comandos, avance y vidas (sin motor)
+	{
+		const a = await client("Ari", "chromium");
+		await a.id("menu-arcade").click({ timeout: T });
+		await a.id("arcade-hub").waitFor({ timeout: T });
+		await a.id("ar-solo").click();
+		await a.id("arcade-solo").waitFor({ timeout: T });
+		for (let i = 1; i <= 10; i++) await a.id("ar-step-" + i).waitFor({ timeout: T });
+		const esc = await a.page.evaluate(() => {
+			const e = JSON.parse(localStorage.getItem("mugen.arcade"));
+			return fetch("roster.json", { cache: "no-store" }).then((r) => r.json()).then((ro) => ({ e, tiers: e.rivales.map((id) => (ro.chars.find((c) => c.id === id) || {}).tier) }));
+		});
+		const ord = { 5: 0, 4: 1, 3: 2, 2: 3, 1: 4, S: 5 };
+		assert.equal(esc.tiers[9], "S", "el jefe final es tier S");
+		for (let i = 1; i < 10; i++) assert.ok(ord[esc.tiers[i]] >= ord[esc.tiers[i - 1]], "la escalera sube: " + esc.tiers);
+		assert.equal(esc.tiers[0], "5");
+		assert.ok(!esc.e.rivales.includes(esc.e.char), "no se enfrenta a su propio personaje");
+		await a.id("ar-fight").click();
+		const argv = await a.page.waitForFunction(() => window.__mugenArcadeArgv, null, { timeout: T }).then((h) => h.jsonValue());
+		assert.deepEqual(argv.slice(0, 2), ["-p1", esc.e.char]);
+		assert.equal(argv[3], esc.e.rivales[0]);
+		assert.equal(argv[4], "-p2.ai");
+		await a.page.evaluate(() => window.__mugenArcadeAplicar(0));
+		await expectText(a, "ar-msg", /Ganaste el peldaño 1/);
+		await a.page.evaluate(() => window.__mugenArcadeAplicar(1));
+		await expectText(a, "ar-msg", /Te quedan 2 vidas/);
+		await a.page.evaluate(() => { window.__mugenArcadeAplicar(1); window.__mugenArcadeAplicar(1); });
+		await a.id("ar-fin").waitFor({ timeout: T });
+		await a.page.reload();
+		await a.id("menu-arcade").click({ timeout: T });
+		await a.id("ar-continue").click({ timeout: T });
+		await a.id("ar-fin").waitFor({ timeout: T });
+		log("arcade solo: escalera 5→S, comando de pelea, avance, vidas y guardado");
+		await a.ctx.close();
+	}
+
+	// Arcade con un amigo: sala marcada, los dos pasan a pelear contra un solo enemigo (sin motor)
+	{
+		const [f, g] = await Promise.all([client("Fer", "chromium"), client("Gus", "firefox")]);
+		await f.id("menu-arcade").click({ timeout: T });
+		await f.id("ar-coop").click({ timeout: T });
+		await f.id("arcade-sala").waitFor({ timeout: T });
+		const code = (await textOf(f, "room-code")).trim();
+		await expectText(f, "ar-espera", /Esperando a tu amigo/);
+		await join(g, code);
+		await g.id("arcade-sala").waitFor({ timeout: T });
+		await f.page.waitForFunction(() => { const b = document.querySelector('[data-testid="ar-room-start"]'); return b && !b.disabled; }, null, { timeout: T });
+		await f.id("ar-room-start").click();
+		for (const c of [f, g]) for (let i = 1; i <= 10; i++) await c.id("ar-step-" + i).waitFor({ timeout: T });
+		await f.page.waitForFunction(() => { const b = document.querySelector('[data-testid="ar-combatir"]'); return b && !b.disabled; }, null, { timeout: T + 30000 });
+		await f.id("ar-combatir").click();
+		for (const c of [f, g]) await c.id("loading").waitFor({ timeout: 90000 });
+		log("arcade con amigo: ambos en la pantalla de carga del peldaño 1");
+		await f.id("back-lobby").click();
+		for (const c of [f, g]) await c.id("arcade-sala").waitFor({ timeout: T });
+		await g.id("leave").click();
+		await f.id("leave").click();
+		await f.id("menu-arcade").waitFor({ timeout: T });
+		log("arcade con amigo: vuelve a la sala y se sale");
+		await f.ctx.close(); await g.ctx.close();
+	}
+
 	// Torneo con amigos: crear, unirse por código, iniciar, pelear contra la IA y resolver el cuadro (sin motor)
 	{
 		const [f, g] = await Promise.all([client("Fer", "chromium"), client("Gus", "firefox")]);

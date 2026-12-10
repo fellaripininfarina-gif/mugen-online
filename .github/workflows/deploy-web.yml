@@ -35,7 +35,7 @@ jobs:
       - name: Verificar que database.rules.json está generado
         run: python3 firebase/gen_rules.py | diff - database.rules.json
       - name: Pruebas de la lógica del torneo
-        run: node --test tests/unit/torneo.test.mjs tests/unit/torneo_multi.test.mjs
+        run: node --test tests/unit/torneo.test.mjs tests/unit/torneo_multi.test.mjs tests/unit/arcade.test.mjs
       - name: Ejecutar pruebas
         working-directory: tests/rules
         run: |
@@ -245,6 +245,51 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-online-2v2-capturas-${{ github.run_number }}
+          path: tests/e2e/shots
+          retention-days: 14
+
+  e2e-online-coop:
+    name: E2E arcade cooperativo online (2 navegadores contra la IA)
+    needs: build-and-deploy
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            content/data
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Esperar a que el sitio sirva este build
+        run: |
+          for i in $(seq 1 30); do
+            v=$(curl -s "https://mugen-online.pages.dev/version.txt?$(date +%s)")
+            case "$v" in "$(git rev-parse --short HEAD)"-*) echo "sirviendo $v"; exit 0;; esac
+            sleep 10
+          done
+          exit 1
+      - name: Ejecutar E2E del arcade cooperativo
+        working-directory: tests/e2e
+        env:
+          BASE_URL: https://mugen-online.pages.dev
+        run: |
+          # registro de CPU/memoria del runner para diagnosticar cortes por sobrecarga
+          ( while true; do echo "[recursos] $(date +%T) $(uptime | sed 's/.*load/load/') | mem libre MB: $(free -m | awk '/Mem/{print $7}')"; sleep 20; done ) &
+          node netplay_coop.e2e.mjs
+        timeout-minutes: 16
+      - name: Capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-online-coop-capturas-${{ github.run_number }}
           path: tests/e2e/shots
           retention-days: 14
 

@@ -85,12 +85,19 @@ func newWebConn(b js.Value) *webConn {
 //
 //	multi: true, slot: jugador local (0..3), players: 4,
 //	peers: [{slot, bridge}]  (anfitrión: un canal por invitado; invitado: solo el del anfitrión)
-func webNetMulti() (slot, players int, peers []*netPeer, ok bool) {
+//	remotes: [jugadores] (opcional) los jugadores humanos remotos. Sin esto se esperan las entradas
+//	de todos los lugares menos el propio; con esto (arcade cooperativo: P2 es la IA) solo las de esos.
+func webNetMulti() (slot, players int, peers []*netPeer, remotes []int, ok bool) {
 	b := webNetBridge()
 	if b.IsUndefined() || !b.Get("multi").Truthy() {
-		return 0, 0, nil, false
+		return 0, 0, nil, nil, false
 	}
 	slot, players = b.Get("slot").Int(), b.Get("players").Int()
+	if rs := b.Get("remotes"); rs.Truthy() {
+		for i := 0; i < rs.Length(); i++ {
+			remotes = append(remotes, rs.Index(i).Int())
+		}
+	}
 	ps := b.Get("peers")
 	for i := 0; i < ps.Length(); i++ {
 		p := ps.Index(i)
@@ -100,7 +107,7 @@ func webNetMulti() (slot, players int, peers []*netPeer, ok bool) {
 		}
 		peers = append(peers, &netPeer{slot: p.Get("slot").Int(), conn: newWebConn(br)})
 	}
-	return slot, players, peers, true
+	return slot, players, peers, remotes, true
 }
 
 func webNetIsMulti() bool {

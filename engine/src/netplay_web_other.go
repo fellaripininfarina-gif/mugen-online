@@ -17,7 +17,7 @@ func loadingYield() {}
 
 func webNetIsMulti() bool { return false }
 
-func webNetMulti() (slot, players int, peers []*netPeer, ok bool) { return }
+func webNetMulti() (slot, players int, peers []*netPeer, remotes []int, ok bool) { return }
 
 func perfSleep(time.Duration)       {}
 func perfNow() (t time.Time)        { return }

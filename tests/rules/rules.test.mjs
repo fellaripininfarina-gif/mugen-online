@@ -295,3 +295,30 @@ test("torneo: invitar a un amigo desde el torneo", async () => {
   await assertSucceeds(set(ref(db("u1"), "invites/u2/T1"), { fromUid: "u1", fromName: "Uno", code: "TRN-AB12", at: Date.now() - 1 }));
   await assertFails(set(ref(db("u3"), "invites/u2/T1"), { fromUid: "u3", fromName: "Tres", code: "TRN-AB12", at: Date.now() - 1 }));
 });
+
+test("arcade cooperativo: la sala se marca al crearla y solo el anfitrión lleva el avance", async () => {
+  const sala = (uid, extra = {}) => update(ref(db(uid)), {
+    "rooms/R1/host": uid, "rooms/R1/code": "MGN-AB12", "rooms/R1/mode": "1v1", "rooms/R1/status": "lobby",
+    "rooms/R1/version": V, "rooms/R1/createdAt": Date.now() - 1000,
+    "rooms/R1/slots/0": uid, [`rooms/R1/players/${uid}`]: P(uid, "0"),
+    "codes/MGN-AB12": { room: "R1", at: Date.now() - 1000 }, ...extra,
+  });
+  await assertSucceeds(sala("u1", { "rooms/R1/arcade": true }));
+  await assertSucceeds(join("u2", "2"));
+  const arc = (paso = 1, vidas = 3, estado = "en_curso") => ({ paso, vidas, estado, rivales: "A,B,C,D,E,F,G,H,I,J", mapas: "stages/a.def,stages/b.def" });
+  await assertFails(set(ref(db("u2"), "rooms/R1/arc"), arc()));                       // un invitado no lo escribe
+  await assertSucceeds(set(ref(db("u1"), "rooms/R1/arc"), arc()));
+  await assertSucceeds(get(ref(db("u2"), "rooms/R1/arc")));                           // los dos lo leen
+  await assertSucceeds(update(ref(db("u1"), "rooms/R1/arc"), { paso: 2 }));
+  await assertFails(update(ref(db("u1"), "rooms/R1/arc"), { paso: 11 }));             // máximo 10 peldaños
+  await assertFails(update(ref(db("u1"), "rooms/R1/arc"), { vidas: 4 }));
+  await assertFails(update(ref(db("u1"), "rooms/R1/arc"), { estado: "ganaste" }));
+  await assertFails(update(ref(db("u1"), "rooms/R1/arc"), { extra: 1 }));
+  await assertFails(set(ref(db("u1"), "rooms/R1/arcade"), false));                    // la marca no se cambia después
+  // una sala común no admite avance de arcade
+  await env.clearDatabase();
+  await createRoom();
+  await assertFails(set(ref(db("u1"), "rooms/R1/arc"), arc()));
+  // y la marca solo se pone al crearla
+  await assertFails(set(ref(db("u1"), "rooms/R1/arcade"), true));
+});

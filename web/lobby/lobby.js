@@ -5,6 +5,7 @@ import { firebaseConfig, SDK } from "./firebase-config.js";
 import { createNetplay } from "./netplay.js";
 import * as TR from "./torneo.js";
 import * as TM from "./torneo_multi.js";
+import * as AC from "./arcade.js";
 import { agrupar } from "./grupos.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
@@ -83,6 +84,8 @@ async function init() {
 		if (!S.profile) { S.screen = "profile"; render(); return; }
 		S.screen = "menu";
 		aplicarResultadoTorneo(); // si volvemos de una pelea de torneo, registra el resultado
+		aplicarResultadoArcade(); // ídem del arcade en solitario
+		arcLeerAviso(); // y el aviso del último combate del arcade con un amigo
 		await tnRetomar(); // torneo con amigos: vuelve a entrar y, si veníamos de una pelea, informa el resultado
 		const lastRoom = sessionStorage.getItem("mugen-room");
 		if (lastRoom && await rejoinRoom(lastRoom)) return;
@@ -128,7 +131,7 @@ function playerRecord(slot) {
 	return { name: S.profile.name, avatar: S.profile.avatar || AVATARS[0], slot, ready: false, online: true, lastSeen: serverTimestamp(), version: S.version, joinedAt: serverTimestamp() };
 }
 
-async function createRoom(mode) {
+async function createRoom(mode, opts = {}) {
 	const roomId = push(child(ref(db), "rooms")).key;
 	for (let i = 0; i < 10; i++) {
 		const code = "MGN-" + rand(4);
@@ -141,6 +144,7 @@ async function createRoom(mode) {
 				[`rooms/${roomId}/stage`]: S.roster.stages[0] || "stages/stage0-720.def",
 				[`rooms/${roomId}/slots/0`]: S.uid, [`rooms/${roomId}/players/${S.uid}`]: playerRecord("0"),
 				[`codes/${code}`]: { room: roomId, at: serverTimestamp() },
+				...(opts.arcade ? { [`rooms/${roomId}/arcade`]: true } : {}),
 			});
 			await enterRoom(roomId);
 			return code;
@@ -200,10 +204,11 @@ async function enterRoom(roomId) {
 		const r = snap.val();
 		if (!r || !r.players || !r.players[S.uid]) { kicked("Ya no estás en la sala."); return; }
 		S.room = r;
-		S.screen = S.tduel ? duelScreen(r) : roomScreen(r);
+		S.screen = salaView(r);
 		syncNetplay(r);
 		hostTick(r);
 		tnDuelAuto(r);
+		arcAuto(r);
 		render();
 	}, () => kicked("Saliste de la sala."));
 	S.screen = "lobby";
@@ -324,6 +329,9 @@ function roomScreen(r) {
 }
 // Duelo de torneo: lobby y selección se resuelven solos (ver tnDuelAuto); se ve una pantalla de espera.
 const duelScreen = (r) => { const s = roomScreen(r); return s === "lobby" || s === "select" ? "tnDuelo" : s; };
+// Arcade con un amigo: el lobby y la selección se resuelven solos (ver arcAuto); se ve la escalera.
+const arcScreen = (r) => { const s = roomScreen(r); return s === "lobby" || (s === "select") ? "arcSala" : s; };
+const salaView = (r) => (S.tduel ? duelScreen(r) : r.arcade ? arcScreen(r) : roomScreen(r));
 const sInfo = (p) => (S.roster.stageInfo && S.roster.stageInfo[p]) || { name: stageName(p) };
 async function startVoting() { await set(ref(db, `rooms/${S.roomId}/match/votingAt`), serverTimestamp()); }
 async function vote(stage) {
@@ -408,6 +416,8 @@ function hudTick() {
 	const r = R();
 	if (!r || S.screen !== "match" || r.status !== "fighting" || !r.match) return;
 	const m = r.match, picks = Object.values(m.picks || {}).filter(Boolean);
+	const rvl = arcRival(r);
+	if (rvl) picks.push(rvl);
 	const sig = m.id + "|" + m.stage + "|" + picks.sort().join(",");
 	if (S._loadSig !== sig && window.__mugenPreload) {
 		S._loadSig = sig; S._loadT0 = S._loadT0 || now();
@@ -442,8 +452,8 @@ setInterval(() => {
 	if (el && r?.match?.votingAt) el.textContent = Math.max(0, Math.ceil((r.match.votingAt + VOTE_MS - now()) / 1000));
 }, 250);
 
-async function backToLobby() {
-	const u = { status: "lobby", match: null, rtc: null };
+async function backToLobby(extra = {}) {
+	const u = { status: "lobby", match: null, rtc: null, ...extra };
 	for (const [, uid] of occupied()) u[`players/${uid}/ready`] = false;
 	await update(ref(db, `rooms/${S.roomId}`), u);
 }
@@ -470,7 +480,18 @@ function syncNetplay(r) {
 		NET.matchId = r.match.id; NET.error = "";
 		const isHost = S.uid === hostUid;
 		const mk = (peerUid, pair) => createNetplay({ db, D, roomId: S.roomId, matchId: r.match.id, myUid: S.uid, peerUid, isHost, pair, log: netLog });
-		if (r.mode === "1v1") {
+		if (r.arcade) {
+			// Arcade cooperativo: los dos humanos son P1 y P3 (mismo equipo) y P2 es la IA, que no usa la red.
+			const other = isHost ? slots["2"] : hostUid, np = mk(other, true);
+			const mySlot = isHost ? 0 : 2, otherSlot = isHost ? 2 : 0;
+			const bridge = {
+				multi: true, slot: mySlot, players: 3, remotes: [otherSlot],
+				peers: [{ slot: otherSlot, bridge: np.bridge }],
+				ready: () => np.bridge.ready(), send: () => false, listen: () => {},
+			};
+			NET.np = { bridge, peers: [{ uid: other, np }], on: (f) => np.on(f), close: () => np.close() };
+			window.__mugenNet = bridge;
+		} else if (r.mode === "1v1") {
 			NET.np = mk(isHost ? slots["2"] : hostUid, false);
 			window.__mugenNet = NET.np.bridge;
 		} else {
@@ -534,18 +555,28 @@ function maybeStartOnline() {
 	const picks = r.match.picks || {};
 	const sl = r.slots;
 	const isHost = S.uid === sl["0"];
+	const ac = r.arcade ? AC.deDb(r.arc) : null;
+	if (r.arcade && !ac) return; // todavía no llegó el avance del arcade
 	NET.started = true;
 	sessionStorage.setItem("mugen-room", S.roomId);
 	sessionStorage.setItem("mugen-played", r.match.id);
 	window.__mugenOnEngineExit = async (code) => {
 		netLog("motor terminó: " + code);
 		tnGuardarDuelo(isHost);
-		if (isHost) await backToLobby().catch(() => {});
+		if (r.arcade) {
+			const res = window.__mugenMatchResult;
+			const w = res && (res.winner === 0 || res.winner === 1) ? res.winner : -1;
+			try { sessionStorage.setItem(AR_AVISO, JSON.stringify({ w, paso: AC.deDb(R()?.arc)?.paso || 0 })); } catch { /* */ }
+			if (isHost) await arcTerminar(w).catch(() => backToLobby().catch(() => {}));
+		} else if (isHost) await backToLobby().catch(() => {});
 		location.reload();
 	};
-	const argv = ["-p1", picks[sl["0"]], "-p2", picks[sl["2"]]];
-	if (r.mode === "2v2") argv.push("-p3", picks[sl["1"]], "-p4", picks[sl["3"]], "-tmode1", "1", "-tmode2", "1");
-	argv.push("-s", r.match.stage || "stages/stage0-720.def", "-ip", isHost ? "" : "rival");
+	const argv = ac
+		// 2 contra 1: los dos jugadores forman el equipo azul (P1 y P3) y el rival (P2) lo maneja la IA
+		? ["-p1", picks[sl["0"]], "-p2", AC.rivalActual(ac), "-p2.ai", String(AC.nivelIA(ac.paso, true)), "-p3", picks[sl["2"]], "-p3.input", "3", "-tmode1", "1", "-tmode2", "0"]
+		: ["-p1", picks[sl["0"]], "-p2", picks[sl["2"]]];
+	if (!ac && r.mode === "2v2") argv.push("-p3", picks[sl["1"]], "-p4", picks[sl["3"]], "-tmode1", "1", "-tmode2", "1");
+	argv.push("-s", (ac && AC.mapaActual(ac)) || r.match.stage || "stages/stage0-720.def", "-ip", isHost ? "" : "rival");
 	// Pruebas: ?pruebatiers=4,5&pruebaformas1=... Entran en la huella que el motor compara
 	// entre los navegadores: si no son idénticos en todos, la conexión se rechaza.
 	const tq = new URLSearchParams(location.search);
@@ -672,6 +703,8 @@ function preloadForRoom() {
 	const r = R();
 	if (!window.__mugenPreload || !r || !["lobby", "select", "vote", "draw", "match"].includes(S.screen)) return;
 	const picks = Object.values((r.match && r.match.picks) || {}).filter(Boolean);
+	const rv = arcRival(r);
+	if (rv && picks.length) picks.push(rv);
 	const sig = picks.sort().join(",") + "|" + ((r.match && r.match.stage) || "");
 	if (S._preloadSig === sig) return;
 	S._preloadSig = sig;
@@ -681,7 +714,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, controls: vControls, practice: vPractice, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, controls: vControls, practice: vPractice, arcade: vArcade, arcSolo: vArcSolo, arcSala: vArcSala, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -746,6 +779,7 @@ function vMenu() {
 	${S.roomId ? `<button class="mo-card hot" data-go="lobby"><b>VOLVER A LA SALA</b><span>${esc(R()?.code || "")}</span></button>` : ""}
 	<button class="mo-card" data-go="create" data-testid="menu-create"><b>CREAR SALA</b><span>1vs1 o 2vs2 con amigos</span></button>
 	<button class="mo-card" data-go="join" data-testid="menu-join"><b>UNIRSE A SALA</b><span>Con un código MGN-XXXX</span></button>
+	<button class="mo-card" data-go="arcade" data-testid="menu-arcade"><b>ARCADE</b><span>10 peldaños hasta el jefe tier S · solo o con un amigo</span></button>
 	<button class="mo-card" data-go="torneo" data-testid="menu-torneo"><b>TORNEO</b><span>Eliminación directa contra la IA</span></button>
 	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
 	<button class="mo-card" data-go="friends" data-testid="menu-friends"><b>AMIGOS</b><span>Solicitudes, lista e invitaciones</span></button>
@@ -1406,6 +1440,213 @@ const charInfo = (id) => S.roster.chars.find((c) => c.id === id);
 const tierBadge = (c, small) => !c ? "" : c.tier
 	? `<span class="mo-tier t-${esc(c.tier)} ${small ? "sm" : ""}" data-testid="tier-${esc(c.id)}">${c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>`
 	: `<span class="mo-tier pend ${small ? "sm" : ""}" data-testid="tier-${esc(c.id)}" title="Tier pendiente de configuración">?</span>`;
+// ---------- arcade: escalera de 10 peldaños (tier 5 → tier S), solo o de a dos contra un enemigo ----------
+// Lógica pura en arcade.js. Solo: el avance vive en este navegador (localStorage). Con un amigo: sala 1vs1 marcada
+// `arcade` donde los dos son el mismo equipo (P1 y P3) y el rival es la IA (P2); el avance lo escribe el anfitrión en
+// rooms/<id>/arc. Entre combates la sala vuelve al lobby y todo se resuelve solo (arcAuto): no hay que elegir de nuevo.
+const AR_KEY = "mugen.arcade", AR_FIGHT = "mugen.arcade.fight", AR_CHAR = "mugen.arcade.char", AR_AVISO = "mugen-arc-aviso";
+const AR = { me: null };
+S.arMsg = "";
+const arLoad = () => { try { const t = JSON.parse(localStorage.getItem(AR_KEY)); return t && t.v === 1 && Array.isArray(t.rivales) && t.rivales.length === AC.PASOS ? t : null; } catch { return null; } };
+const arSave = (t) => { try { if (t) localStorage.setItem(AR_KEY, JSON.stringify(t)); else localStorage.removeItem(AR_KEY); } catch { /* sin almacenamiento */ } };
+S.ar = arLoad();
+window.__mugenArcade = AC; // para pruebas E2E
+
+function arChar() {
+	if (AR.me && S.roster.chars.some((c) => c.id === AR.me)) return AR.me;
+	let c = null;
+	try { c = localStorage.getItem(AR_CHAR); } catch { /* */ }
+	AR.me = S.roster.chars.some((x) => x.id === c) ? c : S.roster.chars[0]?.id;
+	return AR.me;
+}
+function arElegir(id) { AR.me = id; try { localStorage.setItem(AR_CHAR, id); } catch { /* */ } }
+const arStageSerie = (m) => (S.roster.stageInfo && S.roster.stageInfo[m] && S.roster.stageInfo[m].serie) || null;
+function arEscalera(miId, otroId = null) {
+	return AC.crearEscalera({ chars: S.roster.chars, stages: S.roster.stages, miId, otroId, stageSerie: arStageSerie });
+}
+// rival del peldaño actual de la sala (para precargarlo); null si no es arcade o ya terminó
+function arcRival(r) {
+	if (!r || !r.arcade) return null;
+	const e = AC.deDb(r.arc);
+	return e && e.estado === "en_curso" ? AC.rivalActual(e) : null;
+}
+
+// ----- solo -----
+function arSoloNuevo() {
+	const me = arChar();
+	const e = { v: 1, id: Math.random().toString(36).slice(2, 10), char: me, ...AC.nuevoEstado(arEscalera(me)) };
+	S.ar = e; arSave(e); S.arMsg = ""; S.screen = "arcSolo"; render();
+}
+function arSoloPelear() {
+	const e = S.ar;
+	if (!e || e.estado !== "en_curso") return;
+	const rival = AC.rivalActual(e), stage = AC.mapaActual(e);
+	const argv = ["-p1", e.char, "-p2", rival, "-p2.ai", String(AC.nivelIA(e.paso, false)), "-s", stage];
+	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenArcadeArgv = argv; toast("Arcade: " + argv.join(" ")); return; }
+	const marca = { id: e.id, paso: e.paso, winner: -1 };
+	try { localStorage.setItem(AR_FIGHT, JSON.stringify(marca)); } catch { /* */ }
+	if (window.__mugenPreload) window.__mugenPreload({ chars: [e.char, rival], stage });
+	window.__mugenOnEngineExit = () => {
+		const r = window.__mugenMatchResult;
+		marca.winner = r ? r.winner : -1;
+		try { localStorage.setItem(AR_FIGHT, JSON.stringify(marca)); } catch { /* */ }
+		location.reload();
+	};
+	$root.innerHTML = "";
+	$root.classList.add("gone");
+	document.getElementById("credit").style.display = "none";
+	window.__mugenStartEngine(argv);
+}
+function arSoloAplicar(winner, rivalId) {
+	const e = S.ar, antes = e.paso, rv = charName(rivalId || AC.rivalActual(e));
+	const n = { ...e, ...AC.aplicarResultado(e, winner) };
+	S.ar = n; arSave(n); S.screen = "arcSolo";
+	if (winner !== 0 && winner !== 1) S.arMsg = "El combate no terminó: podés volver a empezarlo.";
+	else if (winner === 0) S.arMsg = n.estado === "victoria" ? "¡Derrotaste al jefe final! Completaste el arcade." : `¡Ganaste el peldaño ${antes} contra ${rv}!`;
+	else S.arMsg = n.estado === "fin" ? `Perdiste contra ${rv}. Se acabaron las vidas.` : `Perdiste contra ${rv}. Te quedan ${n.vidas} ${n.vidas === 1 ? "vida" : "vidas"}: reintentá el peldaño ${antes}.`;
+}
+// al volver de una pelea (la página se recarga al terminar el motor)
+function aplicarResultadoArcade() {
+	let raw = null;
+	try { raw = localStorage.getItem(AR_FIGHT); localStorage.removeItem(AR_FIGHT); } catch { /* */ }
+	if (!raw) return;
+	let f; try { f = JSON.parse(raw); } catch { return; }
+	const e = S.ar;
+	if (!e || e.id !== f.id || e.paso !== f.paso || e.estado !== "en_curso") return; // peleas viejas no afectan a otro arcade
+	arSoloAplicar(f.winner);
+}
+window.__mugenArcadeAplicar = (w) => { arSoloAplicar(w); render(); }; // solo pruebas con ?sinmotor
+
+// ----- con un amigo -----
+async function arCoopCrear() {
+	if (S.roomId) fail("Ya estás en una sala: salí de ella para crear el arcade con un amigo.");
+	if (S.tnId && S.tn && S.tn.estado === "espera") fail("Salí del torneo antes de crear un arcade.");
+	await createRoom("1v1", { arcade: true });
+}
+async function arCoopComenzar() {
+	const r = R();
+	if (!isHost() || !r.arcade) return;
+	if (occupied(r).length < 2) fail("Falta tu amigo: invitalo o pasale el código de la sala.");
+	const e = AC.nuevoEstado(arEscalera(arChar()));
+	S.arMsg = ""; try { sessionStorage.removeItem(AR_AVISO); } catch { /* */ }
+	await set(ref(db, `rooms/${S.roomId}/arc`), AC.aDb(e));
+}
+async function arcTerminar(w) {
+	const r = R(), e = AC.deDb(r && r.arc);
+	if (!e || e.estado !== "en_curso") { await backToLobby(); return; }
+	await backToLobby({ arc: AC.aDb(AC.aplicarResultado(e, w)) });
+}
+// después de recargar: aviso del último combate
+function arcLeerAviso() {
+	let a = null;
+	try { a = JSON.parse(sessionStorage.getItem(AR_AVISO)); sessionStorage.removeItem(AR_AVISO); } catch { /* */ }
+	if (!a) return;
+	S.arMsg = a.w === 0 ? `¡Ganaron el peldaño ${a.paso}!` : a.w === 1 ? `Perdieron el peldaño ${a.paso}.` : "El combate no terminó: se repite el peldaño.";
+}
+// Automatismos entre combates: listo, personaje, votación (todos votan el mapa del peldaño)
+function arcAuto(r) {
+	if (!r || !r.arcade || !me()) return;
+	const e = AC.deDb(r.arc), ch = arChar();
+	if (!e || e.estado !== "en_curso" || !ch) return;
+	if (r.status === "lobby") {
+		if (!me().ready && !S._arReady) { S._arReady = true; setReady(true).catch(() => {}).finally(() => { S._arReady = false; }); }
+	} else if (r.status === "select") {
+		const m = r.match || {};
+		if (!(m.picks && m.picks[S.uid]) && !S._arPick) { S._arPick = true; pick(ch).catch(() => {}).finally(() => { S._arPick = false; }); }
+		const todos = occupied(r).every(([, u]) => m.picks && m.picks[u]);
+		if (isHost() && todos && !m.votingAt && !S._arVote) { S._arVote = true; startVoting().catch(() => {}).finally(() => { S._arVote = false; }); }
+		if (m.votingAt && !m.draw && !(m.votes && m.votes[S.uid]) && !S._arVotando) { S._arVotando = true; vote(AC.mapaActual(e)).catch(() => {}).finally(() => { S._arVotando = false; }); }
+	}
+}
+
+// ----- pantallas -----
+const arVidas = (n) => `<span class="mo-vidas" data-testid="ar-vidas" title="Vidas">${"❤".repeat(n)}${"♡".repeat(Math.max(0, AC.VIDAS - n))}</span>`;
+// La escalera: el jefe final arriba. De los rivales que faltan se ve el tier, no quién es.
+function arEscaleraHtml(e) {
+	const items = e.rivales.map((id, i) => {
+		const p = i + 1, c = charInfo(id) || { id, name: id };
+		const hecho = e.estado === "victoria" || p < e.paso, actual = e.estado === "en_curso" && p === e.paso;
+		const ver = hecho || actual || e.estado === "fin";
+		return `<li class="${hecho ? "done" : ""} ${actual ? "now" : ""} ${p === AC.PASOS ? "boss" : ""}" data-testid="ar-step-${p}"><span class="n">${p === AC.PASOS ? "JEFE" : p}</span>${ver && c.retrato ? `<img src="${esc(c.retrato)}" alt="">` : `<span class="mo-q">?</span>`}<b>${ver ? esc(c.name) : "???"}</b>${tierBadge({ id: id + "-ar" + p, tier: c.tier }, true)}${hecho ? `<em>✔</em>` : ""}</li>`;
+	});
+	return `<ol class="mo-ladder" data-testid="ar-escalera">${items.reverse().join("")}</ol>`;
+}
+function arProximo(e, coop) {
+	const rv = charInfo(AC.rivalActual(e)) || {}, info = sInfo(AC.mapaActual(e));
+	return `<div class="mo-panel mo-next" data-testid="ar-next"><h3>Peldaño ${e.paso} de ${AC.PASOS}${e.paso === AC.PASOS ? " — JEFE FINAL" : ""}</h3>
+	<div class="mo-next-in">${rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div><b>${esc(rv.name || AC.rivalActual(e))}</b><br>${tierBadge({ id: rv.id + "-arn", tier: rv.tier }, true)} <span class="mo-dim">vida ${rv.vida} · ataque ${rv.ataque} · defensa ${rv.defensa}</span><br><span class="mo-dim">Mapa: ${esc(info.name)} · IA nivel ${AC.nivelIA(e.paso, coop)}</span></div></div></div>`;
+}
+
+function vArcade() {
+	const chars = S.roster.chars, me = arChar(), e = S.ar;
+	return `<section class="mo-lobby" data-testid="arcade-hub"><h2>${esc(AC.NOMBRE.toUpperCase())}</h2>
+	<p class="mo-dim">10 peldaños contra la computadora: empezás con rivales de tier 5 y llegás a un jefe final de tier S. Tenés ${AC.VIDAS} vidas. Jugalo solo o invitá a un amigo: los dos pelean juntos contra un único enemigo.</p>
+	${e ? `<div class="mo-panel"><h3>${e.estado === "en_curso" ? `Arcade en curso (peldaño ${e.paso})` : e.estado === "victoria" ? "Último arcade: ¡completado!" : "Último arcade: terminado"}</h3>
+	<div class="mo-inline"><button class="mo-btn primary" data-act="ar-open" data-testid="ar-continue">${e.estado === "en_curso" ? "CONTINUAR" : "VER ESCALERA"}</button>
+	<button class="mo-btn ghost" data-act="ar-abandon" data-testid="ar-abandon">${e.estado === "en_curso" ? "Abandonar" : "Borrar"}</button></div></div>` : ""}
+	${S.roomId && R()?.arcade ? `<div class="mo-inline"><button class="mo-btn primary" data-go="lobby" data-testid="ar-back-room">VOLVER A MI ARCADE ${esc(R().code)}</button></div>` : ""}
+	<h3>Tu personaje</h3>
+	<div class="mo-selwrap">${rosterGrid(chars, me, "ar-pick", "ar-char-")}
+	${charCard(charInfo(me) || chars[0])}</div>
+	<div class="mo-inline"><button class="mo-btn ghost" data-go="menu">Volver</button>
+	<button class="mo-btn primary big" data-act="ar-solo" data-testid="ar-solo">${e && e.estado === "en_curso" ? "NUEVO ARCADE SOLO" : "JUGAR SOLO"}</button>
+	<button class="mo-btn big" data-act="ar-coop" data-testid="ar-coop">JUGAR CON UN AMIGO</button></div></section>`;
+}
+
+function vArcSolo() {
+	const e = S.ar;
+	if (!e) return vArcade();
+	const yo = charInfo(e.char) || { name: e.char };
+	let pie = "";
+	if (e.estado === "en_curso") {
+		pie = `${arProximo(e, false)}<div class="mo-inline"><button class="mo-btn primary big" data-act="ar-fight" data-testid="ar-fight">PELEAR</button>
+		<button class="mo-btn ghost" data-act="ar-abandon" data-testid="ar-abandon">Abandonar arcade</button></div>`;
+	} else if (e.estado === "victoria") {
+		pie = `<div class="mo-panel mo-champ" data-testid="ar-victoria"><h2>¡ARCADE COMPLETADO!</h2>${yo.retrato ? `<img src="${esc(yo.retrato)}" alt="">` : ""}<h3>${esc(yo.name)}</h3><p>Llegó a la cima de la escalera con ${e.vidas} ${e.vidas === 1 ? "vida" : "vidas"}.</p>
+		<div class="mo-inline"><button class="mo-btn primary" data-act="ar-solo" data-testid="ar-again">Otro arcade</button><button class="mo-btn ghost" data-go="menu">Menú</button></div></div>`;
+	} else {
+		pie = `<div class="mo-panel" data-testid="ar-fin"><h3>Fin del arcade</h3><p class="mo-dim">Llegaste hasta el peldaño ${e.paso} de ${AC.PASOS}.</p>
+		<div class="mo-inline"><button class="mo-btn primary" data-act="ar-solo" data-testid="ar-again">Empezar de nuevo</button><button class="mo-btn ghost" data-go="menu">Menú</button></div></div>`;
+	}
+	return `<section class="mo-lobby mo-arcade" data-testid="arcade-solo"><h2>${esc(AC.NOMBRE.toUpperCase())}</h2>
+	<p class="mo-dim">Tu personaje: <b>${esc(yo.name)}</b> ${tierBadge({ id: yo.id + "-ars", tier: yo.tier }, true)} · vidas ${arVidas(e.vidas)}</p>
+	${S.arMsg ? `<div class="mo-wip ok" data-testid="ar-msg">${esc(S.arMsg)}</div>` : ""}
+	${arEscaleraHtml(e)}${pie}
+	${e.estado === "en_curso" ? `<button class="mo-btn ghost" data-go="menu">Volver al menú (el arcade se guarda)</button>` : ""}</section>`;
+}
+
+function vArcSala() {
+	const r = R();
+	if (!r) return vLoading();
+	const e = AC.deDb(r.arc), host = isHost(), jug = occupied(r).sort();
+	const probs = e ? startProblems(r) : [];
+	const fila = ([s, u]) => { const p = r.players[u] || { name: "…" }; return `<div class="mo-slot ${p.ready ? "ready" : ""} ${p.online ? "" : "offline"} ${u === S.uid ? "mine" : ""}" data-testid="ar-jug-${s}"><span class="mo-av big">${esc(p.avatar || "")}</span><div class="mo-pname"><b>${esc(p.name)}</b>${r.host === u ? `<i class="mo-crown">ANFITRIÓN</i>` : ""}<small><span class="mo-dot ${p.online ? "on" : ""}"></span>${p.online ? "conectado" : "desconectado"}${p.version !== r.version ? " · otra versión" : ""}</small></div><span class="mo-state">${e && e.estado === "en_curso" ? (p.ready ? "LISTO" : "…") : ""}</span></div>`; };
+	const ocupado = r.status === "select";
+	let acciones;
+	if (!e) {
+		acciones = host
+			? `<button class="mo-btn primary big" data-act="ar-room-start" data-testid="ar-room-start" ${jug.length < 2 ? "disabled" : ""}>COMENZAR ARCADE</button>${jug.length < 2 ? `<p class="mo-dim center" data-testid="ar-espera">Esperando a tu amigo… pasale el código o invitalo.</p>` : ""}`
+			: `<span class="mo-dim" data-testid="ar-espera">Esperando que el anfitrión comience el arcade…</span>`;
+	} else if (e.estado === "en_curso") {
+		acciones = ocupado ? `<span class="mo-dim" data-testid="ar-preparando"><span class="mo-spin small"></span> Preparando el combate…</span>`
+			: host ? `<button class="mo-btn primary big" data-act="start" data-testid="ar-combatir" ${probs.length ? "disabled" : ""}>COMBATIR</button>${probs.length ? `<p class="mo-dim center" data-testid="start-blockers">${esc(probs[0])}</p>` : ""}`
+			: `<span class="mo-dim" data-testid="ar-espera">Esperando que el anfitrión inicie el combate…</span>`;
+	} else {
+		acciones = host ? `<button class="mo-btn primary big" data-act="ar-room-start" data-testid="ar-room-start">${e.estado === "victoria" ? "OTRO ARCADE" : "EMPEZAR DE NUEVO"}</button>` : `<span class="mo-dim">Esperando que el anfitrión decida…</span>`;
+	}
+	const final = e && e.estado === "victoria" ? `<div class="mo-panel mo-champ" data-testid="ar-victoria"><h2>¡ARCADE COMPLETADO!</h2><p>Llegaron juntos a la cima de la escalera.</p></div>`
+		: e && e.estado === "fin" ? `<div class="mo-panel" data-testid="ar-fin"><h3>Fin del arcade</h3><p class="mo-dim">Llegaron hasta el peldaño ${e.paso} de ${AC.PASOS}.</p></div>` : "";
+	return `<section class="mo-lobby mo-arcade" data-testid="arcade-sala"><div class="mo-lobbyhead"><div><small>ARCADE CON UN AMIGO</small><h2 class="mo-code" data-testid="room-code">${esc(r.code)}</h2></div>
+	<div class="mo-share"><button class="mo-btn small" data-act="copy" data-text="${esc(r.code)}">Copiar código</button><button class="mo-btn small" data-act="copy" data-text="${esc(shareLink(r.code))}">Copiar link</button>
+	${navigator.share ? `<button class="mo-btn small" data-act="share">Compartir</button>` : ""}<button class="mo-btn small" data-go="friends" data-testid="ar-invitar">Invitar amigos</button></div></div>
+	<div class="mo-arc-jug">${jug.map(fila).join("")}</div>
+	${e ? `<p class="mo-dim">Vidas ${arVidas(e.vidas)} · los dos juntos contra un enemigo (IA nivel ${AC.nivelIA(e.paso, true)})</p>` : ""}
+	${S.arMsg ? `<div class="mo-wip ok" data-testid="ar-msg">${esc(S.arMsg)}</div>` : ""}
+	${e ? arEscaleraHtml(e) : ""}${e && e.estado === "en_curso" ? arProximo(e, true) : ""}${final}
+	<h3>Tu personaje</h3><div class="mo-selwrap">${rosterGrid(S.roster.chars, arChar(), "ar-pick", "ar-char-")}${charCard(charInfo(arChar()))}</div>
+	<div class="mo-lobbyfoot"><button class="mo-btn ghost" data-act="leave" data-testid="leave">Salir del arcade</button>${acciones}</div></section>`;
+}
+
 function charCard(c) {
 	if (!c) return "";
 	const bar = (v, max) => `<i style="width:${Math.min(100, Math.round(100 * v / max))}%"></i>`;
@@ -1424,7 +1665,9 @@ const stageName = (s) => String(s || "").replace(/^stages\//, "").replace(/\.def
 function vMatch() {
 	const r = R();
 	const picks = (r.match && r.match.picks) || {};
-	const side = (team) => occupied(r).filter(([s]) => (team === 0 ? +s < 2 : +s >= 2)).map(([s, u]) => `<div>${esc(r.players[u]?.avatar)} ${esc(r.players[u]?.name)} <b>${esc(charName(picks[u]))}</b></div>`).join("");
+	const side = (team) => r.arcade ? (team === 0 ? occupied(r) : []).map(([s, u]) => `<div>${esc(r.players[u]?.avatar)} ${esc(r.players[u]?.name)} <b>${esc(charName(picks[u]))}</b></div>`).join("") + (team === 1 ? `<div>🤖 <b>${esc(charName(rvA))}</b></div>` : "")
+		: occupied(r).filter(([s]) => (team === 0 ? +s < 2 : +s >= 2)).map(([s, u]) => `<div>${esc(r.players[u]?.avatar)} ${esc(r.players[u]?.name)} <b>${esc(charName(picks[u]))}</b></div>`).join("");
+	const rvA = arcRival(r);
 	const many = r.mode === "2v2";
 	const st = NET.np ? (NET.np.bridge.ready() ? (many ? "Conectados los 4 jugadores. Iniciando el combate…" : "Conectado con tu rival. Iniciando el combate…") : (many ? "Conectando con los rivales…" : "Conectando con tu rival…")) : "Preparando conexión…";
 	const info = sInfo(r.match?.stage), loaded = r.match?.loaded || {};
@@ -1489,7 +1732,7 @@ function vControls() {
 // ---------- eventos ----------
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
-	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? roomScreen(S.room) : go.dataset.go === "tn" ? (S.tduel ? "tnDuelo" : tnScreen()) : go.dataset.go; render(); return; }
+	if (go) { S.error = ""; S.screen = go.dataset.go === "lobby" && S.room ? salaView(S.room) : go.dataset.go === "tn" ? (S.tduel ? "tnDuelo" : tnScreen()) : go.dataset.go; render(); return; }
 	const b = e.target.closest("[data-act], [data-av]");
 	if (!b || b.disabled) return;
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
@@ -1514,6 +1757,13 @@ $root.addEventListener("click", (e) => {
 		"pr-dummy": () => { PR.mode = "dummy"; render(); },
 		"pr-stage": () => { PR.stage = id; render(); },
 		"pr-start": () => startPractice(),
+		"ar-pick": () => { S.grpOpen = null; arElegir(id); render(); },
+		"ar-solo": () => arSoloNuevo(),
+		"ar-coop": () => guard(arCoopCrear),
+		"ar-open": () => { S.arMsg = ""; S.screen = "arcSolo"; render(); },
+		"ar-abandon": () => { S.ar = null; arSave(null); S.arMsg = ""; S.screen = "arcade"; render(); },
+		"ar-fight": () => arSoloPelear(),
+		"ar-room-start": () => guard(arCoopComenzar),
 		"tr-size": () => { TS.size = +id; render(); },
 		"tr-new": () => { S.screen = "torneoSel"; render(); },
 		"tr-pick": () => { S.grpOpen = null; TS.me = id; render(); },

@@ -287,6 +287,18 @@ def rooms_rules():
             }
         },
         "match": match_rules,
+        # arcade cooperativo: la sala se marca al crearla y el anfitrión lleva el avance (peldaño, vidas, escalera)
+        "arcade": {".write": f"{AUTH} && !data.exists() && {host(nr1)} === {ME}", ".validate": "newData.val() === true"},
+        "arc": {
+            ".write": f"{AUTH} && {host(OLD)} === {ME} && {OLD}.child('arcade').val() === true",
+            ".validate": "newData.hasChildren(['paso', 'vidas', 'estado', 'rivales', 'mapas'])",
+            "paso": {".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10"},
+            "vidas": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3"},
+            "estado": {".validate": "newData.val() === 'en_curso' || newData.val() === 'victoria' || newData.val() === 'fin'"},
+            "rivales": {".validate": "newData.isString() && newData.val().length <= 450"},
+            "mapas": {".validate": "newData.isString() && newData.val().length <= 900"},
+            "$other": {".validate": False},
+        },
         # señalización WebRTC del combate online (oferta/respuesta y candidatos ICE)
         "rtc": {
             ".write": f"{AUTH} && !newData.exists() && {host(OLD)} === {ME}",

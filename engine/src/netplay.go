@@ -1796,17 +1796,30 @@ func (nc *NetConnection) webHandshake(host bool) {
 func (nc *NetConnection) startWebMulti(host bool) {
 	nc.multi = true
 	SafeGo(func() {
-		slot, players, peers, ok := webNetMulti()
+		slot, players, peers, remotes, ok := webNetMulti()
 		if !ok || len(peers) == 0 {
 			nc.st = NS_Error
 			return
 		}
 		nc.locIn = slot
 		nc.remIns = nc.remIns[:0]
-		for i := 0; i < players && i < len(nc.buf); i++ {
-			if i != slot {
-				nc.remIns = append(nc.remIns, i)
+		if len(remotes) > 0 {
+			// arcade cooperativo: hay un rival de IA, que no manda entradas por la red
+			for _, i := range remotes {
+				if i != slot && i >= 0 && i < len(nc.buf) {
+					nc.remIns = append(nc.remIns, i)
+				}
 			}
+		} else {
+			for i := 0; i < players && i < len(nc.buf); i++ {
+				if i != slot {
+					nc.remIns = append(nc.remIns, i)
+				}
+			}
+		}
+		if len(nc.remIns) == 0 {
+			nc.st = NS_Error
+			return
 		}
 		nc.remIn = nc.remIns[0]
 		nc.multiHandshake(host, peers)

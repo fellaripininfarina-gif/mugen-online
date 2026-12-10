@@ -94,3 +94,11 @@ Datos en `torneos/<id>` y `tcodigos/<TRN-XXXX>` (reglas en `firebase/gen_rules.p
 - Humano contra computadora: se pelea en el navegador de cada uno (como el torneo individual). Humano contra humano: el de menor lugar en el cuadro crea una sala 1vs1 normal y deja el código en `duelo/<clave>`; el otro se une solo y `tnDuelAuto` (lobby.js) marca listo, elige el personaje del torneo e inicia; el mapa se vota y sortea como siempre.
 - Al terminar el motor la página se recarga: `tnRetomar` lee el resultado guardado en `localStorage` (`mugen.tn.fight`) y lo informa.
 - El anfitrión tiene "Herramientas" para dar por ganador a alguien si un jugador se desconectó.
+
+## Arcade (solo o con un amigo)
+
+Lógica pura en `web/lobby/arcade.js` (probada en `tests/unit/arcade.test.mjs`): 10 peldaños con tiers `5,5,4,4,3,3,2,2,1,S`, 3 vidas, nivel de IA creciente (+1 de a dos). Si un tier tiene pocos personajes se usa el más cercano; los personajes sin tier no entran; el mapa evita el de la serie del rival (su +1 de localía desarmaría la escalera).
+
+- **Solo:** el avance vive en `localStorage` (`mugen.arcade`); cada pelea es `-p1 yo -p2 rival -p2.ai N -s mapa` y el resultado vuelve por `mugen.arcade.fight` al recargar la página.
+- **Con un amigo:** sala 1vs1 creada con `rooms/<id>/arcade = true`; el anfitrión escribe el avance en `rooms/<id>/arc` (`paso`, `vidas`, `estado`, `rivales`, `mapas` como texto separado por comas). Los dos humanos son el equipo azul (P1 = anfitrión, P3 = amigo, `-p3.input 3`) y el rival es la IA (P2) con `-tmode1 1 -tmode2 0`. La red usa el netplay multi (`netplay_multi.go`) con un solo par y el campo `remotes` de `__mugenNet` (`webNetMulti`), porque la IA no manda entradas por la red.
+- Entre combates la sala vuelve al lobby y `arcAuto` marca listo, elige el personaje guardado y vota el mapa del peldaño; el anfitrión solo aprieta COMBATIR. Al salir el motor, el anfitrión aplica el resultado (`arcTerminar`) en la misma escritura que vuelve al lobby.
