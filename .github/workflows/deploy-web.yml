@@ -56,7 +56,7 @@ jobs:
       - name: Instalar Pillow (retratos del selector)
         run: python3 -m pip install --quiet pillow numpy || pip3 install --quiet --break-system-packages pillow numpy
       # Personajes ya optimizados (build/optimize_char.py): si no cambiaron, no se
-      # reprocesan (antes ~12 min por ejecución) ni hace falta instalar ffmpeg (~3 min).
+      # reprocesan (antes ~12 min por ejecución).
       - name: Caché de personajes optimizados
         id: optcache
         uses: actions/cache@v4
@@ -64,9 +64,8 @@ jobs:
           path: build/.optcache
           key: optcache-v1-${{ hashFiles('content/chars/**', 'build/optimize_char.py') }}
           restore-keys: optcache-v1-
-      - name: Instalar ffmpeg (sonidos a Ogg Vorbis)
-        if: steps.optcache.outputs.cache-hit != 'true'
-        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg)
+      # ffmpeg ya no se instala acá (eran ~10 min): los personajes se comprimen ANTES de subirlos al repositorio
+      # (python3 build/optimize_char.py content/chars/<Personaje>) y el optimizador salta la conversión si no hay ffmpeg.
       - name: Compilar wasm + contenido
         run: bash build/wasm.sh
 
