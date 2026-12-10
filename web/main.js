@@ -179,6 +179,7 @@ window.__ikemenBootLog = [];
 				clearInterval(esperaIv);
 				overlay.classList.add("hidden");
 				bar.classList.remove("espera");
+				window.__mugenEnPelea = true; // pausa.js: Esc abre los controles
 				showControlsHint();
 			}
 		}, 100);
@@ -187,7 +188,7 @@ window.__ikemenBootLog = [];
 		let exitCode = 0;
 		go.exit = (code) => { exitCode = code; };
 		try { await go.run(result.instance); } // resolves on normal exit, throws on panic/trap
-		finally { clearInterval(esperaIv); bar.classList.remove("espera"); }
+		finally { clearInterval(esperaIv); bar.classList.remove("espera"); window.__mugenEnPelea = false; if (window.__mugenPausaCerrar) window.__mugenPausaCerrar(); }
 		const msg = "Engine exited with code " + exitCode;
 		window.__ikemenBootLog.push(msg);
 		// MUGEN-ONLINE: el lobby decide qué hacer al terminar (volver a la sala)
@@ -257,7 +258,7 @@ window.__ikemenBootLog = [];
 function showControlsHint() {
 	if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return;
 	const el = document.createElement("div");
-	el.textContent = "Enter = confirm/start · Arrows = move · Z X C / A S D = attack · Esc = back · F8 = load game";
+	el.textContent = "Enter = confirm/start · Arrows = move · Z X C / A S D = attack · Esc = controles · F8 = load game";
 	el.style.cssText = "position:fixed;left:50%;bottom:2.2rem;transform:translateX(-50%);" +
 		"background:rgba(10,10,14,.85);color:#ddd;padding:.55em 1.1em;border-radius:2em;" +
 		"font:14px/1.4 system-ui,sans-serif;z-index:40;pointer-events:none;transition:opacity .6s;white-space:nowrap";
