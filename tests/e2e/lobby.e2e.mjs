@@ -342,6 +342,7 @@ try {
 		await f.id("back-lobby").click();
 		for (const c of [f, g]) await c.id("arcade-sala").waitFor({ timeout: T });
 		await g.id("leave").click();
+		await f.page.waitForTimeout(2500); // que el servidor termine de procesar la salida de Gus antes de que salga Fer
 		await f.id("leave").click();
 		await f.id("menu-jugar").waitFor({ timeout: T });
 		log("arcade con amigo: vuelve a la sala y se sale");
