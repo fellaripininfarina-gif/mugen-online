@@ -356,7 +356,6 @@ def torneos_rules():
                 ".validate": "newData.val() === 'espera' || newData.val() === 'en_curso' || newData.val() === 'fin'",
             },
             "jugadores": {
-                ".validate": f"newData.val() === null || newData.numChildren() <= 4",
                 "$uid": {
                     ".write": f"{AUTH} && (($uid === {ME} && ((!data.exists() && ({en} === 'espera' || !{old}.exists())) || data.exists())) || "
                               f"(!newData.exists() && ({h_old} === {ME} && {en} === 'espera' || {miembro} && "

@@ -1165,7 +1165,8 @@ function tnProblemas() {
 	const t = S.tn, out = [];
 	const js = tnJugadores();
 	if (js.length < 2) out.push(`Falta al menos un amigo (${js.length}/2).`);
-	if (js.length > t.size) out.push(`Hay ${js.length} jugadores: elegí un cuadro de 8.`);
+	if (js.length > TM.MAX_HUMANOS) out.push(`Hay ${js.length} jugadores: el máximo es ${TM.MAX_HUMANOS}. Expulsá a alguien.`);
+	else if (js.length > t.size) out.push(`Hay ${js.length} jugadores: elegí un cuadro de 8.`);
 	for (const [, p] of js) {
 		if (!p.online) out.push(`${p.name} está desconectado.`);
 		if (!p.char || !charInfo(p.char)) out.push(`${p.name} no eligió personaje.`);

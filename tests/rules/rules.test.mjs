@@ -240,14 +240,13 @@ async function createTorneo(uid = "u1") {
 }
 const joinT = (uid) => set(ref(db(uid), `torneos/T1/jugadores/${uid}`), J(uid));
 
-test("torneo: crear, unirse por código y máximo 4 jugadores", async () => {
+test("torneo: crear y unirse por código", async () => {
   await createTorneo();
   await assertSucceeds(get(ref(db("u2"), "tcodigos/TRN-AB12")));
   await assertSucceeds(get(ref(db("u2"), "torneos/T1/estado")));
   await assertSucceeds(joinT("u2"));
   await assertSucceeds(joinT("u3"));
   await assertSucceeds(joinT("u4"));
-  await assertFails(joinT("u5"));                                           // quinto jugador
   await assertFails(set(ref(db("u6"), "torneos/T1/jugadores/u7"), J("u7")));   // no puede anotar a otro
   await assertFails(get(ref(anon(), "torneos/T1")));
 });
