@@ -131,6 +131,12 @@ func realMain() {
 		cfg.Video.RenderMode = "OpenGL ES 3.2"
 	}
 	sys.cfg = *cfg
+	// MUGEN-ONLINE: misiones de Historia con un amigo (-coophist 1): cada jugador tiene su propia barra de poder
+	// y, si uno cae, el otro sigue peleando (el equipo pierde solo cuando caen los dos).
+	if sys.cmdFlags["-coophist"] == "1" {
+		sys.cfg.Options.Team.PowerShare = false
+		sys.cfg.Options.Simul.LoseOnKO = false
+	}
 	// Logcat("LOG: Config Loaded. System Script: " + sys.cfg.Config.System)
 
 	if sys.cfg.Debug.DumpLuaTables {

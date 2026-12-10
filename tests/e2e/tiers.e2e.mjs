@@ -225,7 +225,7 @@ try {
 		const ok = e.TierHasta === want && e.MaxDespues - e.MaxAntes === dMax && e.Ataque === T.ataque && e.Defensa === T.defensa && lifeOk && e.Desde !== e.Hasta;
 		if (!ok) { bad++; if (bad <= 5) log(`   INCORRECTO: ${JSON.stringify(e)} (esperado Tier ${want})`); }
 	}
-	check(evs.length > 0 && bad === 0, `cada cambio de forma da el tier correcto, ±100 de vida máxima por tier, ATQ/DEF de la tabla y conserva el daño (${evs.length} cambios, ${bad} incorrectos)`);
+	check(evs.length > 0 && bad === 0, `cada cambio de forma da el tier correcto, la diferencia de vida máxima de la tabla, ATQ/DEF de la tabla y conserva el daño (${evs.length} cambios, ${bad} incorrectos)`);
 	const has = (p, a, b) => evs.some((e) => e.P === p && e.TierDesde === a && e.TierHasta === b);
 	check(has(1, "5", "4"), "Tier 5 → Tier 4");
 	check(has(2, "3", "2"), "Tier 3 → Tier 2");
@@ -239,7 +239,7 @@ try {
 	check([1, 2, 3].some((p) => ups(p).length >= 2) && [1, 2, 3].every((p) => ups(p).every((e) => e.VidaDespues === Math.min(e.MaxDespues, e.VidaAntes + (e.MaxDespues - e.MaxAntes) + Math.floor(e.MaxDespues * 0.15)))), "transformaciones repetidas sin acumular bonificaciones");
 	const lowFirst = evs.find((e) => e.P === 1);
 	if (lowFirst) log(`poca vida: primer cambio de P1 ${lowFirst.VidaAntes}/${lowFirst.MaxAntes} → ${lowFirst.VidaDespues}/${lowFirst.MaxDespues}`);
-	check(!!lowFirst && lowFirst.VidaAntes <= 100 && lowFirst.VidaDespues === Math.min(lowFirst.MaxDespues, lowFirst.VidaAntes + 100 + Math.floor(lowFirst.MaxDespues * 0.15)), "transformación con poca vida: suma los 100 de vida máxima nuevos y cura el 15% de la vida máxima");
+	check(!!lowFirst && lowFirst.VidaAntes <= 100 && lowFirst.VidaDespues === Math.min(lowFirst.MaxDespues, lowFirst.VidaAntes + (lowFirst.MaxDespues - lowFirst.MaxAntes) + Math.floor(lowFirst.MaxDespues * 0.15)), "transformación con poca vida: suma la vida máxima nueva y cura el 15% de la vida máxima");
 	const hud = await m3.page.evaluate(() => (window.__mugenTierHUDState?.() || []).map((p) => `${p.p}:${p.tier}`).join(" "));
 	const chips = await m3.page.evaluate(() => [...document.querySelectorAll(".mo-tierchip")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "));
 	log(`indicador en pantalla: ${chips} (estado ${hud})`);

@@ -123,7 +123,7 @@ export function planPelea(u, pelea, { stages = [], stageInfo = {}, coop = false 
 /** Argumentos del motor para un combate de historia (1 jugador, o 2 en equipo contra la IA con `amigo`). */
 export function argvPelea(plan, { yo, amigo = null }) {
 	const a = ["-p1", yo, "-p2", plan.rival, "-p2.ai", String(plan.nivel)];
-	if (amigo) a.push("-p3", amigo, "-p3.input", "3", "-tmode1", "1", "-tmode2", "0");
+	if (amigo) a.push("-p3", amigo, "-p3.input", "3", "-tmode1", "1", "-tmode2", "0", "-coophist", "1");
 	a.push("-s", plan.mapa);
 	if (plan.tierForzado) a.push("-tier2", plan.tierForzado);
 	return a;

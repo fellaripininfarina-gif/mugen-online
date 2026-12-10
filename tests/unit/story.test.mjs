@@ -136,6 +136,8 @@ test("argv del motor: solo, en equipo y con tier forzado", () => {
 	assert.deepEqual(ST.argvPelea(plan, { yo: "Vegeta" }), ["-p1", "Vegeta", "-p2", "Wesker", "-p2.ai", "4", "-s", "stages/x.def", "-tier2", "5"]);
 	const eq = ST.argvPelea({ ...plan, tierForzado: null }, { yo: "Vegeta", amigo: "Goku" });
 	assert.ok(eq.includes("-p3") && eq.includes("Goku") && !eq.includes("-tier2"));
+	assert.equal(eq[eq.indexOf("-coophist") + 1], "1", "con amigo: poder propio y el equipo sigue si cae uno");
+	assert.ok(!ST.argvPelea(plan, { yo: "Vegeta" }).includes("-coophist"), "solo: sin esa opción");
 });
 
 test("textos: distintos según personaje y universo; mencionan lo pedido", () => {
