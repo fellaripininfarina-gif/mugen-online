@@ -1865,7 +1865,11 @@ async function histResultado(uniId, key, winner, nroom = null) {
 	if (!u || !p) return;
 	H.uni = uniId; H.key = key; H.tok++;
 	// con un amigo (nroom) el resultado se muestra dentro de la sala; solo, en su propia pantalla
-	const fin = (res) => { H.res = { ...res, uniId, key, nroom }; if (nroom == null) S.screen = "histRes"; };
+	const fin = (res) => {
+		H.res = { ...res, uniId, key, nroom };
+		if (nroom == null) S.screen = "histRes";
+		else { try { sessionStorage.setItem(`mugen-stores:${S.roomId}:${nroom}`, JSON.stringify(H.res)); } catch { /* */ } } // la página se recarga: que el resultado no se pierda
+	};
 	if (winner !== 0) { fin({ tipo: winner === 1 ? "derrota" : "nofin" }); return; }
 	const r = ST.resolverVictoria(u, p, S.story, S.roster.chars);
 	if (r.rechazado) { fin({ tipo: "rechazado" }); return; }
@@ -2127,6 +2131,7 @@ function vHistSala() {
 	if (r.sto.res && r.sto.n > 0) {
 		const base = r.sto.res === "v" ? "¡Ganaron la misión!" : r.sto.res === "d" ? "Perdieron: pueden reintentar." : "El combate no terminó: pueden reintentarlo.";
 		res = `<div class="mo-wip ok" data-testid="hist-sala-res">${esc(base)}</div>`;
+		if (!(H.res && H.res.nroom === r.sto.n)) { try { const g = sessionStorage.getItem(`mugen-stores:${S.roomId}:${r.sto.n}`); if (g) H.res = JSON.parse(g); } catch { /* */ } }
 		if (H.res && H.res.nroom === r.sto.n) res += histResHtml(H.res, true);
 	}
 	const me_ = hcChar(p.tier);
