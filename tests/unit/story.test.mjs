@@ -188,3 +188,12 @@ test("un personaje nuevo se integra solo: tier 5 libre, tier 4+ bloqueado, unive
 	assert.deepEqual(u.etapas.map((e) => e.tier), ["5", "4"]);
 	assert.equal(u.etapas[1].peleas[0].rival, "Nuevo4");
 });
+
+test("historia: solo se puede usar un personaje de tier igual o menor que el rival", () => {
+	assert.equal(ST.puedeContra({ tier: "5" }, "5"), true);
+	assert.equal(ST.puedeContra({ tier: "5" }, "S"), true);
+	assert.equal(ST.puedeContra({ tier: "3" }, "3"), true);
+	assert.equal(ST.puedeContra({ tier: "2" }, "3"), false);
+	assert.equal(ST.puedeContra({ tier: "S" }, "1"), false);
+	assert.equal(ST.puedeContra({ tier: "1" }, "S"), true);
+});

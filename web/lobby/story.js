@@ -107,6 +107,8 @@ export function resolverVictoria(u, pelea, estado, chars) {
 // ----- preparación del combate -----
 export const nivelIA = (tier, coop = false) => Math.min(8, (NIVEL_IA[String(tier)] || 3) + (coop ? 1 : 0));
 /** El tier siguiente hacia abajo (S → 1 → 2 → 3 → 4 → 5): para compensar la localía (+1 tier) del enemigo en su mapa. */
+// Regla del modo historia: contra un rival solo se puede usar un personaje de su mismo tier o menor (S es el más fuerte, 5 el más débil).
+export const puedeContra = (c, tierRival) => !c || TIERS.indexOf(String(c.tier)) <= TIERS.indexOf(String(tierRival));
 export const bajar = (t) => TIERS[Math.max(0, TIERS.indexOf(String(t)) - 1)];
 
 /**

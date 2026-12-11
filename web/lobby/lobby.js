@@ -766,9 +766,12 @@ function paginar(items, clave) {
 
 // Grilla de personajes. Los que comparten `grupo` se muestran como una sola tarjeta ("N personajes");
 // al tocarla se abre el panel con todas sus versiones y ahí se elige cuál.
-function rosterGrid(chars, selId, act, tp) {
+function rosterGrid(chars, selId, act, tp, tope) {
 	const img = (c) => (c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
-	const card = (c) => libre(c)
+	const fuerte = (c) => tope && libre(c) && !ST.puedeContra(c, tope);
+	const card = (c) => fuerte(c)
+		? `<button class="mo-char locked fuerte" data-act="fuerte" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}" title="Demasiado fuerte para este rival: solo tier ${esc(tope)} o menor">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b><span class="mo-lock" aria-hidden="true">\u{26D4}</span></button>`
+		: libre(c)
 		? `<button class="mo-char ${selId === c.id ? "on" : ""}" data-act="${act}" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`
 		: `<button class="mo-char locked" data-act="locked" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}" title="${esc(ST.MENSAJE_BLOQUEO)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b><span class="mo-lock" aria-hidden="true">\u{1F512}</span></button>`;
 	const items = agrupar(chars);
@@ -780,8 +783,8 @@ function rosterGrid(chars, selId, act, tp) {
 	const pg = paginar(items, tp);
 	return `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => {
 		if (!it.grupo) return card(it.c);
-		const c = it.miembros.find((m) => m.id === selId) || it.miembros.find(libre) || it.miembros[0];
-		const todosBloq = !it.miembros.some(libre);
+		const c = it.miembros.find((m) => m.id === selId) || it.miembros.find((m) => libre(m) && !fuerte(m)) || it.miembros.find(libre) || it.miembros[0];
+		const todosBloq = !it.miembros.some((m) => libre(m) && !fuerte(m));
 		return `<button class="mo-char ${it.miembros.some((m) => m.id === selId) ? "on" : ""} ${todosBloq ? "locked" : ""}" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="${tp}grupo-${esc(it.grupo)}">${img(c)}${tierBadge(c)}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b>${todosBloq ? `<span class="mo-lock" aria-hidden="true">\u{1F512}</span>` : ""}</button>`;
 	}).join("")}</div></div>`;
 }
@@ -1492,6 +1495,9 @@ const charName = (id) => (S.roster.chars.find((c) => c.id === id) || { name: id 
 const charInfo = (id) => S.roster.chars.find((c) => c.id === id);
 // Personajes bloqueados: tier 5 desde el inicio; el resto se libera ganándole al poseído en la Historia (por cuenta).
 const libre = (c) => ST.estaLibre(c, S.story.libres);
+// historia: libre Y de tier igual o menor que el rival de la misión
+const permitido = (c, tier) => libre(c) && ST.puedeContra(c, tier);
+const primeroPermitido = (tier, otro) => (S.roster.chars.find((c) => permitido(c, tier) && c.id !== otro) || S.roster.chars.find((c) => permitido(c, tier)) || {}).id;
 const primeroLibre = (otro) => (S.roster.chars.find((c) => libre(c) && c.id !== otro) || S.roster.chars.find(libre) || {}).id;
 // Tiers: los valores vienen de roster.json, que se genera desde content/data/tiers.json
 // (la misma tabla que aplica el motor). Acá no hay ninguna copia de la tabla.
@@ -1834,7 +1840,7 @@ function histViajar(id) {
 function histMarca(u, p) { return { uid: S.uid, uni: u.id, key: p.key, yo: H.yo, winner: -1 }; }
 function histPelear(amigoId = null) {
 	const u = uniDe(H.uni), p = u && peleaDe(u, H.key), yo = H.yo;
-	if (!u || !p || !yo || !ST.puedeJugar(u, p, S.story.hechos) || !libre(charInfo(yo))) return;
+	if (!u || !p || !yo || !ST.puedeJugar(u, p, S.story.hechos) || !permitido(charInfo(yo), p.tier)) return;
 	const plan = ST.planPelea(u, p, { stages: S.roster.stages, stageInfo: S.roster.stageInfo || {}, coop: !!amigoId });
 	const argv = ST.argvPelea(plan, { yo, amigo: amigoId });
 	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenHistArgv = argv; toast("Historia: " + argv.join(" ")); return; }
@@ -1954,9 +1960,9 @@ function vHistIntro() {
 function vHistGuerrero() {
 	const u = uniDe(H.uni), p = u && peleaDe(u, H.key);
 	if (!u || !p) return vHistoria();
-	if (!libre(charInfo(H.yo))) H.yo = primeroLibre();
-	return `<section class="mo-lobby" data-testid="hist-guerrero"><h2>ELEGIR GUERRERO</h2><p class="mo-dim">Objetivo: <b>${esc(nombreRival(p))}</b> (${esc(tierTxt(p.tier))}). Solo podés usar personajes que ya liberaste; los bloqueados tienen candado.</p>
-	<div class="mo-selwrap">${rosterGrid(S.roster.chars, H.yo, "hist-pick", "hist-war-")}${charCard(charInfo(H.yo) || S.roster.chars[0])}</div>
+	if (!permitido(charInfo(H.yo), p.tier)) H.yo = primeroPermitido(p.tier);
+	return `<section class="mo-lobby" data-testid="hist-guerrero"><h2>ELEGIR GUERRERO</h2><p class="mo-dim">Objetivo: <b>${esc(nombreRival(p))}</b> (${esc(tierTxt(p.tier))}). Solo podés usar personajes que ya liberaste y de <b>${esc(tierTxt(p.tier))} o menor</b>: los bloqueados tienen candado y los demasiado fuertes, un cartel de prohibido.</p>
+	<div class="mo-selwrap">${rosterGrid(S.roster.chars, H.yo, "hist-pick", "hist-war-", p.tier)}${charCard(charInfo(H.yo) || S.roster.chars[0])}</div>
 	<div class="mo-inline"><button class="mo-btn ghost" data-act="hist-intro-volver">Volver</button><button class="mo-btn primary big" data-act="hist-confirmar" data-testid="hist-confirmar" ${H.yo ? "" : "disabled"}>CONFIRMAR GUERRERO</button></div></section>`;
 }
 function vHistPrep() {
@@ -2042,10 +2048,10 @@ function stoInfo(r) {
 	return { u, p, plan: ST.planPelea(u, p, { stages: S.roster.stages, stageInfo: S.roster.stageInfo || {}, coop: true }) };
 }
 // guerrero de este jugador en la sala: el que eligió, el último que usó o el primero que tiene libre
-function hcChar() {
+function hcChar(tier) {
 	let c = H.co;
-	if (!libre(charInfo(c))) { try { c = localStorage.getItem(HC_CHAR); } catch { c = null; } }
-	if (!libre(charInfo(c))) c = H.yo && libre(charInfo(H.yo)) ? H.yo : primeroLibre();
+	if (!permitido(charInfo(c), tier)) { try { c = localStorage.getItem(HC_CHAR); } catch { c = null; } }
+	if (!permitido(charInfo(c), tier)) c = H.yo && permitido(charInfo(H.yo), tier) ? H.yo : primeroPermitido(tier);
 	H.co = c;
 	return c;
 }
@@ -2054,7 +2060,7 @@ async function histCoopCrear() {
 	if (!u || !p || !ST.puedeJugar(u, p, S.story.hechos)) fail("Esa misión todavía no está disponible.");
 	if (S.roomId) fail("Ya estás en una sala: salí de ella para invitar a un amigo a la misión.");
 	if (S.tnId && S.tn && S.tn.estado === "espera") fail("Salí del torneo antes de crear una misión con un amigo.");
-	if (H.yo && libre(charInfo(H.yo))) { H.co = H.yo; try { localStorage.setItem(HC_CHAR, H.yo); } catch { /* */ } }
+	if (H.yo && permitido(charInfo(H.yo), p.tier)) { H.co = H.yo; try { localStorage.setItem(HC_CHAR, H.yo); } catch { /* */ } }
 	await createRoom("1v1", { story: true });
 	await set(ref(db, `rooms/${S.roomId}/sto`), { uni: H.uni, key: H.key, n: 0 });
 }
@@ -2093,7 +2099,7 @@ function stoAuto(r) {
 			histResultado(r.sto.uni, r.sto.key, r.sto.res === "v" ? 0 : r.sto.res === "d" ? 1 : -1, r.sto.n).finally(() => { S._stoProc = false; render(); });
 		}
 	}
-	const ch = hcChar();
+	const ch = hcChar(info.p.tier);
 	if (!ch) return;
 	if (r.status === "lobby") {
 		if (!me().ready && !S._arReady) { S._arReady = true; setReady(true).catch(() => {}).finally(() => { S._arReady = false; }); }
@@ -2123,7 +2129,7 @@ function vHistSala() {
 		res = `<div class="mo-wip ok" data-testid="hist-sala-res">${esc(base)}</div>`;
 		if (H.res && H.res.nroom === r.sto.n) res += histResHtml(H.res, true);
 	}
-	const me_ = hcChar();
+	const me_ = hcChar(p.tier);
 	let otras = "";
 	if (r.status === "lobby") {
 		const ops = stoOpciones(r);
@@ -2137,7 +2143,7 @@ function vHistSala() {
 	${navigator.share ? `<button class="mo-btn small" data-act="share">Compartir</button>` : ""}<button class="mo-btn small" data-go="friends" data-testid="hist-invitar">Invitar amigos</button></div></div>
 	<div class="mo-panel mo-next" data-testid="hist-sala-mision"><h3>${esc(t.objetivo)}</h3><div class="mo-next-in">${rv && rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div>${tierBadge({ id: "hs-" + p.key, tier: p.tier }, true)} <span class="mo-dim">Los dos juntos contra un enemigo · IA nivel ${plan.nivel} · Mapa: ${esc(sInfo(plan.mapa).name)}</span><br><span class="mo-recompensa">RECOMPENSA: ${esc(t.recompensa)}</span></div></div></div>
 	<div class="mo-arc-jug">${jug.map(fila).join("")}</div>${res}${otras}
-	<h3>Tu guerrero</h3><div class="mo-selwrap">${rosterGrid(S.roster.chars, me_, "hco-pick", "hco-char-")}${charCard(charInfo(me_))}</div>
+	<h3>Tu guerrero</h3><div class="mo-selwrap">${rosterGrid(S.roster.chars, me_, "hco-pick", "hco-char-", p.tier)}${charCard(charInfo(me_))}</div>
 	<div class="mo-lobbyfoot"><button class="mo-btn ghost" data-act="leave" data-testid="leave">Salir de la misión</button>${acciones}</div></section>`;
 }
 
@@ -2170,7 +2176,8 @@ $root.addEventListener("click", (e) => {
 		"hist-elegir": () => { S.screen = "histGuerrero"; render(); },
 		"hist-intro-volver": () => { S.screen = "histIntro"; render(); },
 		"hist-pick": () => { S.grpOpen = null; H.yo = id; render(); },
-		"hist-confirmar": () => { if (H.yo && libre(charInfo(H.yo))) { S.screen = "histPrep"; render(); } },
+		"fuerte": () => toast("Demasiado fuerte para este rival: elegí un personaje de su mismo tier o menor."),
+		"hist-confirmar": () => { const u_ = uniDe(H.uni), p_ = u_ && peleaDe(u_, H.key); if (H.yo && p_ && permitido(charInfo(H.yo), p_.tier)) { S.screen = "histPrep"; render(); } },
 		"hist-pelear": () => histPelear(),
 		"hist-amigo": () => guard(histCoopCrear),
 		"sto-elegir": () => { const [uni, key] = String(id).split("|"); guard(() => stoElegir(uni, key)); },
