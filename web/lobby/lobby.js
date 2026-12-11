@@ -781,12 +781,22 @@ function rosterGrid(chars, selId, act, tp, tope) {
 		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
 	}
 	const pg = paginar(items, tp);
-	return `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => {
+	const serieDe = (it) => (it.grupo ? it.miembros[0] : it.c).serie || "";
+	// una casilla con el nombre de la serie antes del primer personaje de cada serie (y al empezar cada página)
+	let antes = null;
+	const sep = (it) => {
+		const sr = serieDe(it);
+		const poner = sr && sr !== antes;
+		antes = sr;
+		return poner ? `<div class="mo-serie" data-testid="serie-${esc(sr)}" aria-label="Serie: ${esc(sr)}"><small>SERIE</small><b>${esc(sr)}</b></div>` : "";
+	};
+	return `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => sep(it) + ((it0) => {
+		const it = it0;
 		if (!it.grupo) return card(it.c);
 		const c = it.miembros.find((m) => m.id === selId) || it.miembros.find((m) => libre(m) && !fuerte(m)) || it.miembros.find(libre) || it.miembros[0];
 		const todosBloq = !it.miembros.some((m) => libre(m) && !fuerte(m));
 		return `<button class="mo-char ${it.miembros.some((m) => m.id === selId) ? "on" : ""} ${todosBloq ? "locked" : ""}" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="${tp}grupo-${esc(it.grupo)}">${img(c)}${tierBadge(c)}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b>${todosBloq ? `<span class="mo-lock" aria-hidden="true">\u{1F512}</span>` : ""}</button>`;
-	}).join("")}</div></div>`;
+	})(it)).join("")}</div></div>`;
 }
 
 function topbar() {
