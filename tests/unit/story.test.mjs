@@ -131,6 +131,18 @@ test("planPelea: el enemigo siempre con su tier real, en el mapa de su serie si 
 	assert.equal(sinMapa.tierForzado, null);
 });
 
+test("planPelea: con varios mapas en el universo, cada misión rota y siempre da el mismo", () => {
+	const info = { "stages/a.def": { serie: "Resident Evil" }, "stages/b.def": { serie: "Resident Evil" }, "stages/c.def": { serie: "Resident Evil" }, "stages/stage0-720.def": {} };
+	const stages = Object.keys(info);
+	const re = uni("Resident Evil");
+	const base = re.etapas[0].peleas[0];
+	const peleas = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"].map((key) => ({ ...base, key }));
+	const usados = new Set(peleas.map((p) => ST.planPelea(re, p, { stages, stageInfo: info }).mapa));
+	assert.ok(usados.size > 1, "las misiones no usan todas el mismo mapa");
+	for (const m of usados) assert.ok(["stages/a.def", "stages/b.def", "stages/c.def"].includes(m));
+	for (const p of peleas) assert.equal(ST.planPelea(re, p, { stages, stageInfo: info }).mapa, ST.planPelea(re, p, { stages: stages.slice().reverse().sort(), stageInfo: info, coop: true }).mapa);
+});
+
 test("argv del motor: solo, en equipo y con tier forzado", () => {
 	const plan = { rival: "Wesker", mapa: "stages/x.def", tierForzado: "5", nivel: 4 };
 	assert.deepEqual(ST.argvPelea(plan, { yo: "Vegeta" }), ["-p1", "Vegeta", "-p2", "Wesker", "-p2.ai", "4", "-s", "stages/x.def", "-tier2", "5"]);

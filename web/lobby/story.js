@@ -111,6 +111,7 @@ export const nivelIA = (tier, coop = false) => Math.min(8, (NIVEL_IA[String(tier
 export const puedeContra = (c, tierRival) => !c || TIERS.indexOf(String(c.tier)) <= TIERS.indexOf(String(tierRival));
 export const bajar = (t) => TIERS[Math.max(0, TIERS.indexOf(String(t)) - 1)];
 
+const hash = (s) => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 /**
  * Qué se juega: personaje rival, mapa, tier forzado (solo los ecos) y nivel de la IA.
  * El mapa es el del universo (si hay uno cargado); si no, uno genérico. En su propio mapa el enemigo tiene la
@@ -118,7 +119,9 @@ export const bajar = (t) => TIERS[Math.max(0, TIERS.indexOf(String(t)) - 1)];
  * en tier 5 no se puede bajar, así que ese eco pelea en el mapa genérico.
  */
 export function planPelea(u, pelea, { stages = [], stageInfo = {}, coop = false } = {}) {
-	const propio = stages.find((s) => stageInfo[s] && stageInfo[s].serie === u.nombre) || null;
+	// si el universo tiene varios mapas, cada misión usa uno distinto (siempre el mismo para la misma misión, así los dos amigos coinciden)
+	const propios = stages.filter((s) => stageInfo[s] && stageInfo[s].serie === u.nombre);
+	const propio = propios.length ? propios[hash(pelea.key) % propios.length] : null;
 	const mapa = propio || GENERICO, forzado = null;
 	return { rival: pelea.rival, mapa, tierForzado: forzado, nivel: nivelIA(pelea.tier, coop), local: mapa !== GENERICO };
 }
@@ -132,7 +135,6 @@ export function argvPelea(plan, { yo, amigo = null }) {
 }
 
 // ----- textos narrativos: plantillas + datos de cada personaje -----
-const hash = (s) => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 const elegir = (lista, semilla) => (lista && lista.length ? lista[hash(semilla) % lista.length] : "");
 const llenar = (t, v) => t.replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? v[k] : ""));
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
