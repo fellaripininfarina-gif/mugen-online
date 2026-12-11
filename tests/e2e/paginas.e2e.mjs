@@ -21,10 +21,16 @@ try {
 	const ids = () => page.$$eval('[data-testid^="pr-char-"]', (e) => e.map((x) => x.dataset.testid));
 	const p1 = await ids();
 	assert.equal(p1.length, 25, "la página 1 tiene 25 tarjetas");
-	await id("pag-pr-char--2").click();
-	const p2 = await ids();
-	assert.ok(p2.length >= 1 && p2.length <= 25 && p2.every((x) => !p1.includes(x)), "la página 2 tiene otras tarjetas");
-	assert.equal(p1.length + p2.length, total, "entre las páginas están todas");
+	// recorre todas las páginas: ninguna tarjeta repetida y entre todas están todas
+	const paginasN = Math.ceil(total / 25);
+	let todas = [...p1];
+	for (let n = 2; n <= paginasN; n++) {
+		await id("pag-pr-char--" + n).click();
+		const pn = await ids();
+		assert.ok(pn.length >= 1 && pn.length <= 25 && pn.every((x) => !todas.includes(x)), "la página " + n + " tiene otras tarjetas");
+		todas = todas.concat(pn);
+	}
+	assert.equal(todas.length, total, "entre las páginas están todas");
 	await id("pag-pr-char--1").click();
 	assert.deepEqual(await ids(), p1, "volver a la página 1");
 	// mapas: nunca más de 25 por página
