@@ -28,7 +28,7 @@ try {
 	await id("pag-pr-char--1").click();
 	assert.deepEqual(await ids(), p1, "volver a la página 1");
 	// mapas: nunca más de 25 por página
-	const nMapas = await page.locator('[data-testid^="pr-stage-"]').count();
+	const nMapas = await page.locator('[data-testid^="pr-stage-"], [data-testid^="pr-mapgrp-"]').count();
 	assert.ok(nMapas <= 25 && nMapas > 0, "mapas en la página: " + nMapas);
 	// pruebas: sin páginas todo entra
 	await page.goto(BASE + sep + "sinmotor=1&sinpaginas=1");

@@ -5,6 +5,7 @@
 // Uso: BASE_URL=https://mugen-online.web.app node netplay2v2.e2e.mjs
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { abrirMapa } from "./mapas.mjs";
 
 // El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
 async function go(p, ...ids) {
@@ -89,7 +90,7 @@ try {
 	const mA = ros.stages[0], mB = ros.stages[1] || ros.stages[0];
 	const nom = (st) => ros.stageInfo?.[st]?.name || st;
 	const votos = [mA, mB, mA, mB];
-	for (let i = 0; i < 4; i++) await cs[i].id(mid(votos[i])).click({ timeout: T });
+	for (let i = 0; i < 4; i++) { await abrirMapa(cs[i].page, ros, votos[i]); await cs[i].id(mid(votos[i])).click({ timeout: T }); }
 	const gan = await Promise.all(cs.map(async (c) => {
 		const h = await c.page.waitForFunction(() => { const e = document.querySelector('[data-testid="draw-result"]'); return e && e.dataset.done === "1" ? e.innerText : false; }, null, { timeout: T, polling: 50 });
 		return h.jsonValue();

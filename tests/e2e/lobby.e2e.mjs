@@ -3,6 +3,7 @@
 import { chromium, firefox } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+import { abrirMapa } from "./mapas.mjs";
 
 // El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
 async function go(p, ...ids) {
@@ -137,18 +138,21 @@ try {
 	const mA = MS[0], mB = MS[1] || MS[0], mC = MS[2] || MS[0];
 	const nom = (st) => ros.stageInfo?.[st]?.name || st;
 	for (const p of [p1, p2, p3, p4]) await p.id("vote").waitFor({ timeout: T });
-	const nMapas = await p2.page.locator('[data-testid^="stage-"]').count();
+	// los mapas de una serie (2 o más) van en una sola tarjeta "N mapas": se cuentan sueltos + los de cada serie
+	const nMapas = await p2.page.evaluate(() => document.querySelectorAll('[data-testid^="stage-"]').length + [...document.querySelectorAll(".mo-sgrp .mo-count")].reduce((a, e) => a + (parseInt(e.textContent) || 0), 0));
 	if (nMapas !== MS.length) throw new Error(`la votación muestra ${nMapas} mapas (el roster tiene ${MS.length})`);
 	const sinImg = await p2.page.evaluate(() => [...document.querySelectorAll(".mo-stage")].filter((c) => !c.querySelector("img")?.getAttribute("src")).length);
 	if (sinImg) throw new Error(`${sinImg} mapas sin imagen en la votación`);
 	await shot(p2, "votacion");
-	await p1.id(mid(mA)).click(); await p2.id(mid(mB)).click(); await p3.id(mid(mA)).click();
+	const votar = async (p, st) => { await abrirMapa(p.page, ros, st); await p.id(mid(st)).click(); };
+	await votar(p1, mA); await votar(p2, mB); await votar(p3, mA);
 	const nA = mA === mB ? 3 : 2;
+	await abrirMapa(p4.page, ros, mA);
 	await p4.page.waitForFunction(([a, n]) => document.querySelector(`[data-testid="${a}"]`)?.children.length === n, [vid(mA), nA], { timeout: T });
 	await p1.page.waitForTimeout(1500);
 	if (await p1.id("draw").count()) throw new Error("se sorteó antes de que votaran los 4");
 	log("votación: los 4 ven los votos de todos; no sortea hasta que votan todos");
-	await p4.id(mid(mC)).click();
+	await votar(p4, mC);
 	// 2) Sorteo (pantalla aparte, sin la selección de mapas)
 	for (const p of [p1, p2, p3, p4]) await p.id("draw").waitFor({ timeout: T });
 	if (await p1.id("vote").count()) throw new Error("la votación sigue visible durante el sorteo");
@@ -228,8 +232,10 @@ try {
 		if (argv.join(" ").indexOf(`-p1 ${ids[1]} -p2 ${ids[0]} -p2.ai 6 -s `) !== 0) throw new Error("práctica CPU: argv " + argv.join(" "));
 		await pg.evaluate(() => { delete window.__mugenPracticeArgv; });
 		// Mapa elegible en la práctica: el último de la lista llega al motor con -s
-		const mapas = await pg.$$eval('[data-testid^="pr-stage-"]', (els) => els.map((e) => e.dataset.id));
-		await p5.id("pr-stage-" + mapas[mapas.length - 1].replace(/^stages\/|\.def$/g, "")).click();
+		const rosP = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
+		const ultimo = rosP.stages[rosP.stages.length - 1];
+		await abrirMapa(pg, rosP, ultimo, "pr-");
+		await p5.id("pr-stage-" + ultimo.replace(/^stages\/|\.def$/g, "")).click();
 		await p5.id("pr-dummy").click();
 		await p5.id("pr-start").click();
 		argv = await pg.waitForFunction(() => window.__mugenPracticeArgv, null, { timeout: T }).then((h) => h.jsonValue());

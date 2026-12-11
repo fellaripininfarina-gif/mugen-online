@@ -6,7 +6,7 @@ import { createNetplay } from "./netplay.js";
 import * as TR from "./torneo.js";
 import * as TM from "./torneo_multi.js";
 import * as AC from "./arcade.js";
-import { agrupar } from "./grupos.js";
+import { agrupar, agruparMapas } from "./grupos.js";
 import * as ST from "./story.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
@@ -738,7 +738,7 @@ function render() {
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
-	if (S._screenDrawn !== S.screen) { S.grpOpen = null; S.pag = {}; for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
+	if (S._screenDrawn !== S.screen) { S.grpOpen = null; S.mapSerie = null; S.pag = {}; for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
 	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
 	for (const [k, v] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = v; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
@@ -799,6 +799,26 @@ function rosterGrid(chars, selId, act, tp, tope) {
 	})(it)).join("")}</div></div>`;
 }
 
+// Grilla de mapas. Los de una misma serie (2 o más) se muestran como una sola tarjeta con el nombre de la serie;
+// al tocarla se abre el panel con todos sus mapas y ahí se elige cuál. `card(mapa)` arma la tarjeta de un mapa,
+// `extra(mapas)` agrega marcas a la tarjeta de la serie (por ejemplo, quién votó ahí).
+function mapGrid(stages, clave, tp, card, extra, selected) {
+	const items = agruparMapas(stages, (sp) => arStageSerie(sp) || "");
+	const abierto = S.mapSerie && items.find((it) => it.serie === S.mapSerie);
+	if (abierto) {
+		return `<div class="mo-grp" data-testid="${tp}mapgrp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="map-close" data-testid="${tp}mapgrp-close">\u2190 Volver a las series</button><span>Mapas de ${esc(abierto.serie)}</span></div>
+		<div class="mo-stages">${abierto.mapas.map(card).join("")}</div></div>`;
+	}
+	const pg = paginar(items, clave);
+	return `${pg.nav}<div class="mo-stages">${pg.items.map((it) => {
+		if (!it.serie) return card(it.mapa);
+		const info = sInfo(it.mapas[0]);
+		return `<button class="mo-stage mo-sgrp ${selected && it.mapas.includes(selected) ? "on" : ""}" data-act="map-open" data-id="${esc(it.serie)}" data-testid="${tp}mapgrp-${esc(it.serie)}">
+		${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<i class="mo-count">${it.mapas.length} mapas</i><b>${esc(it.serie)}</b>${extra ? extra(it.mapas) : ""}</button>`;
+	}).join("")}</div>`;
+}
+
+const prMapaCard = (sp) => { const info = sInfo(sp); return `<button class="mo-stage ${PR.stage === sp ? "on" : ""}" data-act="pr-stage" data-id="${esc(sp)}" data-testid="pr-stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}</button>`; };
 function topbar() {
 	if (!S.profile) return `<header class="mo-top"><div class="mo-logo">SHONEN<b>RIVALS</b></div></header>`;
 	const nReq = Object.keys(S.requests).length, nInv = Object.keys(S.invites).length;
@@ -990,7 +1010,6 @@ function vPractice() {
 	const sel = PR.step === "me" ? PR.me : PR.rival;
 	const stages = S.roster.stages?.length ? S.roster.stages : ["stages/stage0-720.def"];
 	if (!PR.stage || !stages.includes(PR.stage)) PR.stage = stages[0];
-	const pgMapas = paginar(stages, "pr-mapas");
 	const lvls = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="mo-btn small ${PR.mode === "cpu" && PR.lvl === n ? "primary" : "ghost"}" data-act="pr-lvl" data-id="${n}" data-testid="pr-lvl-${n}">${n}</button>`).join("");
 	return `<section class="mo-lobby" data-testid="practice"><h2>PRÁCTICA</h2>
 	<div class="mo-modes"><button class="mo-mode ${PR.step === "me" ? "on" : ""}" data-act="pr-step" data-id="me" data-testid="pr-step-me"><b>TU PERSONAJE</b><span>${esc(charName(PR.me))}</span></button>
@@ -1000,7 +1019,7 @@ function vPractice() {
 	<div class="mo-panel"><h3>Rival</h3>
 	<div class="mo-inline"><button class="mo-btn ${PR.mode === "dummy" ? "primary" : "ghost"}" data-act="pr-dummy" data-testid="pr-dummy">Muñeco (no ataca)</button>
 	<span class="mo-dim">CPU nivel:</span> ${lvls}</div></div>
-	<div class="mo-panel"><h3>Mapa</h3>${pgMapas.nav}<div class="mo-stages">${pgMapas.items.map((sp) => { const info = sInfo(sp); return `<button class="mo-stage ${PR.stage === sp ? "on" : ""}" data-act="pr-stage" data-id="${esc(sp)}" data-testid="pr-stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}</button>`; }).join("")}</div></div>
+	<div class="mo-panel"><h3>Mapa</h3>${mapGrid(stages, "pr-mapas", "pr-", prMapaCard, null, PR.stage)}</div>
 	<div class="mo-inline"><button class="mo-btn ghost" data-go="menu">Volver</button>
 	<button class="mo-btn primary big" data-act="pr-start" data-testid="pr-start">¡A ENTRENAR!</button></div></section>`;
 }
@@ -1766,16 +1785,17 @@ function vVote() {
 	const team = (u) => { const sl = Object.entries(r.slots || {}).find(([, x]) => x === u); return sl && +sl[0] >= 2 ? "red" : "blue"; };
 	const left = Math.max(0, Math.ceil((m.votingAt + VOTE_MS - now()) / 1000));
 	const list = occupied(r).sort();
-	const pgVoto = paginar(stages, "vote-mapas");
-	const cards = pgVoto.items.map((sp) => {
+	const card = (sp) => {
 		const info = sInfo(sp), vs = list.filter(([, u]) => votes[u] === sp);
 		return `<button class="mo-stage ${votes[S.uid] === sp ? "on" : ""}" data-act="vote" data-id="${esc(sp)}" data-testid="stage-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">
 		${info.thumb ? `<img src="${esc(info.thumb)}" alt="" loading="lazy">` : `<div class="mo-noimg"></div>`}<b>${esc(info.name)}</b>${info.serie ? `<small class="mo-home" title="Los personajes de esta serie pelean con +1 tier en este mapa">🏠 ${esc(info.serie)}: +1 tier de local</small>` : ""}
 		<span class="mo-voters" data-testid="voters-${esc(sp.replace(/^stages\/|\.def$/g, ""))}">${vs.map(([, u]) => `<i class="${team(u)}" title="${esc(r.players[u]?.name || "")}">${esc(r.players[u]?.avatar || "")} ${esc(r.players[u]?.name || "")}</i>`).join("")}</span></button>`;
-	}).join("");
+	};
+	const quien = (mapas) => `<span class="mo-voters">${list.filter(([, u]) => mapas.includes(votes[u])).map(([, u]) => `<i class="${team(u)}" title="${esc(r.players[u]?.name || "")}">${esc(r.players[u]?.avatar || "")} ${esc(r.players[u]?.name || "")}</i>`).join("")}</span>`;
+	const grid = mapGrid(stages, "vote-mapas", "", card, quien, votes[S.uid]);
 	return `<section class="mo-lobby mo-vote" data-testid="vote"><h2>VOTÁ EL MAPA</h2>
 	<p class="mo-dim">Se sortea entre los mapas más votados por los jugadores. Si todos votan el mismo, juegan ese. Tiempo: <b id="vote-count" data-testid="vote-count">${left}</b> s</p>
-	${pgVoto.nav}<div class="mo-stages">${cards}</div>
+	${grid}
 	<div class="mo-picks">${list.map(([s, u]) => `<div class="mo-pick ${+s < 2 ? "blue" : "red"}" data-testid="voted-${s}"><span class="mo-tag">${SLOT_LABEL[s]}</span>${esc(r.players[u]?.name)} — <b>${votes[u] ? esc(sInfo(votes[u]).name) : "votando…"}</b></div>`).join("")}</div></section>`;
 }
 function vDraw() {
@@ -2201,6 +2221,8 @@ $root.addEventListener("click", (e) => {
 		pag: () => { const [k, n] = String(id).split(":"); S.pag = S.pag || {}; S.pag[k] = +n || 0; render(); },
 		"grp-open": () => { S.grpOpen = id; render(); },
 		"grp-close": () => { S.grpOpen = null; render(); },
+		"map-open": () => { S.mapSerie = id; render(); },
+		"map-close": () => { S.mapSerie = null; render(); },
 		"pr-step": () => { PR.step = id; render(); },
 		"pr-pick": () => { S.grpOpen = null; PR[PR.step] = id; if (PR.step === "me") PR.step = "rival"; render(); },
 		"pr-lvl": () => { PR.mode = "cpu"; PR.lvl = +id; render(); },

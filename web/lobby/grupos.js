@@ -13,3 +13,20 @@ export function agrupar(chars) {
 	}
 	return out;
 }
+
+// Agrupa los mapas por serie para el selector de mapas (como los personajes con varias versiones).
+// `serieDe(mapa)` devuelve la serie o "". Una serie con un solo mapa se muestra como mapa suelto.
+// El grupo aparece donde está su primer mapa.
+export function agruparMapas(stages, serieDe) {
+	const cuenta = {};
+	for (const s of stages) { const sr = serieDe(s); if (sr) cuenta[sr] = (cuenta[sr] || 0) + 1; }
+	const out = [], vistos = {};
+	for (const s of stages) {
+		const sr = serieDe(s);
+		if (!sr || cuenta[sr] < 2) { out.push({ serie: null, mapa: s }); continue; }
+		if (vistos[sr]) { vistos[sr].mapas.push(s); continue; }
+		vistos[sr] = { serie: sr, mapas: [s] };
+		out.push(vistos[sr]);
+	}
+	return out;
+}

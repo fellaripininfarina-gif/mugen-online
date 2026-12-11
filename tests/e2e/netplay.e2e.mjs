@@ -3,6 +3,7 @@
 // Uso: BASE_URL=https://mugen-online.web.app node netplay.e2e.mjs
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
+import { abrirMapa } from "./mapas.mjs";
 
 // El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
 async function go(p, ...ids) {
@@ -87,7 +88,7 @@ try {
 	log("selección hecha, votando mapa");
 	const ros = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
 	const mapa = ros.stages[0], mapaNom = ros.stageInfo?.[mapa]?.name || mapa;
-	for (const c of [a, b]) await c.id("stage-" + mapa.replace(/^stages\/|\.def$/g, "")).click({ timeout: T }); // los dos votan el mismo: gana ese
+	for (const c of [a, b]) { await abrirMapa(c.page, ros, mapa); await c.id("stage-" + mapa.replace(/^stages\/|\.def$/g, "")).click({ timeout: T }); } // los dos votan el mismo: gana ese
 	await Promise.all([a, b].map((c) => c.page.waitForFunction((n) => (document.querySelector('[data-testid="draw-result"]')?.innerText || "") === "MAPA ELEGIDO: " + n, mapaNom, { timeout: T, polling: 50 })));
 	log("sorteo: votaron el mismo mapa y ganó ese en ambos");
 	for (const c of [a, b]) await c.page.waitForFunction(() => window.__mugenNetState && window.__mugenNetState.started, null, { timeout: 180000 });
