@@ -240,7 +240,7 @@ try {
 		await p5.id("pr-start").click();
 		argv = await pg.waitForFunction(() => window.__mugenPracticeArgv, null, { timeout: T }).then((h) => h.jsonValue());
 		if (!argv.join(" ").includes("-p2.ai 0")) throw new Error("práctica muñeco: argv " + argv.join(" "));
-		if (!argv.join(" ").endsWith("-s " + mapas[mapas.length - 1])) throw new Error("práctica: mapa elegido no llegó al motor: " + argv.join(" "));
+		if (!argv.join(" ").endsWith("-s " + ultimo)) throw new Error("práctica: mapa elegido no llegó al motor: " + argv.join(" "));
 		console.log("OK práctica:", argv.join(" "));
 		await pg.getByText("Volver").first().click();
 	}
