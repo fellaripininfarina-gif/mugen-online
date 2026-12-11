@@ -192,6 +192,9 @@ window.__ikemenBootLog = [];
 		const msg = "Engine exited with code " + exitCode;
 		window.__ikemenBootLog.push(msg);
 		// MUGEN-ONLINE: el lobby decide qué hacer al terminar (volver a la sala)
+		// Si el motor se cerró por un error (por ejemplo, se quedó sin memoria en una PC chica), se guarda el motivo
+		// para mostrarlo al volver al menú en vez de volver sin explicación.
+		if (exitCode !== 0) { try { sessionStorage.setItem("mugen-motor-error", JSON.stringify({ code: exitCode, log: window.__ikemenBootLog.slice(-6).join(" | ").slice(0, 400) })); } catch { /* */ } }
 		if (window.__mugenOnEngineExit) { window.__mugenOnEngineExit(exitCode); return; }
 		if (exitCode !== 0) showError(msg + "\n\nLast output:\n" + window.__ikemenBootLog.slice(-20).join("\n"));
 		else setStatus(msg);

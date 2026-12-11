@@ -50,6 +50,12 @@ const normCode = (c) => {
 const slotsFor = (mode) => (mode === "2v2" ? ["0", "2", "1", "3"] : ["0", "2"]);
 const shareLink = (code) => `${location.origin}${location.pathname}?sala=${code}`;
 
+// Si la pelea anterior se cortó por un error del motor, se avisa en vez de volver al menú sin decir nada.
+try {
+	const er = JSON.parse(sessionStorage.getItem("mugen-motor-error"));
+	sessionStorage.removeItem("mugen-motor-error");
+	if (er) { console.warn("motor cerrado con error " + er.code + ": " + er.log); setTimeout(() => toast("La pelea se cortó por un error del juego (código " + er.code + "). Si pasa seguido, cerrá otras pestañas y probá de nuevo.", "error"), 800); }
+} catch { /* */ }
 function toast(msg, kind = "info") {
 	S.toast = { msg, kind, t: Date.now() };
 	render();
