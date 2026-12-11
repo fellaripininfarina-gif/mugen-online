@@ -2001,7 +2001,10 @@ function fraseRival(r, p, coop) {
 	if (!p || p.eco || !p.rival) return "";
 	const gana = r.tipo === "victoria" ? true : r.tipo === "derrota" ? false : null;
 	if (gana === null) return "";
-	const lista = gana ? (coop ? FRASES_GANA_COOP : FRASES_GANA) : coop ? FRASES_PIERDE_COOP : FRASES_PIERDE;
+	// frases propias del personaje (en su estilo, desde story.json); si no tiene, las genéricas
+	const propias = ((S.data && S.data.personajes && S.data.personajes[p.rival]) || {}).frases || {};
+	const mias = gana ? propias.gana : coop ? propias.pierdeCoop : propias.pierde;
+	const lista = mias && mias.length ? mias : gana ? (coop ? FRASES_GANA_COOP : FRASES_GANA) : coop ? FRASES_PIERDE_COOP : FRASES_PIERDE;
 	let h = 0;
 	for (const ch of `${r.key || ""}${r.tipo}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
 	const c = charInfo(p.rival);
