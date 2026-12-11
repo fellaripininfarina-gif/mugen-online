@@ -336,6 +336,8 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden d
   await assertFails(st("u1", "hechos/dragon-ball_4_inventado", true));      // clave inexistente
   await assertFails(st("u1", "hechos/dragon-ball_4_eco", true));            // ya no existen los ecos
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
+  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // falta el otro del tier 4 (Base Broly)
+  await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_2_Goku", true));
 });
@@ -348,13 +350,17 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertFails(st("libres/Goku", true));
   await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
   await assertSucceeds(st("hechos/dragon-ball_4_BrolyDBZ", true));
+  await assertSucceeds(st("hechos/dragon-ball_4_BrolyBase", true));
   await assertSucceeds(st("hechos/dragon-ball_3_VegetaMajin", true));
   await assertSucceeds(st("libres/VegetaMajin", true));
   await assertFails(st("libres/Goku", true));                                // otro combate, todavía no
   await assertFails(st("libres/Vegeta", true));                              // tier 5: no se registra
   await assertFails(st("libres/PersonajeInventado", true));
-  // universo sin tier 5: se arranca por el tier más bajo (2) y ese enemigo también se libera
-  await assertFails(st("libres/YukiTsukumo", true));
+  // universo sin tier 5: se arranca por el tier más bajo (3, Jogo) y ese enemigo también se libera
+  await assertFails(st("libres/Jogo", true));
+  await assertFails(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));        // salta la etapa del tier 3
+  await assertSucceeds(st("hechos/jujutsu-kaisen_3_Jogo", true));
+  await assertSucceeds(st("libres/Jogo", true));
   await assertSucceeds(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));
   await assertSucceeds(st("libres/YukiTsukumo", true));
   await assertFails(st("hechos/jujutsu-kaisen_1_Sukuna", true));            // falta MeiMei, el otro del tier 2
