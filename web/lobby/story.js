@@ -15,6 +15,8 @@ export const ORDEN = { 5: 0, 4: 1, 3: 2, 2: 3, 1: 4, S: 5 };
 export const NIVEL_IA = { 5: 3, 4: 4, 3: 5, 2: 6, 1: 7, S: 8 };
 export const DIFICULTAD = { 5: 40, 4: 50, 3: 60, 2: 70, 1: 80, S: 90 };
 export const GENERICO = "stages/stage0-720.def";
+// mapa neutro (campo de noche) para los universos que todavía no tienen un lugar propio; no da localía
+export const NEUTRO = "stages/goku-vs-gohan.def";
 export const MENSAJE_BLOQUEO = "Desbloqueá este personaje derrotándolo en el modo Historia";
 
 const tierOk = (t) => t != null && ORDEN[String(t)] !== undefined;
@@ -122,8 +124,8 @@ export function planPelea(u, pelea, { stages = [], stageInfo = {}, coop = false 
 	// si el universo tiene varios mapas, cada misión usa uno distinto (siempre el mismo para la misma misión, así los dos amigos coinciden)
 	const propios = stages.filter((s) => stageInfo[s] && stageInfo[s].serie === u.nombre);
 	const propio = propios.length ? propios[hash(pelea.key) % propios.length] : null;
-	const mapa = propio || GENERICO, forzado = null;
-	return { rival: pelea.rival, mapa, tierForzado: forzado, nivel: nivelIA(pelea.tier, coop), local: mapa !== GENERICO };
+	const mapa = propio || (stages.includes(NEUTRO) ? NEUTRO : GENERICO), forzado = null;
+	return { rival: pelea.rival, mapa, tierForzado: forzado, nivel: nivelIA(pelea.tier, coop), local: !!propio };
 }
 /** Argumentos del motor para un combate de historia (1 jugador, o 2 en equipo contra la IA con `amigo`). */
 export function argvPelea(plan, { yo, amigo = null }) {
