@@ -142,8 +142,10 @@ def portrait(def_path):
         return None
     sff = (d.parent / m.group(1).strip().strip('"')).resolve()
     data = sff.read_bytes()
-    want = [(9000, 1), (9000, 0)]
-    return sff2(data, want) if data[15] == 2 else sff1(data, want)
+    # se elige el más grande de los dos (algunos personajes tienen el 9000,1 como icono chico de 24x24)
+    f = sff2 if data[15] == 2 else sff1
+    imgs = [i for i in (f(data, [(9000, 1)]), f(data, [(9000, 0)])) if i is not None]
+    return max(imgs, key=lambda i: i.width * i.height) if imgs else None
 
 
 def main(args):
