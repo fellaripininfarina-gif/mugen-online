@@ -163,6 +163,8 @@ window.__ikemenBootLog = [];
 		globalThis.process.chdir("/ikemen");
 
 		setStatus("Loading engine… (" + (mode === "lazy" ? "streaming content on demand" : "full bundle downloaded") + ")");
+		// PC con poca memoria (3-4 GB o menos, o Windows 7/8): el motor usa menos margen de memoria (engine/src/gc_lowmem_js.go).
+		window.__mugenMemBaja = (navigator.deviceMemory && navigator.deviceMemory <= 4) || /Windows NT 6\.[0-3]/.test(navigator.userAgent) || /[?&]memoriabaja=1/.test(location.search);
 		const go = new Go();
 		go.argv = ["ikemen"].concat(argv || [], globalThis.__mugenTeclas ? globalThis.__mugenTeclas.argv() : []); // + teclas del jugador (teclas.js) // MUGEN-ONLINE: argumentos desde el lobby
 		const result = { instance: await WebAssembly.instantiate(await wasmP, go.importObject) };

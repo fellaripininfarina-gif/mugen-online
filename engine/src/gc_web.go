@@ -20,7 +20,10 @@ import (
 	"runtime/debug"
 )
 
-const gcFightHeadroom = 384 << 20
+// En PC con poca memoria (la web avisa con window.__mugenMemBaja, ver gc_lowmem_js.go) el margen es mucho menor:
+// se pagan más pasadas del recolector (algún tirón) a cambio de no quedarse sin memoria y cerrarse el juego.
+var gcFightHeadroom uint64 = 384 << 20
+var gcMinPct = 100
 
 func gcRoundStart() {
 	if runtime.GOOS != "js" {
@@ -31,10 +34,10 @@ func gcRoundStart() {
 	runtime.ReadMemStats(&ms)
 	pct := 100
 	if ms.HeapAlloc > 0 {
-		pct = int(uint64(gcFightHeadroom) * 100 / ms.HeapAlloc)
+		pct = int(gcFightHeadroom * 100 / ms.HeapAlloc)
 	}
-	if pct < 100 {
-		pct = 100
+	if pct < gcMinPct {
+		pct = gcMinPct
 	}
 	if pct > 300 {
 		pct = 300
