@@ -610,7 +610,18 @@
 		const count = view.getUint16(eocd + 10, true);
 		const cdSize = view.getUint32(eocd + 12, true);
 		const cdOffset = view.getUint32(eocd + 16, true);
-		if (cdOffset === 0xffffffff || count === 0xffff) throw new Error("zip: zip64 archives not supported");
+		if (cdOffset === 0xffffffff || count === 0xffff || cdSize === 0xffffffff) {
+			// zip64 (Python lo usa en cuanto el offset pasa de 2 GiB): localizador + registro zip64
+			const loc = eocd - 20;
+			if (loc < 0 || view.getUint32(loc, true) !== 0x07064b50) throw new Error("zip: zip64 locator not found");
+			const rec = loc - 56; // el registro zip64 está justo antes del localizador
+			if (rec < 0 || view.getUint32(rec, true) !== 0x06064b50) throw new Error("zip: zip64 end record not in tail");
+			return {
+				count: Number(view.getBigUint64(rec + 32, true)),
+				cdSize: Number(view.getBigUint64(rec + 40, true)),
+				cdOffset: Number(view.getBigUint64(rec + 48, true)),
+			};
+		}
 		return { count, cdSize, cdOffset };
 	}
 
@@ -625,13 +636,30 @@
 			if (view.getUint32(off, true) !== 0x02014b50) throw new Error("zip: bad central directory entry");
 			const method = view.getUint16(off + 10, true);
 			const crc = view.getUint32(off + 16, true);
-			const compSize = view.getUint32(off + 20, true);
-			const size = view.getUint32(off + 24, true);
+			let compSize = view.getUint32(off + 20, true);
+			let size = view.getUint32(off + 24, true);
 			const nameLen = view.getUint16(off + 28, true);
 			const extraLen = view.getUint16(off + 30, true);
 			const commentLen = view.getUint16(off + 32, true);
-			const localOff = view.getUint32(off + 42, true);
-			if (compSize === 0xffffffff || size === 0xffffffff || localOff === 0xffffffff) throw new Error("zip: zip64 entries not supported");
+			let localOff = view.getUint32(off + 42, true);
+			if (compSize === 0xffffffff || size === 0xffffffff || localOff === 0xffffffff) {
+				// campo extra zip64 (id 1): solo trae, en orden, los valores que valían 0xffffffff
+				let x = off + 46 + nameLen, found = false;
+				const xend = x + extraLen;
+				while (x + 4 <= xend) {
+					const id = view.getUint16(x, true), len = view.getUint16(x + 2, true);
+					if (id === 1) {
+						let q = x + 4;
+						if (size === 0xffffffff) { size = Number(view.getBigUint64(q, true)); q += 8; }
+						if (compSize === 0xffffffff) { compSize = Number(view.getBigUint64(q, true)); q += 8; }
+						if (localOff === 0xffffffff) { localOff = Number(view.getBigUint64(q, true)); q += 8; }
+						found = true;
+						break;
+					}
+					x += 4 + len;
+				}
+				if (!found) throw new Error("zip: zip64 entry without extra field");
+			}
 			entries.push({ name: dec.decode(cd.subarray(off + 46, off + 46 + nameLen)), method, crc, compSize, size, localOff });
 			off += 46 + nameLen + extraLen + commentLen;
 		}
