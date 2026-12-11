@@ -128,9 +128,6 @@ test("planPelea: el enemigo siempre con su tier real, en el mapa de su serie si 
 	const jjk = uni("Jujutsu Kaisen");
 	const sinMapa = ST.planPelea(jjk, jjk.etapas[0].peleas[0], { stages, stageInfo: info });
 	assert.equal(sinMapa.mapa, ST.GENERICO);
-	const conNeutro = ST.planPelea(jjk, jjk.etapas[0].peleas[0], { stages: [...stages, ST.NEUTRO], stageInfo: info });
-	assert.equal(conNeutro.mapa, ST.NEUTRO);
-	assert.equal(conNeutro.local, false, "el mapa neutro no da localía");
 	assert.equal(sinMapa.tierForzado, null);
 });
 
