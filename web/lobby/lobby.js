@@ -1974,6 +1974,39 @@ function vHistPrep() {
 function vHistRes() {
 	return histResHtml(H.res, false) || vHistoria();
 }
+// frase del rival al terminar la misión: agradece y reconoce si ganás, se burla si perdés (varía de forma fija según la misión)
+const FRASES_GANA = [
+	"Me ganaste de verdad. Gracias por no rendirte: lo recordaré.",
+	"Eres más fuerte de lo que pensé. Te reconozco, viajero.",
+	"Fue un gran combate. Gracias por liberarme, te lo debo.",
+	"Ya no me cabe duda: tienes lo necesario para cerrar la distorsión.",
+];
+const FRASES_PIERDE = [
+	"¿Eso es todo? Vuelve cuando de verdad quieras pelear.",
+	"Jajaja, ¿ya te cansaste? Ni calenté.",
+	"Qué lástima... esperaba más del viajero.",
+	"Perdiste. Entrena un poco y vuelve a intentarlo.",
+];
+const FRASES_PIERDE_COOP = [
+	"¿Viniste con tu amigo y perdieron? Jajaja, ni juntos pueden.",
+	"Dos contra uno y aun así perdieron. Qué papelón.",
+	"Cuántos vengan, da igual: no me alcanzan. Vuelvan cuando sepan pelear en equipo.",
+	"Jajaja, ¡se ayudaron entre ustedes y todo! Sigan intentando.",
+];
+const FRASES_GANA_COOP = [
+	"Ganaron juntos, lo respeto. Gracias por la pelea, a los dos.",
+	"Un buen equipo. Los reconozco a ambos, viajeros.",
+];
+function fraseRival(r, p, coop) {
+	if (!p || p.eco || !p.rival) return "";
+	const gana = r.tipo === "victoria" ? true : r.tipo === "derrota" ? false : null;
+	if (gana === null) return "";
+	const lista = gana ? (coop ? FRASES_GANA_COOP : FRASES_GANA) : coop ? FRASES_PIERDE_COOP : FRASES_PIERDE;
+	let h = 0;
+	for (const ch of `${r.key || ""}${r.tipo}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+	const c = charInfo(p.rival);
+	return `<blockquote class="mo-rival ${gana ? "gana" : "pierde"}" data-testid="hist-rival-frase">${c && c.retrato ? `<img src="${esc(c.retrato)}" alt="">` : ""}<div><b>${esc(charName(p.rival))}</b><p>«${esc(lista[h % lista.length])}»</p></div></blockquote>`;
+}
 function histResHtml(r, coop) {
 	const u = r && uniDe(r.uniId), p = u && peleaDe(u, r.key);
 	if (!r || !u || !p) return "";
@@ -1982,7 +2015,7 @@ function histResHtml(r, coop) {
 		const c = charInfo(r.liberado) || { name: r.liberado };
 		return `<section class="mo-panel mo-champ mo-liberado" data-testid="hist-liberado"><div class="mo-unlock" data-testid="hist-unlock" aria-hidden="true"><span class="mo-unlock-ring"></span><span class="mo-unlock-ring r2"></span><span class="mo-unlock-lock">\u{1F512}</span></div><h2>PERSONAJE LIBERADO</h2>
 		${c.retrato ? `<img class="mo-unlock-img" src="${esc(c.retrato)}" alt="">` : ""}<h3 class="mo-unlock-name" data-testid="hist-lib-nombre">${esc(c.name)}</h3><p>${esc(u.nombre)} · ${tierBadge(c, true)}</p>
-		<p>El Sello Anti-Espiral se rompió y ${esc(c.name)} recuperó el control. Quedó desbloqueado para siempre: ya podés usarlo en Historia, Torneo y online.</p>${antiMsg(r)}${volver}</section>`;
+		${fraseRival(r, p, coop)}<p>El Sello Anti-Espiral se rompió y ${esc(c.name)} recuperó el control. Quedó desbloqueado para siempre: ya podés usarlo en Historia, Torneo y online.</p>${antiMsg(r)}${volver}</section>`;
 	}
 	let cuerpo = "";
 	if (r.tipo === "victoria") cuerpo = `<h2>¡VICTORIA!</h2><p>${p.eco ? "El eco se desvaneció." : `${esc(charName(p.rival))} quedó fuera de combate.`}${r.etapaNueva ? ` Se abrió la etapa ${esc(tierTxt(r.etapaNueva))} de ${esc(u.nombre)}.` : ""}${r.completo ? ` ¡${esc(u.nombre)} quedó completamente liberado!` : ""}</p>${antiMsg(r)}`;
@@ -1992,7 +2025,7 @@ function histResHtml(r, coop) {
 	else if (r.tipo === "error") cuerpo = `<h2>No se guardó el progreso</h2><p class="mo-dim">Revisá tu conexión y repetí el combate.</p>`;
 	else cuerpo = `<h2>El combate no terminó</h2><p class="mo-dim">Podés volver a empezarlo.</p>`;
 	const reintento = coop || r.tipo === "victoria" || r.tipo === "repetido" ? "" : `<button class="mo-btn" data-act="hist-reintentar" data-testid="hist-reintentar">REINTENTAR</button>`;
-	return `<section class="mo-panel mo-misionintro" data-testid="hist-res-${esc(r.tipo)}">${cuerpo}${coop ? "" : `<div class="mo-inline">${reintento}<button class="mo-btn primary big" data-act="hist-libro" data-testid="hist-volver-libro">VOLVER AL LIBRO</button></div>`}</section>`;
+	return `<section class="mo-panel mo-misionintro" data-testid="hist-res-${esc(r.tipo)}">${cuerpo}${fraseRival(r, p, coop)}${coop ? "" : `<div class="mo-inline">${reintento}<button class="mo-btn primary big" data-act="hist-libro" data-testid="hist-volver-libro">VOLVER AL LIBRO</button></div>`}</section>`;
 }
 const antiMsg = (r) => (r.msg ? `<div class="mo-antispiral" data-testid="hist-antispiral"><b>${esc(r.msg.titulo)}</b><p>${esc(r.msg.texto)}</p></div>` : "");
 
