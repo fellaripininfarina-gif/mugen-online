@@ -85,7 +85,9 @@ if [[ -d "$ROOT/content" ]]; then
 		# sus archivos (blobs de git) ni optimize_char.py. CI la guarda con actions/cache.
 		OPTCACHE="${MUGEN_OPTCACHE:-$ROOT/build/.optcache}"
 		mkdir -p "$OPTCACHE"
-		OPT_HASH="$(sha256sum "$ROOT/build/optimize_char.py" | cut -c1-16)"
+		# Valor fijo (hash que tenía optimize_char.py antes de agregar la marca .optimizado). Cambiarlo SOLO si cambia
+		# la forma de comprimir: invalida la caché y obliga a reprocesar todos los personajes (~90 min).
+		OPT_HASH="61e0059899855e8d"
 		for cdir in "$STAGE"/chars/*/; do
 			if compgen -G "$cdir*.def" >/dev/null; then
 				name="$(basename "$cdir")"
