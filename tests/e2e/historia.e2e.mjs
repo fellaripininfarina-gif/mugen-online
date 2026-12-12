@@ -64,8 +64,8 @@ try {
 	let argv = await pelear("jujutsu-kaisen");
 	assert.equal(argv[argv.indexOf("-p1") + 1], "Springtrap");
 	const rival1 = argv[argv.indexOf("-p2") + 1];
-	assert.ok(["YukiTsukumo", "MeiMei"].includes(rival1), "sin tier 5 ni 4 ni 3, se arranca por el tier más bajo del universo (2): " + rival1);
-	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "6", "tier 2: IA 70/100");
+	assert.equal(rival1, "Jogo", "sin tier 5 ni 4, se arranca por el tier más bajo del universo (3): " + rival1);
+	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "5", "tier 3: IA 50/100");
 	assert.ok(!argv.includes("-tier2"), "los personajes reales pelean con su tier, sin cambios");
 	log("viaje + introducción + guerrero + combate: arranca por el tier más bajo del universo (" + rival1 + ")");
 
@@ -80,11 +80,17 @@ try {
 	assert.deepEqual(e.libres, [rival1], "el personaje vencido queda liberado");
 	log("derrota no avanza; al ganar se libera " + rival1);
 
-	// 5) la etapa tiene dos enemigos: hay que vencer a los dos para abrir el tier 1 (Sukuna) y luego el S
+	// 5) luego la etapa del tier 2 tiene dos enemigos: hay que vencer a los dos para abrir el tier 1 (Sukuna) y luego el S
 	await id("hist-volver-libro").click();
 	argv = await pelear("jujutsu-kaisen");
 	const rival2 = argv[argv.indexOf("-p2") + 1];
-	assert.ok(["YukiTsukumo", "MeiMei"].includes(rival2) && rival2 !== rival1, "el otro enemigo del tier 2: " + rival2);
+	assert.ok(["YukiTsukumo", "MeiMei"].includes(rival2), "primer enemigo del tier 2: " + rival2);
+	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "6", "tier 2: IA 60/100");
+	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
+	await id("hist-volver-libro").click();
+	argv = await pelear("jujutsu-kaisen");
+	const rival3 = argv[argv.indexOf("-p2") + 1];
+	assert.ok(["YukiTsukumo", "MeiMei"].includes(rival3) && rival3 !== rival2, "el otro enemigo del tier 2: " + rival3);
 	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
 	await id("hist-volver-libro").click();
 	argv = await pelear("jujutsu-kaisen");
@@ -93,15 +99,15 @@ try {
 	assert.ok(!argv.includes("-tier2"));
 	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
 	e = await estado();
-	assert.deepEqual([...e.libres].sort(), ["MeiMei", "Sukuna", "YukiTsukumo"]);
+	assert.deepEqual([...e.libres].sort(), ["Jogo", "MeiMei", "Sukuna", "YukiTsukumo"]);
 	const rival = "Sukuna";
-	log("etapas en orden; los tres enemigos quedan liberados");
+	log("etapas en orden; los cuatro enemigos quedan liberados");
 
 	// 6) permanente: recargar y ver el personaje libre en el selector; otro universo conserva su propio progreso
 	await page.reload();
 	await id("menu-jugar").waitFor({ timeout: T });
 	e = await estado();
-	assert.deepEqual([...e.libres].sort(), ["MeiMei", "Sukuna", "YukiTsukumo"]);
+	assert.deepEqual([...e.libres].sort(), ["Jogo", "MeiMei", "Sukuna", "YukiTsukumo"]);
 	await id("menu-jugar").click(); await id("menu-practice").click();
 	assert.ok(!/locked/.test(await id("pr-char-" + rival).getAttribute("class")), "liberado y disponible tras recargar");
 	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click();
