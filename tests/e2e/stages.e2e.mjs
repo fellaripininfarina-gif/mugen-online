@@ -20,7 +20,11 @@ const SOLO = (process.env.SOLO || "").split(",").filter(Boolean);
 
 const browser = await chromium.launch({ args: ARGS });
 const fallos = [];
+const PARTES = Number(process.env.PARTES || 1), PARTE = Number(process.env.PARTE || 0);
+let nro = -1;
 for (const st of stages) {
+	nro++;
+	if (nro % PARTES !== PARTE) continue;
 	const slug = st.replace(/^stages\//, "").replace(/\.def$/, "");
 	if (SOLO.length && !SOLO.includes(slug)) continue;
 	const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });

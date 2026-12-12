@@ -391,6 +391,10 @@ jobs:
   e2e-stages:
     name: E2E escenarios (cada mapa en el motor)
     needs: build-and-deploy
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1]   # los mapas se reparten entre dos corridas en paralelo
     permissions:
       contents: read
       actions: read   # para buscar la última ejecución exitosa
@@ -446,13 +450,15 @@ jobs:
         working-directory: tests/e2e
         env:
           BASE_URL: https://mugen-online.pages.dev
+          PARTE: ${{ matrix.parte }}
+          PARTES: 2
         run: node stages.e2e.mjs
         timeout-minutes: 65
       - name: Capturas
         if: always() && steps.cambios.outputs.correr == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-escenarios-capturas-${{ github.run_number }}
+          name: e2e-escenarios-capturas-${{ github.run_number }}-${{ matrix.parte }}
           path: tests/e2e/shots
           retention-days: 14
 
