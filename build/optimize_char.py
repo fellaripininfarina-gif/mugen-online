@@ -296,6 +296,8 @@ def main(d):
     txt = "\n".join(rep)
     print("\n".join("   " + l for l in rep))
     (d.parent / f"{d.name}.optimizacion.txt").write_text(txt + "\n")
+    # marca para que el build de CI no vuelva a procesar este personaje (build/wasm.sh)
+    (d / ".optimizado").write_text("1\n")
 
 
 if __name__ == "__main__":

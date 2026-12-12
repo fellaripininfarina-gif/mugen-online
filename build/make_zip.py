@@ -12,7 +12,7 @@ pisan a las anteriores en las rutas repetidas (content/ gana sobre engine/).
 import fnmatch, os, sys, zipfile
 
 EXCLUDE = ["*.git*", "*.spv", "external/icons/*.ico", "external/icons/icon-src/*",
-           "MANIFEST.md", "*.part-[0-9][0-9]", "*.sha256", "*.optimizacion.txt"]
+           "MANIFEST.md", "*.part-[0-9][0-9]", "*.sha256", "*.optimizacion.txt", ".optimizado"]
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 
 
@@ -56,11 +56,13 @@ def main():
             z.writestr(zi, b"")
         for rel in sorted(files, key=lambda r: (pesado_al_final(r), r)):
             zi = zipfile.ZipInfo(rel, FIXED_DATE)
-            zi.compress_type = zipfile.ZIP_DEFLATED
+            # PNG/Ogg/JPG/MP3 ya vienen comprimidos: se guardan tal cual (deflate nivel 9 sobre ellos
+            # tarda minutos y no ahorra casi nada); el resto va en nivel 6 (apenas más grande que el 9, mucho más rápido)
+            zi.compress_type = zipfile.ZIP_STORED if rel.lower().endswith((".png", ".ogg", ".jpg", ".jpeg", ".mp3")) else zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             zi.create_system = 3
             with open(files[rel], "rb") as f:
-                z.writestr(zi, f.read(), compresslevel=9)
+                z.writestr(zi, f.read(), compresslevel=6)
     os.replace(tmp, out)
     print(f"==> content.zip: {len(files)} archivos, {os.path.getsize(out) / 1e6:.1f} MB")
 

@@ -16,6 +16,7 @@ Cada vez que se publica una actualización visible para los jugadores (personaje
 
 - Cada personaje se pasa por `python3 build/optimize_char.py content/chars/<Personaje>` (sprites no usados fuera, PNG sin pérdida, sonidos a Ogg) y se sube **ya comprimido**; es idempotente. Así el servidor no necesita `ffmpeg` y la publicación es rápida (~8-10 min).
 - Los mapas con `build/optimize_stage.py`; la miniatura con `build/stage_thumb.py`.
+- `optimize_char.py` deja un archivo `.optimizado` en la carpeta del personaje (se sube con él): con esa marca el build de CI no lo vuelve a procesar (ahorra ~1 min por personaje nuevo). Si se cambia a mano un archivo pesado, volver a correr el script.
 - GitHub rechaza archivos de más de 100 MB: otro motivo para subir los comprimidos.
 - Las pruebas de CI corren después de publicar; no demoran que el cambio esté en línea.
 

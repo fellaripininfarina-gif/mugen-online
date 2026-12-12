@@ -89,6 +89,8 @@ if [[ -d "$ROOT/content" ]]; then
 		for cdir in "$STAGE"/chars/*/; do
 			if compgen -G "$cdir*.def" >/dev/null; then
 				name="$(basename "$cdir")"
+				# subido ya comprimido (build/optimize_char.py deja la marca .optimizado): no se procesa de nuevo
+				if [[ -f "$cdir.optimizado" ]]; then echo "==> $name: ya optimizado en el repositorio"; continue; fi
 				key="$( { echo "$OPT_HASH"; git -C "$ROOT" ls-files -s "content/chars/$name" 2>/dev/null || find "$ROOT/content/chars/$name" -type f -exec sha256sum {} +; } | sha256sum | cut -c1-16)"
 				hit="$OPTCACHE/$name/$key"
 				if [[ -f "$hit/.ok" ]]; then

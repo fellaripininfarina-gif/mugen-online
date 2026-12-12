@@ -45,7 +45,7 @@ jobs:
           npx firebase emulators:exec --only database --project demo-mugen "node --test rules.test.mjs"
 
   build-and-deploy:
-    needs: rules-tests
+    # (ya no espera a rules-tests: las pruebas de reglas corren en paralelo y no demoran la publicación)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,13 +70,6 @@ jobs:
       # (python3 build/optimize_char.py content/chars/<Personaje>) y el optimizador salta la conversión si no hay ffmpeg.
       - name: Compilar wasm + contenido
         run: bash build/wasm.sh
-
-      - name: Subir sitio como artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mugen-online-web-${{ github.run_number }}
-          path: web
-          retention-days: 14
 
       - name: Liberar espacio en Firebase Hosting (borra versiones viejas, conserva la activa y las 2 últimas)
         if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
