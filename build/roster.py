@@ -106,7 +106,9 @@ primero = {}
 for i, c in enumerate(chars):
     primero.setdefault(c.get("serie") or ("\0" + c["id"]), i)
 orden = {c["id"]: i for i, c in enumerate(chars)}
-chars.sort(key=lambda c: (primero[c.get("serie") or ("\0" + c["id"])], orden[c["id"]]))
+# Dentro de cada serie, del más débil al más fuerte (tier 5 → S); los que no tienen tier van al final.
+fuerza = {str(t): i for i, t in enumerate(reversed(tiers["orden"]))}
+chars.sort(key=lambda c: (primero[c.get("serie") or ("\0" + c["id"])], fuerza.get(str(c.get("tier")), 99), orden[c["id"]]))
 out = {"chars": chars, "stages": stages, "stageInfo": stage_info, "tierOrden": tiers["orden"]}
 dest = root / "web/roster.json"
 dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))
