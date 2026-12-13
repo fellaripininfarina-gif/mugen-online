@@ -761,13 +761,35 @@ function conVolverArriba(html) {
 const POR_PAGINA = 25;
 const sinPaginas = () => new URLSearchParams(location.search).has("sinpaginas"); // solo pruebas E2E: todo en una página
 // Devuelve los elementos de la página actual de la grilla `clave` y la botonera (vacía si entra todo en una).
-function paginar(items, clave) {
+function paginar(items, clave, serieDe) {
 	if (sinPaginas() || items.length <= POR_PAGINA) return { items, nav: "" };
-	const n = Math.ceil(items.length / POR_PAGINA);
+	// Con `serieDe`, una serie nunca se parte entre dos páginas (salvo que sola no entre en una):
+	// si no cabe en lo que queda de la página, empieza la siguiente.
+	const paginas = [];
+	if (serieDe) {
+		// primer hueco: cada serie va a la primera página donde entra completa (así no quedan páginas casi vacías)
+		for (let i = 0; i < items.length; ) {
+			const sr = serieDe(items[i]);
+			let j = i + 1;
+			while (j < items.length && serieDe(items[j]) === sr) j++;
+			const bloque = items.slice(i, j);
+			if (bloque.length > POR_PAGINA) {
+				for (const it of bloque) { let pg = paginas[paginas.length - 1]; if (!pg || pg.length >= POR_PAGINA) paginas.push(pg = []); pg.push(it); }
+			} else {
+				let pg = paginas.find((q) => q.length + bloque.length <= POR_PAGINA);
+				if (!pg) paginas.push(pg = []);
+				pg.push(...bloque);
+			}
+			i = j;
+		}
+	} else {
+		for (let i = 0; i < items.length; i += POR_PAGINA) paginas.push(items.slice(i, i + POR_PAGINA));
+	}
+	const n = paginas.length;
 	S.pag = S.pag || {};
 	const act = Math.min(Math.max(+S.pag[clave] || 0, 0), n - 1);
 	const nav = `<div class="mo-pages" data-testid="pag-${esc(clave)}">${Array.from({ length: n }, (_, i) => `<button class="mo-page ${i === act ? "on" : ""}" data-act="pag" data-id="${esc(clave)}:${i}" data-testid="pag-${esc(clave)}-${i + 1}">${i + 1}</button>`).join("")}<span class="mo-dim">Página ${act + 1} de ${n}</span></div>`;
-	return { items: items.slice(act * POR_PAGINA, (act + 1) * POR_PAGINA), nav };
+	return { items: paginas[act], nav };
 }
 
 // Grilla de personajes. Los que comparten `grupo` se muestran como una sola tarjeta ("N personajes");
@@ -786,8 +808,8 @@ function rosterGrid(chars, selId, act, tp, tope) {
 		return `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2190 Volver al selector</button><span>Versiones de ${esc(abierto.grupo)}</span></div>
 		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
 	}
-	const pg = paginar(items, tp);
 	const serieDe = (it) => (it.grupo ? it.miembros[0] : it.c).serie || "";
+	const pg = paginar(items, tp, serieDe);
 	// una casilla con el nombre de la serie antes del primer personaje de cada serie (y al empezar cada página)
 	let antes = null;
 	const sep = (it) => {
