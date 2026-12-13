@@ -2795,6 +2795,17 @@ func (cl *CommandList) InputUpdate(char *Char, controller int) bool {
 			s, d, w, m = output[10], output[11], output[12], output[13]
 		}
 
+		// MUGEN-ONLINE: el botón D es "cubrirse": cuenta como mantener "atrás" (mirando al rival).
+		// Va después de la red / repetición, así que vale igual online.
+		if d {
+			d = false
+			if char.fbFlip {
+				R = true
+			} else {
+				L = true
+			}
+		}
+
 		// Get B and F from L and R for SOCD resolution
 		if char.fbFlip {
 			B, F = R, L

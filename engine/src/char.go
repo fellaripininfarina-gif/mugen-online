@@ -846,6 +846,15 @@ func (hd *HitDef) finalizeParams(c *Char, proj *Projectile) {
 		hd.attr = 0
 	}
 
+	// MUGEN-ONLINE: los golpes sin guardflag se pueden cubrir (el botón D hace de "atrás").
+	// Quedan igual que antes: agarres y ataques hiper (HA/HP), que es donde viven las definitivas.
+	if hd.guardflag == 0 && hd.attr != 0 &&
+		hd.attr&int32(AT_AT) == 0 &&
+		hd.attr&(int32(AT_HA)|int32(AT_HP)) == 0 &&
+		hd.attr&(int32(AT_NA)|int32(AT_SA)|int32(AT_NP)|int32(AT_SP)) != 0 {
+		hd.guardflag = int32(HF_H | HF_L | HF_A)
+	}
+
 	// HitOnce defaults to true for throws
 	if hd.hitonce < 0 {
 		if hd.attr&int32(AT_AT) != 0 {
