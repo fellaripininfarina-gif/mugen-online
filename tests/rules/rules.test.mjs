@@ -339,6 +339,8 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden d
   await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // falta el otro del tier 4 (Base Broly)
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
+  await assertFails(st("u1", "hechos/dragon-ball_2_Goku", true));           // falta Goku SSJ2, el otro del tier 3
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_GokuSSJ2", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_2_Goku", true));
 });
 
