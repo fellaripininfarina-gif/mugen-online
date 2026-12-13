@@ -44,7 +44,7 @@ export function crearUniversos(chars, data = {}) {
 		porSerie.get(c.serie).push(c);
 	}
 	const orden = [...Object.keys(meta).filter((s) => porSerie.has(s)), ...[...porSerie.keys()].filter((s) => !(s in meta))];
-	return orden.map((nombre) => {
+	const unis = orden.map((nombre) => {
 		const cs = porSerie.get(nombre), slug = slugDe(nombre), m = meta[nombre] || {};
 		// solo hay etapas para los tiers que tienen personajes reales: se arranca por el más bajo del universo
 		const etapas = TIERS.map((tier) => {
@@ -56,6 +56,9 @@ export function crearUniversos(chars, data = {}) {
 			desc: m.desc || `El universo de ${nombre}.`, chars: [...cs].sort((a, b) => TIERS.indexOf(String(a.tier)) - TIERS.indexOf(String(b.tier))).map((c) => c.id), etapas,
 		};
 	});
+	// el libro va de la historia con más capítulos (combates) a la que menos tiene; a igual cantidad, queda el orden de siempre
+	const caps = (u) => u.etapas.reduce((n, e) => n + e.peleas.length, 0);
+	return unis.map((u, i) => ({ u, i })).sort((x, y) => caps(y.u) - caps(x.u) || x.i - y.i).map((x) => x.u);
 }
 export const todasLasPeleas = (unis) => unis.flatMap((u) => u.etapas.flatMap((e) => e.peleas));
 export const claves = (unis) => todasLasPeleas(unis).map((p) => p.key);
