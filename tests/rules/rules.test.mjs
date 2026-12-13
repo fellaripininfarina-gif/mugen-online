@@ -361,9 +361,11 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertFails(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));        // salta la etapa del tier 3
   await assertSucceeds(st("hechos/jujutsu-kaisen_3_Jogo", true));
   await assertSucceeds(st("libres/Jogo", true));
+  await assertFails(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));        // falta NaoyaZenin, el otro del tier 3
+  await assertSucceeds(st("hechos/jujutsu-kaisen_3_NaoyaZenin", true));
   await assertSucceeds(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));
   await assertSucceeds(st("libres/YukiTsukumo", true));
-  await assertFails(st("hechos/jujutsu-kaisen_1_Sukuna", true));            // falta MeiMei, el otro del tier 2
+  await assertFails(st("hechos/jujutsu-kaisen_1_Sukuna", true));            // faltan MeiMei, Maki e Itadori, los otros del tier 2
 });
 
 test("historia: las salas solo aceptan personajes tier 5 o liberados", async () => {

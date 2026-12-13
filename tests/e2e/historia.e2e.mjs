@@ -65,7 +65,8 @@ try {
 	let argv = await pelear("jujutsu-kaisen");
 	assert.equal(argv[argv.indexOf("-p1") + 1], "Springtrap");
 	const rival1 = argv[argv.indexOf("-p2") + 1];
-	assert.equal(rival1, "Jogo", "sin tier 5 ni 4, se arranca por el tier más bajo del universo (3): " + rival1);
+	const T3 = ["Jogo", "NaoyaZenin"], T2 = ["YukiTsukumo", "MeiMei", "Maki", "Itadori"], T1 = ["Sukuna", "Toji"];
+	assert.ok(T3.includes(rival1), "sin tier 5 ni 4, se arranca por el tier más bajo del universo (3): " + rival1);
 	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "5", "tier 3: IA 50/100");
 	assert.ok(!argv.includes("-tier2"), "los personajes reales pelean con su tier, sin cambios");
 	log("viaje + introducción + guerrero + combate: arranca por el tier más bajo del universo (" + rival1 + ")");
@@ -81,39 +82,34 @@ try {
 	assert.deepEqual(e.libres, [rival1], "el personaje vencido queda liberado");
 	log("derrota no avanza; al ganar se libera " + rival1);
 
-	// 5) luego la etapa del tier 2 tiene tres enemigos: hay que vencer a los dos para abrir el tier 1 (Sukuna) y luego el S
-	await id("hist-volver-libro").click();
-	argv = await pelear("jujutsu-kaisen");
-	const rival2 = argv[argv.indexOf("-p2") + 1];
-	assert.ok(["YukiTsukumo", "MeiMei", "Maki"].includes(rival2), "primer enemigo del tier 2: " + rival2);
-	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "6", "tier 2: IA 60/100");
-	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
-	await id("hist-volver-libro").click();
-	argv = await pelear("jujutsu-kaisen");
-	const rival3 = argv[argv.indexOf("-p2") + 1];
-	assert.ok(["YukiTsukumo", "MeiMei", "Maki"].includes(rival3) && rival3 !== rival2, "otro enemigo del tier 2: " + rival3);
-	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
-	await id("hist-volver-libro").click();
-	argv = await pelear("jujutsu-kaisen");
-	const rival4 = argv[argv.indexOf("-p2") + 1];
-	assert.ok(["YukiTsukumo", "MeiMei", "Maki"].includes(rival4) && rival4 !== rival2 && rival4 !== rival3, "el tercer enemigo del tier 2: " + rival4);
-	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
-	await id("hist-volver-libro").click();
-	argv = await pelear("jujutsu-kaisen");
-	assert.equal(argv[argv.indexOf("-p2") + 1], "Sukuna");
-	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "7", "tier 1: IA 80/100");
-	assert.ok(!argv.includes("-tier2"));
-	await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
+	// 5) cada etapa tiene varios enemigos: hay que vencerlos a todos para abrir la siguiente (tier 3 -> 2 -> 1)
+	const vistos = [rival1];
+	const etapa = async (lista, ai, vistosYa) => {
+		for (let n = vistosYa; n < lista.length; n++) {
+			await id("hist-volver-libro").click();
+			const av = await pelear("jujutsu-kaisen");
+			const r = av[av.indexOf("-p2") + 1];
+			assert.ok(lista.includes(r) && !vistos.includes(r), "enemigo de la etapa (" + lista.join("/") + "): " + r);
+			assert.equal(av[av.indexOf("-p2.ai") + 1], ai);
+			assert.ok(!av.includes("-tier2"));
+			vistos.push(r);
+			await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
+		}
+	};
+	await etapa(T3, "5", 1);
+	await etapa(T2, "6", 0);
+	await etapa(T1, "7", 0);
 	e = await estado();
-	assert.deepEqual([...e.libres].sort(), ["Jogo", "Maki", "MeiMei", "Sukuna", "YukiTsukumo"]);
+	const TODOS = [...T3, ...T2, ...T1].sort();
+	assert.deepEqual([...e.libres].sort(), TODOS);
 	const rival = "Sukuna";
-	log("etapas en orden; los cinco enemigos quedan liberados");
+	log("etapas en orden; todos los enemigos quedan liberados");
 
 	// 6) permanente: recargar y ver el personaje libre en el selector; otro universo conserva su propio progreso
 	await page.reload();
 	await id("menu-jugar").waitFor({ timeout: T });
 	e = await estado();
-	assert.deepEqual([...e.libres].sort(), ["Jogo", "Maki", "MeiMei", "Sukuna", "YukiTsukumo"]);
+	assert.deepEqual([...e.libres].sort(), TODOS);
 	await id("menu-jugar").click(); await id("menu-practice").click();
 	assert.ok(!/locked/.test(await (await mostrarChar(page, rival, "pr-char-")).getAttribute("class")), "liberado y disponible tras recargar");
 	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click();
