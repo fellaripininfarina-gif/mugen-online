@@ -6,6 +6,7 @@
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 import { abrirMapa } from "./mapas.mjs";
+import { mostrarChar } from "./personajes.mjs";
 
 // El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
 async function go(p, ...ids) {
@@ -81,7 +82,7 @@ try {
 	await h.page.waitForFunction(() => !document.querySelector('[data-testid="start"]').disabled, null, { timeout: T });
 	await h.id("start").click();
 	const picks = ["GojoShinjuku", "Roger", "Roger", "GojoShinjuku"];
-	for (let i = 0; i < 4; i++) await cs[i].id("char-" + picks[i]).click({ timeout: T });
+	for (let i = 0; i < 4; i++) await (await mostrarChar(cs[i].page, picks[i])).click({ timeout: T });
 	await h.page.waitForFunction(() => !document.querySelector('[data-testid="fight"]').disabled, null, { timeout: T });
 	await h.id("fight").click();
 	log("selección hecha (Gojo, Roger, Roger, Gojo), votando mapa");

@@ -3,6 +3,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+import { mostrarChar } from "./personajes.mjs";
 
 mkdirSync("shots", { recursive: true });
 const BASE = process.env.BASE_URL || "https://mugen-online.web.app";
@@ -27,9 +28,9 @@ try {
 	assert.deepEqual(e.libres, [], "cuenta nueva sin liberaciones");
 	assert.ok(e.t5.length >= 3 && e.otros.length >= 20);
 	await id("menu-jugar").click(); await id("menu-practice").click(); await id("practice").waitFor({ timeout: T });
-	for (const c of e.t5.filter((x) => x !== "Vegeta")) assert.ok(!/locked/.test(await id("pr-char-" + c).getAttribute("class")), "tier 5 libre: " + c);
-	for (const c of e.otros.slice(0, 8)) assert.ok(/locked/.test(await id("pr-char-" + c).getAttribute("class")), "bloqueado: " + c);
-	await id("pr-char-" + e.otros[0]).click();
+	for (const c of e.t5.filter((x) => x !== "Vegeta")) assert.ok(!/locked/.test(await (await mostrarChar(page, c, "pr-char-")).getAttribute("class")), "tier 5 libre: " + c);
+	for (const c of e.otros.slice(0, 8)) assert.ok(/locked/.test(await (await mostrarChar(page, c, "pr-char-")).getAttribute("class")), "bloqueado: " + c);
+	await (await mostrarChar(page, e.otros[0], "pr-char-")).click();
 	await id("toast").waitFor({ timeout: T });
 	assert.match(await id("toast").innerText(), /Desbloqueá este personaje derrotándolo en el modo Historia/);
 	log("cuenta nueva: tier 5 libres, el resto con candado y mensaje");
@@ -51,7 +52,7 @@ try {
 		await id("hist-intro").waitFor({ timeout: T });
 		assert.match(await id("hist-objetivo").innerText(), /OBJETIVO/);
 		await id("hist-elegir").click();
-		await id("hist-war-Springtrap").click();
+		await (await mostrarChar(page, "Springtrap", "hist-war-")).click();
 		await id("hist-confirmar").click();
 		await id("hist-prep").waitFor({ timeout: T });
 		assert.match(await id("hist-guerrero-nombre").innerText(), /Springtrap/);
@@ -114,7 +115,7 @@ try {
 	e = await estado();
 	assert.deepEqual([...e.libres].sort(), ["Jogo", "Maki", "MeiMei", "Sukuna", "YukiTsukumo"]);
 	await id("menu-jugar").click(); await id("menu-practice").click();
-	assert.ok(!/locked/.test(await id("pr-char-" + rival).getAttribute("class")), "liberado y disponible tras recargar");
+	assert.ok(!/locked/.test(await (await mostrarChar(page, rival, "pr-char-")).getAttribute("class")), "liberado y disponible tras recargar");
 	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click();
 	await id("hist-tab-bleach").click();
 	assert.match(await id("hist-prog").innerText(), /Misiones: 0 de/);

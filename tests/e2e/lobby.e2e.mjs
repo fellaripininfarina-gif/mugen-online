@@ -4,6 +4,7 @@ import { chromium, firefox } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { abrirMapa } from "./mapas.mjs";
+import { mostrarChar } from "./personajes.mjs";
 
 // El menú ahora tiene JUGAR (historia, arcade, torneo, práctica, sala) y dentro de SALA: crear / unirse.
 async function go(p, ...ids) {
@@ -100,7 +101,7 @@ try {
 	log("todos listos → INICIAR habilitado");
 
 	await p1.id("start").click();
-	for (const p of [p1, p2, p3, p4]) await p.id("char-GojoShinjuku").waitFor({ timeout: T });
+	for (const p of [p1, p2, p3, p4]) await mostrarChar(p.page, "GojoShinjuku");
 	await shot(p2, "seleccion");
 	log("selección de personaje sincronizada en los 4");
 
@@ -110,7 +111,7 @@ try {
 	await errorIs(p5, /en partida/);
 	log("unirse a sala en partida: rechazado");
 
-	for (const p of [p1, p2, p3, p4]) await p.id("char-GojoShinjuku").click();
+	for (const p of [p1, p2, p3, p4]) await (await mostrarChar(p.page, "GojoShinjuku")).click();
 	// Selector: ficha con nombre, tier, vida, ataque, defensa e imagen (valores de roster.json ← tiers.json)
 	{
 		await p1.page.waitForFunction(() => { const i = document.querySelector('[data-testid="char-card"] img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: T }).catch(() => {});
