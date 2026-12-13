@@ -65,9 +65,9 @@ try {
 	let argv = await pelear("jujutsu-kaisen");
 	assert.equal(argv[argv.indexOf("-p1") + 1], "Springtrap");
 	const rival1 = argv[argv.indexOf("-p2") + 1];
-	const T3 = ["Jogo", "NaoyaZenin"], T2 = ["YukiTsukumo", "MeiMei", "Maki", "Itadori"], T1 = ["Sukuna", "Toji"];
-	assert.ok(T3.includes(rival1), "sin tier 5 ni 4, se arranca por el tier más bajo del universo (3): " + rival1);
-	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "5", "tier 3: IA 50/100");
+	const T4 = ["MakiStardust"], T3 = ["Jogo", "NaoyaZenin"], T2 = ["YukiTsukumo", "MeiMei", "Maki", "Itadori"], T1 = ["Sukuna", "Toji"];
+	assert.ok(T4.includes(rival1), "sin tier 5, se arranca por el tier más bajo del universo (4): " + rival1);
+	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "4", "tier 4: IA del tier 4");
 	assert.ok(!argv.includes("-tier2"), "los personajes reales pelean con su tier, sin cambios");
 	log("viaje + introducción + guerrero + combate: arranca por el tier más bajo del universo (" + rival1 + ")");
 
@@ -96,11 +96,11 @@ try {
 			await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
 		}
 	};
-	await etapa(T3, "5", 1);
+	await etapa(T3, "5", 0);
 	await etapa(T2, "6", 0);
 	await etapa(T1, "7", 0);
 	e = await estado();
-	const TODOS = [...T3, ...T2, ...T1].sort();
+	const TODOS = [...T4, ...T3, ...T2, ...T1].sort();
 	assert.deepEqual([...e.libres].sort(), TODOS);
 	const rival = "Sukuna";
 	log("etapas en orden; todos los enemigos quedan liberados");

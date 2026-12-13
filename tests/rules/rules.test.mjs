@@ -356,8 +356,11 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertFails(st("libres/Goku", true));                                // otro combate, todavía no
   await assertFails(st("libres/Vegeta", true));                              // tier 5: no se registra
   await assertFails(st("libres/PersonajeInventado", true));
-  // universo sin tier 5: se arranca por el tier más bajo (3, Jogo) y ese enemigo también se libera
-  await assertFails(st("libres/Jogo", true));
+  // universo sin tier 5: se arranca por el tier más bajo (4, Maki) y ese enemigo también se libera
+  await assertFails(st("libres/MakiStardust", true));
+  await assertFails(st("hechos/jujutsu-kaisen_3_Jogo", true));               // salta la etapa del tier 4
+  await assertSucceeds(st("hechos/jujutsu-kaisen_4_MakiStardust", true));
+  await assertSucceeds(st("libres/MakiStardust", true));
   await assertFails(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));        // salta la etapa del tier 3
   await assertSucceeds(st("hechos/jujutsu-kaisen_3_Jogo", true));
   await assertSucceeds(st("libres/Jogo", true));
