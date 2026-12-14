@@ -798,7 +798,7 @@ function rosterGrid(chars, selId, act, tp, tope) {
 	const img = (c) => (c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
 	const fuerte = (c) => tope && libre(c) && !ST.puedeContra(c, tope);
 	const card = (c) => fuerte(c)
-		? `<button class="mo-char locked fuerte" data-act="fuerte" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}" title="Demasiado fuerte para este rival: solo tier ${esc(tope)} o menor">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b><span class="mo-lock" aria-hidden="true">\u{26D4}</span></button>`
+		? `<button class="mo-char locked fuerte" data-act="fuerte" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}" title="Demasiado fuerte para este rival (contando sus transformaciones): solo tier ${esc(tope)} o menor">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b><span class="mo-lock" aria-hidden="true">\u{26D4}</span></button>`
 		: libre(c)
 		? `<button class="mo-char ${selId === c.id ? "on" : ""}" data-act="${act}" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`
 		: `<button class="mo-char locked" data-act="locked" data-id="${esc(c.id)}" data-testid="${tp}${esc(c.id)}" title="${esc(ST.MENSAJE_BLOQUEO)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b><span class="mo-lock" aria-hidden="true">\u{1F512}</span></button>`;
@@ -2024,7 +2024,7 @@ function vHistGuerrero() {
 	const u = uniDe(H.uni), p = u && peleaDe(u, H.key);
 	if (!u || !p) return vHistoria();
 	if (!permitido(charInfo(H.yo), p.tier)) H.yo = primeroPermitido(p.tier);
-	return `<section class="mo-lobby" data-testid="hist-guerrero"><h2>ELEGIR GUERRERO</h2><p class="mo-dim">Objetivo: <b>${esc(nombreRival(p))}</b> (${esc(tierTxt(p.tier))}). Solo podés usar personajes que ya liberaste y de <b>${esc(tierTxt(p.tier))} o menor</b>: los bloqueados tienen candado y los demasiado fuertes, un cartel de prohibido.</p>
+	return `<section class="mo-lobby" data-testid="hist-guerrero"><h2>ELEGIR GUERRERO</h2><p class="mo-dim">Objetivo: <b>${esc(nombreRival(p))}</b> (${esc(tierTxt(p.tier))}). Solo podés usar personajes que ya liberaste y de <b>${esc(tierTxt(p.tier))} o menor</b> (contando sus transformaciones): los bloqueados tienen candado y los demasiado fuertes, un cartel de prohibido.</p>
 	<div class="mo-selwrap">${rosterGrid(S.roster.chars, H.yo, "hist-pick", "hist-war-", p.tier)}${charCard(charInfo(H.yo) || S.roster.chars[0])}</div>
 	<div class="mo-inline"><button class="mo-btn ghost" data-act="hist-intro-volver">Volver</button><button class="mo-btn primary big" data-act="hist-confirmar" data-testid="hist-confirmar" ${H.yo ? "" : "disabled"}>CONFIRMAR GUERRERO</button></div></section>`;
 }
@@ -2240,7 +2240,7 @@ $root.addEventListener("click", (e) => {
 		"hist-elegir": () => { S.screen = "histGuerrero"; render(); },
 		"hist-intro-volver": () => { S.screen = "histIntro"; render(); },
 		"hist-pick": () => { S.grpOpen = null; H.yo = id; render(); },
-		"fuerte": () => toast("Demasiado fuerte para este rival: elegí un personaje de su mismo tier o menor."),
+		"fuerte": () => toast("Demasiado fuerte para este rival, contando sus transformaciones: elegí un personaje de su mismo tier o menor."),
 		"hist-confirmar": () => { const u_ = uniDe(H.uni), p_ = u_ && peleaDe(u_, H.key); if (H.yo && p_ && permitido(charInfo(H.yo), p_.tier)) { S.screen = "histPrep"; render(); } },
 		"hist-pelear": () => histPelear(),
 		"hist-amigo": () => guard(histCoopCrear),

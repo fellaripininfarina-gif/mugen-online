@@ -214,6 +214,12 @@ test("historia: solo se puede usar un personaje de tier igual o menor que el riv
 	assert.equal(ST.puedeContra({ tier: "2" }, "3"), false);
 	assert.equal(ST.puedeContra({ tier: "S" }, "1"), false);
 	assert.equal(ST.puedeContra({ tier: "1" }, "S"), true);
+	// con transformaciones cuenta el tier más alto que alcanza
+	assert.equal(ST.puedeContra({ tier: "3", formas: [{ tier: "2" }] }, "3"), false);
+	assert.equal(ST.puedeContra({ tier: "3", formas: [{ tier: "2" }, { tier: "1" }] }, "2"), false);
+	assert.equal(ST.puedeContra({ tier: "3", formas: [{ tier: "2" }] }, "2"), true);
+	assert.equal(ST.tierMaximo({ tier: "4", formas: [{ tier: "3" }, { tier: "2" }] }), "2");
+	assert.equal(ST.tierMaximo({ tier: "4" }), "4");
 });
 
 test("cada personaje del catálogo está ubicado en la cronología de su anime (sin repetidos)", () => {

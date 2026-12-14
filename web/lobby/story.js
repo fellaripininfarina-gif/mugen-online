@@ -113,7 +113,10 @@ export function resolverVictoria(u, pelea, estado, chars) {
 export const nivelIA = (tier, coop = false) => Math.min(8, (NIVEL_IA[String(tier)] || 3) + (coop ? 1 : 0));
 /** El tier siguiente hacia abajo (S → 1 → 2 → 3 → 4 → 5): para compensar la localía (+1 tier) del enemigo en su mapa. */
 // Regla del modo historia: contra un rival solo se puede usar un personaje de su mismo tier o menor (S es el más fuerte, 5 el más débil).
-export const puedeContra = (c, tierRival) => !c || TIERS.indexOf(String(c.tier)) <= TIERS.indexOf(String(tierRival));
+// el tier más alto que alcanza el personaje contando sus transformaciones (cada forma ya trae su tier en el catálogo)
+export const tierMaximo = (c) => (c.formas || []).reduce((m, f) => (TIERS.indexOf(String(f.tier)) > TIERS.indexOf(m) ? String(f.tier) : m), String(c.tier));
+// quien con alguna transformación supera el tier del rival no puede usarse contra él
+export const puedeContra = (c, tierRival) => !c || TIERS.indexOf(tierMaximo(c)) <= TIERS.indexOf(String(tierRival));
 export const bajar = (t) => TIERS[Math.max(0, TIERS.indexOf(String(t)) - 1)];
 
 const hash = (s) => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
