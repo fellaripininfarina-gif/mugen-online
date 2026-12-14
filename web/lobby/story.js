@@ -54,7 +54,7 @@ export function crearUniversos(chars, data = {}) {
 		const etapas = ordenados.map((c) => ({ tier: String(c.tier), peleas: [{ key: claveDe(slug, String(c.tier), c.id), tier: String(c.tier), rival: c.id, eco: false }] }));
 		return {
 			id: slug, slug, nombre, lugar: m.lugar || `Una distorsión dimensional ha envuelto el mundo de ${nombre}.`,
-			desc: m.desc || `El universo de ${nombre}.`, chars: [...cs].sort((a, b) => TIERS.indexOf(String(a.tier)) - TIERS.indexOf(String(b.tier))).map((c) => c.id), etapas,
+			desc: m.desc || `El universo de ${nombre}.`, chars: ordenados.map((c) => c.id), etapas,
 		};
 	});
 	// el libro va de la historia con más capítulos (combates) a la que menos tiene; a igual cantidad, queda el orden de siempre
