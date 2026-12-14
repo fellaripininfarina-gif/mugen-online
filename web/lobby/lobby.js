@@ -1972,9 +1972,10 @@ const histTierChip = (u, i) => {
 function histPagina(u) {
 	const hechos = S.story.hechos, pr = ST.progreso(u, hechos), sig = ST.proximaPelea(u, hechos);
 	const chars = u.chars.map(charInfo).filter(Boolean);
-	const fichas = chars.map((c) => {
+	const arcoDe = (c) => (S.data.personajes && S.data.personajes[c.id] && S.data.personajes[c.id].arco) || "";
+	const fichas = chars.map((c, n) => {
 		const t5 = String(c.tier) === "5", lib = libre(c);
-		return `<li class="${lib ? "free" : "cap"}" data-testid="hist-char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="">` : ""}<b>${esc(c.name)}</b>${tierBadge(c, true)}<em>${lib ? (t5 ? "libre desde el inicio" : "liberado ✔") : "cautivo \u{1F512}"}</em></li>`;
+		return `<li class="${lib ? "free" : "cap"}" data-testid="hist-char-${esc(c.id)}">${c.retrato ? `<img src="${esc(c.retrato)}" alt="">` : ""}<b>${n + 1}. ${esc(c.name)}</b>${arcoDe(c) ? `<small class="mo-dim"> · ${esc(arcoDe(c))}</small>` : ""}${tierBadge(c, true)}<em>${lib ? (t5 ? "libre desde el inicio" : "liberado ✔") : "cautivo \u{1F512}"}</em></li>`;
 	}).join("");
 	const rv = sig && charInfo(sig.pelea.rival), est = sig ? statsTier(sig.pelea.tier) : {};
 	const prox = sig ? `<div class="mo-panel mo-next" data-testid="hist-proximo"><h3>Próximo enfrentamiento</h3><div class="mo-next-in">${rv && rv.retrato ? `<img src="${esc(rv.retrato)}" alt="">` : ""}<div><b>${esc(nombreRival(sig.pelea))}</b><br>${tierBadge({ id: "hp-" + u.id, tier: sig.pelea.tier }, true)} <span class="mo-dim">${sig.pelea.eco ? "Eco dimensional de Anti-Spiral" : String(rv && rv.tier) === "5" ? "Abre la etapa siguiente" : "Recompensa: liberarlo"} · vida ${est.vida} · ataque ${est.ataque} · defensa ${est.defensa}</span></div></div></div>`

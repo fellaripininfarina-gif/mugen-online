@@ -47,11 +47,12 @@ export function crearUniversos(chars, data = {}) {
 	const unis = orden.map((nombre) => {
 		const cs = porSerie.get(nombre), slug = slugDe(nombre), m = meta[nombre] || {};
 		// una etapa por combate, en el orden en que cada personaje apareció en su anime ("cronologia" en story.json);
-		// los que no estén en esa lista van al final, del tier más bajo al más alto
+		// los que no estén en esa lista van al final (hay que ubicarlos en su lugar cuando se agregan)
 		const cron = Array.isArray(m.cronologia) ? m.cronologia : [];
-		const pos = (c) => { const i = cron.indexOf(c.id); return i < 0 ? cron.length + TIERS.indexOf(String(c.tier)) / 10 : i; };
+		// el tier no interviene nunca: un personaje que todavía no está en la cronología va al final, en el orden del catálogo
+		const pos = (c) => { const i = cron.indexOf(c.id); return i < 0 ? cron.length + cs.indexOf(c) : i; };
 		const ordenados = [...cs].sort((a, b) => pos(a) - pos(b));
-		const etapas = ordenados.map((c) => ({ tier: String(c.tier), peleas: [{ key: claveDe(slug, String(c.tier), c.id), tier: String(c.tier), rival: c.id, eco: false }] }));
+		const etapas = ordenados.map((c) => ({ tier: String(c.tier), peleas: [{ key: claveDe(slug, String(c.tier), c.id), tier: String(c.tier), rival: c.id, eco: false, arco: (data.personajes && data.personajes[c.id] && data.personajes[c.id].arco) || null }] }));
 		return {
 			id: slug, slug, nombre, lugar: m.lugar || `Una distorsión dimensional ha envuelto el mundo de ${nombre}.`,
 			desc: m.desc || `El universo de ${nombre}.`, chars: ordenados.map((c) => c.id), etapas,

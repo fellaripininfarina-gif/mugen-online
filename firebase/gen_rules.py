@@ -84,7 +84,7 @@ def story_fights():
     res = {}
     for nombre, cs in unis.items():
         cron = meta.get(nombre, {}).get("cronologia", [])
-        pos = lambda c: cron.index(c["id"]) if c["id"] in cron else len(cron) + TIERS_ORDEN.index(c["tier"]) / 10
+        pos = lambda c: cron.index(c["id"]) if c["id"] in cron else len(cron) + cs.index(c)
         res[slug(nombre)] = [[(f"{slug(nombre)}_{c['tier']}_{c['id']}", c["id"])] for c in sorted(cs, key=pos) if c["tier"] in TIERS_ORDEN]
     return res
 

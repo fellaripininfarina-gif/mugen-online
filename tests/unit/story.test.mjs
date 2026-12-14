@@ -31,7 +31,9 @@ test("cada universo del catálogo aparece con una etapa por personaje, en orden 
 	assert.deepEqual(uni("Jujutsu Kaisen").etapas.map((e) => e.peleas[0].rival), ["Gojo", "Yuki", "Sukuna"], "el orden es el de la historia, no el del tier");
 	assert.deepEqual(uni("Jujutsu Kaisen").etapas.map((e) => e.tier), ["S", "2", "1"]);
 	const sinCron = ST.crearUniversos(chars, { universos: {} }).find((u) => u.nombre === "Dragon Ball");
-	assert.deepEqual(sinCron.etapas.map((e) => e.peleas[0].rival), ["Vegeta", "Goku", "Broly", "Vegito"], "sin cronología, los que faltan van del tier más bajo al más alto");
+	assert.deepEqual(sinCron.etapas.map((e) => e.peleas[0].rival), ["Vegeta", "Goku", "Broly", "Vegito"], "sin cronología, los que faltan van al final en el orden del catálogo, sin mirar el tier");
+	const alReves = ST.crearUniversos([mk("A", "S", "X"), mk("B", "5", "X"), mk("C", "3", "X")], { universos: {} })[0];
+	assert.deepEqual(alReves.etapas.map((e) => e.peleas[0].rival), ["A", "B", "C"], "el tier no cambia el orden");
 	assert.deepEqual(uni("Resident Evil").etapas.map((e) => e.tier), ["3"]);
 	assert.ok(!unis.some((u) => u.nombre === "Bleach"), "un universo sin personajes con tier no aparece");
 });
@@ -212,4 +214,15 @@ test("historia: solo se puede usar un personaje de tier igual o menor que el riv
 	assert.equal(ST.puedeContra({ tier: "2" }, "3"), false);
 	assert.equal(ST.puedeContra({ tier: "S" }, "1"), false);
 	assert.equal(ST.puedeContra({ tier: "1" }, "S"), true);
+});
+
+test("cada personaje del catálogo está ubicado en la cronología de su anime (sin repetidos)", () => {
+	const roster = JSON.parse(fs.readFileSync(new URL("../../web/roster.json", import.meta.url), "utf8"));
+	const porSerie = new Map();
+	for (const c of roster.chars) if (c.serie && c.tier) porSerie.set(c.serie, [...(porSerie.get(c.serie) || []), c.id]);
+	for (const [serie, ids] of porSerie) {
+		const cron = (data.universos[serie] || {}).cronologia || [];
+		assert.equal(new Set(cron).size, cron.length, "repetidos en la cronología de " + serie);
+		assert.deepEqual([...cron].sort(), [...ids].sort(), "cronología de " + serie + ": faltan o sobran personajes (ubicalos por su primera aparición en el anime)");
+	}
 });

@@ -328,14 +328,14 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden c
   const st = (uid, path, v) => set(ref(db(uid), `users/u1/story/${path}`), v);
   await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234" });
   await seed("friendCodes/ABCD-1234", "u1");
-  await assertFails(st("u2", "hechos/dragon-ball_5_Vegeta", true));        // otro usuario no puede
-  await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
-  await assertFails(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));       // salta a Goku, que aparece antes
-  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // salta varias etapas
+  await assertFails(st("u2", "hechos/dragon-ball_2_Goku", true));          // otro usuario no puede
+  await assertFails(st("u1", "hechos/dragon-ball_5_Vegeta", true));         // salta a Vegeta: Goku aparece antes
+  await assertSucceeds(st("u1", "hechos/dragon-ball_2_Goku", true));
   await assertFails(st("u1", "hechos/dragon-ball_2_Goku", false));          // solo true
   await assertFails(st("u1", "hechos/dragon-ball_4_inventado", true));      // clave inexistente
   await assertFails(st("u1", "hechos/dragon-ball_4_eco", true));            // ya no existen los ecos
-  await assertSucceeds(st("u1", "hechos/dragon-ball_2_Goku", true));
+  await assertFails(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));       // falta Vegeta
+  await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
   await assertFails(st("u1", "hechos/dragon-ball_4_BrolyBase", true));      // falta BrolyDBZ, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
@@ -350,8 +350,9 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await seed("friendCodes/ABCD-1234", "u1");
   await assertFails(st("libres/BrolyDBZ", true));                            // sin combate ganado
   await assertFails(st("libres/Goku", true));
-  await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
   await assertSucceeds(st("hechos/dragon-ball_2_Goku", true));
+  await assertSucceeds(st("libres/Goku", true));
+  await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
   await assertSucceeds(st("hechos/dragon-ball_4_BrolyDBZ", true));
   await assertSucceeds(st("libres/BrolyDBZ", true));
   await assertFails(st("libres/BrolyBase", true));                           // otro combate, todavía no
