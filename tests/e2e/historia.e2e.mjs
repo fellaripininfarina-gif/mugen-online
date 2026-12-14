@@ -65,7 +65,7 @@ try {
 	let argv = await pelear("jujutsu-kaisen");
 	assert.equal(argv[argv.indexOf("-p1") + 1], "Springtrap");
 	const rival1 = argv[argv.indexOf("-p2") + 1];
-	const T4 = ["MakiStardust", "Inumaki", "Megumi"], T3 = ["Jogo", "NaoyaZenin"], T2 = ["YukiTsukumo", "MeiMei", "Maki", "Itadori", "Mahito", "Nanami"], T1 = ["Sukuna", "Toji"];
+	const T4 = ["MakiStardust", "Inumaki", "Megumi"], T3 = ["Jogo", "NaoyaZenin"], T2 = ["YukiTsukumo", "MeiMei", "Maki", "Itadori", "Mahito", "Nanami"], T1 = ["Sukuna", "Toji", "Yuta"];
 	assert.ok(T4.includes(rival1), "sin tier 5, se arranca por el tier más bajo del universo (4): " + rival1);
 	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "4", "tier 4: IA del tier 4");
 	assert.ok(!argv.includes("-tier2"), "los personajes reales pelean con su tier, sin cambios");
