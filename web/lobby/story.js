@@ -31,9 +31,9 @@ export const libresValidos = (chars, libres = {}) => chars.filter((c) => tierOk(
 
 // ----- universos y combates -----
 /**
- * Arma los universos a partir del catálogo. Hay una etapa por cada tier (5 → S) que tenga personajes reales en el
- * universo, con un combate por personaje y con su tier de siempre (no se les baja nada). Si el universo no tiene
- * tier 5, se arranca por el tier más bajo que tenga. Los personajes sin tier no entran.
+ * Arma los universos a partir del catálogo. Cada universo tiene una etapa por personaje, en orden cronológico según
+ * su aparición en el anime (cronologia en story.json), con su tier de siempre (no se les baja nada). Los personajes
+ * sin tier no entran.
  */
 export function crearUniversos(chars, data = {}) {
 	const meta = data.universos || {};
@@ -46,11 +46,12 @@ export function crearUniversos(chars, data = {}) {
 	const orden = [...Object.keys(meta).filter((s) => porSerie.has(s)), ...[...porSerie.keys()].filter((s) => !(s in meta))];
 	const unis = orden.map((nombre) => {
 		const cs = porSerie.get(nombre), slug = slugDe(nombre), m = meta[nombre] || {};
-		// solo hay etapas para los tiers que tienen personajes reales: se arranca por el más bajo del universo
-		const etapas = TIERS.map((tier) => {
-			const reales = cs.filter((c) => String(c.tier) === tier);
-			return { tier, peleas: reales.map((c) => ({ key: claveDe(slug, tier, c.id), tier, rival: c.id, eco: false })) };
-		}).filter((e) => e.peleas.length);
+		// una etapa por combate, en el orden en que cada personaje apareció en su anime ("cronologia" en story.json);
+		// los que no estén en esa lista van al final, del tier más bajo al más alto
+		const cron = Array.isArray(m.cronologia) ? m.cronologia : [];
+		const pos = (c) => { const i = cron.indexOf(c.id); return i < 0 ? cron.length + TIERS.indexOf(String(c.tier)) / 10 : i; };
+		const ordenados = [...cs].sort((a, b) => pos(a) - pos(b));
+		const etapas = ordenados.map((c) => ({ tier: String(c.tier), peleas: [{ key: claveDe(slug, String(c.tier), c.id), tier: String(c.tier), rival: c.id, eco: false }] }));
 		return {
 			id: slug, slug, nombre, lugar: m.lugar || `Una distorsión dimensional ha envuelto el mundo de ${nombre}.`,
 			desc: m.desc || `El universo de ${nombre}.`, chars: [...cs].sort((a, b) => TIERS.indexOf(String(a.tier)) - TIERS.indexOf(String(b.tier))).map((c) => c.id), etapas,
@@ -64,7 +65,7 @@ export const todasLasPeleas = (unis) => unis.flatMap((u) => u.etapas.flatMap((e)
 export const claves = (unis) => todasLasPeleas(unis).map((p) => p.key);
 
 export const etapaCompleta = (et, hechos = {}) => et.peleas.every((p) => hechos[p.key]);
-/** Se puede jugar una etapa solo si la anterior del mismo universo está completa (la de tier 5 siempre). */
+/** Se puede jugar una etapa solo si la anterior del mismo universo está completa (la primera siempre). */
 export const etapaAbierta = (u, i, hechos = {}) => i === 0 || etapaCompleta(u.etapas[i - 1], hechos);
 export function etapaActual(u, hechos = {}) {
 	const i = u.etapas.findIndex((e) => !etapaCompleta(e, hechos));

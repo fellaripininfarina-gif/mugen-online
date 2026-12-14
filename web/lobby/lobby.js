@@ -1967,7 +1967,7 @@ window.__mugenHistAplicar = async (w) => { const u = uniDe(H.uni); if (u) { awai
 // ----- pantallas -----
 const histTierChip = (u, i) => {
 	const e = u.etapas[i], hecha = ST.etapaCompleta(e, S.story.hechos), abierta = ST.etapaAbierta(u, i, S.story.hechos);
-	return `<li class="${hecha ? "done" : abierta ? "now" : "off"}" data-testid="hist-etapa-${u.id}-${e.tier}"><b>${e.tier === "S" ? "S" : "T" + e.tier}</b><span>${hecha ? "✔" : abierta ? "▶" : "\u{1F512}"}</span></li>`;
+	return `<li class="${hecha ? "done" : abierta ? "now" : "off"}" data-testid="hist-etapa-${u.id}-${e.tier}" data-i="${i}"><b>${e.tier === "S" ? "S" : "T" + e.tier}</b><span>${hecha ? "✔" : abierta ? "▶" : "\u{1F512}"}</span></li>`;
 };
 function histPagina(u) {
 	const hechos = S.story.hechos, pr = ST.progreso(u, hechos), sig = ST.proximaPelea(u, hechos);

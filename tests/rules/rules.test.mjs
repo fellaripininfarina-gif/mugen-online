@@ -324,57 +324,49 @@ test("arcade cooperativo: la sala se marca al crearla y solo el anfitrión lleva
 });
 
 // ----- historia: personajes liberados y progreso -----
-test("historia: solo el dueño escribe su progreso y las misiones van en orden de tier", async () => {
+test("historia: solo el dueño escribe su progreso y las misiones van en orden cronológico", async () => {
   const st = (uid, path, v) => set(ref(db(uid), `users/u1/story/${path}`), v);
   await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234" });
   await seed("friendCodes/ABCD-1234", "u1");
   await assertFails(st("u2", "hechos/dragon-ball_5_Vegeta", true));        // otro usuario no puede
   await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
-  await assertFails(st("u1", "hechos/dragon-ball_2_Goku", true));           // salta etapas: falta el tier 3
-  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // salta la etapa de tier 4
-  await assertFails(st("u1", "hechos/dragon-ball_4_BrolyDBZ", false));      // solo true
+  await assertFails(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));       // salta a Goku, que aparece antes
+  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // salta varias etapas
+  await assertFails(st("u1", "hechos/dragon-ball_2_Goku", false));          // solo true
   await assertFails(st("u1", "hechos/dragon-ball_4_inventado", true));      // clave inexistente
   await assertFails(st("u1", "hechos/dragon-ball_4_eco", true));            // ya no existen los ecos
-  await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
-  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // falta el otro del tier 4 (Base Broly)
-  await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
-  await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
-  await assertFails(st("u1", "hechos/dragon-ball_2_Goku", true));           // falta Goku SSJ2, el otro del tier 3
-  await assertSucceeds(st("u1", "hechos/dragon-ball_3_GokuSSJ2", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_2_Goku", true));
+  await assertFails(st("u1", "hechos/dragon-ball_4_BrolyBase", true));      // falta BrolyDBZ, que aparece antes
+  await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
+  await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
+  await assertFails(st("u1", "hechos/dragon-ball_3_GokuSSJ2", true));       // falta VegetaMajin, que aparece antes
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_GokuSSJ2", true));
 });
 
 test("historia: un personaje se libera solo después de ganar su combate real", async () => {
   const st = (path, v) => set(ref(db("u1"), `users/u1/story/${path}`), v);
   await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234" });
   await seed("friendCodes/ABCD-1234", "u1");
-  await assertFails(st("libres/VegetaMajin", true));                         // sin combate ganado
+  await assertFails(st("libres/BrolyDBZ", true));                            // sin combate ganado
   await assertFails(st("libres/Goku", true));
   await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
+  await assertSucceeds(st("hechos/dragon-ball_2_Goku", true));
   await assertSucceeds(st("hechos/dragon-ball_4_BrolyDBZ", true));
-  await assertSucceeds(st("hechos/dragon-ball_4_BrolyBase", true));
-  await assertSucceeds(st("hechos/dragon-ball_3_VegetaMajin", true));
-  await assertSucceeds(st("libres/VegetaMajin", true));
-  await assertFails(st("libres/Goku", true));                                // otro combate, todavía no
+  await assertSucceeds(st("libres/BrolyDBZ", true));
+  await assertFails(st("libres/BrolyBase", true));                           // otro combate, todavía no
   await assertFails(st("libres/Vegeta", true));                              // tier 5: no se registra
   await assertFails(st("libres/PersonajeInventado", true));
-  // universo sin tier 5: se arranca por el tier más bajo (4, Maki) y ese enemigo también se libera
-  await assertFails(st("libres/MakiStardust", true));
-  await assertFails(st("hechos/jujutsu-kaisen_3_Jogo", true));               // salta la etapa del tier 4
-  await assertSucceeds(st("hechos/jujutsu-kaisen_4_MakiStardust", true));
-  await assertSucceeds(st("libres/MakiStardust", true));
-  await assertFails(st("hechos/jujutsu-kaisen_3_Jogo", true));               // falta Inumaki, otro del tier 4
-  await assertSucceeds(st("hechos/jujutsu-kaisen_4_Inumaki", true));
-  await assertFails(st("hechos/jujutsu-kaisen_3_Jogo", true));               // falta Megumi, el otro del tier 4
+  // universo sin tier 5: arranca por el primer personaje de la historia (Itadori) y ese enemigo también se libera
+  await assertFails(st("libres/Itadori", true));
+  await assertFails(st("hechos/jujutsu-kaisen_1_Sukuna", true));             // salta a Sukuna sin vencer a Itadori
+  await assertSucceeds(st("hechos/jujutsu-kaisen_2_Itadori", true));
+  await assertSucceeds(st("libres/Itadori", true));
+  await assertFails(st("hechos/jujutsu-kaisen_4_Megumi", true));             // falta Sukuna, que aparece antes
+  await assertSucceeds(st("hechos/jujutsu-kaisen_1_Sukuna", true));
   await assertSucceeds(st("hechos/jujutsu-kaisen_4_Megumi", true));
-  await assertFails(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));        // salta la etapa del tier 3
-  await assertSucceeds(st("hechos/jujutsu-kaisen_3_Jogo", true));
-  await assertSucceeds(st("libres/Jogo", true));
-  await assertFails(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));        // falta NaoyaZenin, el otro del tier 3
-  await assertSucceeds(st("hechos/jujutsu-kaisen_3_NaoyaZenin", true));
-  await assertSucceeds(st("hechos/jujutsu-kaisen_2_YukiTsukumo", true));
-  await assertSucceeds(st("libres/YukiTsukumo", true));
-  await assertFails(st("hechos/jujutsu-kaisen_1_Sukuna", true));            // faltan MeiMei, Maki, Itadori, Mahito y Nanami, los otros del tier 2
+  await assertSucceeds(st("libres/Megumi", true));
+  await assertFails(st("hechos/jujutsu-kaisen_2_Nanami", true));             // falta GojoStardust, que aparece antes
 });
 
 test("historia: las salas solo aceptan personajes tier 5 o liberados", async () => {

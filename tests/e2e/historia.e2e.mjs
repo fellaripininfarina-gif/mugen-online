@@ -65,11 +65,17 @@ try {
 	let argv = await pelear("jujutsu-kaisen");
 	assert.equal(argv[argv.indexOf("-p1") + 1], "Springtrap");
 	const rival1 = argv[argv.indexOf("-p2") + 1];
-	const T4 = ["MakiStardust", "Inumaki", "Megumi"], T3 = ["Jogo", "NaoyaZenin"], T2 = ["YukiTsukumo", "MeiMei", "Maki", "Itadori", "Mahito", "Nanami"], T1 = ["Sukuna", "Toji", "Yuta"];
-	assert.ok(T4.includes(rival1), "sin tier 5, se arranca por el tier más bajo del universo (4): " + rival1);
-	assert.equal(argv[argv.indexOf("-p2.ai") + 1], "4", "tier 4: IA del tier 4");
+	// el orden de los combates es el de aparición en el anime (cronologia de story.json), cada uno con la IA de su tier
+	const { orden, tierDe } = await page.evaluate(async () => {
+		const s = await (await fetch("story.json")).json();
+		const tierDe = Object.fromEntries(window.__mugenLobby.roster.chars.map((c) => [c.id, String(c.tier)]));
+		return { orden: s.universos["Jujutsu Kaisen"].cronologia, tierDe };
+	});
+	const IA = { 5: "3", 4: "4", 3: "5", 2: "6", 1: "7", S: "8" };
+	assert.equal(rival1, orden[0], "arranca por el primer personaje de la historia");
+	assert.equal(argv[argv.indexOf("-p2.ai") + 1], IA[tierDe[rival1]], "IA del tier del rival");
 	assert.ok(!argv.includes("-tier2"), "los personajes reales pelean con su tier, sin cambios");
-	log("viaje + introducción + guerrero + combate: arranca por el tier más bajo del universo (" + rival1 + ")");
+	log("viaje + introducción + guerrero + combate: arranca por el primero de la historia (" + rival1 + ")");
 
 	// 4) perder no avanza; ganar libera al enemigo real
 	await ganar(1);
@@ -82,26 +88,18 @@ try {
 	assert.deepEqual(e.libres, [rival1], "el personaje vencido queda liberado");
 	log("derrota no avanza; al ganar se libera " + rival1);
 
-	// 5) cada etapa tiene varios enemigos: hay que vencerlos a todos para abrir la siguiente (tier 3 -> 2 -> 1)
-	const vistos = [rival1];
-	const etapa = async (lista, ai, vistosYa) => {
-		for (let n = vistosYa; n < lista.length; n++) {
-			await id("hist-volver-libro").click();
-			const av = await pelear("jujutsu-kaisen");
-			const r = av[av.indexOf("-p2") + 1];
-			assert.ok(lista.includes(r) && !vistos.includes(r), "enemigo de la etapa (" + lista.join("/") + "): " + r);
-			assert.equal(av[av.indexOf("-p2.ai") + 1], ai);
-			assert.ok(!av.includes("-tier2"));
-			vistos.push(r);
-			await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
-		}
-	};
-	await etapa(T4, "4", 1);
-	await etapa(T3, "5", 0);
-	await etapa(T2, "6", 0);
-	await etapa(T1, "7", 0);
+	// 5) cada victoria abre el combate siguiente, siempre en el orden de la historia
+	for (const esperado of orden.slice(1)) {
+		await id("hist-volver-libro").click();
+		const av = await pelear("jujutsu-kaisen");
+		const r = av[av.indexOf("-p2") + 1];
+		assert.equal(r, esperado, "siguiente de la historia: " + esperado);
+		assert.equal(av[av.indexOf("-p2.ai") + 1], IA[tierDe[r]]);
+		assert.ok(!av.includes("-tier2"));
+		await ganar(0); await id("hist-liberado").waitFor({ timeout: T });
+	}
 	e = await estado();
-	const TODOS = [...T4, ...T3, ...T2, ...T1].sort();
+	const TODOS = [...orden].sort();
 	assert.deepEqual([...e.libres].sort(), TODOS);
 	const rival = "Sukuna";
 	log("etapas en orden; todos los enemigos quedan liberados");

@@ -80,14 +80,12 @@ def story_fights():
     unis = {}
     for c in chars:
         unis.setdefault(c["serie"], []).append(c)
+    meta = json.loads((pathlib.Path(__file__).resolve().parent.parent / "web" / "story.json").read_text(encoding="utf8")).get("universos", {})
     res = {}
     for nombre, cs in unis.items():
-        etapas = []
-        for t in TIERS_ORDEN:
-            reales = [c for c in cs if c["tier"] == t]
-            if reales:
-                etapas.append([(f"{slug(nombre)}_{t}_{c['id']}", c["id"]) for c in reales])
-        res[slug(nombre)] = etapas
+        cron = meta.get(nombre, {}).get("cronologia", [])
+        pos = lambda c: cron.index(c["id"]) if c["id"] in cron else len(cron) + TIERS_ORDEN.index(c["tier"]) / 10
+        res[slug(nombre)] = [[(f"{slug(nombre)}_{c['tier']}_{c['id']}", c["id"])] for c in sorted(cs, key=pos) if c["tier"] in TIERS_ORDEN]
     return res
 
 

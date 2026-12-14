@@ -12,7 +12,9 @@ const chars = [
 	mk("Gojo", "S", "Jujutsu Kaisen"), mk("Sukuna", "1", "Jujutsu Kaisen"), mk("Yuki", "2", "Jujutsu Kaisen"),
 	mk("SinTier", null, "Bleach"), mk("SinSerie", "4", null),
 ];
-const unis = ST.crearUniversos(chars, data);
+// el orden de los combates es la cronología de aparición en el anime (cronologia en story.json)
+const dataCron = { ...data, universos: { ...data.universos, "Dragon Ball": { ...data.universos["Dragon Ball"], cronologia: ["Vegeta", "Goku", "Broly", "Vegito"] }, "Jujutsu Kaisen": { ...data.universos["Jujutsu Kaisen"], cronologia: ["Gojo", "Yuki", "Sukuna"] } } };
+const unis = ST.crearUniversos(chars, dataCron);
 const uni = (n) => unis.find((u) => u.nombre === n);
 
 test("jugador nuevo: solo los tier 5 están libres; sin tier no se habilita", () => {
@@ -23,53 +25,55 @@ test("jugador nuevo: solo los tier 5 están libres; sin tier no se habilita", ()
 	assert.equal(ST.estaLibre(chars.find((c) => c.id === "Gojo"), { Gojo: true }), true);
 });
 
-test("cada universo del catálogo aparece y solo tiene las etapas de los tiers que existen, en orden", () => {
+test("cada universo del catálogo aparece con una etapa por personaje, en orden cronológico", () => {
 	assert.deepEqual(unis.map((u) => u.nombre).sort(), ["Dragon Ball", "Five Nights at Freddy's", "Jujutsu Kaisen", "Resident Evil"]);
-	assert.deepEqual(uni("Dragon Ball").etapas.map((e) => e.tier), ["5", "2", "S"]);
-	assert.deepEqual(uni("Jujutsu Kaisen").etapas.map((e) => e.tier), ["2", "1", "S"], "sin tier 5 se arranca por el más bajo");
+	assert.deepEqual(uni("Dragon Ball").etapas.map((e) => e.peleas[0].rival), ["Vegeta", "Goku", "Broly", "Vegito"]);
+	assert.deepEqual(uni("Jujutsu Kaisen").etapas.map((e) => e.peleas[0].rival), ["Gojo", "Yuki", "Sukuna"], "el orden es el de la historia, no el del tier");
+	assert.deepEqual(uni("Jujutsu Kaisen").etapas.map((e) => e.tier), ["S", "2", "1"]);
+	const sinCron = ST.crearUniversos(chars, { universos: {} }).find((u) => u.nombre === "Dragon Ball");
+	assert.deepEqual(sinCron.etapas.map((e) => e.peleas[0].rival), ["Vegeta", "Goku", "Broly", "Vegito"], "sin cronología, los que faltan van del tier más bajo al más alto");
 	assert.deepEqual(uni("Resident Evil").etapas.map((e) => e.tier), ["3"]);
 	assert.ok(!unis.some((u) => u.nombre === "Bleach"), "un universo sin personajes con tier no aparece");
 });
 
 test("etapas: solo personajes reales, cada uno con su tier; no hay ecos", () => {
 	const db = uni("Dragon Ball");
-	assert.deepEqual(db.etapas[1].peleas.map((p) => p.rival).sort(), ["Broly", "Goku"]);
+	assert.ok(db.etapas.every((e) => e.peleas.length === 1));
 	assert.ok(ST.todasLasPeleas(unis).every((p) => p.eco === false && chars.find((c) => c.id === p.rival).tier === p.tier));
 	const keys = ST.claves(unis);
 	assert.equal(new Set(keys).size, keys.length, "claves únicas");
 	for (const k of keys) assert.match(k, /^[a-z0-9-]+_[5S1-4]_[A-Za-z0-9]+$/);
 });
 
-test("las misiones se completan en orden de tier", () => {
+test("las misiones se completan en orden cronológico", () => {
 	const db = uni("Dragon Ball");
 	const p = (t, i = 0) => db.etapas.find((e) => e.tier === t).peleas[i];
 	assert.equal(ST.puedeJugar(db, p("5"), {}), true);
 	assert.equal(ST.puedeJugar(db, p("2"), {}), false);
-	assert.equal(ST.puedeJugar(db, p("S"), {}), false, "no se salta a tier S");
+	assert.equal(ST.puedeJugar(db, p("S"), {}), false, "no se salta a la última");
 	const r = ST.resolverVictoria(db, p("S"), { hechos: {}, libres: {} }, chars);
 	assert.equal(r.rechazado, true);
 	assert.deepEqual(r.hechos, {}, "una victoria fuera de orden no cuenta");
 	assert.deepEqual(r.libres, {});
 });
 
-test("una etapa con varios enemigos se completa con todos", () => {
+test("cada victoria abre el combate siguiente de la historia", () => {
 	const db = uni("Dragon Ball");
 	let est = ST.resolverVictoria(db, db.etapas[0].peleas[0], { hechos: {}, libres: {} }, chars);
 	assert.equal(est.etapaNueva, "2");
-	const e2 = db.etapas[1];
-	est = ST.resolverVictoria(db, e2.peleas[0], est, chars);
-	assert.equal(est.etapaNueva, null, "falta uno");
-	assert.equal(ST.puedeJugar(db, db.etapas[2].peleas[0], est.hechos), false);
-	est = ST.resolverVictoria(db, e2.peleas[1], est, chars);
+	assert.equal(ST.puedeJugar(db, db.etapas[2].peleas[0], est.hechos), false, "Broly todavía no");
+	est = ST.resolverVictoria(db, db.etapas[1].peleas[0], est, chars);
+	assert.equal(est.etapaNueva, "2");
+	est = ST.resolverVictoria(db, db.etapas[2].peleas[0], est, chars);
 	assert.equal(est.etapaNueva, "S");
 });
 
 test("ganarle a un enemigo real lo libera (menos los tier 5, que ya estaban libres)", () => {
 	const jjk = uni("Jujutsu Kaisen");
 	let est = ST.resolverVictoria(jjk, jjk.etapas[0].peleas[0], { hechos: {}, libres: {} }, chars);
-	assert.equal(est.liberado, "Yuki", "el primer enemigo es el de tier más bajo del universo");
-	assert.equal(est.libres.Yuki, true);
-	assert.equal(est.etapaNueva, "1");
+	assert.equal(est.liberado, "Gojo", "el primer enemigo es el primero de la historia");
+	assert.equal(est.libres.Gojo, true);
+	assert.equal(est.etapaNueva, "2");
 	const db = uni("Dragon Ball");
 	const r5 = ST.resolverVictoria(db, db.etapas[0].peleas[0], { hechos: {}, libres: {} }, chars);
 	assert.equal(r5.liberado, null, "Vegeta tier 5 ya estaba libre");
@@ -154,13 +158,13 @@ test("argv del motor: solo, en equipo y con tier forzado", () => {
 
 test("textos: distintos según personaje y universo; mencionan lo pedido", () => {
 	const jjk = uni("Jujutsu Kaisen");
-	const gojo = jjk.etapas[2].peleas[0];
+	const gojo = jjk.etapas[0].peleas[0];
 	const t = ST.textoIntro(jjk, gojo, chars, data);
 	assert.equal(t.universo, "JUJUTSU KAISEN");
 	assert.equal(t.objetivo, "LIBERAR A GOJO");
 	assert.match(t.recompensa, /GOJO.*TIER S/);
 	assert.match(t.cuerpo, /Anti-Spiral/);
-	const sukuna = ST.textoIntro(jjk, jjk.etapas[1].peleas[0], chars, data);
+	const sukuna = ST.textoIntro(jjk, jjk.etapas[2].peleas[0], chars, data);
 	assert.notEqual(t.cuerpo, sukuna.cuerpo);
 	const g1 = ST.textoGuerrero(jjk, gojo, "Vegeta", chars, data), g2 = ST.textoGuerrero(jjk, gojo, "Springtrap", chars, data);
 	assert.match(g1.cuerpo, /Vegeta/); assert.match(g1.cuerpo, /Gojo/); assert.match(g1.cuerpo, /Jujutsu Kaisen/);
