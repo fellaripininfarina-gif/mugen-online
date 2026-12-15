@@ -1,0 +1,690 @@
+[StateDef -2]
+ 
+[State 0, VarSet]
+type = VarSet
+trigger1 = var(1) < 0 
+var(1) = 0
+
+
+ [State -2,デバッグ表示・上（武器あり）]
+type = DisplayToClipboard
+triggerall = !Ishelper
+trigger1 = 1;var(1) = 1
+text = "Distance X = %d,Y = %d, VEL X = %d  VEL Y = %d,var(40) = %d, var(42) = %d"
+params = floor(P2BodyDist X),floor(P2BodyDist Y),VEL x, vEL y,var(40), var(42)
+IgnoreHitPause = 1 
+   
+
+;===============================================================================
+; SISTEMA DE MÁSCARAS E STAGGER
+; Vars: 
+;   47 = Dano recebido
+;   48 = Máscaras restantes
+;   49 = Flag de Stagger
+;   43 = Timer de FX
+;   42 = Recharger de máscara 
+;===============================================================================
+;-------------------------------------------------------------------------------
+; FORÇA MUDANÇA DE ESTADO (quando Stagger está ativo)
+;-------------------------------------------------------------------------------
+[State 0, Forçar ChangeState Stagger]
+type = ChangeState
+triggerall = time <= 3
+triggerall = alive
+triggerall = stateno = [5000,5500]
+trigger1 = var(49) = 1
+value = 4997
+ctrl = 0
+ignorehitpause = 1
+
+
+;-------------------------------------------------------------------------------
+; SISTEMA DE RECHARGE DE MÁSCARAS (Var 42)
+;-------------------------------------------------------------------------------
+[State 0, Reset Recharger]
+type = VarSet
+trigger1 = stateno != 540
+trigger2 = var(42) >= 10
+trigger3 = var(48) = 5
+var(42) = 0
+
+[State 0, Incrementa Recharger]
+type = VarAdd
+trigger1 = stateno = 540 && time%9 = 0
+var(42) = 1
+ignorehitpause = 1
+
+
+;-------------------------------------------------------------------------------
+; RESETS INICIAIS (quando entra em Stagger ou RoundState reseta)
+;-------------------------------------------------------------------------------
+[State -2, Flag de Stagger]
+type = VarSet
+triggerall = alive
+triggerall = stateno = [5000,5500]
+trigger1 = var(48) = 0 && time = 1
+var(49) = 1
+
+[State -2, Reset Vars - Início do round]
+type = VarSet
+trigger1 = RoundState = 0
+var(47) = 0 
+
+[State -2, Reset Vars - Início do round]
+type = VarSet
+trigger1 = RoundState = 0
+var(48) = 5
+
+
+;-------------------------------------------------------------------------------
+; CONTROLE DE DANO RECEBIDO
+;-------------------------------------------------------------------------------
+[State -2, Receber dano]
+type = VarAdd
+triggerall = stateno = [5000,5500]
+trigger1 = !hitover && time = 0
+var(47) = 1 + GetHitVar(damage)
+
+
+[State -2, Receber dano]
+type = VarAdd
+triggerall = stateno = [5002,5009]
+trigger1 = time = 0
+var(47) = 55;1 + GetHitVar(damage)
+
+;-------------------------------------------------------------------------------
+; SISTEMA DE QUEBRA DE MÁSCARAS (FX timer + reset de dano)
+;-------------------------------------------------------------------------------
+[State -2, Ativar FX Timer]
+type = VarSet
+trigger1 = var(47) >= 200
+var(43) = 15
+ignorehitpause = 1
+
+[State -2, Reset FX Timer]
+type = VarSet
+trigger1 = var(43) < 0
+trigger2 = stateno = 4997
+var(43) = 0
+ignorehitpause = 1
+
+[State -2, Resetar dano após quebra]
+type = VarSet
+trigger1 = var(47) >= 200 && time = 0
+var(47) = 0
+ignorehitpause = 1
+
+
+;-------------------------------------------------------------------------------
+; HELPER DAS MÁSCARAS (HUD)
+;-------------------------------------------------------------------------------
+[State 0, Helper Masks]
+type = Helper
+triggerall = numhelper(88) = 0
+trigger1 = roundstate = 0
+trigger2 = roundstate = 2
+trigger3 = prevstateno = 4997
+helpertype = Normal
+name = "masks"
+ID = 88
+stateno = 88
+pos = 0,0
+postype = P1
+facing = 1
+keyctrl = 0
+ownpal = 0
+supermovetime = 50
+pausemovetime = 50 
+ignorehitpause = 1
+;===============================================================================
+;-------------------------------------------------------------------------------
+; VARIÁVEIS ALEATÓRIAS DE SUPORTE
+;-------------------------------------------------------------------------------
+[State 0, VarRandom - IA Timer]
+type        = VarRandom
+triggerall  = ailevel
+trigger1    = time%500 = 0;time = 0;stateno = 0
+v           = 41
+range       = 12,65;0,1000
+
+
+;-------------------------------------------------------------------------------
+; VAR 40 - DEFINIÇÃO DE AÇÕES DEFENSIVAS/OFENSIVAS
+;-------------------------------------------------------------------------------
+[State 0, VarSet - Defensiva inicial]
+type        = VarSet
+triggerall  = ailevel
+triggerall  = var(40) = 0
+trigger1    = p2movetype = A && random < 400|| prevstateno = [5000,5030];enemy,fvar(39) > 0
+var(40)     = var(41) ;+ life%20
+
+[State 0, VarSet - Reset quando alvo em estados específicos]
+type        = VarSet
+triggerall  = var(40) = 0 && p2stateno != 421
+trigger1    = p2movetype = H || p2statetype = L || stateno = 422 || stateno = 101 || stateno = 100 || p2stateno = 360 || stateno = 140 ; && p2stateno != 421;stateno = 0 || stateno = 52 || prevstateno = [5000,5030];enemy,fvar(39) > 0
+trigger2 = movetype = A
+var(40)     = 0;var(41) ;+ life%20
+
+[State 0, VarAdd - Correção negativa]
+type        = Varset
+trigger1    = var(40) < 0
+var(40)     = 0
+
+[State 0, VarAdd - Contagem regressiva]
+type        = VarAdd
+trigger1    = var(40) > 0
+var(40)     = -1 - (p2movetype = I || p2movetype = H)*3
+
+;===============================================================================
+; IA - Lógica de Movimento Estratégico
+; Calcula as intenções de movimentação em var(30)~var(33)
+;===============================================================================
+
+[State -1, IA - Desejo de subir]
+type = VarSet
+triggerall = ailevel
+trigger1 = (Enemy, StateType = S || Enemy, StateType = C) && (P2BodyDist Y = [-90, 0])
+var(30) = 1
+
+[State -1, IA - Desejo de descer]
+type = VarSet
+triggerall = ailevel && Pos Y < 0
+trigger1 = P2MoveType = A && P2BodyDist Y = [-90, -10]
+var(31) = 1
+
+[State -1, IA - Desejo de avançar]
+type = VarSet
+triggerall = ailevel 
+trigger1 = Enemy, MoveType != A || random < 300 || p2movetype = A && enemy,vel X > 7
+var(32) = 1
+
+[State -1, IA - Desejo de recuar]
+type = VarSet
+triggerall = ailevel
+trigger1 = P2MoveType = A  && enemy,vel X < 7
+var(33) = 1
+
+
+
+[State 0, VarRandom]
+type = VarRandom
+trigger1 = 1
+v = 45
+range = 0,90
+ignorehitpause = 1
+
+[State 40, AI range attack]
+type = VarSet
+trigger1 = movetype != A;stateno < 50 && time > 4
+fvar(39) = 0
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno != 205 || stateno != [421,422]
+var(28) = 0
+
+[State 28, no Clash]
+type = VarSet
+trigger1 = stateno = 205 || stateno = [421,422]
+var(28) = 1
+ 
+
+[State 0, Aspas]
+type = Explod
+trigger1 = var(1) >= 1
+trigger1 = time%8 = 0
+persistent = 1
+anim = 17020
+ID = 12
+random = 60,70
+pos = 0,-40;*Helper(999999),Fvar(16)+random%20*Helper(999999),Fvar(16),-10-random%35*Helper(999999),Fvar(16)
+postype = p1
+facing = 1
+vfacing = 1
+bindtime = 1
+removetime = -2
+scale = .2,.6;*Helper(999999),Fvar(16),.3*Helper(999999),Fvar(16)
+sprpriority = 12
+ontop = 0
+vel = 0,-4
+ownpal = 1
+removeongethit = 1
+angle = 90
+[State 0, Aspas]
+type = Explod
+trigger1 = var(1) >= 1
+trigger1 = time%8 = 0
+persistent = 1
+anim = 17020
+ID = 12
+random = 60,70
+pos = 0,-40;*Helper(999999),Fvar(16)+random%20*Helper(999999),Fvar(16),-10-random%35*Helper(999999),Fvar(16)
+postype = p1
+facing = 1
+trans = sub
+vfacing = 1
+bindtime = 1
+removetime = -2
+scale = .2,.6;*Helper(999999),Fvar(16),.3*Helper(999999),Fvar(16)
+sprpriority = 12
+ontop = 0
+vel = 0,-4
+ownpal = 1
+removeongethit = 1
+angle = 90
+ 
+[State 0, AssertSpecial]
+type = AssertSpecial
+trigger1 = 1
+ignorehitpause = 1
+flag = NoStandGuard 
+flag2 = Noairguard 
+
+ 
+;----------------------------------------------------------------------------------------------------------------------------------
+[State 0, Width Var]
+type = Varadd
+triggerall  = var (9) > 0
+trigger1 = time%2= 0
+v = 9   ;fv = 10
+value = -1
+ignorehitpause = 1
+
+ [State 0, Width]
+type = Width
+trigger1 = var(9) > 0
+edge = 20,70
+
+
+;----------------------------------------------------------------------------------------------------------------------------------
+;----------------------------------------------------------------------------------------------------------------------------------
+ ;===============================================================================
+; BLOCO DE VARS DE CLASH E HITBOX OFENSIVA
+;===============================================================================
+
+;-----------------------------------
+; Desativa var(18) quando fora de ataque válido
+;-----------------------------------
+[State 18, Var18 Off]
+type = VarSet
+trigger1 = stateno < 100                   ; fora de ataques principais
+trigger2 = movetype != A                   ; não está atacando
+trigger3 = numhelper(7800)
+trigger3 = helper(7800), stateno = [7798, 7799]
+trigger4 = var(19) = 1
+v = 18
+value = 0
+ignorehitpause = 1
+
+;-----------------------------------
+; Ativa var(18) nos frames ativos dos ataques
+; (Exemplo: cada estado tem seu timing específico de hitbox ativa)
+;----------------------------------- 
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 200 && time = 8
+trigger2 = stateno = 201 && time = 6
+trigger3 = stateno = 202 && time = 10
+trigger4 = stateno = 210 && time = 24
+trigger5 = stateno = 211 && time = 9
+trigger6 = stateno = 216 && time = 6
+v = 18    ;fv = 10
+value = 1 
+ignorehitpause = 1
+
+;-----------------------------------
+; Define var(19) = 0 (Clash OFF)
+;-----------------------------------
+[State 19, Var19 Off]
+type = VarSet
+triggerall = roundstate = 2
+trigger1 = stateno < 200                   ; fora de ataques ofensivos
+trigger2 = pos Y < 0                       ; está no ar
+trigger3 = stateno = 300
+trigger5 = stateno = 201 && p2stateno = 201     
+trigger4 = var(20) = 0              ; estado de neutralização
+v = 19
+value = 0
+ignorehitpause= 1
+
+
+[State 0, VarSet]
+type = Varadd
+triggerall = var(20) > 0
+trigger1 = gametime%1 = 0
+v = 20    ;fv = 10
+value = -1
+ignorehitpause = 1
+[State 0, VarSet]
+type = Varset
+triggerall = var(20) > 0
+trigger1 = movetype = I; gametime%1 = 0
+v = 20    ;fv = 10
+value = 0
+ignorehitpause = 1
+;-----------------------------------
+; Define var(19) = 1 (Clash ON)
+; Ativado quando há colisão ativa entre ataques de ambos os lados
+;-----------------------------------
+[State 19, Var19 On]
+type = VarSet
+triggerall = var(20) > 0
+triggerall = roundstate = 2
+triggerall = movetype = A  || stateno = 203 && time < 3
+trigger1 = movereversed &&  enemy, movereversed
+v = 19
+value = 1
+ignorehitpause = 1
+
+[State 20, NotHitBy]
+type = NotHitBy
+trigger1 = var(20) = 1
+value = SCA,NA
+time = 2
+ignorehitpause = 1
+persistent = 0
+  
+
+[State 20, NotHitBy (NULL)]
+type = Null
+trigger1 = facing = enemy,facing; var(19) = 1
+ignorehitpause = 1
+persistent = 0
+
+
+[State 19, Vel]
+type = velset
+trigger1 = var(20) > 0 ;&& AnimElemTime(0) < 4
+x = (-vel X) - 2.5;player = 90,90
+ignorehitpause = 1
+[State 19, Vel]
+type = posadd
+trigger1 = var(20) > 0 ; && AnimElemTime(0) < 4
+x = -2;(-vel X*2);var(5)/2;player = 90,90
+ignorehitpause = 1
+[State 19, width]
+type = width
+trigger1 = var(20) =  1 ; && AnimElemTime(0) < 4
+value = 40,0;(-vel X*2);var(5)/2;player = 90,90
+ignorehitpause = 1
+;----------------------------------- 
+
+[State 7800, Clash Helper]
+type		= Helper 
+triggerall      = !ishelper 
+triggerall = numhelper(7800) = 0
+triggerall = roundstate = 2
+trigger1        = 1
+helpertype	= Normal
+name		= "Clash Hit System"
+id		= 7800
+pos             = 0,0
+postype         = p1
+facing		= 1
+stateno		= 7799
+ownpal		= 1
+ignorehitpause  = 1
+supermovetime = 99
+pausemovetime = 99 
+;-----------------------------------------------------------------------------------------------------------------------------------
+ 
+
+
+[State 60, Arena Grande atras]
+type = Explod
+triggerall = pos Y = 0
+trigger1 = stateno = 200 && animelem = 3;time = 0
+trigger2 = stateno = 201 && animelem = 3
+trigger3 = stateno = 217 && animelem = 5
+trigger4 = stateno = 202 && animelem = 5 
+anim = 17100
+ID =  7100
+pos = 40+(anim = 216 || stateno = 202 || stateno = 216)*30,0
+postype = p1  ;p2,front,back,left,right
+facing = -1
+vfacing = 1
+bindtime = 1
+removetime = -2
+supermove = 1
+vel = 6+(anim = 216 || (stateno = [215,216]))*1,0
+accel = -.2
+scale = 1.5,1;0.35
+sprpriority = 2
+persistent = 0
+ownpal = 1
+removeongethit = 0
+ignorehitpause = 1
+
+
+[State 60, Arena Grande atras]
+type = Explod
+triggerall = pos Y = 0 
+trigger1 = stateno = 214 && animelem = 7
+trigger2 = stateno = 216 && animelem = 4 
+anim = 30219
+ID =  7100
+pos = 120-(stateno = 216)*60,-60;40+(anim = 216 || stateno = 202 || stateno = 216)*30,0
+postype = p1  ;p2,front,back,left,right
+facing = -1
+vfacing = 1
+bindtime = 1
+removetime = -2
+supermove = 1
+vel = 6+(stateno = 214)*6 + (stateno = 216)*3; 6+(anim = 216 || (stateno = [215,216]))*1,0
+accel = -.3
+scale = .8,.8;0.35
+sprpriority = 2
+persistent = 0
+ownpal = 1
+removeongethit = 0
+ignorehitpause = 1
+ 
+;---------------------------------------------------------------------------
+; D E F E N S E    P A R A M
+[State 0, PlaySnd]
+type = PlaySnd
+trigger1 = time = 1
+trigger1 = stateno = 150 || stateno = 152 || stateno = 154
+;value = S3212,cond(random < 500,0,1)
+value = s777,4
+volume = 999
+channel = 25
+ignorehitpause = 1
+persistent = 1
+[State 0, PlaySnd]
+type = PlaySnd
+trigger1 = time = 1
+trigger1 = stateno = 150 || stateno = 152 || stateno = 154
+value = S3212,cond(random < 500,0,1)
+;value = s777,4
+volume = 999
+channel = 21
+ignorehitpause = 1
+persistent = 1
+[State 0, Block Explod]
+type = Explod
+trigger1 = time = 1
+trigger1 = stateno = 150 || stateno = 152 || stateno = 154 
+anim = 8889;43302+var(0);random%4
+ID = 3
+pos = 50, - 40
+postype = p1  ;p2,front,back,left,right
+facing = 1
+vfacing = 1
+vel = -1
+bindtime = 1
+removetime = -2
+pausemovetime = 99
+supermovetime = 99
+scale = .6,.6
+sprpriority = 12
+persistent = 0
+ownpal = 1
+
+
+[State 0, Block Explod]
+type = Explod
+trigger1 = time <= 4
+trigger1 = stateno = 150 || stateno = 152 || stateno = 154 
+anim = 30802;43302+var(0);random%4
+ID = 3
+pos = 30, -40
+postype = p1  ;p2,front,back,left,right
+facing = 1
+vfacing = 1
+vel = -3
+bindtime = 1
+removetime = -2
+pausemovetime = 99
+supermovetime = 99
+scale = .15+time*.03,.43+time*0.01
+sprpriority = 12
+persistent = 0
+ownpal = 1
+
+
+[State 0, Block Explod]
+type = Explod
+trigger1 = time = 1
+trigger1 = stateno = 150 || stateno = 152 || stateno = 154
+anim = 43310;43302+var(0);random%4
+ID = 3
+pos = 30,-45
+postype = p1  ;p2,front,back,left,right
+facing = 1
+vfacing = 1
+bindtime = 1
+removetime = -2
+pausemovetime = 99
+supermovetime = 99
+scale = .43,.43
+angle = random
+sprpriority = 12
+persistent = 1
+ownpal = 1
+[State 0, BLock Explod]
+type = Explod
+trigger1 = time <= 3
+trigger1 = stateno = 150 || stateno = 152 || stateno = 154
+anim = 8182;43302+var(0);random%4
+ID = 3
+pos = 0,-45
+postype = p1  ;p2,front,back,left,right
+facing = -1
+vfacing = 1
+bindtime = 1
+removetime = -2
+pausemovetime = 99
+supermovetime = 99
+scale = .7,.5
+angle = 0+random%40 - random% 50;random
+sprpriority = 12
+persistent = 1
+ownpal = 1
+
+;--------------------------------------------------------------------------- 
+ 
+[State 0, PalFXWiz]
+type = PalFX
+trigger1 = stateno = 5000 || stateno = 5020 ;150 || stateno = 152 || stateno = 154 
+trigger1 = time = 1
+time = 5
+add = 200,200,200
+mul = 256,256,256
+sinadd = -80,-80,-80,10
+invertall = 0
+color = 0
+ignorehitpause = 1
+
+[State 0, VarSet]
+type = VarSet
+triggerall = stateno != 360
+trigger1 = stateno != [200,300]
+v = 5    ;fv = 10
+value = 0
+ignorehitpause = 1
+
+ 
+
+
+[State -2, Speed effect]
+type = Helper
+triggerall = vel X >= 4 || vel X <= -3 ;&& time = 1
+triggerall = pos Y = 0
+trigger1 = timemod = 4,0 ;&& time > 1 ;&& pos y = 0
+helpertype = normal
+name = "Speed effects"
+ID = 7001;8801
+stateno = 7001;8801;9993
+pos = -5-random%25,0;(-15-Random%35);0,0;5,-30-random%15
+postype = p1
+facing = cond ( vel X > 1,1,-1)
+ownpal = 1
+persistent = 0
+
+[State 60, Arena Grande atras]
+type = Explod
+triggerall = pos Y = 0
+trigger1 = vel X > 5;animelemno(0) = [9,12];time <= 15
+anim = 17101
+ID =  7100
+pos = -30,-40
+random = 0,60
+postype = p1  ;p2,front,back,left,right
+facing = 1
+vfacing = 1
+bindtime = 0
+removetime = -2
+supermove = 1
+scale = .12, 0.12
+sprpriority = 22
+ANGLE = 90
+trans = addalpha
+alpha = 100,256
+persistent = 6
+ownpal = 1
+removeongethit = 0
+ignorehitpause = 1
+
+[State 0, Explod]
+type = Explod
+trigger1 = stateno = 52 && time = 1
+trigger2 = stateno  = 214 && animelem = 4  && pos Y = 0
+anim = 7086;8859
+ID = 16891
+pos = 0,0
+postype = p1  ;p2,front,back,left,right
+facing = -1;cond(random< 500,1,-1)
+vfacing = 1
+sprpriority = -5
+removetime = -2
+;scale = .7,.6
+ownpal = 1
+persistent = 0
+ignorehitpause = 1
+pausemovetime = 99
+
+;This controller plays a sound everytime the player lands from a jump, or
+;from a back-dash.
+[State -3, Landing Sound]
+type = PlaySnd
+triggerall = Time = 1
+trigger1 = stateno = 52 ;Jump land
+value = F7, 1
+
+[statedef -3]
+
+ [state -3, AI Detect Projectile System]
+type = helper
+trigger1 = ailevel ;M.U.G.E.N 1.0+
+trigger1 = !numhelper(33333333)
+name = "AI Detect Projectile System"
+ID = 33333333
+stateno = 33333333
+postype = p1
+ownpal = 1
+keyctrl = 0
+size.xscale = 1.0
+size.yscale = 1.0
+
