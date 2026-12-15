@@ -2176,7 +2176,7 @@ function vCampanas() {
 	const lista = [...camps.map((u) => ({ id: u.id, nombre: u.nombre, u })), ...S.unis.filter((x) => !porId.has(x.id)).map((x) => ({ id: x.id, nombre: x.nombre, u: null }))];
 	const tarjetas = lista.map((e) => {
 		const pr = e.u && e.u.rutas.length ? CP.progresoRuta(e.u.rutas[0], campHechos()) : null;
-		const sub = e.u && pr ? `Historia principal: ${pr.hechas} de ${pr.total}${e.u.rutas.length > 1 ? ` · ${e.u.rutas.length - 1} historia${e.u.rutas.length > 2 ? "s" : ""} secundaria${e.u.rutas.length > 2 ? "s" : ""}` : ""}` : "Campaña en preparación";
+		const sub = e.u && pr ? `Historia principal: ${pr.hechas} de ${pr.total}${CP.faltantesRuta(e.u.rutas[0], campHechos()).length ? ` · faltan ${CP.faltantesRuta(e.u.rutas[0], campHechos()).length} personajes` : ""}${e.u.rutas.length > 1 ? ` · ${e.u.rutas.length - 1} historia${e.u.rutas.length > 2 ? "s" : ""} secundaria${e.u.rutas.length > 2 ? "s" : ""}` : ""}` : "Campaña en preparación";
 		return `<button class="mo-card" data-act="camp-uni" data-id="${esc(e.id)}" data-testid="camp-uni-${esc(e.id)}"><b>${esc(e.nombre)}</b><span>${esc(sub)}</span></button>`;
 	}).join("");
 	return `<section class="mo-lobby mo-historia" data-testid="campanas"><h2>LIBRO DEL MULTIVERSO</h2>
@@ -2205,7 +2205,7 @@ function vCampUni() {
 	return `<section class="mo-lobby mo-historia" data-testid="camp-unipagina"><h2>${esc(u.nombre)}</h2><p class="mo-dim">${esc(u.desc)}</p>
 	<div class="mo-inline">${tabs}</div>
 	<p class="mo-dim" data-testid="camp-prog">Misiones: ${pr.hechas} de ${pr.total}${pr.completa ? " · campaña completa" : pr.pendientes ? ` · ${pr.pendientes} requieren instalar personajes` : ""}</p>
-	${falt.length ? `<p class="mo-dim">Para completarla hay que instalar: ${esc(falt.map(campNombre).join(", "))}.</p>` : ""}
+	${falt.length ? `<div class="mo-panel mo-faltan" data-testid="camp-faltan"><h3>Personajes que faltan para continuar y terminar esta historia</h3><ul>${falt.map((id) => `<li data-testid="camp-falta-${esc(id)}"><b>${esc(campNombre(id))}</b> <span class="mo-dim">· ${r.misiones.filter((m) => !hechos[m.key] && m.faltan.includes(id)).length} misión(es)</span></li>`).join("")}</ul><p class="mo-dim">Al instalarlos, sus misiones se habilitan solas.</p></div>` : ""}
 	${pr.siguiente ? `<button class="mo-btn primary big" data-act="camp-seguir" data-testid="camp-seguir">${pr.hechas ? "SEGUIR LA HISTORIA" : "EMPEZAR"}</button>` : ""}
 	${sagas}${u.fuentes.length ? `<p class="mo-dim"><small>Fuentes: ${esc(u.fuentes.join(" · "))}</small></p>` : ""}
 	<button class="mo-btn ghost" data-act="camp-libro">Volver</button></section>`;
