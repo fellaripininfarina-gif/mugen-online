@@ -54,3 +54,14 @@ test("planCombate fuerza al protagonista de la historia", () => {
 	assert.equal(p.yo, "Goku");
 	assert.deepEqual(CP.argvCombate(p).slice(0, 4), ["-p1", "Goku", "-p2", "Vegeta"]);
 });
+test("historia principal: cada combate es entre dos personajes concretos y fijos de esa pelea", () => {
+	for (const u of camps.unis) for (const m of u.rutas[0]?.misiones || []) {
+		for (const c of m.combates || []) {
+			assert.ok(c.yo && c.rival, `${m.key} sin protagonista o rival fijo`);
+			assert.equal(typeof c.yo, "string");
+			assert.equal(typeof c.rival, "string");
+			assert.notEqual(c.yo, c.rival);
+		}
+		assert.ok(!/hipot/i.test(m.titulo), `${m.key}: un combate hipotético no va en la principal`);
+	}
+});
