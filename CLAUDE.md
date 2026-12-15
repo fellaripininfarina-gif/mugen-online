@@ -34,12 +34,14 @@ Revisar que el daño base de sus golpes sea parecido al de la mayoría: `python3
 
 Todo personaje que se transforme (por su propio comando, como viene de fábrica; NO se agrega botón D ni se cambian comandos) debe registrar sus formas en `formas` de `content/data/tiers.json`: cada forma sube 1 tier y así se ve en su recuadro del selector ("Transformaciones: ... T1 → S"). Se busca la variable que marca la forma en su código (ver `docs/TIERS.md`) y se anota en su `CAMBIOS.md`.
 
-## Modo Historia: orden de aparición en el anime (obligatorio)
+## Modo Historia: una campaña por anime (obligatorio)
 
-- Cada universo se recorre en el orden de **primera aparición de cada personaje en su anime**; el tier NO interviene nunca en el orden (un T-S que apareció antes va antes que un T5). Versiones independientes se ordenan por la primera aparición de cada versión. No se inventan episodios: si falta el dato, se dice.
-- El orden está en `universos[<serie>].cronologia` de `web/story.json` (lista de ids). **Al agregar un personaje hay que ubicarlo en esa lista** (investigando cuándo apareció); sin eso la prueba unitaria falla. Se inserta en su lugar sin tocar las claves de progreso (`<universo>_<tier>_<id>`), así nadie pierde lo ganado.
-- `personajes[<id>].arco` (opcional) es la saga/arco/temporada donde aparece, y se muestra en el Libro. Solo se completa con datos verificados.
-- Si se cambia el orden o se agrega un personaje: `python3 firebase/gen_rules.py > database.rules.json` (las reglas de la base de datos imponen el mismo orden) y revisar `tests/rules` y `tests/e2e/historia.e2e.mjs`.
+- Cada universo tiene su propia campaña que sigue **la historia original** (sagas y capítulos en orden narrativo). **El tier no decide nada** de la historia (quién aparece, quién protagoniza, cuándo se abre una saga): solo sirve para el balance y la IA.
+- Datos en `web/campanas.json` (motor puro en `web/lobby/campana.js`): `universos[<serie>].principal.continuidades[].sagas[].misiones[]` y `secundarias[]` (fanmangas, versiones alternativas, continuidades oficiales alternativas como GT/Heroes, combates hipotéticos). Nada de la principal puede mezclar versiones alternativas ni fanmanga.
+- Cada misión: `id` (a-z0-9-), `titulo`, `capitulo`, `contexto`, `protagonistas`, `antagonistas`, `dialogoPrevio`, `combates[{yo, rival, aliado?}]` (el protagonista `yo` lo manda la historia, no se elige), `dialogoPost`, `resultado`, `consecuencias`, `tipo` ("narrativa" si no hay combate), `desbloquea` (opcional; por defecto los que combaten y no son tier 5). Los diálogos son adaptaciones propias, no transcripciones; no se inventan combates como oficiales. Fuentes en `fuentes`.
+- Si la misión necesita un personaje que no está instalado, se registra en `personajes` con su nombre: la misión queda "requiere instalar", NO se reemplaza por otro y no traba las siguientes (la campaña no cuenta como completa hasta jugarla). Al instalar un personaje, la misión se habilita sola (no hay que tocar el código).
+- Al agregar un personaje: ubicar sus misiones en la saga correcta (no por tier), versiones alternativas en secundarias. Un universo sin datos aparece "en preparación". Después: `python3 firebase/gen_rules.py > database.rules.json` (las reglas validan el orden de `story/camp`) y revisar `tests/unit/campana.test.mjs` y `tests/rules`.
+- La campaña crossover Anti-Spiral (`story.json` + `story.js`) sigue como campaña opcional separada (Libro → "Campaña crossover") y no interviene en las historias originales; su progreso se conserva.
 
 ## Menú
 

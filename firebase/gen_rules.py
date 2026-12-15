@@ -100,6 +100,67 @@ def char_allowed(expr, uid_expr):
             f"root.child('users').child({uid_expr}).child('story').child('libres').child({expr}).val() === true)")
 
 
+def installed_ids():
+    """Ids de todos los personajes de select.def (con o sin tier): los que cuentan como instalados para las campañas."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    sel = (root / "content/data/select.def").read_text(encoding="utf-8", errors="replace")
+    out, sec = set(), None
+    for raw in sel.splitlines():
+        line = raw.split(";", 1)[0].strip()
+        m = re.match(r"^\[(.+)\]$", line)
+        if m:
+            sec = m.group(1).strip().lower()
+            continue
+        if sec != "characters" or not line:
+            continue
+        parts = [x.strip() for x in line.split(",")]
+        name = parts[0]
+        if name.lower() in ("randomselect", "empty", "") or any(x.replace(" ", "") == "exclude=1" for x in parts[1:]):
+            continue
+        out.add(name.split("/")[0].removesuffix(".zip"))
+    return out
+
+
+def camp_missions():
+    """Misiones de las campañas (web/campanas.json): [{key, previa|None, libera:[ids]}]. Misma lógica que web/lobby/campana.js."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    data = json.loads((root / "web" / "campanas.json").read_text(encoding="utf8"))
+    inst = installed_ids()
+    tiers = {c["id"]: c["tier"] for c in catalog()}
+    out = []
+
+    def req(m):
+        ids = []
+        for c in m.get("combates", []):
+            for k in ("yo", "aliado", "rival"):
+                if c.get(k) and c[k] not in ids:
+                    ids.append(c[k])
+        return ids
+
+    for nombre, cfg in data.get("universos", {}).items():
+        sl = slug(nombre)
+        rutas = []
+        sag = [sg for co in (cfg.get("principal") or {}).get("continuidades", []) for sg in co.get("sagas", [])]
+        if sag:
+            rutas.append(sag)
+        for gr in cfg.get("secundarias", []):
+            rutas.append(gr.get("sagas") or [{"misiones": gr.get("misiones", [])}])
+        for sagas in rutas:
+            ms = [m for sg in sagas for m in sg.get("misiones", [])]
+            for i, m in enumerate(ms):
+                faltan = [x for x in req(m) if x not in inst]
+                if faltan:
+                    continue
+                prev = None
+                for j in range(i - 1, -1, -1):
+                    if not [x for x in req(ms[j]) if x not in inst]:
+                        prev = f"{sl}__{ms[j]['id']}"
+                        break
+                ids = m["desbloquea"] if isinstance(m.get("desbloquea"), list) else req(m)
+                out.append({"key": f"{sl}__{m['id']}", "previa": prev, "libera": [x for x in ids if x in tiers and tiers[x] != "5"]})
+    return out
+
+
 def story_rules():
     hechos, libres = {}, {}
     for etapas in story_fights().values():
@@ -114,11 +175,23 @@ def story_rules():
                     t = key.split('_')[1]
                     if t != "5":
                         libres[real] = {".validate": f"newData.val() === true && newData.parent().parent().child('hechos').child('{key}').val() === true"}
+    camp = {}
+    for m in camp_missions():
+        cond = "newData.val() === true"
+        if m["previa"]:
+            cond += f" && newData.parent().child('{m['previa']}').val() === true"
+        camp[m["key"]] = {".validate": cond}
+        for real in m["libera"]:
+            ex = f"newData.parent().parent().child('camp').child('{m['key']}').val() === true"
+            prev = libres.get(real, {}).get(".validate")
+            libres[real] = {".validate": f"newData.val() === true && ({prev[len('newData.val() === true && '):] + ' || ' if prev else ''}{ex})"}
+    camp["$other"] = {".validate": False}
     hechos["$other"] = {".validate": False}
     libres["$other"] = {".validate": False}
     return {
         "hechos": hechos,
         "libres": libres,
+        "camp": camp,
         "visitados": {"$u": {".validate": "$u.matches(/^[a-z0-9-]{1,40}$/) && newData.val() === true"}},
         "aviso": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50"},
         "$other": {".validate": False},

@@ -8,6 +8,7 @@ import * as TM from "./torneo_multi.js";
 import * as AC from "./arcade.js";
 import { agrupar, agruparMapas } from "./grupos.js";
 import * as ST from "./story.js";
+import * as CP from "./campana.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-app.js`),
@@ -82,6 +83,8 @@ async function init() {
 	try { S.roster = await (await fetch("roster.json", { cache: "no-store" })).json(); } catch { S.roster = { chars: [{ id: "GojoShinjuku", name: "Gojo (Shinjuku)" }], stages: ["stages/stage0-720.def"] }; }
 	try { S.data = await (await fetch("story.json", { cache: "no-store" })).json(); } catch { S.data = {}; }
 	S.unis = ST.crearUniversos(S.roster.chars, S.data);
+	try { S.campData = await (await fetch("campanas.json", { cache: "no-store" })).json(); } catch { S.campData = {}; }
+	S.camps = CP.crearCampanas(S.campData, S.roster.chars);
 	onValue(ref(db, ".info/serverTimeOffset"), (s) => { S.serverOffset = s.val() || 0; });
 	if (!TEMP_SESSION) await setPersistence(auth, browserLocalPersistence).catch(() => {});
 	onAuthStateChanged(auth, async (user) => {
@@ -97,6 +100,7 @@ async function init() {
 		aplicarResultadoTorneo(); // si volvemos de una pelea de torneo, registra el resultado
 		aplicarResultadoArcade(); // ídem del arcade en solitario
 		await aplicarResultadoHistoria(); // y de un combate de la historia
+		await aplicarResultadoCampana(); // y de una misión de campaña
 		arcLeerAviso(); // y el aviso del último combate del arcade con un amigo
 		await tnRetomar(); // torneo con amigos: vuelve a entrar y, si veníamos de una pelea, informa el resultado
 		const lastRoom = sessionStorage.getItem("mugen-room");
@@ -739,7 +743,7 @@ function preloadForRoom() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	try { preloadForRoom(); } catch (e) { /* la precarga nunca bloquea el lobby */ }
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, historia: vHistoria, histViaje: vHistViaje, histIntro: vHistIntro, histGuerrero: vHistGuerrero, histPrep: vHistPrep, histRes: vHistRes, histSala: vHistSala, jugar: vJugar, sala: vSala, controls: vControls, practice: vPractice, arcade: vArcade, arcSolo: vArcSolo, arcSala: vArcSala, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, create: vCreate, join: vJoin, friends: vFriends, settings: vSettings, novedades: vNovedades, historia: vHistoria, campanas: vCampanas, campUni: vCampUni, campMision: vCampMision, campRes: vCampRes, histViaje: vHistViaje, histIntro: vHistIntro, histGuerrero: vHistGuerrero, histPrep: vHistPrep, histRes: vHistRes, histSala: vHistSala, jugar: vJugar, sala: vSala, controls: vControls, practice: vPractice, arcade: vArcade, arcSolo: vArcSolo, arcSala: vArcSala, torneo: vTorneo, torneoSel: vTorneoSel, cuadro: vCuadro, tnSala: vTnSala, tnCuadro: vTnCuadro, tnDuelo: vTnDuelo, lobby: vLobby, select: vSelect, vote: vVote, draw: vDraw, match: vMatch }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	// conservar lo que el usuario escribió aunque la vista se vuelva a dibujar
 	const vals = {};
@@ -931,7 +935,7 @@ async function cargarNovedades() {
 function vJugar() {
 	return `<section class="mo-menu" data-testid="jugar"><div class="mo-hero"><h1>JUGAR</h1></div>
 	<div class="mo-cards">
-	<button class="mo-card" data-go="historia" data-testid="menu-historia"><b>HISTORIA</b><span>Las Crónicas del Multiverso · liberá personajes</span></button>
+	<button class="mo-card" data-go="campanas" data-testid="menu-historia"><b>HISTORIA</b><span>Una campaña por anime, siguiendo la historia original</span></button>
 	<button class="mo-card" data-go="arcade" data-testid="menu-arcade"><b>ARCADE</b><span>10 peldaños hasta el jefe tier S · solo o con un amigo</span></button>
 	<button class="mo-card" data-go="torneo" data-testid="menu-torneo"><b>TORNEO</b><span>Eliminación directa contra la IA</span></button>
 	<button class="mo-card" data-go="practice" data-testid="menu-practice"><b>PRÁCTICA</b><span>Entrená contra la CPU o un muñeco</span></button>
@@ -1864,8 +1868,8 @@ S.histMsg = "";
 async function cargarHistoria() {
 	try {
 		const v = (await get(ref(db, `users/${S.uid}/story`))).val() || {};
-		S.story = { hechos: v.hechos || {}, libres: v.libres || {}, visitados: v.visitados || {}, aviso: v.aviso || 0 };
-	} catch { S.story = { hechos: {}, libres: {}, visitados: {}, aviso: 0 }; }
+		S.story = { hechos: v.hechos || {}, libres: v.libres || {}, visitados: v.visitados || {}, aviso: v.aviso || 0, camp: v.camp || {} };
+	} catch { S.story = { hechos: {}, libres: {}, visitados: {}, aviso: 0, camp: {} }; }
 }
 const uniDe = (id) => S.unis.find((u) => u.id === id);
 const peleaDe = (u, key) => u.etapas.flatMap((e) => e.peleas).find((p) => p.key === key);
@@ -2102,6 +2106,139 @@ function histResHtml(r, coop) {
 const antiMsg = (r) => (r.msg ? `<div class="mo-antispiral" data-testid="hist-antispiral"><b>${esc(r.msg.titulo)}</b><p>${esc(r.msg.texto)}</p></div>` : "");
 
 
+
+// ---------- campañas: una historia por anime (lógica pura en campana.js; datos en campanas.json) ----------
+// El tier no decide nada de la historia: manda la obra original. Cada misión nombra a los personajes que participan.
+// Si falta alguno, la misión pide instalarlo (no se reemplaza por otro). Las campañas guardan su avance en users/<uid>/story/camp.
+const CKEY = "mugen.camp.fight";
+const C = { uni: null, ruta: "principal", mision: null, res: null };
+const campHechos = () => (S.story && S.story.camp) || {};
+const campUniDe = (id) => S.camps && S.camps.unis.find((u) => u.id === id);
+const campRutaActual = () => { const u = campUniDe(C.uni); return u && (u.rutas.find((r) => r.id === C.ruta) || u.rutas[0]); };
+const campMisionDe = (key) => { const u = campUniDe(String(key).split("__")[0]); if (!u) return null; for (const r of u.rutas) { const m = r.misiones.find((x) => x.key === key); if (m) return { u, r, m }; } return null; };
+const campProgreso = () => { const r = campRutaActual(); return r ? CP.progresoRuta(r, campHechos()) : null; };
+const campNombre = (id) => { const c = charInfo(id); return c ? c.name : ((S.camps && S.camps.nombres[id] && S.camps.nombres[id].nombre) || id); };
+const campEstadoTxt = { hecha: "✔ hecha", lista: "▶ disponible", espera: "\u{1F512} bloqueada", falta: "requiere instalar" };
+function campJugar() {
+	const f = campMisionDe(C.mision);
+	if (!f) return;
+	const { u, r, m } = f;
+	if (!CP.puedeJugar(r, m, campHechos())) return;
+	if (!m.combates || !m.combates.length) { campResultado(m.key, 0); return; }
+	const plan = CP.planCombate(m, m.combates[0], { chars: S.roster.chars, stages: S.roster.stages, stageInfo: S.roster.stageInfo || {}, nombreUniverso: u.nombre });
+	const argv = CP.argvCombate(plan);
+	if (new URLSearchParams(location.search).has("sinmotor")) { window.__mugenCampArgv = argv; toast("Campaña: " + argv.join(" ")); return; }
+	const marca = { uid: S.uid, key: m.key, winner: -1 };
+	try { localStorage.setItem(CKEY, JSON.stringify(marca)); } catch { /* */ }
+	if (window.__mugenPreload) window.__mugenPreload({ chars: [plan.yo, plan.rival], stage: plan.mapa });
+	window.__mugenOnEngineExit = () => {
+		const res = window.__mugenMatchResult;
+		marca.winner = res ? res.winner : -1;
+		try { localStorage.setItem(CKEY, JSON.stringify(marca)); } catch { /* */ }
+		location.reload();
+	};
+	$root.innerHTML = "";
+	$root.classList.add("gone");
+	document.getElementById("credit").style.display = "none";
+	window.__mugenStartEngine(argv);
+}
+async function campResultado(key, winner) {
+	const f = campMisionDe(key);
+	if (!f) return;
+	const { u, r, m } = f;
+	C.uni = u.id; C.ruta = r.id; C.mision = key;
+	const fin = (res) => { C.res = { ...res, key }; S.screen = "campRes"; };
+	if (winner !== 0) { fin({ tipo: winner === 1 ? "derrota" : "nofin" }); return; }
+	const rr = CP.resolverMision(r, m, { hechos: campHechos(), libres: S.story.libres }, S.roster.chars);
+	if (rr.rechazado) { fin({ tipo: "rechazado" }); return; }
+	if (rr.repetido) { fin({ tipo: "repetido" }); return; }
+	const cambios = { [`camp/${key}`]: true, [`visitados/${u.id}`]: true };
+	for (const id of rr.liberados) cambios[`libres/${id}`] = true;
+	try { await guardarHistoria(cambios); }
+	catch (e) { S.error = "No se pudo guardar tu progreso: " + humanError(e); fin({ tipo: "error" }); return; }
+	S.story = { ...S.story, camp: rr.hechos, libres: rr.libres, visitados: { ...S.story.visitados, [u.id]: true } };
+	fin({ tipo: "victoria", liberados: rr.liberados, completa: rr.completa });
+}
+async function aplicarResultadoCampana() {
+	let raw = null;
+	try { raw = localStorage.getItem(CKEY); localStorage.removeItem(CKEY); } catch { /* */ }
+	if (!raw) return;
+	let f; try { f = JSON.parse(raw); } catch { return; }
+	if (!f || f.uid !== S.uid) return;
+	await campResultado(f.key, f.winner);
+}
+window.__mugenCampAplicar = async (w) => { if (C.mision) { await campResultado(C.mision, w); render(); } }; // solo pruebas con ?sinmotor
+
+const campDlg = (l) => (l && l.length ? `<ul class="mo-dialogo">${l.map((d) => `<li><b>${esc(d.quien)}:</b> ${esc(d.texto)}</li>`).join("")}</ul>` : "");
+function vCampanas() {
+	const camps = (S.camps && S.camps.unis) || [];
+	const porId = new Map(camps.map((u) => [u.id, u]));
+	const lista = [...camps.map((u) => ({ id: u.id, nombre: u.nombre, u })), ...S.unis.filter((x) => !porId.has(x.id)).map((x) => ({ id: x.id, nombre: x.nombre, u: null }))];
+	const tarjetas = lista.map((e) => {
+		const pr = e.u && e.u.rutas.length ? CP.progresoRuta(e.u.rutas[0], campHechos()) : null;
+		const sub = e.u && pr ? `Historia principal: ${pr.hechas} de ${pr.total}${e.u.rutas.length > 1 ? ` · ${e.u.rutas.length - 1} historia${e.u.rutas.length > 2 ? "s" : ""} secundaria${e.u.rutas.length > 2 ? "s" : ""}` : ""}` : "Campaña en preparación";
+		return `<button class="mo-card" data-act="camp-uni" data-id="${esc(e.id)}" data-testid="camp-uni-${esc(e.id)}"><b>${esc(e.nombre)}</b><span>${esc(sub)}</span></button>`;
+	}).join("");
+	return `<section class="mo-lobby mo-historia" data-testid="campanas"><h2>LIBRO DEL MULTIVERSO</h2>
+	<p class="mo-dim">Cada anime tiene su propia historia, en el orden de la obra original. Los personajes que se necesitan los define la historia, no al revés.</p>
+	<div class="mo-cards">${tarjetas}</div>
+	<div class="mo-inline"><button class="mo-btn" data-go="historia" data-testid="camp-crossover">Campaña crossover: Anti-Spiral</button><button class="mo-btn ghost" data-go="jugar">Volver</button></div></section>`;
+}
+function vCampUni() {
+	const u = campUniDe(C.uni), base = S.unis.find((x) => x.id === C.uni);
+	if (!u) {
+		if (!base) return vCampanas();
+		return `<section class="mo-panel narrow" data-testid="camp-unipagina"><h2>${esc(base.nombre)}</h2><p class="mo-dim">${esc(base.desc || "")}</p><p>La campaña de este universo todavía está en preparación: se escribe a partir de la historia original de la obra. Mientras tanto sus personajes se liberan en la campaña crossover.</p><div class="mo-inline"><button class="mo-btn" data-go="historia">Campaña crossover</button><button class="mo-btn ghost" data-act="camp-libro">Volver</button></div></section>`;
+	}
+	const r = campRutaActual();
+	if (!r) return `<section class="mo-panel narrow"><h2>${esc(u.nombre)}</h2><p>Campaña en preparación.</p><button class="mo-btn ghost" data-act="camp-libro">Volver</button></section>`;
+	const hechos = campHechos(), pr = CP.progresoRuta(r, hechos), falt = CP.faltantesRuta(r, hechos);
+	const tabs = u.rutas.map((x) => `<button class="mo-btn small ${x.id === r.id ? "primary" : ""}" data-act="camp-ruta" data-id="${esc(x.id)}" data-testid="camp-ruta-${esc(x.id)}">${x.tipo === "principal" ? "HISTORIA PRINCIPAL" : esc(x.titulo)}</button>`).join("");
+	let ultCont = null;
+	const sagas = r.sagas.map((sg) => {
+		const cab = sg.continuidad && sg.continuidad !== ultCont ? `<h3>${esc(sg.continuidad)}</h3>` : "";
+		ultCont = sg.continuidad || ultCont;
+		const filas = sg.misiones.map((m) => { const e = CP.estadoMision(r, m, hechos);
+			return `<li><button class="mo-btn small ${e === "lista" ? "primary" : "ghost"}" data-act="camp-mision" data-id="${esc(m.key)}" data-testid="camp-m-${esc(m.id)}"><b>${esc(m.titulo)}</b> <span class="mo-dim">${esc(m.capitulo || "")} · ${campEstadoTxt[e]}${m.faltan.length ? ": " + esc(m.faltan.map(campNombre).join(", ")) : ""}</span></button></li>`; }).join("");
+		return `${cab}<h4>${esc(sg.nombre)}</h4><ul class="mo-camp-misiones">${filas}</ul>`;
+	}).join("");
+	return `<section class="mo-lobby mo-historia" data-testid="camp-unipagina"><h2>${esc(u.nombre)}</h2><p class="mo-dim">${esc(u.desc)}</p>
+	<div class="mo-inline">${tabs}</div>
+	<p class="mo-dim" data-testid="camp-prog">Misiones: ${pr.hechas} de ${pr.total}${pr.completa ? " · campaña completa" : pr.pendientes ? ` · ${pr.pendientes} requieren instalar personajes` : ""}</p>
+	${falt.length ? `<p class="mo-dim">Para completarla hay que instalar: ${esc(falt.map(campNombre).join(", "))}.</p>` : ""}
+	${pr.siguiente ? `<button class="mo-btn primary big" data-act="camp-seguir" data-testid="camp-seguir">${pr.hechas ? "SEGUIR LA HISTORIA" : "EMPEZAR"}</button>` : ""}
+	${sagas}${u.fuentes.length ? `<p class="mo-dim"><small>Fuentes: ${esc(u.fuentes.join(" · "))}</small></p>` : ""}
+	<button class="mo-btn ghost" data-act="camp-libro">Volver</button></section>`;
+}
+function vCampMision() {
+	const f = campMisionDe(C.mision);
+	if (!f) return vCampanas();
+	const { u, r, m } = f, hechos = campHechos(), e = CP.estadoMision(r, m, hechos), hecha = e === "hecha";
+	const c0 = m.combates && m.combates[0];
+	const nombres = (l) => (l || []).map(campNombre).join(", ");
+	const motivo = e === "falta" ? `<div class="mo-panel" data-testid="camp-falta"><b>Requiere instalar:</b> ${esc(m.faltan.map(campNombre).join(", "))}. No se reemplaza por otro personaje.</div>`
+		: e === "espera" ? `<div class="mo-panel mo-dim">Antes hay que completar la misión anterior.</div>` : "";
+	const btn = e === "lista" ? `<button class="mo-btn primary big" data-act="camp-jugar" data-testid="camp-jugar">${c0 ? "PELEAR" : "CONTINUAR"}</button>` : "";
+	return `<section class="mo-panel mo-misionintro" data-testid="camp-mision"><small class="mo-dim">${esc(u.nombre)} · ${esc(m.saga)}</small><h2>${esc(m.titulo)}</h2><p class="mo-dim">${esc(m.capitulo || "")}</p>
+	<p>${esc(m.contexto)}</p>
+	${c0 ? `<p><b>${esc(nombres([c0.yo]))}</b> contra <b>${esc(nombres([c0.rival]))}</b>${c0.aliado ? ` <span class="mo-dim">(con ${esc(campNombre(c0.aliado))} en la escena)</span>` : ""}. El protagonista lo define la historia.</p>` : ""}
+	${campDlg(m.dialogoPrevio)}${m.nota ? `<p class="mo-dim"><small>${esc(m.nota)}</small></p>` : ""}${motivo}
+	${hecha ? `${campDlg(m.dialogoPost)}<p><b>Resultado:</b> ${esc(m.resultado || "")}</p><p>${esc(m.consecuencias || "")}</p>` : ""}
+	<div class="mo-inline">${btn}<button class="mo-btn ghost" data-act="camp-volver">Volver</button></div></section>`;
+}
+function vCampRes() {
+	const res = C.res, f = res && campMisionDe(res.key);
+	if (!f) return vCampanas();
+	const { m } = f;
+	const volver = `<button class="mo-btn primary big" data-act="camp-seguir" data-testid="camp-res-seguir">SEGUIR LA HISTORIA</button><button class="mo-btn ghost" data-act="camp-volver">Volver a la lista</button>`;
+	if (res.tipo === "victoria") {
+		const libs = (res.liberados || []).map((id) => `<li data-testid="camp-lib-${esc(id)}">${esc(campNombre(id))}</li>`).join("");
+		return `<section class="mo-panel mo-misionintro" data-testid="camp-res-victoria"><h2>${m.combates && m.combates.length ? "¡VICTORIA!" : "MISIÓN COMPLETADA"}</h2>${campDlg(m.dialogoPost)}<p><b>Resultado:</b> ${esc(m.resultado || "")}</p><p>${esc(m.consecuencias || "")}</p>${libs ? `<h3>Personajes liberados</h3><ul>${libs}</ul>` : ""}${res.completa ? "<p><b>¡Campaña completa!</b></p>" : ""}<div class="mo-inline">${volver}</div></section>`;
+	}
+	const txt = res.tipo === "derrota" ? "DERROTA" : res.tipo === "rechazado" ? "Todavía no llegaste a esta misión" : res.tipo === "repetido" ? "Misión ya registrada" : res.tipo === "error" ? "No se guardó el progreso" : "El combate no terminó";
+	return `<section class="mo-panel mo-misionintro" data-testid="camp-res-${esc(res.tipo)}"><h2>${txt}</h2><div class="mo-inline"><button class="mo-btn primary" data-act="camp-jugar">REINTENTAR</button><button class="mo-btn ghost" data-act="camp-volver">Volver a la lista</button></div></section>`;
+}
+
 // ----- misión con un amigo (sala marcada `story`; el anfitrión guarda la misión en rooms/<id>/sto) -----
 const HC_CHAR = "mugen.hist.coopchar";
 function stoInfo(r) {
@@ -2232,6 +2369,13 @@ $root.addEventListener("click", (e) => {
 		start: () => guard(startMatch),
 		pick: () => { S.grpOpen = null; guard(() => pick(id)); },
 		locked: () => toast(ST.MENSAJE_BLOQUEO),
+		"camp-uni": () => { C.uni = id; C.ruta = "principal"; S.screen = "campUni"; render(); },
+		"camp-ruta": () => { C.ruta = id; render(); },
+		"camp-mision": () => { C.mision = id; S.screen = "campMision"; render(); },
+		"camp-jugar": () => campJugar(),
+		"camp-seguir": () => { const p = campProgreso(); const m = p && p.siguiente; if (m) { C.mision = m.key; S.screen = "campMision"; } else S.screen = "campUni"; render(); },
+		"camp-volver": () => { S.screen = "campUni"; render(); },
+		"camp-libro": () => { S.screen = "campanas"; render(); },
 		"hist-intro-ok": () => { try { localStorage.setItem(HINTRO, "1"); } catch { /* */ } render(); },
 		"hist-page": () => { H.page = id; render(); },
 		"hist-viajar": () => histViajar(id),

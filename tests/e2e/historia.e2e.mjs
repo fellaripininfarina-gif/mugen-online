@@ -36,7 +36,7 @@ try {
 	log("cuenta nueva: tier 5 libres, el resto con candado y mensaje");
 
 	// 2) Libro del Multiverso: todos los universos del catálogo
-	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click(); await id("historia").waitFor({ timeout: T });
+	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click(); await id("camp-crossover").click(); await id("historia").waitFor({ timeout: T });
 	if (await id("hist-intro-ok").count()) await id("hist-intro-ok").click();
 	const unis = await page.evaluate(() => window.__mugenLobby.unis.map((u) => u.id));
 	assert.ok(unis.length >= 16, "16 universos: " + unis.length);
@@ -111,7 +111,7 @@ try {
 	assert.deepEqual([...e.libres].sort(), TODOS);
 	await id("menu-jugar").click(); await id("menu-practice").click();
 	assert.ok(!/locked/.test(await (await mostrarChar(page, rival, "pr-char-")).getAttribute("class")), "liberado y disponible tras recargar");
-	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click();
+	await id("back-top").click(); await id("menu-jugar").click(); await id("menu-historia").click(); await id("camp-crossover").click();
 	await id("hist-tab-bleach").click();
 	assert.match(await id("hist-prog").innerText(), /Misiones: 0 de/);
 	log("el progreso se guarda en la cuenta y cada universo es independiente");

@@ -405,3 +405,21 @@ test("historia con un amigo: la sala se marca al crearla y solo el anfitrión gu
   await assertFails(set(ref(db("u1"), "rooms/R1/sto"), sto()));                       // una sala común no tiene misión
   await assertFails(set(ref(db("u1"), "rooms/R1/story"), true));                      // y la marca solo se pone al crearla
 });
+
+// ----- campañas por anime (users/<uid>/story/camp) -----
+test("campañas: las misiones van en orden, un personaje se libera con su misión y las faltantes no trabajan", async () => {
+  const st = (uid, path, v) => set(ref(db(uid), `users/u1/story/${path}`), v);
+  await seed("users/u1", { name: "Uno", friendCode: "ABCD-1234" });
+  await seed("friendCodes/ABCD-1234", "u1");
+  await assertFails(st("u2", "camp/naruto__equipo-7", true));                      // otro usuario
+  await assertFails(st("u1", "camp/naruto__comienza-examen", true));               // falta equipo-7
+  await assertSucceeds(st("u1", "camp/naruto__equipo-7", true));
+  await assertFails(st("u1", "camp/naruto__equipo-7", false));                     // solo true
+  await assertFails(st("u1", "camp/naruto__inventada", true));                     // misión inexistente
+  await assertFails(st("u1", "libres/Gaara", true));                               // todavía no ganó contra él
+  await assertFails(st("u1", "camp/naruto__kakashi-zabuza", true));               // requiere instalar a Zabuza: no existe en las reglas
+  await assertFails(st("u1", "camp/naruto__lee-gaara", true));                     // falta comienza-examen (la anterior jugable)
+  await assertSucceeds(st("u1", "camp/naruto__comienza-examen", true));
+  await assertSucceeds(st("u1", "camp/naruto__lee-gaara", true));                  // salta las misiones con personajes faltantes
+  await assertSucceeds(st("u1", "libres/Gaara", true));                            // lo libera la misión ganada
+});
