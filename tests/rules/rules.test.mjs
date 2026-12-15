@@ -367,6 +367,8 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertSucceeds(st("libres/Itadori", true));
   await assertFails(st("hechos/jujutsu-kaisen_4_Megumi", true));             // falta Sukuna, que aparece antes
   await assertSucceeds(st("hechos/jujutsu-kaisen_1_Sukuna", true));
+  await assertFails(st("hechos/jujutsu-kaisen_4_Megumi", true));             // falta SukunaManga, que aparece antes
+  await assertSucceeds(st("hechos/jujutsu-kaisen_S_SukunaManga", true));
   await assertSucceeds(st("hechos/jujutsu-kaisen_4_Megumi", true));
   await assertSucceeds(st("libres/Megumi", true));
   await assertFails(st("hechos/jujutsu-kaisen_2_Nanami", true));             // falta GojoStardust, que aparece antes
