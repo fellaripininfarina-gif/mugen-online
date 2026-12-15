@@ -337,6 +337,8 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden c
   await assertFails(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));       // falta Vegeta
   await assertFails(st("u1", "hechos/dragon-ball_5_Vegeta", true));         // falta SonGoku, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_SonGoku", true));
+  await assertFails(st("u1", "hechos/dragon-ball_5_Vegeta", true));         // falta Raditz, que aparece antes
+  await assertSucceeds(st("u1", "hechos/dragon-ball_4_Raditz", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
   await assertFails(st("u1", "hechos/dragon-ball_4_BrolyBase", true));      // falta BrolyDBZ, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
@@ -357,6 +359,7 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertSucceeds(st("hechos/dragon-ball_2_Goku", true));
   await assertSucceeds(st("libres/Goku", true));
   await assertSucceeds(st("hechos/dragon-ball_4_SonGoku", true));
+  await assertSucceeds(st("hechos/dragon-ball_4_Raditz", true));
   await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
   await assertSucceeds(st("hechos/dragon-ball_4_BrolyDBZ", true));
   await assertSucceeds(st("libres/BrolyDBZ", true));
@@ -422,9 +425,11 @@ test("campañas: las misiones van en orden, un personaje se libera con su misió
   await assertFails(st("u1", "camp/naruto__equipo-7", false));                     // solo true
   await assertFails(st("u1", "camp/naruto__inventada", true));                     // misión inexistente
   await assertFails(st("u1", "libres/Gaara", true));                               // todavía no ganó contra él
-  await assertFails(st("u1", "camp/naruto__naruto-haku", true));                  // requiere instalar a Haku: no existe en las reglas
-  await assertFails(st("u1", "camp/naruto__comienza-examen", true));               // falta kakashi-zabuza (la anterior jugable)
+  await assertFails(st("u1", "camp/naruto__sasuke-orochimaru", true));            // requiere instalar a Orochimaru: no existe en las reglas
+  await assertFails(st("u1", "camp/naruto__comienza-examen", true));               // falta naruto-haku (la anterior jugable)
+  await assertFails(st("u1", "camp/naruto__naruto-haku", true));                   // falta kakashi-zabuza
   await assertSucceeds(st("u1", "camp/naruto__kakashi-zabuza", true));
+  await assertSucceeds(st("u1", "camp/naruto__naruto-haku", true));
   await assertFails(st("u1", "camp/naruto__lee-gaara", true));                     // falta comienza-examen (la anterior jugable)
   await assertSucceeds(st("u1", "camp/naruto__comienza-examen", true));
   await assertSucceeds(st("u1", "camp/naruto__lee-gaara", true));                  // salta las misiones con personajes faltantes
