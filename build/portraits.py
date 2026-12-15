@@ -144,7 +144,14 @@ def portrait(def_path):
     data = sff.read_bytes()
     # se elige el más grande de los dos (algunos personajes tienen el 9000,1 como icono chico de 24x24)
     f = sff2 if data[15] == 2 else sff1
-    imgs = [i for i in (f(data, [(9000, 1)]), f(data, [(9000, 0)])) if i is not None]
+    imgs = []
+    for k in ((9000, 1), (9000, 0)):
+        try:  # un sprite roto no debe tapar al otro
+            i = f(data, [k])
+        except Exception:
+            i = None
+        if i is not None:
+            imgs.append(i)
     return max(imgs, key=lambda i: i.width * i.height) if imgs else None
 
 
