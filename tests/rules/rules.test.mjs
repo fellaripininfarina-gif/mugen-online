@@ -339,6 +339,8 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden c
   await assertFails(st("u1", "hechos/dragon-ball_4_BrolyBase", true));      // falta BrolyDBZ, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
+  await assertFails(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));    // falta BrolySS4, que aparece antes
+  await assertSucceeds(st("u1", "hechos/dragon-ball_S_BrolySS4", true));
   await assertFails(st("u1", "hechos/dragon-ball_3_GokuSSJ2", true));       // falta VegetaMajin, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_3_VegetaMajin", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_3_GokuSSJ2", true));
