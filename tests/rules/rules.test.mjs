@@ -340,6 +340,11 @@ test("historia: solo el dueño escribe su progreso y las misiones van en orden c
   await assertFails(st("u1", "hechos/dragon-ball_5_Vegeta", true));         // falta Raditz, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_Raditz", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_5_Vegeta", true));
+  await assertFails(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));       // falta Freeza, que aparece antes
+  await assertFails(st("u1", "hechos/dragon-ball_3_GokuSS", true));         // falta Freeza, que aparece antes
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_Freeza", true));
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_GokuSS", true));
+  await assertSucceeds(st("u1", "hechos/dragon-ball_3_FutureGohan", true));
   await assertFails(st("u1", "hechos/dragon-ball_4_BrolyBase", true));      // falta BrolyDBZ, que aparece antes
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyDBZ", true));
   await assertSucceeds(st("u1", "hechos/dragon-ball_4_BrolyBase", true));
@@ -361,6 +366,9 @@ test("historia: un personaje se libera solo después de ganar su combate real", 
   await assertSucceeds(st("hechos/dragon-ball_4_SonGoku", true));
   await assertSucceeds(st("hechos/dragon-ball_4_Raditz", true));
   await assertSucceeds(st("hechos/dragon-ball_5_Vegeta", true));
+  await assertSucceeds(st("hechos/dragon-ball_3_Freeza", true));
+  await assertSucceeds(st("hechos/dragon-ball_3_GokuSS", true));
+  await assertSucceeds(st("hechos/dragon-ball_3_FutureGohan", true));
   await assertSucceeds(st("hechos/dragon-ball_4_BrolyDBZ", true));
   await assertSucceeds(st("libres/BrolyDBZ", true));
   await assertFails(st("libres/BrolyBase", true));                           // otro combate, todavía no
