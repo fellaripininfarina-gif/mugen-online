@@ -10,22 +10,22 @@
 	const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 	const CSS = `
-#mo-pausa{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(4,6,10,.72);backdrop-filter:blur(3px);font:15px/1.4 system-ui,sans-serif;color:#eef1f6}
-#mo-pausa .box{width:min(520px,94vw);max-height:92vh;overflow:auto;background:#0d121b;border:1px solid #2b3446;border-radius:10px;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
-#mo-pausa h2{margin:0 0 2px;font-size:20px;letter-spacing:.04em}
+#mo-pausa{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:radial-gradient(900px 500px at 80% -10%,rgba(255,61,90,.18),transparent 60%),rgba(4,6,12,.78);backdrop-filter:blur(8px);font:15px/1.4 "Bahnschrift","Segoe UI",system-ui,sans-serif;color:#eef1f6}
+#mo-pausa .box{width:min(520px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(170deg,#141c30,#0b1120);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:22px 24px;box-shadow:0 24px 70px rgba(0,0,0,.65),0 0 40px rgba(255,61,90,.12)}
+#mo-pausa h2{margin:0 0 2px;font-size:20px;letter-spacing:.1em;text-transform:uppercase;font-weight:800}
 #mo-pausa .sub{margin:0 0 12px;color:#9aa5b8;font-size:13px}
 #mo-pausa .aviso{margin:0 0 12px;padding:8px 10px;border-radius:6px;background:#3a2a10;color:#f3c775;font-size:13px}
 #mo-pausa .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
 #mo-pausa .fila{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #1b2331}
 #mo-pausa .fila span{font-size:13px;color:#c9d1df}
-#mo-pausa button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid #33405a;background:#161d2b;color:#eef1f6;padding:5px 10px}
-#mo-pausa button:hover{background:#1e2840}
+#mo-pausa button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid #33405a;background:#18213a;color:#eef1f6;padding:6px 12px;transition:background .15s,border-color .15s}
+#mo-pausa button:hover{background:#222e4e;border-color:#4a5b80}
 #mo-pausa button:focus-visible{outline:2px solid #e63950;outline-offset:1px}
 #mo-pausa .tecla{min-width:64px;text-align:center;font-weight:700}
 #mo-pausa .tecla.espera{border-color:#e63950;color:#ff8a98;animation:mo-pp 1s infinite}
 #mo-pausa .acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-#mo-pausa .primario{background:#e63950;border-color:#e63950;color:#fff;font-weight:700}
-#mo-pausa .primario:hover{background:#f04a60}
+#mo-pausa .primario{background:linear-gradient(135deg,#ff3d5a,#ff8a3d);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(255,61,90,.35)}
+#mo-pausa .primario:hover{background:linear-gradient(135deg,#ff3d5a,#ff8a3d);filter:brightness(1.12)}
 #mo-pausa .peligro{margin-left:auto;color:#ff8a98}
 @keyframes mo-pp{50%{opacity:.55}}
 @media (max-width:480px){#mo-pausa .grid{grid-template-columns:1fr}}
