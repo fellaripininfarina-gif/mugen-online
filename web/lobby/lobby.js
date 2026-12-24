@@ -1,9 +1,11 @@
 // SHONEN RIVALS — interfaz del juego: torneos simulados (IA contra IA) y ranking global de personajes.
 // Los combates los pelea el motor solo (se pueden ver) o se simulan rápido; nadie controla a un personaje.
+import { agrupar } from "./grupos.js";
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
 import { animarSorteo } from "./sorteo.js";
+import { animarCombate } from "./combate.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-app.js`),
@@ -25,7 +27,7 @@ const $root = document.getElementById("lobby-root");
 const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙", "💀", "🛡️", "🎯", "🌪️"];
 const KEY_TORNEO = "mugen-torneo-sim";
 const KEY_PELEA = "mugen-torneo-sim-pelea";
-const NIVEL_IA = 6; // los dos personajes pelean con la misma IA; el tier solo cambia vida, ataque y defensa
+const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; el tier solo cambia vida, ataque y defensa
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
 
 const S = {
@@ -141,9 +143,12 @@ function registrar(pc, wa, wb, ganador = null) {
 function simularUno() {
 	const pc = CA.proximoCombate(S.t);
 	if (!pc) return;
-	const r = CA.simularCombate(S.t.part[pc.a], S.t.part[pc.b]);
+	const a = S.t.part[pc.a], b = S.t.part[pc.b];
+	const r = CA.simularCombate(a, b);
 	registrar(pc, r.wa, r.wb);
 	S.msg = "";
+	clearTimeout(S.autoTimer);
+	animarCombate(a, b, r.rounds, pc.etiqueta, () => { render(); autoSiguiente(); });
 }
 function simularTodo() {
 	let pc;
@@ -264,7 +269,7 @@ async function cargarRanking() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	preloadSiguiente();
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, torneo: vTorneo, ranking: vRanking, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
@@ -317,6 +322,7 @@ function vMenu() {
 	${enCurso ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-continuar"><b>CONTINUAR TORNEO</b><span>${CA.combatesRestantes(t)} combates por jugar</span></button>` : ""}
 	<button class="mo-card" data-act="tr-new" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>${enCurso ? "Descarta el torneo en curso y sortea uno nuevo" : "Sorteo al azar: grupos y eliminación hasta la final"}</span></button>
 	<button class="mo-card oro ${listo ? "listo" : ""}" data-act="tr-oro" data-testid="menu-oro" ${listo ? "" : "disabled"}><b>🏆 SHONEN DE ORO</b><span>${listo ? "¡Listo! Juegan los 16 campeones" : `Se habilita con 16 campeones distintos · ${S.oro ? n : "…"} de ${CA.TAMANO}`}</span></button>
+	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
 	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil y sonido</span></button>
@@ -324,8 +330,85 @@ function vMenu() {
 }
 
 const tierBadge = (c, small) => !c || !c.tier ? "" : `<span class="mo-tier t-${esc(c.tier)} ${small ? "sm" : ""}">${c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>`;
-const foto = (p) => (p && p.retrato ? `<img src="${esc(p.retrato)}" alt="">` : "");
+const foto = (p) => (p && p.retrato ? `<img src="${esc(p.retrato)}" alt="" loading="lazy">` : "");
 const marcador = (m) => (m.gan === null || m.gan === undefined ? "" : ` <em>${m.wa}-${m.wb}</em>`);
+
+// ---------- Personajes: la grilla del antiguo selector, solo para mirar ----------
+// ---------- páginas: grillas de hasta 5x5 (25 por página) con pestañas ----------
+const POR_PAGINA = 25;
+const sinPaginas = () => new URLSearchParams(location.search).has("sinpaginas"); // solo pruebas E2E: todo en una página
+// Devuelve los elementos de la página actual de la grilla `clave` y la botonera (vacía si entra todo en una).
+function paginar(items, clave, serieDe) {
+	if (sinPaginas() || items.length <= POR_PAGINA) return { items, nav: "" };
+	// Con `serieDe`, una serie nunca se parte entre dos páginas (salvo que sola no entre en una):
+	// si no cabe en lo que queda de la página, empieza la siguiente.
+	const paginas = [];
+	if (serieDe) {
+		// primer hueco: cada serie va a la primera página donde entra completa (así no quedan páginas casi vacías)
+		for (let i = 0; i < items.length; ) {
+			const sr = serieDe(items[i]);
+			let j = i + 1;
+			while (j < items.length && serieDe(items[j]) === sr) j++;
+			const bloque = items.slice(i, j);
+			if (bloque.length > POR_PAGINA) {
+				for (const it of bloque) { let pg = paginas[paginas.length - 1]; if (!pg || pg.length >= POR_PAGINA) paginas.push(pg = []); pg.push(it); }
+			} else {
+				let pg = paginas.find((q) => q.length + bloque.length <= POR_PAGINA);
+				if (!pg) paginas.push(pg = []);
+				pg.push(...bloque);
+			}
+			i = j;
+		}
+	} else {
+		for (let i = 0; i < items.length; i += POR_PAGINA) paginas.push(items.slice(i, i + POR_PAGINA));
+	}
+	const n = paginas.length;
+	S.pag = S.pag || {};
+	const act = Math.min(Math.max(+S.pag[clave] || 0, 0), n - 1);
+	const nav = `<div class="mo-pages" data-testid="pag-${esc(clave)}">${Array.from({ length: n }, (_, i) => `<button class="mo-page ${i === act ? "on" : ""}" data-act="pag" data-id="${esc(clave)}:${i}" data-testid="pag-${esc(clave)}-${i + 1}">${i + 1}</button>`).join("")}<span class="mo-dim">Página ${act + 1} de ${n}</span></div>`;
+	return { items: paginas[act], nav };
+}
+
+function charCard(c) {
+	if (!c) return "";
+	const bar = (v, max) => `<i style="width:${Math.min(100, Math.round(100 * v / max))}%"></i>`;
+	return `<aside class="mo-charcard" data-testid="char-card">
+	<div class="mo-cc-img">${c.retrato ? `<img src="${esc(c.retrato)}" alt="${esc(c.name)}">` : ""}</div>
+	<div class="mo-cc-body"><h3>${esc(c.name)}</h3>
+	<div class="mo-cc-tier">${tierBadge(c)} <span>${c.tier ? (c.tier === "S" ? "Tier S" : "Tier " + esc(c.tier)) : "Tier pendiente de configuración"}</span></div>
+	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 1500)}</span></dd>
+	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 150)}</span></dd>
+	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 150)}</span></dd></dl>
+	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
+	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div></aside>`;
+}
+function vPersonajes() {
+	const img = (c) => (c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
+	const card = (c) => `<button class="mo-char ${S.pjSel === c.id ? "on" : ""}" data-act="pj-ver" data-id="${esc(c.id)}" data-testid="pj-${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`;
+	const items = agrupar(S.roster.chars);
+	const abierto = S.grpOpen && items.find((it) => it.grupo === S.grpOpen);
+	let grilla;
+	if (abierto) {
+		grilla = `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2190 Volver a la lista</button><span>Versiones de ${esc(abierto.grupo)}</span></div>
+		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
+	} else {
+		const serieDe = (it) => (it.grupo ? it.miembros[0] : it.c).serie || "";
+		const pg = paginar(items, "pj", serieDe);
+		let antes = null;
+		const sep = (it) => {
+			const sr = serieDe(it);
+			const poner = sr && sr !== antes;
+			antes = sr;
+			return poner ? `<div class="mo-serie" data-testid="serie-${esc(sr)}"><small>SERIE</small><b>${esc(sr)}</b></div>` : "";
+		};
+		grilla = `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => sep(it) + (it.grupo
+			? `<button class="mo-char" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="pj-grupo-${esc(it.grupo)}">${img(it.miembros[0])}${tierBadge(it.miembros[0])}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b></button>`
+			: card(it.c))).join("")}</div></div>`;
+	}
+	return `<section class="mo-panel mo-pjs" data-testid="personajes"><h2>Personajes <em data-testid="pj-cuenta">${S.roster.chars.length}</em></h2>
+	<div class="mo-selwrap">${grilla}${charCard(charDe(S.pjSel))}</div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+}
 
 function vTorneo() {
 	const t = S.t;
@@ -472,8 +555,12 @@ $root.addEventListener("click", (e) => {
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
 		"rk-tab": () => { S.rkTab = id; render(); },
+		pag: () => { const [k, n] = id.split(":"); S.pag = { ...(S.pag || {}), [k]: +n }; render(); },
+		"grp-open": () => { S.grpOpen = id; render(); },
+		"grp-close": () => { S.grpOpen = null; render(); },
+		"pj-ver": () => { S.pjSel = id; render(); $root.querySelector("[data-testid=char-card]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
 		"tr-ver": () => verCombate(),
-		"tr-sim": () => { simularUno(); render(); autoSiguiente(); },
+		"tr-sim": () => { simularUno(); render(); },
 		"tr-sim-todo": () => { simularTodo(); render(); },
 		"tr-auto": () => { S.t.auto = true; guardarTorneo(S.t); verCombate(); },
 		"tr-auto-stop": () => { pararAuto(); render(); },

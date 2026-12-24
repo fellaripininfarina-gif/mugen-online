@@ -181,12 +181,14 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 }
 
 // Simulación rápida de un combate (sin motor): al mejor de 3 rounds con vida, ataque y defensa de cada uno.
-export function simularRound(a, b, rng = Math.random) {
+// `pasos` (opcional) recibe la vida de los dos (de 0 a 1) después de cada intercambio, para animar el combate.
+export function simularRound(a, b, rng = Math.random, pasos = null) {
 	// "Día" de cada luchador: ±30 % de rendimiento, para que haya sorpresas.
 	const dia = [0.7 + 0.6 * rng(), 0.7 + 0.6 * rng()];
 	const habil = (x) => 0.6 * (x === a ? dia[0] : dia[1]);
 	let va = a.vida || 1000, vb = b.vida || 1000;
 	let turnos = 0;
+	const maxA = va, maxB = vb;
 	while (va > 0 && vb > 0 && turnos < 2000) {
 		turnos++;
 		const golpe = (x, y) => {
@@ -198,13 +200,19 @@ export function simularRound(a, b, rng = Math.random) {
 		const ia = (a.ataque || 100) * habil(a), ib = (b.ataque || 100) * habil(b);
 		if (rng() < ia / (ia + ib)) { vb -= golpe(a, b); if (vb > 0) va -= golpe(b, a); }
 		else { va -= golpe(b, a); if (va > 0) vb -= golpe(a, b); }
+		pasos?.push([Math.max(0, va / maxA), Math.max(0, vb / maxB)]);
 	}
 	return va > 0 ? 0 : vb > 0 ? 1 : rng() < 0.5 ? 0 : 1;
 }
 export function simularCombate(a, b, rng = Math.random) {
 	let wa = 0, wb = 0;
-	while (wa < RONDAS_PARA_GANAR && wb < RONDAS_PARA_GANAR) { if (simularRound(a, b, rng) === 0) wa++; else wb++; }
-	return { wa, wb };
+	const rounds = [];
+	while (wa < RONDAS_PARA_GANAR && wb < RONDAS_PARA_GANAR) {
+		const pasos = [], gana = simularRound(a, b, rng, pasos);
+		if (gana === 0) wa++; else wb++;
+		rounds.push({ gana, pasos });
+	}
+	return { wa, wb, rounds };
 }
 export function simularProximo(t, rng = Math.random) {
 	const pc = proximoCombate(t);

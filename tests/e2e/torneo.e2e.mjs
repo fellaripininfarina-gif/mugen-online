@@ -21,6 +21,13 @@ try {
 	for (const id of ["menu-jugar", "menu-amigos", "menu-historia", "menu-arcade"]) assert.equal(await page.getByTestId(id).count(), 0, id + " no debería estar");
 
 	await page.getByTestId("menu-oro").waitFor();
+	// lista de personajes: grilla por series, con páginas; al tocar uno se ve su ficha
+	await page.getByTestId("menu-personajes").click();
+	await page.getByTestId("personajes").waitFor();
+	assert.ok(Number(await page.getByTestId("pj-cuenta").innerText()) > 200, "están todos los personajes");
+	await page.locator('[data-act="pj-ver"]').first().click();
+	await page.getByTestId("char-card").waitFor();
+	await page.getByTestId("back-top").click();
 	await page.getByTestId("menu-torneo").click();
 	// el sorteo muestra los participantes de a uno; se puede saltar
 	await page.getByTestId("sorteo").waitFor();
@@ -32,6 +39,10 @@ try {
 	assert.equal(await page.locator('[data-testid=grupo-A] tbody tr').count(), 4, "grupos de 4");
 
 	await page.getByTestId("tr-sim").click();
+	// el combate simulado se ve en cámara rápida: saltar muestra el resultado y seguir vuelve al torneo
+	await page.getByTestId("combate-cerrar").click();
+	assert.match(await page.getByTestId("combate-cartel").innerText(), /Ganó .+ 2-[01]/);
+	await page.getByTestId("combate-cerrar").click();
 	assert.match(await page.getByTestId("tr-progreso").innerText(), /1 de 31/);
 	await page.getByTestId("tr-sim-todo").click();
 	await page.getByTestId("tr-final").waitFor({ timeout: 30000 });

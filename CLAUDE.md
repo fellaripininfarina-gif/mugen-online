@@ -14,7 +14,7 @@ Cada vez que se publica una actualización visible para los jugadores (personaje
 
 ## Personajes y mapas nuevos: comprimir ANTES de subir
 
-- Cada personaje se pasa por `python3 build/optimize_char.py content/chars/<Personaje>` (sprites no usados fuera, PNG sin pérdida, sonidos a Ogg) y se sube **ya comprimido**; es idempotente. Así el servidor no necesita `ffmpeg` y la publicación es rápida (~8-10 min).
+- Cada personaje se pasa por `python3 build/optimize_char.py content/chars/<Personaje>` (sprites no usados fuera, PNG sin pérdida, sonidos a Ogg) y se sube **ya comprimido**; es idempotente. Así el servidor no necesita `ffmpeg` y la publicación tarda menos (hoy ~22 min: 7 de bajar el repo y 9 de compilar).
 - Los mapas con `build/optimize_stage.py`; la miniatura con `build/stage_thumb.py`.
 - `optimize_char.py` deja un archivo `.optimizado` en la carpeta del personaje (se sube con él): con esa marca el build de CI no lo vuelve a procesar (ahorra ~1 min por personaje nuevo). Si se cambia a mano un archivo pesado, volver a correr el script.
 - GitHub rechaza archivos de más de 100 MB: otro motivo para subir los comprimidos.
@@ -37,15 +37,15 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 ## Torneos simulados y ranking global (lo único que se juega)
 
 - El juego **solo simula batallas**: el motor pelea solo (IA vs IA) o se simula rápido por estadísticas. No hay historia, arcade, práctica, salas, amigos ni online (se eliminaron; todos los personajes están desbloqueados).
-- Cada torneo sorteo **16 personajes distintos** (un personaje con varias versiones cuenta como uno solo, por su `grupo` en `roster.json`): 4 grupos de 4 todos contra todos, pasan los 2 mejores de cada grupo, cuartos, semifinales y final. Lógica pura en `web/lobby/campeonato.js`; ranking en `web/lobby/ranking.js`; pantallas en `web/lobby/lobby.js`.
+- Cada torneo sorteo **16 personajes distintos** (un personaje con varias versiones cuenta como uno solo, por su `grupo` en `roster.json`): 4 grupos de 4 todos contra todos, pasan los 2 mejores de cada grupo, cuartos, semifinales y final. Lógica pura en `web/lobby/campeonato.js`; ranking en `web/lobby/ranking.js`; pantallas en `web/lobby/lobby.js`; `combate.js` anima el combate simulado. La IA del motor pelea en nivel 8 (el máximo).
 - Puntos por combate (mejor de 3 rounds): victoria 3; derrota 0, o 1 si ganó un round. Un empate 1-1 se desempata (vida restante) y se anota como 2-1.
 - Premios: campeón suma el doble de sus propios puntos (ganó 4 combates = 12 → 24); subcampeón se queda con los suyos (12). Estrella ★ por título, ☆ por subcampeonato.
 - **Shonen de Oro**: cada campeón de un torneo normal queda en `oro/<clave>` (con su versión ganadora). Con 16 distintos se habilita; juegan esos 16 (los más antiguos). Premio: campeón el doble de sus propios puntos (hasta 36), subcampeón sus puntos otra vez. Al terminar quedan marcados `usado` y la cuenta arranca de nuevo. En el ranking vale el doble (+24 / +12), con columnas aparte (`camo`, `subo`).
 - Hay dos pestañas: personajes y series (la serie suma lo de todos sus personajes, mismo índice).
 - Orden del ranking: índice `título*12 + final perdida*6 + victorias*3 − derrotas`; empate: puntos, victorias, menos derrotas.
 - Se guarda en Firebase (`ranking/<clave>`, `torneos/<id>`) con reglas en `firebase/gen_rules.py` (generar `database.rules.json` con `python3 firebase/gen_rules.py > database.rules.json`). Sin Cloud Functions no se puede impedir del todo que alguien arme un torneo falso desde la consola: las reglas solo limitan topes y duplicados.
-- Pruebas: `node --test tests/unit/*.test.mjs`, `tests/rules` (emulador, solo en CI) y `tests/e2e/torneo.e2e.mjs` (con `?sinmotor=1&nosubir=1`, no toca el ranking real).
+- Pruebas: `node --test tests/unit/*.test.mjs`, `tests/rules` (emulador, solo en CI) `tests/e2e/torneo.e2e.mjs` (con `?sinmotor=1&nosubir=1`, no toca el ranking real) y `tests/e2e/ia.e2e.mjs` (IA de combate con el motor real; es lo único del motor que se prueba: no hay pruebas de 1v1/2v2, pausa ni mapas).
 
 ## Menú
 
-TORNEO (nuevo / continuar), RANKING, NOVEDADES y CONFIGURACIÓN.
+TORNEO (nuevo / continuar), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.
