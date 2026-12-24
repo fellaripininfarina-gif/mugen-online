@@ -1,0 +1,212 @@
+// SHONEN RIVALS — lógica del TORNEO SIMULADO (fase de grupos + eliminación hasta la final).
+// Módulo puro (sin DOM ni red): lo usa lobby.js y lo prueban los tests de Node.
+//
+// - Los participantes salen al azar del catálogo, UNO por personaje (todas las versiones de un mismo
+//   personaje cuentan como el mismo: ver `clave` en ranking.js) y con la versión elegida al azar.
+// - Fase de grupos: 4 grupos de 4, todos contra todos (3 jornadas). Pasan los 2 primeros de cada grupo (8).
+// - Eliminatoria: cuartos, semifinales y final (cruces entre grupos distintos). Siempre hay ganador.
+// - Cada combate es al mejor de 3 rounds: gana quien llega a 2. Puntos de ranking por combate:
+//   victoria 3; derrota 0, o 1 si el perdedor se llevó un round.
+// - Premios al terminar: el campeón suma el DOBLE de todos los puntos logrados en el torneo (entre todos);
+//   el subcampeón suma el DOBLE de los puntos que hizo él en sus propios combates.
+import { clave } from "./ranking.js";
+
+export const NOMBRE = "TORNEO SIMULADO";
+export const TAMANO = 16; // siempre 16 participantes: 4 grupos de 4, cuartos, semifinales y final
+export const TAMANOS = [TAMANO];
+export const RONDAS_PARA_GANAR = 2;
+export const PTS_VICTORIA = 3, PTS_ROUND = 1;
+
+function mezclar(arr, rng) {
+	const a = arr.slice();
+	for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+	return a;
+}
+
+export function nombreRonda(nPartidos) {
+	return nPartidos === 1 ? "FINAL" : nPartidos === 2 ? "SEMIFINALES" : nPartidos === 4 ? "CUARTOS DE FINAL" : nPartidos === 8 ? "OCTAVOS DE FINAL" : "RONDA DE " + nPartidos * 2;
+}
+
+const datos = (c) => ({
+	id: c.id, nombre: c.name, ent: c.grupo || c.name, clave: clave(c), serie: c.serie || null, tier: c.tier ?? null,
+	vida: c.vida, ataque: c.ataque, defensa: c.defensa, retrato: c.retrato || null,
+});
+
+// Puntos de ranking de un combate: [puntosA, puntosB] según los rounds ganados por cada lado.
+export function puntosCombate(wa, wb) {
+	const ganaA = wa > wb;
+	return [ganaA ? PTS_VICTORIA : wa > 0 ? PTS_ROUND : 0, ganaA ? (wb > 0 ? PTS_ROUND : 0) : PTS_VICTORIA];
+}
+
+// opciones: { chars, rng }
+export function crearTorneo({ chars, rng = Math.random }) {
+	const size = TAMANO;
+	const porClave = new Map();
+	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
+	if (porClave.size < size) throw new Error("No hay suficientes personajes distintos para un torneo de " + size);
+	const elegidos = mezclar([...porClave.keys()], rng).slice(0, size).map((k) => {
+		const vs = porClave.get(k);
+		return vs[Math.floor(rng() * vs.length)];
+	});
+	const part = elegidos.map((c) => ({ ...datos(c), sorteo: rng() })); // `sorteo` solo desempata tablas empatadas
+	const nG = size / 4;
+	const grupos = Array.from({ length: nG }, (_, g) => [0, 1, 2, 3].map((j) => g * 4 + j));
+	// Jornada j (0..2): en cada grupo, 2 combates. Emparejamientos de round-robin de 4.
+	const PAR = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
+	const partidos = [];
+	for (let j = 0; j < 3; j++) for (let g = 0; g < nG; g++) for (const [x, y] of PAR[j]) partidos.push({ g, j, a: grupos[g][x], b: grupos[g][y], wa: null, wb: null, gan: null });
+	const id = Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
+	return { v: 2, id, nombre: NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
+}
+
+// Estadísticas de cada participante a partir de todos los combates jugados.
+export function estadisticas(t) {
+	const st = t.part.map(() => ({ pj: 0, v: 0, d: 0, rg: 0, rp: 0, pts: 0 }));
+	const aplicar = (m) => {
+		if (m.gan === null || m.gan === undefined) return;
+		const [pa, pb] = puntosCombate(m.wa, m.wb);
+		for (const [i, w, l, p] of [[m.a, m.wa, m.wb, pa], [m.b, m.wb, m.wa, pb]]) {
+			const s = st[i];
+			s.pj++; s.rg += w; s.rp += l; s.pts += p;
+			if (m.gan === i) s.v++; else s.d++;
+		}
+	};
+	t.partidos.forEach(aplicar);
+	t.llave.forEach((r) => r.forEach(aplicar));
+	return st;
+}
+
+// Tabla de un grupo: ordenada por puntos, diferencia de rounds, rounds a favor y sorteo.
+export function tablaGrupo(t, g) {
+	const st = estadisticas(t);
+	return t.grupos[g].map((i) => ({ i, ...st[i] })).sort((x, y) =>
+		y.pts - x.pts || (y.rg - y.rp) - (x.rg - x.rp) || y.rg - x.rg || t.part[y.i].sorteo - t.part[x.i].sorteo);
+}
+
+// Cruces de la primera ronda de la eliminatoria: 1.º de un grupo contra 2.º de otro, y los dos
+// compañeros de grupos emparejados quedan en mitades distintas del cuadro (se juntan recién en la final).
+function cruces(t) {
+	const nG = t.grupos.length;
+	const top = t.grupos.map((_, g) => tablaGrupo(t, g).slice(0, 2).map((x) => x.i));
+	const mitad1 = [], mitad2 = [];
+	for (let p = 0; p < nG; p += 2) {
+		mitad1.push([top[p][0], top[p + 1][1]]);
+		mitad2.push([top[p + 1][0], top[p][1]]);
+	}
+	return [...mitad1, ...mitad2];
+}
+
+function armarLlave(t) {
+	const primera = cruces(t).map(([a, b]) => ({ a, b, wa: null, wb: null, gan: null }));
+	t.llave = [primera];
+	let n = primera.length;
+	while (n > 1) { n >>= 1; t.llave.push(Array.from({ length: n }, () => ({ a: null, b: null, wa: null, wb: null, gan: null }))); }
+	t.fase = "llave";
+}
+
+// Próximo combate pendiente: { tipo: 'grupos'|'llave', i | (r, m), a, b, etiqueta } o null si terminó.
+export function proximoCombate(t) {
+	if (t.fase === "fin") return null;
+	if (t.fase === "grupos") {
+		const i = t.partidos.findIndex((p) => p.gan === null);
+		if (i < 0) return null;
+		const p = t.partidos[i];
+		return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `GRUPO ${String.fromCharCode(65 + p.g)} · JORNADA ${p.j + 1}` };
+	}
+	for (let r = 0; r < t.llave.length; r++) {
+		for (let m = 0; m < t.llave[r].length; m++) {
+			const x = t.llave[r][m];
+			if (x.gan === null && x.a !== null && x.b !== null) return { tipo: "llave", r, m, a: x.a, b: x.b, etiqueta: nombreRonda(t.llave[r].length) };
+		}
+	}
+	return null;
+}
+
+// Cuántos combates quedan por jugar (los de la llave futura cuentan aunque aún no tengan rivales).
+export function combatesRestantes(t) {
+	const g = t.partidos.filter((p) => p.gan === null).length;
+	if (t.fase === "grupos") return g + (t.size / 2 - 1);
+	return t.llave.reduce((s, r) => s + r.filter((m) => m.gan === null).length, 0);
+}
+
+// Registra el resultado: wa/wb = rounds ganados por A y B. Si los rounds empatan hay que indicar `ganador`
+// (0 = A, 1 = B): el desempate se refleja como victoria 2-1 para que el marcador sea coherente.
+export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
+	let a = Math.max(0, Math.min(RONDAS_PARA_GANAR, wa | 0)), b = Math.max(0, Math.min(RONDAS_PARA_GANAR, wb | 0));
+	if (a === b || (ganador !== null && (ganador === 0) !== (a > b))) {
+		if (ganador !== 0 && ganador !== 1) throw new Error("El combate empató y falta definir un ganador");
+		if (ganador === 0) { a = RONDAS_PARA_GANAR; b = Math.min(b, RONDAS_PARA_GANAR - 1); } else { b = RONDAS_PARA_GANAR; a = Math.min(a, RONDAS_PARA_GANAR - 1); }
+	}
+	const m = pc.tipo === "grupos" ? t.partidos[pc.i] : t.llave[pc.r][pc.m];
+	if (m.gan !== null) throw new Error("Ese combate ya está jugado");
+	m.wa = a; m.wb = b; m.gan = a > b ? m.a : m.b;
+	if (t.fase === "grupos") {
+		if (t.partidos.every((p) => p.gan !== null)) armarLlave(t);
+	} else {
+		const ult = t.llave.length - 1;
+		if (pc.r < ult) {
+			const sig = t.llave[pc.r + 1][pc.m >> 1];
+			sig[pc.m % 2 === 0 ? "a" : "b"] = m.gan;
+		} else {
+			t.campeon = m.gan; t.sub = m.gan === m.a ? m.b : m.a; t.fase = "fin";
+		}
+	}
+	return t;
+}
+
+// Simulación rápida de un combate (sin motor): al mejor de 3 rounds con vida, ataque y defensa de cada uno.
+export function simularRound(a, b, rng = Math.random) {
+	// "Día" de cada luchador: ±30 % de rendimiento, para que haya sorpresas.
+	const dia = [0.7 + 0.6 * rng(), 0.7 + 0.6 * rng()];
+	const habil = (x) => 0.6 * (x === a ? dia[0] : dia[1]);
+	let va = a.vida || 1000, vb = b.vida || 1000;
+	let turnos = 0;
+	while (va > 0 && vb > 0 && turnos < 2000) {
+		turnos++;
+		const golpe = (x, y) => {
+			const p = Math.min(0.85, Math.max(0.12, 0.30 + 0.3 * (habil(x) - 0.6 * habil(y))));
+			if (rng() >= p) return 0;
+			const combo = 1 + 0.5 * habil(x) * rng();
+			return 110 * ((x.ataque || 100) / 100) / ((y.defensa || 100) / 100) * (0.75 + 0.5 * rng()) * combo;
+		};
+		const ia = (a.ataque || 100) * habil(a), ib = (b.ataque || 100) * habil(b);
+		if (rng() < ia / (ia + ib)) { vb -= golpe(a, b); if (vb > 0) va -= golpe(b, a); }
+		else { va -= golpe(b, a); if (va > 0) vb -= golpe(a, b); }
+	}
+	return va > 0 ? 0 : vb > 0 ? 1 : rng() < 0.5 ? 0 : 1;
+}
+export function simularCombate(a, b, rng = Math.random) {
+	let wa = 0, wb = 0;
+	while (wa < RONDAS_PARA_GANAR && wb < RONDAS_PARA_GANAR) { if (simularRound(a, b, rng) === 0) wa++; else wb++; }
+	return { wa, wb };
+}
+export function simularProximo(t, rng = Math.random) {
+	const pc = proximoCombate(t);
+	if (!pc) return null;
+	registrarCombate(t, pc, simularCombate(t.part[pc.a], t.part[pc.b], rng));
+	return pc;
+}
+export function simularTodo(t, rng = Math.random) { while (simularProximo(t, rng)); return t; }
+
+// Resultado final (solo con t.fase === 'fin'): estadísticas, premios y lo que se suma al ranking global.
+export function resumenFinal(t) {
+	if (t.fase !== "fin") throw new Error("El torneo no terminó");
+	const st = estadisticas(t);
+	const total = st.reduce((s, x) => s + x.pts, 0);
+	const premioCampeon = 2 * total;
+	const premioSub = 2 * st[t.sub].pts;
+	const filas = t.part.map((p, i) => ({
+		i, clave: p.clave, id: p.id, nombre: p.nombre, ...st[i],
+		premio: i === t.campeon ? premioCampeon : i === t.sub ? premioSub : 0,
+		fin: i === t.campeon || i === t.sub ? 1 : 0, cam: i === t.campeon ? 1 : 0, sub: i === t.sub ? 1 : 0,
+	}));
+	return { total, premioCampeon, premioSub, campeon: t.campeon, sub: t.sub, filas };
+}
+
+// Lo que se suma al ranking global: { <clave>: { pts, pj, v, d, rg, rp, fin, cam, sub, tor } }.
+export function deltasRanking(t) {
+	const r = resumenFinal(t);
+	const out = {};
+	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, tor: 1 };
+	return out;
+}

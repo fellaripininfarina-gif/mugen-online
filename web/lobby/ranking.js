@@ -1,0 +1,37 @@
+// SHONEN RIVALS — ranking global de personajes. Módulo puro (sin DOM ni red).
+//
+// Cada fila del ranking es un PERSONAJE, no una versión: todos los "Goku" suman para el mismo Goku.
+// La clave sale del campo `grupo` de roster.json (que viene de "grupos" en content/data/tiers.json)
+// o, si no tiene grupo, de su propio id.
+
+export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "tor"];
+
+// Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
+export const clave = (c) => String(c.grupo || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "x";
+
+// ---- Cómo se ordena el ranking ----
+// El orden lo decide un índice que pesa lo que más cuesta conseguir:
+//   · ser campeón        +12   (hay que ganar el torneo entero, incluida la final)
+//   · ser subcampeón     +6    (llegar a la final ya es de lo más difícil)
+//   · cada victoria      +3
+//   · cada derrota       −1
+// Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
+// una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
+// índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
+export const PESOS = { cam: 12, sub: 6, v: 3, d: -1 };
+
+export const indice = (s) => (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d;
+
+export function ordenar(filas) {
+	return filas.slice().sort((a, b) =>
+		indice(b) - indice(a) || (b.pts || 0) - (a.pts || 0) || (b.v || 0) - (a.v || 0) || (a.d || 0) - (b.d || 0) || String(a.nombre).localeCompare(String(b.nombre)));
+}
+
+// % de victorias (0 si no peleó).
+export const porcentaje = (s) => (s.pj ? Math.round((100 * (s.v || 0)) / s.pj) : 0);
+
+// Une los datos de Firebase ({clave: {nombre, pts, ...}}) en una lista ordenada con posición.
+export function armarRanking(datos) {
+	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
+	return ordenar(filas).map((f, i) => ({ ...f, pos: i + 1, indice: indice(f) }));
+}

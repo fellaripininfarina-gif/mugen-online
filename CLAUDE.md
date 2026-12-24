@@ -34,15 +34,16 @@ Revisar que el daño base de sus golpes sea parecido al de la mayoría: `python3
 
 Todo personaje que se transforme (por su propio comando, como viene de fábrica; NO se agrega botón D ni se cambian comandos) debe registrar sus formas en `formas` de `content/data/tiers.json`: cada forma sube 1 tier y así se ve en su recuadro del selector ("Transformaciones: ... T1 → S"). Se busca la variable que marca la forma en su código (ver `docs/TIERS.md`) y se anota en su `CAMBIOS.md`.
 
-## Modo Historia: una campaña por anime (obligatorio)
+## Torneos simulados y ranking global (lo único que se juega)
 
-- Cada universo tiene su propia campaña que sigue **la historia original** (sagas y capítulos en orden narrativo). **El tier no decide nada** de la historia (quién aparece, quién protagoniza, cuándo se abre una saga): solo sirve para el balance y la IA.
-- Datos en `web/campanas.json` (motor puro en `web/lobby/campana.js`): `universos[<serie>].principal.continuidades[].sagas[].misiones[]` y `secundarias[]` (fanmangas, versiones alternativas, continuidades oficiales alternativas como GT/Heroes, combates hipotéticos). Nada de la principal puede mezclar versiones alternativas ni fanmanga.
-- Cada misión: `id` (a-z0-9-), `titulo`, `capitulo`, `contexto`, `protagonistas`, `antagonistas`, `dialogoPrevio`, `combates[{yo, rival, aliado?}]` (el protagonista `yo` lo manda la historia, no se elige), `dialogoPost`, `resultado`, `consecuencias`, `tipo` ("narrativa" si no hay combate), `desbloquea` (opcional; por defecto los que combaten y no son tier 5). Los diálogos son adaptaciones propias, no transcripciones; no se inventan combates como oficiales. Fuentes en `fuentes`.
-- Si la misión necesita un personaje que no está instalado, se registra en `personajes` con su nombre: la misión queda "requiere instalar", NO se reemplaza por otro y no traba las siguientes (la campaña no cuenta como completa hasta jugarla). Al instalar un personaje, la misión se habilita sola (no hay que tocar el código).
-- Al agregar un personaje: ubicar sus misiones en la saga correcta (no por tier), versiones alternativas en secundarias. Un universo sin datos aparece "en preparación". Después: `python3 firebase/gen_rules.py > database.rules.json` (las reglas validan el orden de `story/camp`) y revisar `tests/unit/campana.test.mjs` y `tests/rules`.
-- La campaña crossover Anti-Spiral (`story.json` + `story.js`) sigue como campaña opcional separada (Libro → "Campaña crossover") y no interviene en las historias originales; su progreso se conserva.
+- El juego **solo simula batallas**: el motor pelea solo (IA vs IA) o se simula rápido por estadísticas. No hay historia, arcade, práctica, salas, amigos ni online (se eliminaron; todos los personajes están desbloqueados).
+- Cada torneo sorteo **16 personajes distintos** (un personaje con varias versiones cuenta como uno solo, por su `grupo` en `roster.json`): 4 grupos de 4 todos contra todos, pasan los 2 mejores de cada grupo, cuartos, semifinales y final. Lógica pura en `web/lobby/campeonato.js`; ranking en `web/lobby/ranking.js`; pantallas en `web/lobby/lobby.js`.
+- Puntos por combate (mejor de 3 rounds): victoria 3; derrota 0, o 1 si ganó un round. Un empate 1-1 se desempata (vida restante) y se anota como 2-1.
+- Premios: campeón suma el doble de TODOS los puntos del torneo; subcampeón el doble de sus propios puntos. Estrella ★ por título, ☆ por subcampeonato.
+- Orden del ranking: índice `título*12 + final perdida*6 + victorias*3 − derrotas`; empate: puntos, victorias, menos derrotas.
+- Se guarda en Firebase (`ranking/<clave>`, `torneos/<id>`) con reglas en `firebase/gen_rules.py` (generar `database.rules.json` con `python3 firebase/gen_rules.py > database.rules.json`). Sin Cloud Functions no se puede impedir del todo que alguien arme un torneo falso desde la consola: las reglas solo limitan topes y duplicados.
+- Pruebas: `node --test tests/unit/*.test.mjs`, `tests/rules` (emulador, solo en CI) y `tests/e2e/torneo.e2e.mjs` (con `?sinmotor=1&nosubir=1`, no toca el ranking real).
 
 ## Menú
 
-El menú principal es JUGAR (historia, arcade, torneo, práctica, sala → crear/unirse), AMIGOS, NOVEDADES y CONFIGURACIÓN. Las pruebas E2E entran con el helper `go(page, "menu-jugar", ...)`.
+TORNEO (nuevo / continuar), RANKING, NOVEDADES y CONFIGURACIÓN.

@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { crearTorneo, proximoCombate, registrarCombate, simularTodo, simularProximo, tablaGrupo, estadisticas, resumenFinal, deltasRanking, puntosCombate, combatesRestantes, TAMANOS } from "../../web/lobby/campeonato.js";
+import { clave } from "../../web/lobby/ranking.js";
+
+const rngSem = (s = 1) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+// catálogo de prueba: 40 personajes sueltos + un personaje con 5 versiones ("goku")
+const chars = [
+	...Array.from({ length: 40 }, (_, i) => ({ id: "P" + i, name: "Personaje " + i, tier: String(1 + (i % 5)), vida: 1000, ataque: 100, defensa: 100 })),
+	...Array.from({ length: 5 }, (_, i) => ({ id: "Goku" + i, name: "Goku " + i, grupo: "Goku", tier: "2", vida: 1000, ataque: 100, defensa: 100 })),
+];
+
+test("puntos por combate: 3 al ganador, 1 al perdedor que se llevó un round, 0 si no", () => {
+	assert.deepEqual(puntosCombate(2, 0), [3, 0]);
+	assert.deepEqual(puntosCombate(2, 1), [3, 1]);
+	assert.deepEqual(puntosCombate(0, 2), [0, 3]);
+	assert.deepEqual(puntosCombate(1, 2), [1, 3]);
+});
+
+test("el formato es fijo: 16 participantes", () => assert.deepEqual(TAMANOS, [16]));
+
+test("participantes distintos: un solo Goku aunque haya muchas versiones", () => {
+	for (const size of TAMANOS) {
+		const t = crearTorneo({ chars, rng: rngSem(size) });
+		assert.equal(t.part.length, size);
+		assert.equal(new Set(t.part.map((p) => p.clave)).size, size);
+		assert.equal(t.part.filter((p) => p.clave === clave({ grupo: "Goku" })).length <= 1, true);
+	}
+});
+
+test("grupos de 4, todos contra todos: 6 combates por grupo", () => {
+	const t = crearTorneo({ chars, rng: rngSem(3) });
+	assert.equal(t.grupos.length, 4);
+	assert.equal(t.partidos.length, 24);
+	for (let g = 0; g < 4; g++) {
+		const pares = new Set(t.partidos.filter((p) => p.g === g).map((p) => [p.a, p.b].sort().join("-")));
+		assert.equal(pares.size, 6);
+	}
+});
+
+test("torneo completo: llave con cruces entre grupos distintos, un campeón y un subcampeón", () => {
+	for (const size of TAMANOS) {
+		const t = simularTodo(crearTorneo({ chars, rng: rngSem(7) }), rngSem(9));
+		assert.equal(t.fase, "fin");
+		assert.notEqual(t.campeon, t.sub);
+		assert.equal(proximoCombate(t), null);
+		assert.equal(combatesRestantes(t), 0);
+		const q = t.llave[0];
+		assert.equal(q.length, size / 4);
+		const grupoDe = (i) => t.grupos.findIndex((g) => g.includes(i));
+		for (const m of q) assert.notEqual(grupoDe(m.a), grupoDe(m.b));
+		assert.equal(t.llave[t.llave.length - 1].length, 1);
+		t.grupos.forEach((_, g) => { const tp = tablaGrupo(t, g).slice(0, 2).map((x) => x.i); assert.ok(tp.every((i) => q.some((m) => m.a === i || m.b === i))); });
+	}
+});
+
+test("el cuadro separa a los compañeros de grupos emparejados: solo se cruzan en la final", () => {
+	const t = crearTorneo({ chars, rng: rngSem(5) });
+	simularTodo(t, rngSem(11));
+	const r0 = t.llave[0];
+	const gr = (i) => t.grupos.findIndex((g) => g.includes(i));
+	const mitad = (m) => (m < r0.length / 2 ? 0 : 1);
+	const lado = {};
+	r0.forEach((m, idx) => { for (const i of [m.a, m.b]) { const g = gr(i); (lado[g] = lado[g] || new Set()).add(mitad(idx)); } });
+	for (const g of [0, 1]) assert.equal(lado[g].size, 2);
+});
+
+test("los rounds empatados se desempatan y siempre queda un ganador 2-1", () => {
+	const t = crearTorneo({ chars, rng: rngSem(2) });
+	const pc = proximoCombate(t);
+	assert.throws(() => registrarCombate(t, pc, { wa: 1, wb: 1 }), /empató/);
+	registrarCombate(t, pc, { wa: 1, wb: 1, ganador: 1 });
+	const m = t.partidos[pc.i];
+	assert.equal(m.wb, 2); assert.equal(m.wa, 1); assert.equal(m.gan, m.b);
+	assert.throws(() => registrarCombate(t, pc, { wa: 2, wb: 0 }), /ya está jugado/);
+});
+
+test("premios: el campeón suma el doble de TODOS los puntos; el subcampeón el doble de los suyos", () => {
+	const t = simularTodo(crearTorneo({ chars, rng: rngSem(4) }), rngSem(8));
+	const r = resumenFinal(t);
+	const st = estadisticas(t);
+	const suma = st.reduce((s, x) => s + x.pts, 0);
+	assert.equal(r.total, suma);
+	assert.equal(r.premioCampeon, 2 * suma);
+	assert.equal(r.premioSub, 2 * st[t.sub].pts);
+	const d = deltasRanking(t);
+	const kc = t.part[t.campeon].clave, ks = t.part[t.sub].clave;
+	assert.equal(d[kc].pts, st[t.campeon].pts + 2 * suma);
+	assert.equal(d[kc].cam, 1); assert.equal(d[kc].fin, 1); assert.equal(d[kc].sub, 0);
+	assert.equal(d[ks].pts, 3 * st[t.sub].pts);
+	assert.equal(d[ks].sub, 1); assert.equal(d[ks].fin, 1);
+	const otros = Object.entries(d).filter(([k]) => k !== kc && k !== ks);
+	assert.ok(otros.every(([, x]) => x.cam === 0 && x.sub === 0 && x.fin === 0 && x.tor === 1));
+	const V = Object.values(d).reduce((s, x) => s + x.v, 0), D = Object.values(d).reduce((s, x) => s + x.d, 0);
+	assert.equal(V, D);
+	assert.equal(V, 24 + 7);
+});
+
+test("simular de a un combate avanza hasta terminar", () => {
+	const t = crearTorneo({ chars, rng: rngSem(6) });
+	let n = 0;
+	while (simularProximo(t, rngSem(n + 1))) n++;
+	assert.equal(n, 24 + 7);
+	assert.equal(t.fase, "fin");
+});

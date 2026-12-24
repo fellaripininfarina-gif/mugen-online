@@ -1,0 +1,53 @@
+// E2E del torneo simulado y el ranking (sin motor y sin escribir en el ranking real: ?sinmotor=1&nosubir=1).
+// Uso: BASE_URL=https://mugen-online.pages.dev node torneo.e2e.mjs
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+
+const BASE = process.env.BASE_URL || "https://mugen-online.pages.dev";
+mkdirSync("shots", { recursive: true });
+setTimeout(() => { console.error("VIGÍA: superó 5 minutos"); process.exit(1); }, 5 * 60 * 1000).unref();
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+try {
+	await page.goto(`${BASE}/?sinmotor=1&nosubir=1`);
+	await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
+	await page.getByTestId("profile-name").fill("Probador");
+	await page.getByTestId("profile-save").click();
+	await page.getByTestId("menu-torneo").waitFor({ timeout: 30000 });
+	// las pantallas viejas ya no existen
+	for (const id of ["menu-jugar", "menu-amigos", "menu-historia", "menu-arcade"]) assert.equal(await page.getByTestId(id).count(), 0, id + " no debería estar");
+
+	await page.getByTestId("menu-torneo").click();
+	await page.getByTestId("tr-next").waitFor();
+	assert.match(await page.getByTestId("tr-progreso").innerText(), /0 de 31/);
+	for (const g of ["A", "B", "C", "D"]) assert.equal(await page.getByTestId(`grupo-${g}`).count(), 1, "grupo " + g);
+	assert.equal(await page.locator('[data-testid=grupo-A] tbody tr').count(), 4, "grupos de 4");
+
+	await page.getByTestId("tr-sim").click();
+	assert.match(await page.getByTestId("tr-progreso").innerText(), /1 de 31/);
+	await page.getByTestId("tr-sim-todo").click();
+	await page.getByTestId("tr-final").waitFor({ timeout: 30000 });
+	assert.match(await page.getByTestId("tr-progreso").innerText(), /31 de 31/);
+
+	const d = await page.evaluate(() => window.__mugenDeltas);
+	const claves = Object.keys(d);
+	assert.equal(claves.length, 16, "16 personajes suman al ranking");
+	assert.equal(claves.filter((k) => d[k].cam).length, 1, "un campeón");
+	assert.equal(claves.filter((k) => d[k].sub).length, 1, "un subcampeón");
+	assert.equal(claves.filter((k) => d[k].fin).length, 2, "dos finalistas");
+	const pj = claves.reduce((s, k) => s + d[k].pj, 0);
+	assert.equal(pj, 62, "31 combates x 2 participantes");
+	await page.screenshot({ path: "shots/torneo-final.png", fullPage: true });
+
+	await page.getByTestId("nav-ranking").click();
+	await page.getByTestId("ranking").waitFor();
+	await page.screenshot({ path: "shots/ranking.png", fullPage: true });
+	assert.deepEqual(errors, [], "sin errores de página");
+	console.log("OK torneo + ranking");
+} catch (e) {
+	await page.screenshot({ path: "shots/torneo-error.png", fullPage: true }).catch(() => {});
+	console.error(e); process.exitCode = 1;
+} finally { await browser.close(); }

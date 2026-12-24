@@ -2,8 +2,9 @@
 
 **Jugar: https://mugen-online.web.app**
 
-Juego de peleas MUGEN clásico que se juega **en el navegador**, sin instalar nada, con
-personajes MUGEN originales y online **1vs1** y **2vs2 con cuatro personas reales**.
+Simulador de torneos de peleas MUGEN que corre **en el navegador**, sin instalar nada: se sortean 16
+personajes (4 grupos de 4, cuartos, semifinales y final), pelean solos y suman a un **ranking global**.
+(El online 1vs1/2vs2 y el resto de los modos se retiraron; la documentación online queda como historial.)
 
 Motor: [Ikemen GO](https://github.com/ikemen-engine/Ikemen-GO) compilado a WebAssembly,
 a partir del port web [fiiight](https://github.com/mathmati/fiiight) (ambos MIT).
