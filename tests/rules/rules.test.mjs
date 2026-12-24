@@ -130,7 +130,7 @@ const DIECISEIS = Array.from({ length: 16 }, (_, i) => "c" + i);
 const pendientes = () => Object.fromEntries(DIECISEIS.map((k, i) => [k, { id: k, nombre: k, torneo: "viejo" + i }]));
 function subidaOro(uid, tid, { marcar = true } = {}) {
   const filas = Object.fromEntries(DIECISEIS.map((k) => [k, fila()]));
-  filas.c0 = fila({ cam: 0, camo: 1, fin: 1, pts: 266 });
+  filas.c0 = fila({ cam: 0, camo: 1, fin: 1, pts: 36 });
   const up = subida(uid, tid, filas, { tipo: "oro" });
   if (marcar) for (const k of DIECISEIS) up[`oro/${k}/usado`] = tid;
   return up;
@@ -145,12 +145,12 @@ test("el campeón de un torneo normal queda anotado para el Oro, y solo el campe
   await assertFails(set(ref(db("u1"), "oro/naruto"), { id: "n", nombre: "n", torneo: "normal02" }));
 });
 
-test("Shonen de Oro: suma los premios grandes, consume a los campeones y no se repite", async () => {
+test("Shonen de Oro: suma al ranking, consume a los campeones y no se repite", async () => {
   await seed("oro", pendientes());
   await assertFails(update(ref(db("u1")), subidaOro("u1", "oro0001", { marcar: false })));
   await assertSucceeds(update(ref(db("u1")), subidaOro("u1", "oro0002")));
   const r = (await get(ref(db("u1"), "ranking/c0"))).val();
-  assert.equal(r.pts, 266); assert.equal(r.camo, 1); assert.equal(r.cam, 0);
+  assert.equal(r.pts, 36); assert.equal(r.camo, 1); assert.equal(r.cam, 0);
   await assertFails(update(ref(db("u1")), subidaOro("u1", "oro0003")));   // ya jugaron
 });
 

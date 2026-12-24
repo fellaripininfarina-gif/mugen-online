@@ -24,8 +24,7 @@ ME = "auth.uid"
 
 # Tope de lo que un personaje puede sumar en UN torneo (16 participantes: 31 combates, como mucho 124 puntos
 # entre todos; un personaje juega 6 combates como mucho = 18 puntos, y el campeón los duplica: 36).
-# En el Shonen de Oro el campeón suma lo suyo (18) más el doble del total (248): tope 300.
-TOPES = {"pts": (40, 300), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (6, 6), "fin": (1, 1),
+TOPES = {"pts": (40, 40), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (6, 6), "fin": (1, 1),
          "cam": (1, 0), "sub": (1, 0), "camo": (0, 1), "subo": (0, 1), "tor": (1, 1)}  # (normal, oro)
 NUEVOS = ("camo", "subo")  # no existen en las filas viejas
 CLAVE = "/^[a-z0-9-]{1,40}$/"

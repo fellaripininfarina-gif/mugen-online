@@ -9,7 +9,7 @@
 //   victoria 3; derrota 0, o 1 si el perdedor se llevó un round.
 // - Premios del torneo normal: el campeón duplica sus propios puntos; el subcampeón se queda con los suyos.
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
-//   recibe de premio el DOBLE de todos los puntos del torneo y el subcampeón sus propios puntos otra vez.
+//   duplica sus propios puntos y el subcampeón también suma los suyos otra vez.
 import { clave } from "./ranking.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
@@ -220,9 +220,9 @@ export function resumenFinal(t) {
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
 	const oro = t.tipo === "oro";
-	// normal: el campeón duplica lo que hizo él (4 victorias = 12 → 24) y el subcampeón no tiene premio
-	// oro: campeón = doble de todos los puntos del torneo; subcampeón = sus puntos otra vez
-	const premioCampeon = oro ? 2 * total : st[t.campeon].pts;
+	// el campeón siempre duplica lo que hizo él (6 victorias = 18 → 36)
+	// el subcampeón solo tiene premio en el Shonen de Oro: sus puntos otra vez
+	const premioCampeon = st[t.campeon].pts;
 	const premioSub = oro ? st[t.sub].pts : 0;
 	const filas = t.part.map((p, i) => ({
 		i, clave: p.clave, id: p.id, nombre: p.nombre, ...st[i],

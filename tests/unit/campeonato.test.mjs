@@ -104,7 +104,7 @@ test("simular de a un combate avanza hasta terminar", () => {
 	assert.equal(t.fase, "fin");
 });
 
-test("Shonen de Oro: 16 campeones con su versión ganadora; premio doble del total y el sub repite sus puntos", () => {
+test("Shonen de Oro: 16 campeones con su versión ganadora; el campeón duplica lo suyo y el sub también", () => {
 	const unaPorClave = [...new Map(chars.map((c) => [clave(c), c])).values()].slice(0, 16);
 	const nodo = Object.fromEntries(unaPorClave.map((c, i) => [clave(c), { id: c.id, nombre: c.name, torneo: "t" + String(i).padStart(2, "0") }]));
 	nodo.viejo = { id: "x", nombre: "x", torneo: "a", usado: "z" };
@@ -114,9 +114,9 @@ test("Shonen de Oro: 16 campeones con su versión ganadora; premio doble del tot
 	assert.equal(t.tipo, "oro");
 	assert.deepEqual(t.part.map((p) => p.id).sort(), unaPorClave.map((c) => c.id).sort());
 	const r = resumenFinal(t), st = estadisticas(t);
-	assert.equal(r.premioCampeon, 2 * r.total);
+	assert.equal(r.premioCampeon, st[t.campeon].pts);
 	assert.equal(r.premioSub, st[t.sub].pts);
 	const d = deltasRanking(t), k = t.part[t.campeon].clave;
-	assert.equal(d[k].camo, 1); assert.equal(d[k].cam, 0); assert.equal(d[k].pts, st[t.campeon].pts + 2 * r.total);
+	assert.equal(d[k].camo, 1); assert.equal(d[k].cam, 0); assert.equal(d[k].pts, 2 * st[t.campeon].pts);
 	assert.throws(() => crearTorneo({ chars, oro: pend.slice(0, 15) }), /16 campeones/);
 });
