@@ -72,15 +72,26 @@ test("una segunda suma de OTRO torneo acumula; la del MISMO torneo se rechaza", 
   await assertFails(update(ref(db("u1")), subida("u1", "torneo2", { goku: fila(), vegeta: fila() })));
 });
 
-test("no se puede sumar sin registrar el torneo, ni a nombre de otro, ni a un personaje que no participó", async () => {
+test("no se puede sumar al ranking sin registrar el torneo en la misma escritura", async () => {
   const up = subida("u1", "torneoa9", { goku: fila(), vegeta: fila() });
-  const sinRegistro = { ...up }; delete sinRegistro["torneos/torneoA"];
-  await assertFails(update(ref(db("u1")), sinRegistro));
-  await assertFails(update(ref(db("u2")), subida("u1", "torneob9", { goku: fila(), vegeta: fila() })));   // `por` es otro usuario
+  delete up["torneos/torneoa9"];
+  await assertFails(update(ref(db("u1")), up));
+});
+
+test("no se puede sumar con un torneo registrado a nombre de otro usuario", async () => {
+  await assertFails(update(ref(db("u2")), subida("u1", "torneob9", { goku: fila(), vegeta: fila() })));
+});
+
+test("no se puede sumar a un personaje que no participó en el torneo", async () => {
   const ajeno = subida("u1", "torneoc9", { goku: fila(), vegeta: fila() });
   ajeno["ranking/naruto/nombre"] = "Naruto"; ajeno["ranking/naruto/ult"] = "torneoc9";
   for (const c of CAMPOS) ajeno[`ranking/naruto/${c}`] = increment(1);
-  await assertFails(update(ref(db("u1")), ajeno));                                                         // naruto no figura en `part`
+  await assertFails(update(ref(db("u1")), ajeno));
+});
+
+test("no se puede sumar a un personaje sin cambiar el torneo de referencia", async () => {
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneod9", { goku: fila(), vegeta: fila() })));
+  await assertFails(update(ref(db("u1")), { "ranking/goku/pts": increment(5) }));
 });
 
 test("los contadores solo suben y con tope por torneo", async () => {
