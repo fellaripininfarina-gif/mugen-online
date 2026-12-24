@@ -193,8 +193,8 @@ export function resumenFinal(t) {
 	if (t.fase !== "fin") throw new Error("El torneo no terminó");
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
-	const premioCampeon = 2 * total;
-	const premioSub = 2 * st[t.sub].pts;
+	const premioCampeon = st[t.campeon].pts; // el campeón duplica lo que hizo él: ganó 4 combates = 12 → suma 24
+	const premioSub = 0; // el subcampeón se queda con lo que hizo en sus combates
 	const filas = t.part.map((p, i) => ({
 		i, clave: p.clave, id: p.id, nombre: p.nombre, ...st[i],
 		premio: i === t.campeon ? premioCampeon : i === t.sub ? premioSub : 0,

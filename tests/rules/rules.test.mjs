@@ -57,9 +57,9 @@ test("perfil: solo el dueño escribe; se conservan campos de versiones viejas", 
 });
 
 test("un torneo terminado suma al ranking (con el registro del torneo en la misma escritura)", async () => {
-  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneo1", { goku: fila({ cam: 1, fin: 1, pts: 200 }), vegeta: fila({ sub: 1, fin: 1, pts: 30 }) })));
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneo1", { goku: fila({ cam: 1, fin: 1, pts: 36 }), vegeta: fila({ sub: 1, fin: 1, pts: 30 }) })));
   const r = (await get(ref(db("u2"), "ranking/goku"))).val();
-  assert.equal(r.pts, 200); assert.equal(r.cam, 1); assert.equal(r.ult, "torneo1");
+  assert.equal(r.pts, 36); assert.equal(r.cam, 1); assert.equal(r.ult, "torneo1");
   assert.ok((await get(ref(db("u2"), "torneos/torneo1/campeon/clave"))).exists());
 });
 
@@ -95,11 +95,11 @@ test("no se puede sumar a un personaje sin cambiar el torneo de referencia", asy
 });
 
 test("los contadores solo suben y con tope por torneo", async () => {
-  await assertFails(update(ref(db("u1")), subida("u1", "torneo1x", { goku: fila({ pts: 5000 }), vegeta: fila() })));
+  await assertFails(update(ref(db("u1")), subida("u1", "torneo1x", { goku: fila({ pts: 500 }), vegeta: fila() })));
   await assertFails(update(ref(db("u1")), subida("u1", "torneo2x", { goku: fila({ v: 20 }), vegeta: fila() })));
   await assertFails(update(ref(db("u1")), subida("u1", "torneo3x", { goku: fila({ cam: 2 }), vegeta: fila() })));
   await assertFails(update(ref(db("u1")), subida("u1", "torneo4x", { goku: fila({ pts: -5 }), vegeta: fila() })));
-  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneo5x", { goku: fila({ pts: 266, cam: 1, fin: 1 }), vegeta: fila() })));
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneo5x", { goku: fila({ pts: 36, cam: 1, fin: 1 }), vegeta: fila() })));
 });
 
 test("el ranking no se puede borrar ni editar directamente, y las claves tienen formato", async () => {

@@ -375,8 +375,8 @@ function vFinal(t) {
 		: t.enviado ? `<div class="mo-wip ok" data-testid="tr-subir-estado">✔ Puntos sumados al ranking global</div>`
 		: `<div class="mo-wip" data-testid="tr-subir-estado">${esc(S.subirError || "Todavía no se sumaron los puntos al ranking global.")} <button class="mo-btn small primary" data-act="tr-subir" data-testid="tr-subir">Reintentar</button></div>`;
 	return `<div data-testid="tr-final">
-	<div class="mo-teams small"><div class="mo-panel mo-champ"><h2>CAMPEÓN ★</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>${f(t.campeon).pts} pts en sus combates + <b>${r.premioCampeon}</b> de premio (el doble de los ${r.total} puntos del torneo)</p></div>
-	<div class="mo-vs"></div><div class="mo-panel mo-champ" style="border-color:#c0c7d1"><h2>SUBCAMPEÓN ☆</h2>${foto(sub)}<h3>${esc(sub.nombre)}</h3><p>${f(t.sub).pts} pts en sus combates + <b>${r.premioSub}</b> de premio (el doble de sus puntos)</p></div></div>
+	<div class="mo-teams small"><div class="mo-panel mo-champ"><h2>CAMPEÓN ★</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>${f(t.campeon).pts} pts en sus combates + <b>${r.premioCampeon}</b> de premio (el doble de lo que hizo)</p></div>
+	<div class="mo-vs"></div><div class="mo-panel mo-champ" style="border-color:#c0c7d1"><h2>SUBCAMPEÓN ☆</h2>${foto(sub)}<h3>${esc(sub.nombre)}</h3><p>${f(t.sub).pts} pts en sus combates (sin premio extra)</p></div></div>
 	${estado}
 	<div class="mo-panel mo-tabla mo-final"><h3>Puntos que suma cada personaje al ranking</h3><table><thead><tr><th>Personaje</th><th>V</th><th>D</th><th>Combates</th><th>Premio</th><th>Total</th></tr></thead><tbody>
 	${orden.map((x) => `<tr><td>${foto(t.part[x.i])}<span>${esc(t.part[x.i].ent)}</span></td><td>${x.v}</td><td>${x.d}</td><td>${x.pts}</td><td>${x.premio || "—"}</td><td><b>${x.pts + x.premio}</b></td></tr>`).join("")}</tbody></table></div></div>`;

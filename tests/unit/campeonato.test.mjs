@@ -75,19 +75,19 @@ test("los rounds empatados se desempatan y siempre queda un ganador 2-1", () => 
 	assert.throws(() => registrarCombate(t, pc, { wa: 2, wb: 0 }), /ya está jugado/);
 });
 
-test("premios: el campeón suma el doble de TODOS los puntos; el subcampeón el doble de los suyos", () => {
+test("premios: el campeón duplica sus propios puntos; el subcampeón se queda con los suyos", () => {
 	const t = simularTodo(crearTorneo({ chars, rng: rngSem(4) }), rngSem(8));
 	const r = resumenFinal(t);
 	const st = estadisticas(t);
 	const suma = st.reduce((s, x) => s + x.pts, 0);
 	assert.equal(r.total, suma);
-	assert.equal(r.premioCampeon, 2 * suma);
-	assert.equal(r.premioSub, 2 * st[t.sub].pts);
+	assert.equal(r.premioCampeon, st[t.campeon].pts);
+	assert.equal(r.premioSub, 0);
 	const d = deltasRanking(t);
 	const kc = t.part[t.campeon].clave, ks = t.part[t.sub].clave;
-	assert.equal(d[kc].pts, st[t.campeon].pts + 2 * suma);
+	assert.equal(d[kc].pts, 2 * st[t.campeon].pts);
 	assert.equal(d[kc].cam, 1); assert.equal(d[kc].fin, 1); assert.equal(d[kc].sub, 0);
-	assert.equal(d[ks].pts, 3 * st[t.sub].pts);
+	assert.equal(d[ks].pts, st[t.sub].pts);
 	assert.equal(d[ks].sub, 1); assert.equal(d[ks].fin, 1);
 	const otros = Object.entries(d).filter(([k]) => k !== kc && k !== ks);
 	assert.ok(otros.every(([, x]) => x.cam === 0 && x.sub === 0 && x.fin === 0 && x.tor === 1));

@@ -22,8 +22,8 @@ AUTH = "auth != null"
 ME = "auth.uid"
 
 # Tope de lo que un personaje puede sumar en UN torneo (16 participantes: 31 combates, como mucho 124 puntos
-# entre todos; el campeón suma lo suyo más el doble del total: 18 + 248 = 266).
-TOPES = {"pts": 300, "pj": 6, "v": 6, "d": 6, "rg": 12, "rp": 6, "fin": 1, "cam": 1, "sub": 1, "tor": 1}
+# entre todos; un personaje juega 6 combates como mucho = 18 puntos, y el campeón los duplica: 36).
+TOPES = {"pts": 40, "pj": 6, "v": 6, "d": 6, "rg": 12, "rp": 6, "fin": 1, "cam": 1, "sub": 1, "tor": 1}
 CLAVE = "/^[a-z0-9-]{1,40}$/"
 
 

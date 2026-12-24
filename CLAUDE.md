@@ -39,7 +39,7 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 - El juego **solo simula batallas**: el motor pelea solo (IA vs IA) o se simula rápido por estadísticas. No hay historia, arcade, práctica, salas, amigos ni online (se eliminaron; todos los personajes están desbloqueados).
 - Cada torneo sorteo **16 personajes distintos** (un personaje con varias versiones cuenta como uno solo, por su `grupo` en `roster.json`): 4 grupos de 4 todos contra todos, pasan los 2 mejores de cada grupo, cuartos, semifinales y final. Lógica pura en `web/lobby/campeonato.js`; ranking en `web/lobby/ranking.js`; pantallas en `web/lobby/lobby.js`.
 - Puntos por combate (mejor de 3 rounds): victoria 3; derrota 0, o 1 si ganó un round. Un empate 1-1 se desempata (vida restante) y se anota como 2-1.
-- Premios: campeón suma el doble de TODOS los puntos del torneo; subcampeón el doble de sus propios puntos. Estrella ★ por título, ☆ por subcampeonato.
+- Premios: campeón suma el doble de sus propios puntos (ganó 4 combates = 12 → 24); subcampeón se queda con los suyos (12). Estrella ★ por título, ☆ por subcampeonato.
 - Orden del ranking: índice `título*12 + final perdida*6 + victorias*3 − derrotas`; empate: puntos, victorias, menos derrotas.
 - Se guarda en Firebase (`ranking/<clave>`, `torneos/<id>`) con reglas en `firebase/gen_rules.py` (generar `database.rules.json` con `python3 firebase/gen_rules.py > database.rules.json`). Sin Cloud Functions no se puede impedir del todo que alguien arme un torneo falso desde la consola: las reglas solo limitan topes y duplicados.
 - Pruebas: `node --test tests/unit/*.test.mjs`, `tests/rules` (emulador, solo en CI) y `tests/e2e/torneo.e2e.mjs` (con `?sinmotor=1&nosubir=1`, no toca el ranking real).
