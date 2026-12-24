@@ -41,7 +41,7 @@ function subida(uid, tid, filas, extra = {}) {
 const fila = (extra = {}) => ({ ...CERO, pj: 4, v: 3, d: 1, rg: 7, rp: 3, pts: 10, ...extra });
 
 test("sin sesión no se puede leer ni escribir", async () => {
-  await seed("ranking/goku", { nombre: "Goku", ult: "t1", ...CERO });
+  await seed("ranking/goku", { nombre: "Goku", ult: "torneo1x", ...CERO });
   await assertFails(get(ref(anon(), "ranking")));
   await assertFails(update(ref(anon()), subida("x", "tid1", { goku: fila() })));
 });
@@ -73,29 +73,29 @@ test("una segunda suma de OTRO torneo acumula; la del MISMO torneo se rechaza", 
 });
 
 test("no se puede sumar sin registrar el torneo, ni a nombre de otro, ni a un personaje que no participó", async () => {
-  const up = subida("u1", "torneoA", { goku: fila(), vegeta: fila() });
+  const up = subida("u1", "torneoa9", { goku: fila(), vegeta: fila() });
   const sinRegistro = { ...up }; delete sinRegistro["torneos/torneoA"];
   await assertFails(update(ref(db("u1")), sinRegistro));
-  await assertFails(update(ref(db("u2")), subida("u1", "torneoB", { goku: fila(), vegeta: fila() })));   // `por` es otro usuario
-  const ajeno = subida("u1", "torneoC", { goku: fila(), vegeta: fila() });
-  ajeno["ranking/naruto/nombre"] = "Naruto"; ajeno["ranking/naruto/ult"] = "torneoC";
+  await assertFails(update(ref(db("u2")), subida("u1", "torneob9", { goku: fila(), vegeta: fila() })));   // `por` es otro usuario
+  const ajeno = subida("u1", "torneoc9", { goku: fila(), vegeta: fila() });
+  ajeno["ranking/naruto/nombre"] = "Naruto"; ajeno["ranking/naruto/ult"] = "torneoc9";
   for (const c of CAMPOS) ajeno[`ranking/naruto/${c}`] = increment(1);
   await assertFails(update(ref(db("u1")), ajeno));                                                         // naruto no figura en `part`
 });
 
 test("los contadores solo suben y con tope por torneo", async () => {
-  await assertFails(update(ref(db("u1")), subida("u1", "t1", { goku: fila({ pts: 5000 }), vegeta: fila() })));
-  await assertFails(update(ref(db("u1")), subida("u1", "t2", { goku: fila({ v: 20 }), vegeta: fila() })));
-  await assertFails(update(ref(db("u1")), subida("u1", "t3", { goku: fila({ cam: 2 }), vegeta: fila() })));
-  await assertFails(update(ref(db("u1")), subida("u1", "t4", { goku: fila({ pts: -5 }), vegeta: fila() })));
-  await assertSucceeds(update(ref(db("u1")), subida("u1", "t5", { goku: fila({ pts: 266, cam: 1, fin: 1 }), vegeta: fila() })));
+  await assertFails(update(ref(db("u1")), subida("u1", "torneo1x", { goku: fila({ pts: 5000 }), vegeta: fila() })));
+  await assertFails(update(ref(db("u1")), subida("u1", "torneo2x", { goku: fila({ v: 20 }), vegeta: fila() })));
+  await assertFails(update(ref(db("u1")), subida("u1", "torneo3x", { goku: fila({ cam: 2 }), vegeta: fila() })));
+  await assertFails(update(ref(db("u1")), subida("u1", "torneo4x", { goku: fila({ pts: -5 }), vegeta: fila() })));
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneo5x", { goku: fila({ pts: 266, cam: 1, fin: 1 }), vegeta: fila() })));
 });
 
 test("el ranking no se puede borrar ni editar directamente, y las claves tienen formato", async () => {
   await assertSucceeds(update(ref(db("u1")), subida("u1", "torneo1", { goku: fila(), vegeta: fila() })));
   await assertFails(set(ref(db("u1"), "ranking/goku/pts"), 99999));
   await assertFails(set(ref(db("u1"), "ranking/goku"), null));                                           // no se borra
-  await assertFails(update(ref(db("u1")), subida("u1", "torneoX", { "Goku Raro": fila(), vegeta: fila() })));   // clave inválida
+  await assertFails(update(ref(db("u1")), subida("u1", "torneox9", { "Goku Raro": fila(), vegeta: fila() })));   // clave inválida
 });
 
 test("los torneos son de solo escritura única y con formato válido", async () => {
