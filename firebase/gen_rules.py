@@ -32,25 +32,36 @@ def up(expr, n):
 
 
 def ranking_rules():
-    root_new = up("newData", 2)
+    root = up("newData", 3)  # desde un campo: campo -> fila -> ranking -> raíz
+    # OJO: Firebase solo evalúa .validate en los nodos que se escriben (en un update por ruta, las hojas), no en
+    # los ancestros. Por eso las comprobaciones de seguridad van en cada campo y no solo en la fila.
+    cambia_ult = "newData.parent().child('ult').val() !== data.parent().child('ult').val()"
     campos = {}
     for c, tope in TOPES.items():
         prev = "(data.exists() ? data.val() : 0)"
-        campos[c] = {".validate": f"newData.isNumber() && newData.val() >= {prev} && newData.val() <= {prev} + {tope}"}
+        campos[c] = {
+            ".write": f"{AUTH} && newData.exists()",  # los campos no se pueden borrar
+            ".validate": f"newData.isNumber() && newData.val() >= {prev} && newData.val() <= {prev} + {tope} && {cambia_ult}",
+        }
     return {
         ".read": AUTH,
         "$k": {
-            ".write": f"{AUTH} && newData.exists()",  # nadie borra filas del ranking
-            ".validate": (
-                f"$k.matches({CLAVE}) && newData.hasChildren(['nombre', 'ult', {', '.join(repr(c) for c in TOPES)}]) && "
-                # el torneo al que apunta existe en esta misma escritura, lo registró quien suma y este personaje participó
-                f"{root_new}.child('torneos').child(newData.child('ult').val()).child('por').val() === {ME} && "
-                f"{root_new}.child('torneos').child(newData.child('ult').val()).child('part').child($k).val() === true && "
-                # un mismo torneo no suma dos veces
-                f"(!data.exists() || data.child('ult').val() !== newData.child('ult').val())"
-            ),
-            "nombre": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
-            "ult": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
+            ".validate": f"$k.matches({CLAVE}) && newData.hasChildren(['nombre', 'ult', {', '.join(repr(c) for c in TOPES)}])",
+            "nombre": {
+                ".write": f"{AUTH} && newData.exists()",
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40",
+            },
+            "ult": {
+                ".write": f"{AUTH} && newData.exists()",
+                # el torneo al que apunta se registra en esta misma escritura, lo registró quien suma, este personaje
+                # participó, y un mismo torneo no suma dos veces
+                ".validate": (
+                    f"$k.matches({CLAVE}) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && "
+                    f"{root}.child('torneos').child(newData.val()).child('por').val() === {ME} && "
+                    f"{root}.child('torneos').child(newData.val()).child('part').child($k).val() === true && "
+                    "(!data.exists() || data.val() !== newData.val())"
+                ),
+            },
             **campos,
             "$other": {".validate": False},
         },
