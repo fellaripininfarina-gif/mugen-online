@@ -46,6 +46,7 @@ try {
 	await page.getByTestId("nav-ranking").click();
 	await page.getByTestId("ranking").waitFor();
 	await page.screenshot({ path: "shots/ranking.png", fullPage: true });
+	await page.getByTestId("rk-tab-series").click();
 	assert.deepEqual(errors, [], "sin errores de página");
 	console.log("OK torneo + ranking");
 } catch (e) {

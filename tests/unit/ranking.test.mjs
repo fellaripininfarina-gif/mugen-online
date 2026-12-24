@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clave, indice, ordenar, armarRanking, porcentaje } from "../../web/lobby/ranking.js";
+import { clave, indice, ordenar, armarRanking, porcentaje, armarRankingSeries } from "../../web/lobby/ranking.js";
 
 test("todas las versiones de un personaje comparten clave; el resto usa su id", () => {
 	assert.equal(clave({ id: "GokuSS4", grupo: "Goku" }), "goku");
@@ -32,4 +32,12 @@ test("armarRanking numera las posiciones y calcula el porcentaje", () => {
 	const r = armarRanking({ a: { nombre: "A", v: 1, d: 1, pj: 2 }, b: { nombre: "B", cam: 1, v: 5, pj: 5 } });
 	assert.deepEqual(r.map((x) => [x.pos, x.nombre]), [[1, "B"], [2, "A"]]);
 	assert.equal(porcentaje(r[1]), 50);
+});
+
+test("ranking por series: suma los personajes de cada serie y ordena con el mismo índice", () => {
+	const chars = [{ id: "a", serie: "Uno" }, { id: "b", serie: "Uno" }, { id: "c", serie: "Dos" }];
+	const fila = (k, x) => ({ clave: k, nombre: k, pts: 0, pj: 0, v: 0, d: 0, rg: 0, rp: 0, fin: 0, cam: 0, sub: 0, camo: 0, subo: 0, tor: 1, ...x });
+	const r = armarRankingSeries([fila("a", { v: 2, pts: 6 }), fila("b", { v: 3, pts: 9 }), fila("c", { cam: 1, pts: 36 })], chars);
+	assert.deepEqual(r.map((s) => [s.nombre, s.pts, s.personajes, s.pos]), [["Uno", 15, 2, 1], ["Dos", 36, 1, 2]]);
+	assert.equal(r[0].mejor.clave, "b");
 });

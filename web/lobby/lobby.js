@@ -30,7 +30,7 @@ const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos
 const S = {
 	uid: null, profile: null, version: "dev", roster: { chars: [], stages: [] },
 	screen: "loading", toast: null, busy: false, error: "",
-	t: null, tab: "grupos", auto: 0, ranking: null, ultimos: null, rkError: "", oro: null,
+	t: null, tab: "grupos", auto: 0, ranking: null, ultimos: null, rkError: "", rkTab: "personajes", oro: null,
 };
 window.__mugenLobby = S; // para pruebas E2E
 
@@ -411,10 +411,15 @@ function vRanking() {
 	const tabla = !lista ? `<p class="mo-dim">Cargando…</p>` : !lista.length ? `<p class="mo-dim" data-testid="rk-vacio">${esc(S.rkError || "Todavía no hay resultados: jugá un torneo para abrir el ranking.")}</p>`
 		: `<table class="mo-rk" data-testid="ranking-table"><thead><tr><th>#</th><th>Personaje</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Torneos jugados">TOR</th></tr></thead><tbody>
 		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${RK.porcentaje(x)}%</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.tor}</td></tr>`; }).join("")}</tbody></table>`;
+	const porSeries = S.rkTab === "series";
+	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars) : null;
+	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead><tr><th>#</th><th>Serie</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Personajes de la serie que jugaron">PERS.</th></tr></thead><tbody>
+		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small></span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${RK.porcentaje(x)}%</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	return `<section class="mo-panel" data-testid="ranking"><h2>Ranking global</h2>
-	<p class="mo-dim">Cada fila es un personaje: todas sus versiones suman juntas. El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
-	${tabla}${ult}
+	<div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
+	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
+	${tablaSeries || tabla}${ult}
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
 
@@ -464,6 +469,7 @@ $root.addEventListener("click", (e) => {
 		"tr-new": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; nuevoTorneo(); }),
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
+		"rk-tab": () => { S.rkTab = id; render(); },
 		"tr-ver": () => verCombate(),
 		"tr-sim": () => { simularUno(); render(); autoSiguiente(); },
 		"tr-sim-todo": () => { simularTodo(); render(); },

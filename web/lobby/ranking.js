@@ -37,3 +37,20 @@ export function armarRanking(datos) {
 	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
 	return ordenar(filas).map((f, i) => ({ ...f, pos: i + 1, indice: indice(f) }));
 }
+
+// Ranking por SERIE: suma las filas de los personajes de cada serie y ordena con el mismo índice.
+// `lista` = filas de armarRanking; `chars` = catálogo (roster.json), de donde sale la serie de cada personaje.
+export function armarRankingSeries(lista, chars) {
+	const serieDe = new Map();
+	for (const c of chars) if (c.serie && !serieDe.has(clave(c))) serieDe.set(clave(c), c.serie);
+	const series = new Map();
+	for (const f of ordenar(lista)) { // en orden: el primero de cada serie es su mejor personaje
+		const nombre = serieDe.get(f.clave);
+		if (!nombre) continue;
+		if (!series.has(nombre)) series.set(nombre, { nombre, mejor: f, personajes: 0, ...Object.fromEntries(CAMPOS.map((c) => [c, 0])) });
+		const s = series.get(nombre);
+		s.personajes++;
+		for (const c of CAMPOS) s[c] += f[c] || 0;
+	}
+	return ordenar([...series.values()]).map((s, i) => ({ ...s, pos: i + 1, indice: indice(s) }));
+}
