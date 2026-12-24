@@ -3,6 +3,7 @@
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
+import { animarSorteo } from "./sorteo.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-app.js`),
@@ -119,6 +120,7 @@ function nuevoTorneo(oro = null) {
 	S.tab = "grupos"; S.auto = 0;
 	guardarTorneo(S.t);
 	S.screen = "torneo";
+	animarSorteo(S.t, S.roster.chars);
 }
 
 // Mapa de cada combate: se sortea, pero siempre el mismo para un combate (así se precarga el que se va a usar).

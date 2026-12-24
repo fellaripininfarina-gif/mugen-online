@@ -22,6 +22,10 @@ try {
 
 	await page.getByTestId("menu-oro").waitFor();
 	await page.getByTestId("menu-torneo").click();
+	// el sorteo muestra los participantes de a uno; se puede saltar
+	await page.getByTestId("sorteo").waitFor();
+	await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('[data-testid=sorteo-cuenta]').textContent), null, { timeout: 20000 });
+	await page.getByTestId("sorteo-cerrar").click();
 	await page.getByTestId("tr-next").waitFor();
 	assert.match(await page.getByTestId("tr-progreso").innerText(), /0 de 31/);
 	for (const g of ["A", "B", "C", "D"]) assert.equal(await page.getByTestId(`grupo-${g}`).count(), 1, "grupo " + g);
