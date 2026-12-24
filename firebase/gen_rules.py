@@ -8,6 +8,7 @@ Qué hay en la base:
   users/<uid>             perfil (nombre y avatar); lo escribe solo su dueño.
   torneos/<id>            torneo terminado (se escribe una sola vez): quién lo jugó, campeón, subcampeón, participantes.
   ranking/<clave>         ranking global por PERSONAJE (las versiones de un mismo personaje suman en la misma fila).
+  oro/<clave>             campeones que esperan el Shonen de Oro (versión ganadora y torneo); `usado` = ya lo jugó.
 
 Cómo se protege el ranking (no hay servidor propio: cada torneo se juega en el navegador de quien lo crea):
   · cada suma al ranking tiene que ir en la MISMA escritura que crea el registro torneos/<id> y apuntar a él (`ult`);
@@ -23,7 +24,10 @@ ME = "auth.uid"
 
 # Tope de lo que un personaje puede sumar en UN torneo (16 participantes: 31 combates, como mucho 124 puntos
 # entre todos; un personaje juega 6 combates como mucho = 18 puntos, y el campeón los duplica: 36).
-TOPES = {"pts": 40, "pj": 6, "v": 6, "d": 6, "rg": 12, "rp": 6, "fin": 1, "cam": 1, "sub": 1, "tor": 1}
+# En el Shonen de Oro el campeón suma lo suyo (18) más el doble del total (248): tope 300.
+TOPES = {"pts": (40, 300), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (6, 6), "fin": (1, 1),
+         "cam": (1, 0), "sub": (1, 0), "camo": (0, 1), "subo": (0, 1), "tor": (1, 1)}  # (normal, oro)
+NUEVOS = ("camo", "subo")  # no existen en las filas viejas
 CLAVE = "/^[a-z0-9-]{1,40}$/"
 
 
@@ -37,16 +41,17 @@ def ranking_rules():
     # los ancestros. Por eso las comprobaciones de seguridad van en cada campo y no solo en la fila.
     cambia_ult = "newData.parent().child('ult').val() !== data.parent().child('ult').val()"
     campos = {}
-    for c, tope in TOPES.items():
+    es_oro = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro'"
+    for c, (normal, oro) in TOPES.items():
         prev = "(data.exists() ? data.val() : 0)"
         campos[c] = {
             ".write": f"{AUTH} && newData.exists()",  # los campos no se pueden borrar
-            ".validate": f"newData.isNumber() && newData.val() >= {prev} && newData.val() <= {prev} + {tope} && {cambia_ult}",
+            ".validate": f"newData.isNumber() && newData.val() >= {prev} && newData.val() <= {prev} + ({es_oro} ? {oro} : {normal}) && {cambia_ult}",
         }
     return {
         ".read": AUTH,
         "$k": {
-            ".validate": f"$k.matches({CLAVE}) && newData.hasChildren(['nombre', 'ult', {', '.join(repr(c) for c in TOPES)}])",
+            ".validate": f"$k.matches({CLAVE}) && newData.hasChildren(['nombre', 'ult', {', '.join(repr(c) for c in TOPES if c not in NUEVOS)}])",
             "nombre": {
                 ".write": f"{AUTH} && newData.exists()",
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40",
@@ -59,7 +64,10 @@ def ranking_rules():
                     f"$k.matches({CLAVE}) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && "
                     f"{root}.child('torneos').child(newData.val()).child('por').val() === {ME} && "
                     f"{root}.child('torneos').child(newData.val()).child('part').child($k).val() === true && "
-                    "(!data.exists() || data.val() !== newData.val())"
+                    "(!data.exists() || data.val() !== newData.val()) && "
+                    # un Shonen de Oro solo suma si en la misma escritura se marca como usado a cada participante
+                    f"({root}.child('torneos').child(newData.val()).child('tipo').val() !== 'oro' || "
+                    f"{root}.child('oro').child($k).child('usado').val() === newData.val())"
                 ),
             },
             **campos,
@@ -84,6 +92,7 @@ def torneos_rules():
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
                 "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
                 "nombre": {".validate": "newData.isString() && newData.val().length <= 40"},
+                "id": {".validate": "newData.isString() && newData.val().length <= 80"},
                 "$other": {".validate": False},
             },
             "sub": {
@@ -92,9 +101,45 @@ def torneos_rules():
                 "nombre": {".validate": "newData.isString() && newData.val().length <= 40"},
                 "$other": {".validate": False},
             },
+            "tipo": {".validate": "newData.val() === 'normal' || newData.val() === 'oro'"},
             "part": {
-                "$k": {".validate": f"$k.matches({CLAVE}) && newData.val() === true"},
+                # en el Shonen de Oro solo participan campeones pendientes
+                "$k": {".validate": (
+                    f"$k.matches({CLAVE}) && newData.val() === true && "
+                    "(newData.parent().parent().child('tipo').val() !== 'oro' || "
+                    "(root.child('oro').child($k).exists() && !root.child('oro').child($k).child('usado').exists()))"
+                )},
             },
+            "$other": {".validate": False},
+        },
+    }
+
+
+def oro_rules():
+    root = up("newData", 3)  # desde un campo: campo -> oro/<k> -> oro -> raíz
+    nuevo = lambda v: f"!root.child('torneos').child({v}).exists() && {root}.child('torneos').child({v}).child('por').val() === {ME}"
+    return {
+        ".read": AUTH,
+        "$k": {
+            # solo cambia cuando ese personaje gana un torneo nuevo (cambia `torneo`) o cuando juega el Oro (`usado`)
+            ".write": (
+                f"{AUTH} && newData.hasChildren(['id', 'nombre', 'torneo']) && "
+                "(newData.child('torneo').val() !== data.child('torneo').val() || "
+                "(!data.child('usado').exists() && newData.child('usado').exists()))"
+            ),
+            ".validate": f"$k.matches({CLAVE})",
+            "id": {".validate": "newData.isString() && newData.val().length <= 80"},
+            "nombre": {".validate": "newData.isString() && newData.val().length <= 40"},
+            "torneo": {".validate": (
+                f"newData.isString() && {nuevo('newData.val()')} && "
+                f"{root}.child('torneos').child(newData.val()).child('tipo').val() !== 'oro' && "
+                f"{root}.child('torneos').child(newData.val()).child('campeon').child('clave').val() === $k"
+            )},
+            "usado": {".validate": (
+                f"newData.isString() && {nuevo('newData.val()')} && "
+                f"{root}.child('torneos').child(newData.val()).child('tipo').val() === 'oro' && "
+                f"{root}.child('torneos').child(newData.val()).child('part').child($k).val() === true"
+            )},
             "$other": {".validate": False},
         },
     }
@@ -121,6 +166,7 @@ def rules():
             },
             "torneos": torneos_rules(),
             "ranking": ranking_rules(),
+            "oro": oro_rules(),
         }
     }
 

@@ -20,6 +20,7 @@ try {
 	// las pantallas viejas ya no existen
 	for (const id of ["menu-jugar", "menu-amigos", "menu-historia", "menu-arcade"]) assert.equal(await page.getByTestId(id).count(), 0, id + " no debería estar");
 
+	await page.getByTestId("menu-oro").waitFor();
 	await page.getByTestId("menu-torneo").click();
 	await page.getByTestId("tr-next").waitFor();
 	assert.match(await page.getByTestId("tr-progreso").innerText(), /0 de 31/);

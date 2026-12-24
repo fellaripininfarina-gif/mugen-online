@@ -7,11 +7,13 @@
 // - Eliminatoria: cuartos, semifinales y final (cruces entre grupos distintos). Siempre hay ganador.
 // - Cada combate es al mejor de 3 rounds: gana quien llega a 2. Puntos de ranking por combate:
 //   victoria 3; derrota 0, o 1 si el perdedor se llevó un round.
-// - Premios al terminar: el campeón suma el DOBLE de todos los puntos logrados en el torneo (entre todos);
-//   el subcampeón suma el DOBLE de los puntos que hizo él en sus propios combates.
+// - Premios del torneo normal: el campeón duplica sus propios puntos; el subcampeón se queda con los suyos.
+// - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
+//   recibe de premio el DOBLE de todos los puntos del torneo y el subcampeón sus propios puntos otra vez.
 import { clave } from "./ranking.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
+export const NOMBRE_ORO = "SHONEN DE ORO";
 export const TAMANO = 16; // siempre 16 participantes: 4 grupos de 4, cuartos, semifinales y final
 export const TAMANOS = [TAMANO];
 export const RONDAS_PARA_GANAR = 2;
@@ -38,16 +40,40 @@ export function puntosCombate(wa, wb) {
 	return [ganaA ? PTS_VICTORIA : wa > 0 ? PTS_ROUND : 0, ganaA ? (wb > 0 ? PTS_ROUND : 0) : PTS_VICTORIA];
 }
 
-// opciones: { chars, rng }
-export function crearTorneo({ chars, rng = Math.random }) {
+// Campeones que esperan el Shonen de Oro, del más antiguo al más nuevo (`datos` = nodo `oro` de la base).
+export function campeonesPendientes(datos) {
+	return Object.entries(datos || {}).filter(([, x]) => x && !x.usado)
+		.map(([k, x]) => ({ clave: k, id: x.id, nombre: x.nombre, torneo: x.torneo }))
+		.sort((a, b) => String(a.torneo).localeCompare(String(b.torneo)));
+}
+
+// Los 16 participantes del Shonen de Oro: cada campeón con la versión con la que ganó.
+function participantesOro(chars, campeones) {
+	const out = [];
+	for (const x of campeones) {
+		const c = chars.find((y) => y.id === x.id && clave(y) === x.clave) || chars.find((y) => clave(y) === x.clave);
+		if (c) out.push(c);
+		if (out.length === TAMANO) break;
+	}
+	return out;
+}
+
+// opciones: { chars, rng, oro } (`oro` = lista de campeonesPendientes para armar un Shonen de Oro)
+export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 	const size = TAMANO;
 	const porClave = new Map();
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
 	if (porClave.size < size) throw new Error("No hay suficientes personajes distintos para un torneo de " + size);
-	const elegidos = mezclar([...porClave.keys()], rng).slice(0, size).map((k) => {
-		const vs = porClave.get(k);
-		return vs[Math.floor(rng() * vs.length)];
-	});
+	let elegidos;
+	if (oro) {
+		elegidos = mezclar(participantesOro(chars, oro), rng);
+		if (elegidos.length < size) throw new Error("Todavía no hay 16 campeones para el Shonen de Oro");
+	} else {
+		elegidos = mezclar([...porClave.keys()], rng).slice(0, size).map((k) => {
+			const vs = porClave.get(k);
+			return vs[Math.floor(rng() * vs.length)];
+		});
+	}
 	const part = elegidos.map((c) => ({ ...datos(c), sorteo: rng() })); // `sorteo` solo desempata tablas empatadas
 	const nG = size / 4;
 	const grupos = Array.from({ length: nG }, (_, g) => [0, 1, 2, 3].map((j) => g * 4 + j));
@@ -56,7 +82,7 @@ export function crearTorneo({ chars, rng = Math.random }) {
 	const partidos = [];
 	for (let j = 0; j < 3; j++) for (let g = 0; g < nG; g++) for (const [x, y] of PAR[j]) partidos.push({ g, j, a: grupos[g][x], b: grupos[g][y], wa: null, wb: null, gan: null });
 	const id = Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
-	return { v: 2, id, nombre: NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
+	return { v: 2, id, tipo: oro ? "oro" : "normal", nombre: oro ? NOMBRE_ORO : NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
 }
 
 // Estadísticas de cada participante a partir de todos los combates jugados.
@@ -193,20 +219,25 @@ export function resumenFinal(t) {
 	if (t.fase !== "fin") throw new Error("El torneo no terminó");
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
-	const premioCampeon = st[t.campeon].pts; // el campeón duplica lo que hizo él: ganó 4 combates = 12 → suma 24
-	const premioSub = 0; // el subcampeón se queda con lo que hizo en sus combates
+	const oro = t.tipo === "oro";
+	// normal: el campeón duplica lo que hizo él (4 victorias = 12 → 24) y el subcampeón no tiene premio
+	// oro: campeón = doble de todos los puntos del torneo; subcampeón = sus puntos otra vez
+	const premioCampeon = oro ? 2 * total : st[t.campeon].pts;
+	const premioSub = oro ? st[t.sub].pts : 0;
 	const filas = t.part.map((p, i) => ({
 		i, clave: p.clave, id: p.id, nombre: p.nombre, ...st[i],
 		premio: i === t.campeon ? premioCampeon : i === t.sub ? premioSub : 0,
-		fin: i === t.campeon || i === t.sub ? 1 : 0, cam: i === t.campeon ? 1 : 0, sub: i === t.sub ? 1 : 0,
+		fin: i === t.campeon || i === t.sub ? 1 : 0,
+		cam: !oro && i === t.campeon ? 1 : 0, sub: !oro && i === t.sub ? 1 : 0,
+		camo: oro && i === t.campeon ? 1 : 0, subo: oro && i === t.sub ? 1 : 0,
 	}));
-	return { total, premioCampeon, premioSub, campeon: t.campeon, sub: t.sub, filas };
+	return { oro, total, premioCampeon, premioSub, campeon: t.campeon, sub: t.sub, filas };
 }
 
-// Lo que se suma al ranking global: { <clave>: { pts, pj, v, d, rg, rp, fin, cam, sub, tor } }.
+// Lo que se suma al ranking global: { <clave>: { pts, pj, v, d, rg, rp, fin, cam, sub, camo, subo, tor } }.
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
 	const out = {};
-	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, tor: 1 };
+	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: 1 };
 	return out;
 }

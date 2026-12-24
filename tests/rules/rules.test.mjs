@@ -19,7 +19,7 @@ before(async () => {
 after(async () => env.cleanup());
 beforeEach(async () => env.clearDatabase());
 
-const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "tor"];
+const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor"];
 const CERO = Object.fromEntries(CAMPOS.map((c) => [c, 0]));
 // Lo que sube el cliente al terminar un torneo: el registro del torneo y la suma a cada fila del ranking, en UNA escritura.
 function subida(uid, tid, filas, extra = {}) {
@@ -124,4 +124,37 @@ test("cosas viejas del juego ya no se pueden escribir (salas, amigos, códigos)"
   await assertFails(set(ref(db("u1"), "rooms/R1/host"), "u1"));
   await assertFails(set(ref(db("u1"), "friends/u1/u2"), true));
   await assertFails(set(ref(db("u1"), "codes/MGN-AB12"), { room: "R1", at: 1 }));
+});
+
+const DIECISEIS = Array.from({ length: 16 }, (_, i) => "c" + i);
+const pendientes = () => Object.fromEntries(DIECISEIS.map((k, i) => [k, { id: k, nombre: k, torneo: "viejo" + i }]));
+function subidaOro(uid, tid, { marcar = true } = {}) {
+  const filas = Object.fromEntries(DIECISEIS.map((k) => [k, fila()]));
+  filas.c0 = fila({ cam: 0, camo: 1, fin: 1, pts: 266 });
+  const up = subida(uid, tid, filas, { tipo: "oro" });
+  if (marcar) for (const k of DIECISEIS) up[`oro/${k}/usado`] = tid;
+  return up;
+}
+
+test("el campeón de un torneo normal queda anotado para el Oro, y solo el campeón", async () => {
+  const anotar = (tid, k) => ({ ...subida("u1", tid, { goku: fila(), vegeta: fila() }, { tipo: "normal" }), [`oro/${k}`]: { id: k, nombre: k, torneo: tid } });
+  await assertFails(update(ref(db("u1")), anotar("normal01", "vegeta")));
+  await assertSucceeds(update(ref(db("u1")), anotar("normal02", "goku")));
+  await assertFails(set(ref(db("u1"), "oro/goku"), null));
+  await assertFails(set(ref(db("u1"), "oro/goku/id"), "otro"));
+  await assertFails(set(ref(db("u1"), "oro/naruto"), { id: "n", nombre: "n", torneo: "normal02" }));
+});
+
+test("Shonen de Oro: suma los premios grandes, consume a los campeones y no se repite", async () => {
+  await seed("oro", pendientes());
+  await assertFails(update(ref(db("u1")), subidaOro("u1", "oro0001", { marcar: false })));
+  await assertSucceeds(update(ref(db("u1")), subidaOro("u1", "oro0002")));
+  const r = (await get(ref(db("u1"), "ranking/c0"))).val();
+  assert.equal(r.pts, 266); assert.equal(r.camo, 1); assert.equal(r.cam, 0);
+  await assertFails(update(ref(db("u1")), subidaOro("u1", "oro0003")));   // ya jugaron
+});
+
+test("Shonen de Oro: sin campeones pendientes no se puede; un torneo normal no usa los topes del Oro", async () => {
+  await assertFails(update(ref(db("u1")), subidaOro("u1", "oro0004")));
+  await assertFails(update(ref(db("u1")), subida("u1", "normal03", { goku: fila({ camo: 1 }), vegeta: fila() }, { tipo: "normal" })));
 });
