@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
 
 const BASE = process.env.BASE_URL || "https://mugen-online.pages.dev";
-const NUEVOS = +(process.env.NUEVOS || 10);
+const NUEVOS = +(process.env.NUEVOS || 30);
 const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"];
 mkdirSync("shots", { recursive: true });
 const fails = [];
