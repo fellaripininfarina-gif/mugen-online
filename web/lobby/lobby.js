@@ -390,13 +390,28 @@ function charCard(c) {
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div></aside>`;
 }
+// sin mayúsculas, tildes ni signos: "gojo" encuentra "Gojo (Shinjuku)"
+const llano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
 function vPersonajes() {
+	return `<section class="mo-panel mo-pjs" data-testid="personajes"><h2>Personajes <em data-testid="pj-cuenta">${S.roster.chars.length}</em></h2>
+	<input type="search" class="mo-buscar" data-buscar="pj" data-testid="pj-buscar" placeholder="Buscar personaje o serie…" autocomplete="off" value="${esc(S.pjQ || "")}">
+	<div class="mo-selwrap"><div data-pjg style="display:contents">${pjGrilla()}</div>${charCard(charDe(S.pjSel))}</div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+}
+
+function pjGrilla() {
 	const img = (c) => (c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
 	const card = (c) => `<button class="mo-char ${S.pjSel === c.id ? "on" : ""}" data-act="pj-ver" data-id="${esc(c.id)}" data-testid="pj-${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`;
 	const items = agrupar(S.roster.chars);
 	const abierto = S.grpOpen && items.find((it) => it.grupo === S.grpOpen);
 	let grilla;
-	if (abierto) {
+	const q = llano(S.pjQ);
+	if (q) {
+		// buscando: lista plana con cada versión que coincida
+		const hallados = S.roster.chars.filter((c) => { const t = llano(`${c.name} ${c.grupo || ""} ${c.serie || ""}`); return q.split(" ").every((p) => t.includes(p)); });
+		grilla = `<div class="mo-rwrap" data-testid="pj-resultados">${hallados.length ? `<div class="mo-roster">${hallados.map(card).join("")}</div>` : `<p class="mo-dim" data-testid="pj-sin">No hay ningún personaje con ese nombre.</p>`}</div>`;
+	} else if (abierto) {
 		grilla = `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2190 Volver a la lista</button><span>Versiones de ${esc(abierto.grupo)}</span></div>
 		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
 	} else {
@@ -413,9 +428,7 @@ function vPersonajes() {
 			? `<button class="mo-char" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="pj-grupo-${esc(it.grupo)}">${img(it.miembros[0])}${tierBadge(it.miembros[0])}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b></button>`
 			: card(it.c))).join("")}</div></div>`;
 	}
-	return `<section class="mo-panel mo-pjs" data-testid="personajes"><h2>Personajes <em data-testid="pj-cuenta">${S.roster.chars.length}</em></h2>
-	<div class="mo-selwrap">${grilla}${charCard(charDe(S.pjSel))}</div>
-	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+	return grilla;
 }
 
 function vTorneo() {
@@ -552,6 +565,13 @@ function vSettings() {
 }
 
 // ---------- eventos ----------
+// el buscador redibuja solo la lista, para no perder el teclado mientras se escribe
+$root.addEventListener("input", (e) => {
+	if (e.target.dataset?.buscar !== "pj") return;
+	S.pjQ = e.target.value;
+	const g = document.querySelector("[data-pjg]");
+	if (g) g.innerHTML = pjGrilla();
+});
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
 	if (go) { S.error = ""; S.msg = ""; S.screen = go.dataset.go; if (S.screen !== "torneo") clearTimeout(S.autoTimer); render(); if (S.screen === "torneo") autoSiguiente(); return; }
