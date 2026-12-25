@@ -58,6 +58,11 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 {
 	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 	const t0 = Date.now();
+	const logs = [];
+	let quienes = "";
+	page.on("console", (m) => logs.push(m.text()));
+	page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
+	page.on("crash", () => logs.push("LA PÁGINA SE CAYÓ"));
 	try {
 		await page.goto(`${BASE}/?perf=1&nosubir=1`);
 		await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
@@ -65,12 +70,15 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 		await page.getByTestId("profile-save").click();
 		await page.getByTestId("menu-torneo").click();
 		await page.getByTestId("sorteo-cerrar").click();
+		quienes = (await page.getByTestId("tr-next").innerText()).replace(/\s+/g, " ");
 		await page.getByTestId("tr-sim").click();
 		await page.getByTestId("tr-msg").filter({ hasText: "Resultado" }).waitFor({ timeout: 600000 });
 		console.log(`OK simular (${Math.round((Date.now() - t0) / 1000)} s): ${await page.getByTestId("tr-msg").innerText()}`);
 	} catch (e) {
 		fails.push("simular");
 		console.error(`FALLA simular: ${e.message}`);
+		const estado = await page.evaluate(() => JSON.stringify(window.__mugenPerfGo || null)).catch(() => "sin respuesta");
+		console.error(`pelea: ${quienes}\nestado: ${String(estado).slice(0, 600)}\n${logs.slice(-25).join("\n")}`);
 		await page.screenshot({ path: "shots/ia-simular.png" }).catch(() => {});
 	}
 	await page.close();
