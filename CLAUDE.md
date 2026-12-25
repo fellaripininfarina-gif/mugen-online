@@ -38,7 +38,7 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 
 - El juego **solo simula batallas**: el motor pelea solo (IA vs IA) o se simula rápido por estadísticas. No hay historia, arcade, práctica, salas, amigos ni online (se eliminaron; todos los personajes están desbloqueados).
 - Cada torneo sorteo **16 personajes distintos** (un personaje con varias versiones cuenta como uno solo, por su `grupo` en `roster.json`): 4 grupos de 4 todos contra todos, pasan los 2 mejores de cada grupo, cuartos, semifinales y final. Lógica pura en `web/lobby/campeonato.js`; ranking en `web/lobby/ranking.js`; pantallas en `web/lobby/lobby.js`; `combate.js` anima el combate simulado. La IA del motor pelea en nivel 8 (el máximo).
-- Puntos por combate (mejor de 3 rounds): victoria 3; derrota 0, o 1 si ganó un round. Un empate 1-1 se desempata (vida restante) y se anota como 2-1.
+- Puntos por combate (mejor de 3 rounds): victoria 3 en grupos y 4 en eliminatoria; derrota 1, o 2 si ganó un round. Un empate 1-1 se desempata (vida restante) y se anota como 2-1.
 - Premios: campeón suma el doble de sus propios puntos (ganó 4 combates = 12 → 24); subcampeón se queda con los suyos (12). Estrella ★ por título, ☆ por subcampeonato.
 - **Shonen de Oro**: cada campeón de un torneo normal queda en `oro/<clave>` (con su versión ganadora). Con 16 distintos se habilita; juegan esos 16 (los más antiguos). Premio: campeón el doble de sus propios puntos (hasta 36), subcampeón sus puntos otra vez. Al terminar quedan marcados `usado` y la cuenta arranca de nuevo. En el ranking vale el doble (+24 / +12), con columnas aparte (`camo`, `subo`).
 - Hay dos pestañas: personajes y series (la serie suma lo de todos sus personajes, mismo índice).

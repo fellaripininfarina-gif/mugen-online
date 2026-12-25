@@ -6,7 +6,7 @@
 // - Fase de grupos: 4 grupos de 4, todos contra todos (3 jornadas). Pasan los 2 primeros de cada grupo (8).
 // - Eliminatoria: cuartos, semifinales y final (cruces entre grupos distintos). Siempre hay ganador.
 // - Cada combate es al mejor de 3 rounds: gana quien llega a 2. Puntos de ranking por combate:
-//   victoria 3; derrota 0, o 1 si el perdedor se llevó un round.
+//   grupos: victoria 3; eliminatoria: victoria 4. Derrota: 1, o 2 si el perdedor se llevó un round.
 // - Premios del torneo normal: el campeón duplica sus propios puntos; el subcampeón se queda con los suyos.
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
 //   duplica sus propios puntos y el subcampeón también suma los suyos otra vez.
@@ -17,7 +17,8 @@ export const NOMBRE_ORO = "SHONEN DE ORO";
 export const TAMANO = 16; // siempre 16 participantes: 4 grupos de 4, cuartos, semifinales y final
 export const TAMANOS = [TAMANO];
 export const RONDAS_PARA_GANAR = 2;
-export const PTS_VICTORIA = 3, PTS_ROUND = 1;
+// [victoria, derrota sin rounds, derrota ganando un round] según la fase
+export const PUNTOS = { grupos: [3, 1, 2], llave: [4, 1, 2] };
 
 function mezclar(arr, rng) {
 	const a = arr.slice();
@@ -35,9 +36,10 @@ const datos = (c) => ({
 });
 
 // Puntos de ranking de un combate: [puntosA, puntosB] según los rounds ganados por cada lado.
-export function puntosCombate(wa, wb) {
-	const ganaA = wa > wb;
-	return [ganaA ? PTS_VICTORIA : wa > 0 ? PTS_ROUND : 0, ganaA ? (wb > 0 ? PTS_ROUND : 0) : PTS_VICTORIA];
+export function puntosCombate(wa, wb, fase = "grupos") {
+	const [gana, barrido, conRound] = PUNTOS[fase];
+	const pierde = (r) => (r > 0 ? conRound : barrido);
+	return wa > wb ? [gana, pierde(wb)] : [pierde(wa), gana];
 }
 
 // Campeones que esperan el Shonen de Oro, del más antiguo al más nuevo (`datos` = nodo `oro` de la base).
@@ -88,17 +90,17 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 // Estadísticas de cada participante a partir de todos los combates jugados.
 export function estadisticas(t) {
 	const st = t.part.map(() => ({ pj: 0, v: 0, d: 0, rg: 0, rp: 0, pts: 0 }));
-	const aplicar = (m) => {
+	const aplicar = (m, fase) => {
 		if (m.gan === null || m.gan === undefined) return;
-		const [pa, pb] = puntosCombate(m.wa, m.wb);
+		const [pa, pb] = puntosCombate(m.wa, m.wb, fase);
 		for (const [i, w, l, p] of [[m.a, m.wa, m.wb, pa], [m.b, m.wb, m.wa, pb]]) {
 			const s = st[i];
 			s.pj++; s.rg += w; s.rp += l; s.pts += p;
 			if (m.gan === i) s.v++; else s.d++;
 		}
 	};
-	t.partidos.forEach(aplicar);
-	t.llave.forEach((r) => r.forEach(aplicar));
+	t.partidos.forEach((m) => aplicar(m, "grupos"));
+	t.llave.forEach((r) => r.forEach((m) => aplicar(m, "llave")));
 	return st;
 }
 
@@ -228,7 +230,7 @@ export function resumenFinal(t) {
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
 	const oro = t.tipo === "oro";
-	// el campeón siempre duplica lo que hizo él (6 victorias = 18 → 36)
+	// el campeón siempre duplica lo que hizo él (6 victorias = 21 → 42)
 	// el subcampeón solo tiene premio en el Shonen de Oro: sus puntos otra vez
 	const premioCampeon = st[t.campeon].pts;
 	const premioSub = oro ? st[t.sub].pts : 0;

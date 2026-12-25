@@ -22,9 +22,9 @@ import json
 AUTH = "auth != null"
 ME = "auth.uid"
 
-# Tope de lo que un personaje puede sumar en UN torneo (16 participantes: 31 combates, como mucho 124 puntos
-# entre todos; un personaje juega 6 combates como mucho = 18 puntos, y el campeón los duplica: 36).
-TOPES = {"pts": (40, 40), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (6, 6), "fin": (1, 1),
+# Tope de lo que un personaje puede sumar en UN torneo (16 participantes: 31 combates, como mucho 162 puntos
+# entre todos; un personaje gana como mucho 3 de grupos (9) y 3 de eliminatoria (12) = 21, y el campeón los duplica: 42).
+TOPES = {"pts": (48, 48), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (6, 6), "fin": (1, 1),
          "cam": (1, 0), "sub": (1, 0), "camo": (0, 1), "subo": (0, 1), "tor": (1, 1)}  # (normal, oro)
 NUEVOS = ("camo", "subo")  # no existen en las filas viejas
 CLAVE = "/^[a-z0-9-]{1,40}$/"
@@ -86,7 +86,7 @@ def torneos_rules():
             "por": {".validate": f"newData.isString() && newData.val() === {ME}"},
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
             "size": {".validate": "newData.isNumber() && newData.val() === 16"},
-            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 124"},
+            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 170"},
             "campeon": {
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
                 "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},

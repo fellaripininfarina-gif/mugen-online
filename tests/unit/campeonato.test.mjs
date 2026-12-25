@@ -10,11 +10,13 @@ const chars = [
 	...Array.from({ length: 5 }, (_, i) => ({ id: "Goku" + i, name: "Goku " + i, grupo: "Goku", tier: "2", vida: 1000, ataque: 100, defensa: 100 })),
 ];
 
-test("puntos por combate: 3 al ganador, 1 al perdedor que se llevó un round, 0 si no", () => {
-	assert.deepEqual(puntosCombate(2, 0), [3, 0]);
-	assert.deepEqual(puntosCombate(2, 1), [3, 1]);
-	assert.deepEqual(puntosCombate(0, 2), [0, 3]);
-	assert.deepEqual(puntosCombate(1, 2), [1, 3]);
+test("puntos por combate: grupos 3 al ganador, eliminatoria 4; perder da 1, o 2 si ganó un round", () => {
+	assert.deepEqual(puntosCombate(2, 0), [3, 1]);
+	assert.deepEqual(puntosCombate(2, 1), [3, 2]);
+	assert.deepEqual(puntosCombate(0, 2), [1, 3]);
+	assert.deepEqual(puntosCombate(1, 2), [2, 3]);
+	assert.deepEqual(puntosCombate(2, 0, "llave"), [4, 1]);
+	assert.deepEqual(puntosCombate(1, 2, "llave"), [2, 4]);
 });
 
 test("el formato es fijo: 16 participantes", () => assert.deepEqual(TAMANOS, [16]));
