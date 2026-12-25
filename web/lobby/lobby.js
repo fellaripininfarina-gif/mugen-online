@@ -29,6 +29,8 @@ const KEY_TORNEO = "mugen-torneo-sim";
 const KEY_PELEA = "mugen-torneo-sim-pelea";
 const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; el tier es solo una etiqueta: todos tienen la misma vida, ataque y defensa
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
+const ESPERA_RAPIDA = 3; // lo mismo al simular: da tiempo a leer el resultado o parar
+const VELOCIDAD_SIMULAR = 8; // "simular" = la pelea real del motor, 8 veces más rápida y sin sonido
 
 const S = {
 	uid: null, profile: null, version: "dev", roster: { chars: [], stages: [] },
@@ -140,17 +142,19 @@ function registrar(pc, wa, wb, ganador = null) {
 	if (S.t.fase === "fin") { S.tab = "final"; S.auto = 0; subirRanking(); }
 }
 
+// Simular = pelea de verdad (IA contra IA) a alta velocidad. El cálculo sin motor queda solo para las pruebas (?sinmotor).
 function simularUno() {
+	if (!SIN_MOTOR) { clearTimeout(S.autoTimer); S.t.auto = false; guardarTorneo(S.t); verCombate(true); return; }
 	const pc = CA.proximoCombate(S.t);
 	if (!pc) return;
 	const a = S.t.part[pc.a], b = S.t.part[pc.b];
 	const r = CA.simularCombate(a, b);
 	registrar(pc, r.wa, r.wb);
 	S.msg = "";
-	clearTimeout(S.autoTimer);
 	animarCombate(a, b, r.rounds, pc.etiqueta, () => { render(); autoSiguiente(); });
 }
 function simularTodo() {
+	if (!SIN_MOTOR) { S.t.auto = true; S.t.rapido = true; guardarTorneo(S.t); verCombate(true); return; }
 	let pc;
 	while ((pc = CA.proximoCombate(S.t))) { const r = CA.simularCombate(S.t.part[pc.a], S.t.part[pc.b]); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb }); }
 	guardarTorneo(S.t);
@@ -158,12 +162,14 @@ function simularTodo() {
 	subirRanking();
 }
 
-function verCombate() {
+function verCombate(rapido = false) {
 	const t = S.t, pc = CA.proximoCombate(t);
 	if (!pc) return;
 	const a = t.part[pc.a], b = t.part[pc.b];
 	const stage = escenarioDe(t, pc);
 	const argv = ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA), "-s", stage];
+	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
+	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
 	const marca = { id: t.id, tipo: pc.tipo, i: pc.i ?? null, r: pc.r ?? null, m: pc.m ?? null, res: null };
 	try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
@@ -196,8 +202,9 @@ function aplicarResultadoMotor() {
 	let ganador = null;
 	if (r.w1 === r.w2) ganador = r.l1 !== r.l2 && r.l1 != null && r.l2 != null ? (r.l1 > r.l2 ? 0 : 1) : r.winner; // empate de rounds: define la vida restante
 	registrar(pc, r.w1, r.w2, ganador);
+	const resultado = `${S.t.part[pc.a].nombre} ${r.w1} - ${r.w2} ${S.t.part[pc.b].nombre}`;
 	const p = S.t.part[S.t.fase === "fin" ? S.t.campeon : 0];
-	S.msg = S.t.fase === "fin" ? `¡Terminó el torneo! Campeón: ${p.nombre}.` : "Resultado registrado.";
+	S.msg = S.t.fase === "fin" ? `¡Terminó el torneo! Campeón: ${p.nombre}.` : `Resultado: ${resultado}.`;
 }
 window.__mugenTorneoAplicar = (wa, wb) => { const pc = CA.proximoCombate(S.t); if (pc) registrar(pc, wa, wb, wa === wb ? 0 : null); render(); }; // solo pruebas con ?sinmotor
 
@@ -205,11 +212,11 @@ window.__mugenTorneoAplicar = (wa, wb) => { const pc = CA.proximoCombate(S.t); i
 function autoSiguiente() {
 	clearTimeout(S.autoTimer);
 	if (!S.t || !S.t.auto || S.t.fase === "fin" || !CA.proximoCombate(S.t) || S.screen !== "torneo") return;
-	S.auto = ESPERA_AUTO;
+	S.auto = S.t.rapido ? ESPERA_RAPIDA : ESPERA_AUTO;
 	const tick = () => {
 		if (!S.t || !S.t.auto || S.screen !== "torneo") { S.auto = 0; render(); return; }
 		S.auto--;
-		if (S.auto <= 0) { S.auto = 0; verCombate(); return; }
+		if (S.auto <= 0) { S.auto = 0; verCombate(!!S.t.rapido); return; }
 		render();
 		S.autoTimer = setTimeout(tick, 1000);
 	};
@@ -439,7 +446,8 @@ function vProximo(t, pc) {
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
 	<button class="mo-btn" data-act="tr-sim" data-testid="tr-sim">Simular combate</button>
 	${t.auto ? `<button class="mo-btn" data-act="tr-auto-stop" data-testid="tr-auto-stop">Parar</button>` : `<button class="mo-btn" data-act="tr-auto" data-testid="tr-auto">Ver todos seguidos</button>`}
-	<button class="mo-btn ghost" data-act="tr-sim-todo" data-testid="tr-sim-todo">Simular lo que falta</button></div></div>`;
+	<button class="mo-btn ghost" data-act="tr-sim-todo" data-testid="tr-sim-todo">Simular lo que falta</button></div>
+	<p class="mo-dim">Simular = la misma pelea, a alta velocidad y sin sonido.</p></div>`;
 }
 
 function vGrupos(t) {
@@ -563,7 +571,7 @@ $root.addEventListener("click", (e) => {
 		"tr-ver": () => verCombate(),
 		"tr-sim": () => { simularUno(); render(); },
 		"tr-sim-todo": () => { simularTodo(); render(); },
-		"tr-auto": () => { S.t.auto = true; guardarTorneo(S.t); verCombate(); },
+		"tr-auto": () => { S.t.auto = true; S.t.rapido = false; guardarTorneo(S.t); verCombate(); },
 		"tr-auto-stop": () => { pararAuto(); render(); },
 		"tr-abandon": () => { clearTimeout(S.autoTimer); S.t = null; guardarTorneo(null); S.msg = ""; S.screen = "menu"; render(); },
 		"tr-subir": () => subirRanking(),

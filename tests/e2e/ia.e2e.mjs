@@ -52,6 +52,28 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 	await page.getByTestId("tr-ver").click();
 });
 
+// "Simular combate": la pelea real acelerada tiene que terminar sola, volver al torneo y anotar el resultado.
+{
+	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	const t0 = Date.now();
+	try {
+		await page.goto(`${BASE}/?perf=1&nosubir=1`);
+		await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
+		await page.getByTestId("profile-name").fill("Probador");
+		await page.getByTestId("profile-save").click();
+		await page.getByTestId("menu-torneo").click();
+		await page.getByTestId("sorteo-cerrar").click();
+		await page.getByTestId("tr-sim").click();
+		await page.getByTestId("tr-msg").filter({ hasText: "Resultado" }).waitFor({ timeout: 600000 });
+		console.log(`OK simular (${Math.round((Date.now() - t0) / 1000)} s): ${await page.getByTestId("tr-msg").innerText()}`);
+	} catch (e) {
+		fails.push("simular");
+		console.error(`FALLA simular: ${e.message}`);
+		await page.screenshot({ path: "shots/ia-simular.png" }).catch(() => {});
+	}
+	await page.close();
+}
+
 const def = readFileSync(new URL("../../content/data/select.def", import.meta.url), "utf8");
 const seccion = def.split(/^\s*\[Characters\]\s*$/im)[1].split(/^\s*\[/m)[0];
 const chars = seccion.split(/\r?\n/).map((l) => l.split(";")[0].split(",")[0].trim()).filter((c) => c && !/^(randomselect|blank|empty)$/i.test(c));
