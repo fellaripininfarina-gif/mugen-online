@@ -185,6 +185,7 @@ function verCombate(rapido = false) {
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
 	window.__mugenStartEngine(argv);
+	if (!rapido) window.__mugenVelocidadMostrar?.();
 }
 
 // Al volver de la pelea (la página se recarga al terminar el motor): registra el resultado.

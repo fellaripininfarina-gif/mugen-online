@@ -4129,7 +4129,7 @@ func (s *System) runNextRound() bool {
 
 func (s *System) gameLogicSpeed() int32 {
 	base := int32(60 + s.cfg.Options.GameSpeed*s.cfg.Options.GameSpeedStep)
-	spd := int32(float32(base) * s.debugAccel)
+	spd := int32(float32(base) * s.debugAccel * webSpeedMul()) // MUGEN-ONLINE: botón de velocidad (web/velocidad.js)
 	return Max(1, spd)
 }
 

@@ -50,6 +50,8 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 	await page.getByTestId("menu-torneo").click();
 	await page.getByTestId("sorteo-cerrar").click();
 	await page.getByTestId("tr-ver").click();
+	await page.getByTestId("vel-mas").click();
+	if (await page.getByTestId("vel-valor").innerText() !== "x2") throw new Error("el botón de velocidad no anda");
 });
 
 // "Simular combate": la pelea real acelerada tiene que terminar sola, volver al torneo y anotar el resultado.

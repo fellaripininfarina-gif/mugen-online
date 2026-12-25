@@ -318,3 +318,12 @@ func matchResultNotify() {
 	}
 	js.Global().Set("__mugenMatchResult", o)
 }
+
+// MUGEN-ONLINE: velocidad elegida con el botón de la pelea (web/velocidad.js). 1 = normal.
+func webSpeedMul() float32 {
+	v := js.Global().Get("__mugenVel")
+	if v.Type() != js.TypeNumber {
+		return 1
+	}
+	return Clamp(float32(v.Float()), 1, 8)
+}

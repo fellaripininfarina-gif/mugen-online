@@ -30,3 +30,5 @@ func perfNetDelay(d int32, a int32) {}
 func tierHUDNotify() {}
 
 func matchResultNotify() {}
+
+func webSpeedMul() float32 { return 1 } // MUGEN-ONLINE: el botón de velocidad es solo web
