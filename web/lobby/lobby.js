@@ -505,7 +505,7 @@ function vRanking() {
 	<div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
 	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
 	${porSeries ? "" : `<p class="mo-dim">Tier por puesto: <b>S</b> 1-30 · <b>A</b> 31-70 · <b>B</b> 71-120 · <b>C</b> 121-180 · <b>D</b> 181-250 · <b>E</b> del 251 en adelante.</p>`}
-	${tablaSeries || tabla}${ult}
+	<div class="mo-rk-scroll">${tablaSeries || tabla}</div>${ult}
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
 
