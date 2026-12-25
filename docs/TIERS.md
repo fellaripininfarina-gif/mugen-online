@@ -1,5 +1,7 @@
 # Sistema de tiers
 
+> **Desde el 25/12/2026 (pedido del usuario):** el tier no cambia vida, ataque ni defensa. Todos los tiers de la tabla valen la base (1000 / 100 / 100). El tier queda como etiqueta. Los números por tier que aparecen más abajo son de la regla anterior.
+
 ## Dónde se configura
 
 **Único archivo:** `content/data/tiers.json`.

@@ -27,7 +27,7 @@ const $root = document.getElementById("lobby-root");
 const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙", "💀", "🛡️", "🎯", "🌪️"];
 const KEY_TORNEO = "mugen-torneo-sim";
 const KEY_PELEA = "mugen-torneo-sim-pelea";
-const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; el tier solo cambia vida, ataque y defensa
+const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; el tier es solo una etiqueta: todos tienen la misma vida, ataque y defensa
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
 
 const S = {
