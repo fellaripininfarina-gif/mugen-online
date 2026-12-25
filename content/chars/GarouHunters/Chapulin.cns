@@ -1,0 +1,545 @@
+;===============================================================================
+;----------------------Ranger------------------------------------
+;===============================================================================
+; Ranger - Stand
+[Statedef 8000]
+type    = S
+movetype= I
+physics = S
+juggle  = 1
+velset = 0,0
+ctrl = 0
+anim = 2000
+sprpriority = 1
+
+[State 200, Hit 1]
+type = ChangeState
+trigger1 = Root,win
+value = 8196
+
+[State 0, DestroySelf]
+type = DestroySelf
+trigger1 = root,life=0
+;ignorehitpause =
+;persistent =
+
+[State 0, DestroySelf]
+type = DestroySelf
+trigger1 = root,var(5) = 1 && time >20
+;ignorehitpause =
+;persistent =
+
+[State 0, Turn]
+type = Turn
+trigger1 = p2bodydist x < -5
+
+[State 200, Walk FWD]
+type = ChangeState
+trigger1 = p2bodydist x > 30
+trigger1 = random < 40
+value = 8020
+
+[State 200, Walk FWD]
+type = ChangeState
+trigger1 = p2bodydist x < 20
+trigger1 = random < 40
+value = 8021
+
+
+[State 200, Hit 1]
+type = ChangeState
+trigger1 = Root,command="s"
+value = 8195
+
+[State 200, Hit 1]
+type = ChangeState
+trigger1 = p2bodydist x < 50
+trigger1 = random < 30
+value = 8200
+
+
+[State 200, End]
+type = ChangeState
+trigger1 = roundstate != 2
+value = 88001
+;-------------------------------------------------------------------------------
+; Ranger - Fin
+[Statedef 8001]
+type    = S
+movetype= A
+physics = S
+juggle  = 1
+velset = 0,0
+ctrl = 0
+sprpriority = -1
+
+
+[State 0, Trans]
+type = Trans
+trigger1 = 1
+trans = addalpha
+alpha = 256-time*10,0+time*10
+ignorehitpause = 1
+
+[State 0, NotHitBy]
+type = NotHitBy
+trigger1 = 1
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+time = 9999999999
+
+[State 200, End]
+type = Destroyself
+trigger1 = time = 20
+;-------------------------------------------------------------------------------
+; Ranger - Intro
+[Statedef 8002]
+type    = S
+movetype= I
+physics = S
+juggle  = 1
+velset = 0,0
+ctrl = 0
+anim = 2000
+sprpriority = 2
+
+
+
+[State 200, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 8000
+;-------------------------------------------------------------------------------
+; Ranger - Walk FWD
+[Statedef 8020]
+type    = S
+movetype= I
+physics = S
+juggle  = 1
+velset = 0,0
+ctrl = 0
+anim = 2020
+sprpriority = 0
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = 1
+x = 2
+
+[State 0, DestroySelf]
+type = DestroySelf
+trigger1 = root,var(5) = 1 && time >20
+;ignorehitpause =
+;persistent =
+
+[State 200, Hit 1]
+type = ChangeState
+trigger1 = Root,command="s"
+value = 8195
+
+[State 0, Andando]
+type = PlaySnd
+trigger1 = animelem = 1|| animelem = 4
+value = S10,3
+volume = 50
+
+[State 200, End]
+type = ChangeState
+trigger1 = p2bodydist x < 30
+trigger2 = time > 20 && random < 10
+value = 8000
+;-------------------------------------------------------------------------------
+; Ranger - Walk back
+[Statedef 8021]
+type    = S
+movetype= I
+physics = S
+juggle  = 1
+velset = 0,0
+ctrl = 0
+anim = 2021
+sprpriority = 0
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = 1
+x = -2
+
+[State 200, Hit 1]
+type = ChangeState
+trigger1 = Root,command="s"
+value = 8195
+
+[State 0, DestroySelf]
+type = DestroySelf
+trigger1 = root,var(5) = 1 && time >20
+;ignorehitpause =
+;persistent =
+
+[State 0, Andando]
+type = PlaySnd
+trigger1 = animelem = 1|| animelem = 4
+value = S10,3
+volume = 50
+
+[State 200, End]
+type = ChangeState
+trigger1 = p2bodydist x > 30
+trigger2 = time > 20 && random < 10
+value = 8000
+;-------------------------------------------------------------------------------
+;Ranger - Jump
+[Statedef 8040]
+type    = A
+movetype= I
+physics = A
+juggle  = 1
+ctrl = 0
+anim = 2045
+sprpriority = 0
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = time = 0
+x = 4
+y = -6
+
+[State 0, Saltando]
+type = PlaySnd
+trigger1 = time = 0
+value = S10,2
+volume = 50
+
+[State 200, Air Hit 2]
+type = ChangeState
+triggerall = time > 5
+trigger1 = p2bodydist x < 30
+trigger1 = p2bodydist y >= -5
+trigger1 = random < 100
+value = 8620
+
+[State 200, End]
+type = ChangeState
+trigger1 = time > 5 && pos y >= -10
+value = 8050
+;-------------------------------------------------------------------------------
+;Ranger - Jump Caida
+[Statedef 8045]
+type    = A
+movetype= I
+physics = A
+juggle  = 1
+ctrl = 0
+anim = 2044
+sprpriority = 0
+
+[State 200, End]
+type = ChangeState
+trigger1 = pos y >= -10
+value = 8050
+;-------------------------------------------------------------------------------
+; Ranger - Land
+[Statedef 8050]
+type    = S
+movetype= I
+physics = S
+juggle  = 1
+ctrl = 0
+anim = 2047
+sprpriority = 0
+
+[State 0, PosSet]
+type = PosSet
+trigger1 = time = 0
+y = 0
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = time = 0
+y = 0
+
+
+[State 200, End]
+type = ChangeState
+trigger1 = animtime = 0
+value = 8000
+;---------------------------------------------------------------------------
+; Taunt
+; CNS difficulty: easy
+[Statedef 8195]
+type = S
+ctrl = 0
+anim = 2195
+velset = 0,0
+movetype = I
+physics = S
+sprpriority = 2
+
+[state 501,1]
+type = PosAdd
+trigger1 = 1
+x= 8*((parentdist x + 25)/(abs(parentdist x - 0) + abs(parentdist y - 20) + 0.0000001))
+ignorehitpause = 1
+
+[State 0, DestroySelf]
+type = DestroySelf
+trigger1 = root,var(5) = 1 && time >50
+ignorehitpause = 1
+;persistent =
+
+[State 0, NotHitBy]
+type = NotHitBy
+trigger1 = 1
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+value2 = S,NA
+time = 10
+;ignorehitpause =
+;persistent =
+
+[State 0, PlayerPush]
+type = PlayerPush
+trigger1 = 1
+value = 0
+;ignorehitpause =
+;persistent =
+
+
+[State 195, 2]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 8000
+ctrl = 1
+;-------------------------------------------------------------------------------
+;Win
+[Statedef 8196]
+type = S
+ctrl = 0
+anim = 2196
+velset = 0,0
+movetype = I
+physics = S
+sprpriority = 2
+
+[state 501,1]
+type = PosAdd
+trigger1 = 1
+x= 8*((parentdist x + 25)/(abs(parentdist x - 0) + abs(parentdist y - 20) + 0.0000001))
+ignorehitpause = 1
+
+[State 0, DestroySelf]
+type = DestroySelf
+trigger1 = root,var(5) = 1 && time >50
+ignorehitpause = 1
+;persistent =
+
+
+
+
+
+
+[State 195, 2]
+type = ChangeState
+trigger1 = time=800
+value = 8000
+ctrl = 1
+;-------------------------------------------------------------------------------
+;Ranger - Hit 1
+[Statedef 8200]
+type    = S
+movetype= A
+physics = S
+juggle  = 2
+ctrl = 0
+anim = 2200
+velset = 0,0
+poweradd=20
+sprpriority = 2
+
+[State 200, Hit 1]
+type = ChangeState
+trigger1 = Root,command="s"
+value = 8195
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = time=5
+x = 6
+
+[State 0, NotHitBy]
+type = NotHitBy
+trigger1 = 1
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+value2 = S,NA
+time = 20
+;ignorehitpause =
+;persistent =
+
+
+[State 0, PlaySnd]
+type = PlaySnd
+trigger1 = time=10
+value = S3,3
+volume = 99
+
+			;Set layering priority to 2 (in front)
+
+[State 200, 1]
+type = HitDef
+trigger1 = animelem=3
+attr = S, NA			;Attribute: Standing, Normal Attack
+damage = 14;Damage that move inflicts, guard damage
+animtype = medium			;Animation type: Light, Medium, Heavy, Back (def: Light)
+guardflag = MA			;Flags on how move is to be guarded against
+hitflag = MAF			;Flags of conditions that move can hit
+priority = 3, Hit			;Attack priority: 0 (least) to 7 (most), 4 default					;Hit/Miss/Dodge type (Def: Hit)
+pausetime = 6,5			;Time attacker pauses, time opponent shakes
+sparkno = -1				;Spark anim no (Def: set above)
+sparkxy = -1		;X-offset for the "hit spark" rel. to p2,					;Y-offset for the spark rel. to p1
+hitsound = S1, 5			;Sound to play on hit
+guardsound = S1,5			;Sound to play on guard
+ground.type = High		;Type: High, Low, Trip (def: Normal)
+ground.slidetime = 2		;Time that the opponent slides back
+ground.hittime  = 4		;Time opponent is in hit state
+ground.velocity = -2		;Velocity at which opponent is pushed
+airguard.velocity = -1	;Guard velocity in air (def: (air.xvel*1.5, air.yvel/2))
+air.type = High			;Type: High, Low, Trip (def: same as ground.type)
+air.velocity = -1.4,-3		;X-velocity at which opponent is pushed,					;Y-velocity at which opponent is pushed
+air.hittime = 12
+
+[State 200, Spark]
+type = Explod
+trigger1 = Movehit = 1
+anim = 203
+ID = 201
+postype = P1
+pos = 30,-15
+facing = -1
+sprpriority = 2
+supermove = 1
+removetime = -2
+bindtime = 1
+ownpal = 1
+scale = .3,.3
+removeongethit = 1
+ontop = 1
+supermovetime 	= 999
+ignorehitpause  = 1
+trans=add
+persistent=0
+
+
+
+[State 200, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 8000
+;-------------------------------------------------------------------------------
+; Clone - Air Hit 3
+[Statedef 8620]
+type    = A
+movetype= A
+physics = A
+juggle  = 1
+ctrl = 0
+anim = 2200
+sprpriority = 2
+
+[State 0, NotHitBy]
+type = NotHitBy
+trigger1 = 1
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+value2 = S,NA
+time = 20
+;ignorehitpause =
+;persistent =
+
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = time=3
+x = 3
+y = -5
+;ignorehitpause =
+;persistent =
+
+
+[State 0, PlaySnd]
+type = PlaySnd
+trigger1 = time = 0
+value = S3,3
+
+[State 600, 2]
+type = HitDef
+trigger1 = Time = 0
+attr = A, NA
+damage    = 14, 7
+guardflag = HA
+priority = 3
+pausetime = 0,10
+sparkno = -1                      ;Spark anim no (Def: set above)               ;X-offset for the "hit spark" rel. to p2,
+hitsound   = S1,5
+guardsound = S1,5
+ground.type = High
+ground.slidetime = 5
+ground.hittime  = 5
+ground.velocity = -10,3
+air.velocity = -10,-3
+fall=1
+
+[State 200, Spark]
+type = Explod
+trigger1 = Movehit = 1
+anim = 203
+ID = 201
+postype = P1
+pos = 30,-20
+facing = -1
+sprpriority = 2
+supermove = 1
+removetime = -2
+bindtime = 1
+ownpal = 1
+scale = .3,.3
+removeongethit = 1
+ontop = 1
+supermovetime 	= 999
+ignorehitpause  = 1
+trans=add
+persistent=0
+
+[State 200, End]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 8045
+;---------------------------------------------------------------------------
+; Ranger - Hitted
+[Statedef 8800]
+type    = S
+physics = S
+movetype = H
+sprpriority = -1
+
+[State 0, PosSet]
+type = PosSet
+trigger1 = time = 0
+y = 0
+
+[State 0, VelSet]
+type = VelSet
+trigger1 = time = 0
+y = 0
+
+
+[State 0, VelSet]
+type = Veladd
+trigger1 = time = 0
+x = ifelse(facing = 1,gethitvar(xvel)/2,-gethitvar(xvel)/2)
+
+[State 130, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 7000
+
+[State 130, Hit End]
+type = ChangeState
+trigger1 = time=100
+value = 8000
