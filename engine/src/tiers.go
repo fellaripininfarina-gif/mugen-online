@@ -339,6 +339,7 @@ func tierIsHome(c *Char) bool {
 // Solo trabaja para personajes con formas registradas (evaluar 1–3 expresiones).
 func tierFormsTick() {
 	diagTick()
+	rescateTick()
 	for i := 0; i < MaxSimul*2; i++ {
 		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
 			continue
@@ -519,4 +520,55 @@ func diagTail() []diagEvent {
 		return diagLog[len(diagLog)-600:]
 	}
 	return diagLog
+}
+
+// MUGEN-ONLINE: red de seguridad. Algunos golpes dejan a un peleador fuera de la pantalla (o
+// invisible) para siempre y el combate no puede seguir. Si pasa varios segundos así, vuelve
+// parado al centro.
+const (
+	rescateFuera     = 5 * 60  // ticks fuera de la pantalla
+	rescateInvisible = 10 * 60 // ticks sin dibujarse (algunas técnicas lo hacen un rato a propósito)
+)
+
+var rescateT [MaxSimul * 2]struct{ fuera, invisible int }
+
+func rescateTick() {
+	// fuera del combate (presentación, KO, festejo) no se cuenta nada
+	if sys.roundState() != 2 || sys.cam.Scale <= 0 {
+		rescateT = [MaxSimul * 2]struct{ fuera, invisible int }{}
+		return
+	}
+	ancho := float32(sys.gameWidth) / sys.cam.Scale
+	alto := float32(sys.gameHeight) / sys.cam.Scale
+	for i := 0; i < MaxSimul*2; i++ {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c, t := sys.chars[i][0], &rescateT[i]
+		if c.life <= 0 || c.scf(SCF_standby) || c.scf(SCF_disabled) {
+			t.fuera, t.invisible = 0, 0
+			continue
+		}
+		x, y := c.screenPosX(), c.screenPosY()
+		if x < -60 || x > ancho+60 || y < -alto || y > 2*alto {
+			t.fuera++
+		} else {
+			t.fuera = 0
+		}
+		if c.asf(ASF_invisible) || c.anim == nil {
+			t.invisible++
+		} else {
+			t.invisible = 0
+		}
+		if t.fuera < rescateFuera && t.invisible < rescateInvisible {
+			continue
+		}
+		t.fuera, t.invisible = 0, 0
+		LogMessage("Rescate: P%d estaba fuera de la pantalla (estado %d, x %.0f y %.0f): vuelve al centro", c.playerNo+1, c.ss.no, x, y)
+		c.setBindTime(0)
+		c.selfState(0, -1, -1, 1, "")
+		c.vel = [3]float32{}
+		c.setPosX((sys.cam.ScreenPos[0]+ancho/2)/c.localscl, true)
+		c.setPosY(0, true)
+	}
 }
