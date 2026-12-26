@@ -1,0 +1,606 @@
+[Statedef -2]
+
+[state 0, guard]
+type = changestate
+triggerall = (roundstate = 2) && (ailevel)
+triggerall = (stateno != [120, 155]) && !(enemynear, hitdefattr = sca, at, np, sp, hp, ha, na, aa, sa) || stateno = 60
+triggerall = ((numenemy) && ((inguarddist) || (p2movetype = a)) && (random < (ailevel * 95)))
+trigger1 = ctrl
+value = 120
+[state > ai - parry]
+type = changestate
+triggerall = (roundstate = 2) && (ailevel) && (ctrl) && (prevstateno != 167)
+triggerall = ((enemy, stateno != 115) || (enemy, stateno != [120, 152]) || (enemy, stateno != 500) || (enemy, stateno != 5110))   
+trigger1 = ((p2bodydist x = [-30 + (random % 2), 44 + (random % 14)]) && (p2bodydist y = [-70, 10]) &&  (enemynear, hitdefattr = sca, at, np, sp, hp, ha, na, aa, sa, st) || (stateno = 60)) && (random < (ailevel * 50))   
+value = 165
+
+[state > ai - dodge back]
+type = changestate
+triggerall = (roundstate = 2) && (!numexplod(105)) && (pos y = 0) && ((ctrl) || (stateno = 60)) && (power >= 150)
+trigger1 = ((ailevel) && (random < (ailevel * 3)))
+trigger1 = (cond(random % 6 = 0, (p2movetype != a), (p2movetype = a)) && (p2bodydist x = [-1 + (random % 2), 90 + (random % 20)]))
+value = 162
+[state > ai - dodge stand]
+type = changestate
+triggerall = (roundstate = 2) && (!numexplod(105)) && (pos y = 0) && ((ctrl) || (stateno = 60)) && (power >= 150)
+trigger1 = ((ailevel) && (random < (ailevel * 3)))
+trigger1 = (cond(random % 6 = 0, (p2movetype != a), (p2movetype = a)) && (p2bodydist x = [5 + (random % 2), 35 + (random % 2)]))
+value = 160
+[state > ai - dodge fwd]
+type = changestate
+triggerall = (roundstate = 2) && (!numexplod(105))  && (pos y = 0) &&  ((ctrl) || (stateno = 60)) && (power >= 150)
+trigger1 = ((ailevel) && (random < (ailevel * 3)))
+trigger1 = ((p2movetype != a) && (p2bodydist x = [10, 67 + (random % 10)])) 
+value = 161
+
+[State 0, Run Fwd]
+type = ChangeState
+triggerall = prevstateno != [200, 1500]
+triggerall = (var(5) = 0) && (Enemynear,numproj = 0) && (stateno != 60) && (stateno != 65) && (stateno != 70) && (stateno != 66) && (ailevel) && (roundstate = 2) && (ctrl) && (p2bodydist x > 30)
+trigger1 = random < (ailevel * 100)/6
+value = cond(pos y >= 0, 60, 65)
+
+[State 0, Run Atras]
+type = ChangeState
+triggerall = prevstateno != [200, 1500]
+triggerall = (var(5) = 0) && (stateno != 60) && (stateno != 65) && (stateno != 70) && (stateno != 66) && (ailevel) && (roundstate = 2) && (ctrl) && (p2bodydist x < 100) && (backedgebodydist > 50) && (p2movetype = A) && (pos y >= 0)
+trigger1 = random < (ailevel * 100)/8
+value = cond(pos y >= 0, 70, 66)
+
+[state 0, pushback]
+type = changestate
+triggerall = power >= 500
+triggerall = stateno = [150, 154]
+trigger1 = movetype = h
+trigger1 = enemynear,hitdefattr = sca, na,np
+trigger1 =((ailevel) && ((p2bodydist x <= 30 + (random % 20)) && (random < (ailevel * 1))))
+value = 168
+
+[state 0]
+type=changestate
+trigger1=((alive)&&(((ailevel)&&(time>8-(ailevel))&&(random%10=0))&&(ctrl)&&(roundstate=2))&&(statetype=s)&&(stateno!=[60,80]))
+value=80
+
+[state 0, taunt]
+type = changestate
+triggerall = pos y >= 0
+trigger1 = (ailevel) && (roundstate = 2) && (ctrl) && (p2bodydist x >= 125 || enemynear, statetype = l) && (random < (ailevel * 2) / cond(enemynear, statetype = l, 1, 2))
+trigger2 = (stateno = 0) && (roundstate = 2) && (ctrl) && (enemynear, p2bodydist x >= 80) && (time >= 1800) && (random % 999 = 0)
+value = 195
+[State 0, Power Charge]
+type = ChangeState
+triggerall = (ailevel) && (roundstate = 2) && (ctrl) && (pos y >= 0) && (p2movetype != A) && (power < 3000) && (p2bodydist x >= 100 || enemynear, statetype = l)
+trigger1 = random < (ailevel * 100) / 2.5 || enemynear,stateno = cond(Enemynear,authorname = "Planeptune"||Enemynear,authorname = "Planeptune Arte"||Enemynear,authorname = "Nepgear",195,cond(Enemynear,authorname = "Inseph",115,500))
+value = 500
+[State 0, Power Charge End]
+type = ChangeState
+triggerall = (ailevel) && (time >= 12) && (stateno = 500)
+trigger1 = (p2bodydist x < 90) && (enemynear, statetype != l) || (Enemynear,numproj > 0) || (p2movetype = A)
+trigger2 = power = 3000
+value = 501
+
+[state 0]
+type = changestate
+triggerall = (roundstate = 2) && (cond(numhelper(8053), (movecontact || stateno = 1000 || stateno = 1201) && (helper(8053), time = [60, 180]), (ctrl)))
+
+trigger1 = ((ailevel) && (p2bodydist x = [0, 100]) && (p2bodydist y = [-60, 10]) && (random < (ailevel * 12)))
+trigger1 = ((pos y = 0) && (power >= powermax)) && (p2statetype != l)
+trigger1 = var(54) := 3000
+
+trigger2 = ((ailevel) && (p2bodydist x = [0, 100]) && (p2bodydist y = [-30, 10]) && (random < (ailevel * 8)))
+trigger2 = ((pos y = 0) && (power >= (powermax / 2.0))) && (p2statetype != l)
+trigger2 = var(54) := 1400
+trigger3 = ((ailevel) && (p2bodydist x = [75 - (p2movetype = h) * 50, 200]) && (p2bodydist y = [-90, 10]) && (random < (ailevel * 8)))
+trigger3 = ((pos y = 0) && (power >= (powermax / 2.0)))
+trigger3 = var(54) := 1500
+
+trigger4 = ((ailevel) && (p2bodydist x = [25, 150]) && (p2bodydist y = [-90, 10]) && (random < (ailevel * 4)))
+trigger4 = ((pos y = 0) && (power >= 500)) && (p2statetype != l)
+trigger4 = var(54) := 1000
+trigger5 = ((ailevel) && (p2bodydist x = [-75, 75]) && (p2bodydist y = [-60, 10]) && (random < (ailevel * 4)) && p2movetype = a)
+trigger5 = ((pos y = 0) && (power >= 1000)) && (p2statetype != l) && (stateno != 1100)
+trigger5 = var(54) := 1100
+trigger6 = ((ailevel) && (p2bodydist x = [0, 30 + (pos y < 0) * 45]) && (p2bodydist y = [-30 + (pos y < 0) * 20, 90]) && (random < (ailevel * 4)))
+trigger6 = (power >= 1000) && cond(pos y >= 0, (p2statetype != l), 1) && (stateno != 1201)
+trigger6 = var(54) := cond(pos y < 0, 1250, 1200)
+trigger7 = ((ailevel) && (p2bodydist x = [0, 125]) && (p2bodydist y = [-60, 10]) && (random < (ailevel * 4)))
+trigger7 = ((pos y = 0) && (power >= 1000))
+trigger7 = var(54) := 1300
+value = var(54)
+ignorehitpause = 0
+
+[State 0, A + B]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) && (enemynear, stateno != 890)
+trigger1 = ((ailevel) && (random < (ailevel * 20)) && (p2statetype != l) && (pos y >= 0) && (power >= 500))
+trigger1 = ((p2bodydist x = [0, 25]) && (p2bodydist y = [-30, 10]))
+value = 800
+
+[State 0, Down + A]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) 
+trigger1 = ((ailevel) && (random < (ailevel * 30)) && (p2statetype != l))
+trigger1 = ((cond(pos y != 0, (p2bodydist x = [-5, 50]), (p2bodydist x = [0, 30])) && (p2bodydist y = [-30 + (pos y < 0) * 20, 10])))
+value = cond(pos y != 0, 602, 250)
+[State 0, Down + B]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) 
+trigger1 = ((ailevel) && (random < (ailevel * 30)) && (p2statetype != l))
+trigger1 = ((cond(pos y != 0, (p2bodydist x = [-5, 50]), (p2bodydist x = [0, 30])) && (p2bodydist y = [-30 + (pos y < 0) * 20, 10])))
+value = cond(pos y != 0, 612, 350)
+[State 0, Down + C]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) 
+trigger1 = ((ailevel) && (random < (ailevel * 30)) && (p2statetype != l))
+trigger1 = ((cond(pos y != 0, (p2bodydist x = [-5, 50]), (p2bodydist x = [0, 50])) && (p2bodydist y = [-30 + (pos y < 0) * 20, 90])))
+value = cond(pos y != 0, 625, cond(enemy, statetype = l && !numtarget(460) && p2bodydist x < 35, 460, 450))
+
+[State 0, A]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) 
+trigger1 = ((ailevel) && (random < (ailevel * 90)) && (p2statetype != l))
+trigger1 = ((cond(pos y != 0, (p2bodydist x = [-5, 30]), (p2bodydist x = [0, 25])) && (p2bodydist y = [-30 + (pos y < 0) * 20, 10])))
+value = cond(pos y != 0, 600, 200)
+[State 0, B]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) 
+trigger1 = ((ailevel) && (random < (ailevel * 90)) && (p2statetype != l))
+trigger1 = ((cond(pos y != 0, (p2bodydist x = [-5, 30]), (p2bodydist x = [0, 30])) && (p2bodydist y = [-30 + (pos y < 0) * 20, 10])))
+value = cond(pos y != 0, 610, 300)
+[State 0, C]
+type = ChangeState
+triggerall = (roundstate = 2) && (ctrl) 
+trigger1 = ((ailevel) && (random < (ailevel * 45)) && (p2statetype != l))
+trigger1 = ((cond(pos y != 0, (p2bodydist x = [-5, 30]), (p2bodydist x = [0, 75])) && (p2bodydist y = [-60 + (pos y < 0) * 50, 10])))
+value = cond(pos y != 0, 620, 400)
+
+;===============================================================================
+;---------------------------Estados usados Siempre------------------------------
+;===============================================================================
+[Statedef -3]
+
+[state 0] ; Used for combo cancelling into jump and/or specials & supers
+type = helper
+triggerall = !numhelper(700) && movecontact
+trigger1 = (stateno = [200, 499]) && (stateno != 270) || (stateno = 270) && (animelemtime(6) > 0)
+trigger2 = (stateno = [600, 699])
+trigger3 = (stateno = 800) && (time >= 20)
+stateno = 700
+id = 700
+ignorehitpause = 1
+supermovetime = 999
+pausemovetime = 999
+
+[state 0]
+type = helper
+triggerall = (stateno = 1400 && time > 30 && animelemtime(5) < 0)
+trigger1 = !numhelper(99120)
+stateno = 99120
+id = 99120
+pos = 0, 0
+postype = p1
+facing = 1
+ownpal = 1
+[state 0]
+type = nothitby
+triggerall = (stateno = 1400 && time > 30 && animelemtime(5) < 0)
+trigger1 = numhelper(99120)
+value = sca, aa, ap, at
+time = 5
+ignorehitpause = 1
+[state 0]
+type = lifeadd
+triggerall = (stateno = 1400 && time > 30 && animelemtime(5) < 0)
+trigger1 = numhelper(99120)
+trigger1 = !(helper(99120), time) && roundstate = 2
+value = -floor(helper(99120), gethitvar(damage)) / 2
+kill = 1
+absolute = 1
+ignorehitpause = 1
+[state 0]
+type = palfx
+triggerall = (stateno = 1400 && time > 30 && animelemtime(5) < 0)
+trigger1 = numhelper(99120)
+trigger1 = !(helper(99120), time) && helper(99120), gethitvar(damage)
+time = 5
+add = floor(fvar(35)), floor(fvar(36)), floor(fvar(37))
+mul = 256, 256, 256
+sinadd = floor(fvar(35)), floor(fvar(36)), floor(fvar(37)), 20
+invertall = 0
+color = 256
+[state 0]
+type = playsnd
+triggerall = (stateno = 1400 && time > 30 && animelemtime(5) < 0)
+trigger1 = numhelper(99120)
+trigger1 = !(helper(99120), time) && helper(99120), gethitvar(damage)
+value = s9104, 2
+[state 0]
+type = helper
+trigger1 = (stateno = 1400 && time > 30 && animelemtime(5) < 0) && time % 8 = 0
+stateno = 98060
+id = 98060
+pos = 0, 0
+postype = p1
+persistent = 1
+supermovetime = 999
+pausemovetime = 999
+[state > super armor]
+type = helper
+triggerall = !numhelper(98001)
+trigger1 = numhelper(99120) && !numexplod(99122)
+trigger1 = !(helper(99120), time) && helper(99120), gethitvar(damage)
+stateno = 98001
+id = 98001
+size.height = 0
+size.head.pos = (random % 360), (var(53))
+pos = (const(size.mid.pos.x) + (random % -5)), (const(size.mid.pos.y) - (random % 5))
+postype = p1
+ownpal = 1
+size.xscale = .2
+size.yscale = .2
+ignorehitpause = 1
+persistent = 0
+
+[state > custom throw]
+type = helper
+triggerall = numhelper(99055) = 0
+trigger1 = (enemy, stateno = 99050)
+stateno = 99055
+id = 99055
+pos = 0, 0
+postype = p2
+persistent = 0
+[state > custom throw]
+type = helper
+triggerall = numhelper(99056) = 0
+trigger1 = (enemy, stateno = 99051)
+stateno = 99056
+id = 99056
+pos = 0, -30
+postype = p2
+persistent = 0
+[state > custom throw]
+type = helper
+triggerall = numhelper(99065) = 0
+trigger1 = enemy, stateno = 99060
+stateno = 99065
+id = 99065
+pos = 0, -30
+postype = p2
+persistent = 0
+[state > custom throw]
+type = helper
+triggerall = numhelper(99066) = 0
+trigger1 = enemy, stateno = 99061
+stateno = 99066
+id = 99066
+pos = 0, -30
+postype = p2
+persistent = 0
+
+[state 0]
+type = helper
+trigger1 = var(2) && time % 8 = 0
+stateno = 580
+id = 580
+pos = 0, 0
+postype = p1
+persistent = 1
+supermovetime = 999
+pausemovetime = 999
+[state 0]
+type = Attackmulset
+trigger1 = 1
+value = cond(var(2), 1.25, 1)
+ignorehitpause = 1
+persistent = 0
+
+[state > palette system]
+type = varset
+trigger1 = !var(57)
+var(57) = palno
+ignorehitpause = 1
+
+[state > aura palette]
+type = remappal
+trigger1 = 1
+source = 3, 0
+dest = 3, (var(53))
+ignorehitpause = 1
+[state > palette system]
+type = remappal
+trigger1 = 1
+source = 1, 1
+dest = 1, var(57)
+ignorehitpause = 1
+
+[state 0]
+type = null
+trigger1 = ((var(57) <= 2) || (var(57) > 36)) && var(53) := 28
+trigger2 = var(57) = 3 && var(53) := 1
+trigger3 = var(57) = 4 && var(53) := 21
+trigger4 = var(57) = 5 && var(53) := 63
+trigger5 = var(57) = 6 && var(53) := 2
+trigger6 = var(57) = 7 && var(53) := 3
+trigger7 = var(57) = 8 && var(53) := 5
+trigger8 = var(57) = 9 && var(53) := 8
+trigger9 = var(57) = 10 && var(53) := 9
+trigger10 = var(57) = 11 && var(53) := 10
+trigger11 = var(57) = 12 && var(53) := 11
+trigger12 = var(57) = 13 && var(53) := 20
+trigger13 = var(57) = 14 && var(53) := 34
+trigger14 = var(57) = 15 && var(53) := 30
+trigger15 = var(57) = 16 && var(53) := 7
+trigger16 = var(57) = 17 && var(53) := 36
+trigger17 = var(57) = 18 && var(53) := 18
+trigger18 = var(57) = 19 && var(53) := 17
+trigger19 = var(57) = 20 && var(53) := 24
+trigger20 = var(57) = 21 && var(53) := 1
+trigger21 = var(57) = 22 && var(53) := 12
+trigger22 = var(57) = 23 && var(53) := cond(life < (lifemax / 2.5), 9, 46)
+trigger23 = var(57) = 24 && var(53) := 38
+trigger24 = var(57) = 25 && var(53) := 45
+trigger25 = var(57) = 26 && var(53) := 17
+trigger26 = var(57) = 27 && var(53) := 22
+trigger27 = var(57) = 28 && var(53) := 33
+trigger28 = var(57) = 29 && var(53) := 30
+trigger29 = var(57) = 30 && var(53) := 31
+trigger30 = var(57) = 31 && var(53) := 6
+trigger31 = var(57) = 32 && var(53) := 13
+trigger32 = var(57) = 33 && var(53) := 5
+trigger33 = var(57) = 34 && var(53) := 63
+trigger34 = var(57) = 35 && var(53) := 34
+trigger35 = var(57) = 36 && var(53) := 9
+ignorehitpause = 1
+
+[state 0 palfx rgb]
+type = null
+trigger1 = var(53) = 1
+trigger1 = ((fvar(35) := 90) && (fvar(36) := 90) && (fvar(37) := 90))
+trigger2 = var(53) = 2
+trigger2 = ((fvar(35) := 128) && (fvar(36) := 1) && (fvar(37) := 1))
+trigger3 = var(53) = 3
+trigger3 = ((fvar(35) := 128) && (fvar(36) := 64) && (fvar(37) := 1))
+trigger4 = var(53) = 4
+trigger4 = ((fvar(35) := 128) && (fvar(36) := 64) && (fvar(37) := 1))
+trigger5 = var(53) = 5
+trigger5 = ((fvar(35) := 64) && (fvar(36) := 128) && (fvar(37) := 1))
+trigger6 = var(53) = 6
+trigger6 = ((fvar(35) := 1) && (fvar(36) := 128) && (fvar(37) := 64))
+trigger7 = var(53) = 7 || var(53) = 46
+trigger7 = ((fvar(35) := 1) && (fvar(36) := 64) && (fvar(37) := 128))
+trigger8 = var(53) = 8
+trigger8 = ((fvar(35) := 1) && (fvar(36) := 1) && (fvar(37) := 128))
+trigger9 = var(53) = 9
+trigger9 = ((fvar(35) := 64) && (fvar(36) := 1) && (fvar(37) := 128))
+trigger10 = var(53) = 10
+trigger10 = ((fvar(35) := 128) && (fvar(36) := 1) && (fvar(37) := 64))
+trigger11 = var(53) = 11
+trigger11 = ((fvar(35) := 64) && (fvar(36) := 64) && (fvar(37) := 64))
+trigger12 = var(53) = 12
+trigger12 = ((fvar(35) := 128) && (fvar(36) := -32) && (fvar(37) := -32))
+trigger13 = var(53) = 13
+trigger13 = ((fvar(35) := 128) && (fvar(36) := 1) && (fvar(37) := 64))
+trigger14 = var(53) = 14
+trigger14 = ((fvar(35) := 128) && (fvar(36) := 1) && (fvar(37) := 64))
+trigger15 = var(53) = 15
+trigger15 = ((fvar(35) := 128) && (fvar(36) := 64) && (fvar(37) := 0))
+trigger16 = var(53) = 16
+trigger16 = ((fvar(35) := 128) && (fvar(36) := 1) && (fvar(37) := 32))
+trigger17 = var(53) = 17
+trigger17 = ((fvar(35) := 1) && (fvar(36) := 64) && (fvar(37) := 1))
+trigger18 = var(53) = 18
+trigger18 = ((fvar(35) := 1) && (fvar(36) := 32) && (fvar(37) := 1))
+trigger19 = var(53) = 19
+trigger19 = ((fvar(35) := 1) && (fvar(36) := 1) && (fvar(37) := 1))
+trigger20 = var(53) = 20
+trigger20 = ((fvar(35) := 90) && (fvar(36) := 90) && (fvar(37) := 90))
+trigger21 = var(53) = 21
+trigger21 = ((fvar(35) := 64) && (fvar(36) := 64) && (fvar(37) := 64))
+trigger22 = var(53) = 22
+trigger22 = ((fvar(35) := 32) && (fvar(36) := 32) && (fvar(37) := 32))
+trigger23 = var(53) = 23
+trigger23 = ((fvar(35) := 32) && (fvar(36) := 32) && (fvar(37) := 32))
+trigger24 = var(53) = 24
+trigger24 = ((fvar(35) := 90) && (fvar(36) := 30) && (fvar(37) := 1))
+trigger25 = var(53) = 25
+trigger25 = ((fvar(35) := 128) && (fvar(36) := 64) && (fvar(37) := 1))
+trigger26 = var(53) = 26
+trigger26 = ((fvar(35) := 128) && (fvar(36) := 64) && (fvar(37) := 1))
+trigger27 = var(53) = 27
+trigger27 = ((fvar(35) := 60) && (fvar(36) := 1) && (fvar(37) := 90))
+trigger28 = var(53) = 28
+trigger28 = ((fvar(35) := 100) && (fvar(36) := 50) && (fvar(37) := 1))
+trigger29 = var(53) = 29
+trigger29 = ((fvar(35) := 100) && (fvar(36) := 1) && (fvar(37) := 1))
+trigger30 = var(53) = 30 || var(53) = 46
+trigger30 = ((fvar(35) := 1) && (fvar(36) := 64) && (fvar(37) := 64))
+trigger31 = var(53) = 31
+trigger31 = ((fvar(35) := 50) && (fvar(36) := 1) && (fvar(37) := 100))
+trigger32 = var(53) = 34 || var(53) = 63
+trigger32 = ((fvar(35) := 40) && (fvar(36) := 40) && (fvar(37) := 80))
+trigger33 = var(53) = 75 || var(53) = 76
+trigger33 = ((fvar(35) := 128) && (fvar(36) := 1) && (fvar(37) := 1))
+trigger34 = var(53) = 78
+trigger34 = ((fvar(35) := 1) && (fvar(36) := 60) && (fvar(37) := 128))
+trigger35 = var(53) = 79
+trigger35 = ((fvar(35) := 32) && (fvar(36) := 64) && (fvar(37) := 128))
+trigger36 = var(53) = 80
+trigger36 = ((fvar(35) := 64) && (fvar(36) := 1) && (fvar(37) := 1))
+trigger37 = var(53) = 81
+trigger37 = ((fvar(35) := 32) && (fvar(36) := 32) && (fvar(37) := 64))
+ignorehitpause = 1
+
+[state > breath effect]
+type = angledraw
+trigger1 = (alive) && (statetype != l)
+value = cond(vel x != 0, - (atan(vel y / vel x) * (const(size.air.back) * 1.25) / pi), 0)
+scale = 1 + (sin((time / (12.5 + (life / 25))) * (pi / 2)) * 0.0025), 1 + (sin((time / (12.5 + (life / 25))) * (pi / 2)) * 0.012)
+ignorehitpause = 1
+[state > palfx power-up]
+type = helper
+triggerall = !ishelper
+triggerall = stateno = 500
+trigger1 = (numhelper(40001) <= 5) && ((time >= 15) && (time % 5 = 0))
+stateno = 40001
+id = 40001
+pos = 0, 0
+postype = p1
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+[state > angle power-up]
+type = angledraw
+triggerall = stateno = 500
+trigger1 = ((time >= 15) && (time % 5 = 0))
+scale = 1.0 * 1.02, 1.0 * 1.02
+ignorehitpause = 1
+
+[state > angle power-up]
+type = angledraw
+triggerall = stateno = 500
+trigger1 = ((time >= 15) && (time % 5 = 0))
+scale = 1.0 * 1.02, 1.0 * 1.02
+ignorehitpause = 1
+
+[state > danger mode]
+type = palfx
+triggerall = roundstate = 2
+triggerall = statetype != l
+triggerall = alive
+triggerall = life < lifemax / 3
+trigger1 = time % (25 + (life / 50)) = 0
+time = 40
+add = 0, (-66 + floor(life / 15)), (-66 + floor(life / 15))
+sinadd = 0, (-66 + floor(life / 15)), (-66 + floor(life / 15)), (-66 + floor(life / 15))
+color = 200 + floor(life / 17.6)
+ignorehitpause = 1
+
+[State 0, ASSIST ACTIVATION PLAYER]
+type = VarSet
+triggerall=!ailevel
+trigger1 = var(59)!=4
+v = 22   
+value = 1
+[State 0, ASSIST ACTIVATION AI]
+type = VarSet
+triggerall=ailevel
+trigger1 = var(59)!=4
+v = 22   
+value = 0
+
+[State 0, HUD]
+type = Helper
+triggerall = var(59)!=4
+triggerall = stateno != [180,186]
+triggerall = stateno != 170
+triggerall = !numhelper(4000) 
+triggerall = alive
+trigger1 = var(22) > 0
+ID = 4000
+stateno = 4000
+pos = -99999,-99999
+postype = p1    ;p2,front,back,left,right
+facing = 1
+keyctrl = 0
+ownpal = 0
+ignorehitpause = 1
+supermovetime = 0
+pausemovetime = 0
+
+[State 0, HUD POSITION]
+type = VarSet
+trigger1 = 1||!time
+v = 27    
+value = 60 ;edit this <-- !!!   DEFAULT 40
+
+[State 0, VarSet]
+type = Varset
+triggerall = gametime>1
+trigger1 = var(22) = 1 && var(59) = 0
+v = 59 
+value = 1
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+TRIGGERALL = stateno != 500
+trigger1 = time = 1
+id = 550
+
+[State 0, StopSnd]
+type = StopSnd
+TRIGGERALL = (stateno != [190, 192]) && stateno != 500
+trigger1 = time = 1
+channel = 1
+[State 0, StopSnd]
+type = StopSnd
+TRIGGERALL = (stateno != [190, 192]) && stateno != 500
+trigger1 = time = 1
+channel = 2
+[State 0, StopSnd]
+type = StopSnd
+TRIGGERALL = (stateno != [190, 192]) && stateno != 500
+trigger1 = time = 1
+channel = 3
+
+[state 0]
+type = playsnd
+trigger1 = (anim = [20, 22]) && ((animelem = 2) || (animelem = 5))
+trigger2 = (anim = 100) && ((animelem = 6) || (animelem = 10)) && (frontedgebodydist > -50)
+trigger3 = (anim = 180) && ((animelem = 5) || (animelem = 8))
+value = s20, 0
+[state 0]
+type = playsnd
+triggerall = ((stateno = 5000) || (stateno = 5300))
+trigger1 = time = 1
+value = s5000, cond(random < 500, 0, cond(random < 500, 1, 2))
+[state 0]
+type = playsnd
+triggerall = ((stateno = 5120) || (stateno = [5201, 5221])) && roundstate = 2
+trigger1 = animelem = 4
+value = s5120, cond(random < 500, 0, cond(random < 500, 1, 2))
+
+[state 0]
+type = playsnd
+trigger1 = (anim = 180) && ((animelem = 4) || (animelem = 7))
+trigger2 = (anim = 184) && (animelem = 2)
+value = s185, 0
+[state 0]
+type = explod
+triggerall = time % 2 = 0
+trigger1 = anim = 180 && animelemtime(9) = [0, 18]
+anim = 196
+id = 196
+pos = 5, -34
+postype = p1
+scale = .025, .05
+sprpriority = 3
+remappal = 3, 0
+ownpal = 1
+vel = 0, -1
+angle = -30 + (random % 60)
+pausemovetime = 999
+supermovetime = 999
+[state 0]
+type = playsnd
+triggerall = (anim = 181)
+trigger1 = animelem = 3 || animelem = 5
+value = s186, 0 + (animelem = 5)
+[state 0]
+type = playsnd
+triggerall = (anim = 181)
+trigger1 = animelem = 3
+value = s1, 0
+
+[State 0, ModifyExplod]
+type = RemoveExplod
+trigger1 = stateno != 320
+ID = 320
+ignorehitpause = 1
+
+[State 0, Solucion Stand Aire]
+type = ChangeState
+triggerall = stateno = 0 || stateno = 20
+trigger1 = pos y < 0
+value = 50
+ctrl = 1

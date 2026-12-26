@@ -1,0 +1,275 @@
+;===============================================================================
+; INTELIGENCIA ARTIFICIAL:
+;===============================================================================
+[Statedef -2]
+
+; Super Armor:
+;---------------------------
+[State 0, NotHitBy]
+type = NotHitBy
+trigger1 = life > 0
+value = ,NA,NP,NT
+time = 1
+ignorehitpause = 0
+
+[State 0, Super Armor]
+type = Helper
+trigger1 = life > 0 && numhelper(900) = 0
+helpertype = normal
+name = "Super Armor"
+ID = 900
+stateno = 900
+pos = 0,0
+postype = p1
+
+[State 0, LifeAdd]
+type = LifeAdd
+trigger1 = 1
+value = -var(6)
+;--------------------------
+
+[State 0, Power Charge]
+type = ChangeState
+triggerall = statetype != A
+triggerall = power < 3000
+triggerall = ailevel > 0
+triggerall = ctrl
+triggerall = p2bodydist x > 100
+trigger1 = random < (ailevel * 100)/4
+value = 500
+
+[State 0, Power Charge End]
+type = ChangeState
+triggerall = statetype != A
+triggerall = time >= 12
+triggerall = stateno = 500
+triggerall = ailevel > 0
+trigger1 = (p2bodydist x < 50) || (enemy,numproj > 0)
+trigger2 = power = 3000
+value = 501
+
+[State 0, Guard]
+type = ChangeState
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = (p2bodydist x < 50 && p2movetype = A) || (enemy,numproj > 0)
+trigger1 = random < (ailevel * 100)/2
+value = ifelse(statetype = A,132,130)
+
+[State 0, A]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x < 80
+trigger1 = random < (ailevel * 100)
+value = 200
+
+[State 0, B]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x < 80
+trigger1 = random < (ailevel * 100)
+value = 300
+
+[State 0, C]
+type = ChangeState
+triggerall = statetype != A
+Triggerall = power >= 200
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x < 80
+trigger1 = random < (ailevel * 100)/2
+value = 400
+
+
+[State 0, SPECIAL 2]
+type = ChangeState
+triggerall = power >= 1000
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl || numhelper(700) > 0
+triggerall = p2bodydist x < 70
+trigger1 = random < (ailevel * 100)/2
+value = 1100
+
+[State 0, SPECIAL 3]
+type = ChangeState
+triggerall = power >= 1000
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl || numhelper(700) > 0
+triggerall = p2bodydist x < 80
+trigger1 = random < (ailevel * 100)/6
+value = 1200
+
+[State 0, 22]
+type = ChangeState
+triggerall = power >= 3000
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl || numhelper(700) > 0
+trigger1 = random < (ailevel * 100)*2
+value = 3000
+
+
+[State 0, SPECIAL 5]
+type = ChangeState
+triggerall = power >= 1500
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl || numhelper(700) > 0
+triggerall = p2bodydist x < 70
+trigger1 = random < (ailevel * 100)/2
+value = 1500
+
+
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 191 && time > 5
+channel = 12
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 191 && time > 5
+channel = 13
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 191 && time > 5
+channel = 14
+
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 1500 && time > 5
+channel = 10
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 1500 && time > 5
+channel = 11
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 1501 && time > 5
+channel = 10
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 1501 && time > 5
+channel = 11
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = stateno = 1501 && time > 5
+channel = 10
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = stateno = 1501 && time > 5
+channel = 11
+;---------------------------------------------------------------------------------------
+[Statedef -3]
+[State 0, Helper]
+type = Helper
+triggerall = p2movetype = H
+triggerall = enemy,pos y >= 0
+triggerall = numhelper(465) = 0
+trigger1 = p2stateno = 455
+helpertype = normal
+name = "Polvo en P2"
+ID = 465
+stateno = 465
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[State 0, Choque Suelo]
+type = Helper
+triggerall = p2stateno = 1209
+trigger1 = numhelper(1210) = 0
+helpertype = normal
+name = "Choque Suelo"
+ID = 1210
+stateno = 1210
+pos = 0,0
+postype = p2
+Facing = -1
+pausemovetime = 5
+Persistent = 0
+
+
+;-------------------------------------------------------------------------------
+; Sonidos Comunes:
+;-------------------------------------------------------------------------------
+[State 0, Andando // Corriendo]
+type = PlaySnd
+triggerall = stateno = 20
+trigger1 = animelem = 4 || animelem = 9
+value = S20,1
+volume = 50
+
+[State 0, Saltando]
+type = PlaySnd
+triggerall = stateno = 40
+trigger1 = Time = 1
+value = S40,1
+volume = 55
+channel = -1
+
+[State 0, Super Jump]
+type = PlaySnd
+triggerall = stateno = 80
+trigger1 = Time = 1
+value = S60,1
+volume = 55
+channel = -1
+
+[State 0, Land]
+type = PlaySnd
+triggerall = stateno = 52
+trigger1 = time = 1
+value = S20,1
+volume = 50
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+TRIGGERALL = stateno != 500
+trigger1 = time = 1
+id = 550
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+TRIGGERALL = stateno != 191
+trigger1 = time = 1
+id = 5500
+
+[State 0, StopSnd]
+type = StopSnd
+TRIGGERALL = stateno != 500
+trigger1 = time = 1
+channel = 1
+
+[State 0, StopSnd]
+type = StopSnd
+TRIGGERALL = stateno != 500
+trigger1 = time = 1
+channel = 2
+[State 0, StopSnd]
+type = StopSnd
+TRIGGERALL = stateno != 500
+trigger1 = time = 1
+channel = 3
+
+[State 0, Golpeado]
+type = PlaySnd
+triggerall = numhelper(1601) = 0
+triggerall = numhelper(1602) = 0
+trigger1 = movetype=H && (stateno!=[0,155]) && !time && HitOver=0 && random%3=0
+value = 5000,ifelse(random < 500,1,ifelse(random < 500,2,3))
+
+[State 0, Solucion Stand Aire]
+type = ChangeState
+triggerall = stateno = 0||stateno = 20
+trigger1 = pos y < 0
+value = 50
+ctrl = 1
+
+
