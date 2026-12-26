@@ -27,7 +27,7 @@ const $root = document.getElementById("lobby-root");
 const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙", "💀", "🛡️", "🎯", "🌪️"];
 const KEY_TORNEO = "mugen-torneo-sim";
 const KEY_PELEA = "mugen-torneo-sim-pelea";
-const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; el tier es solo una etiqueta: todos tienen la misma vida, ataque y defensa
+const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; la vida es igual para todos; cada tier sobre el 5 suma +15 de ataque y defensa
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
 const ESPERA_RAPIDA = 3; // lo mismo al simular: da tiempo a leer el resultado o parar
 const TIEMPO_ROUND = 180; // tope por round (segundos de juego): si algo se traba, gana el de más vida
@@ -387,8 +387,8 @@ function charCard(c) {
 	<div class="mo-cc-body"><h3>${esc(c.name)}</h3>
 	<div class="mo-cc-tier">${tierBadge(c)} <span>${c.tier ? (c.tier === "S" ? "Tier S" : "Tier " + esc(c.tier)) : "Tier pendiente de configuración"}</span></div>
 	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 1500)}</span></dd>
-	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 150)}</span></dd>
-	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 150)}</span></dd></dl>
+	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
+	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div></aside>`;
 }
