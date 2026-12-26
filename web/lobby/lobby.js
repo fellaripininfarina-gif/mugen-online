@@ -344,41 +344,6 @@ const foto = (p) => (p && p.retrato ? `<img src="${esc(p.retrato)}" alt="" loadi
 const marcador = (m) => (m.gan === null || m.gan === undefined ? "" : ` <em>${m.wa}-${m.wb}</em>`);
 
 // ---------- Personajes: la grilla del antiguo selector, solo para mirar ----------
-// ---------- páginas: grillas de hasta 5x5 (25 por página) con pestañas ----------
-const POR_PAGINA = 25;
-const sinPaginas = () => new URLSearchParams(location.search).has("sinpaginas"); // solo pruebas E2E: todo en una página
-// Devuelve los elementos de la página actual de la grilla `clave` y la botonera (vacía si entra todo en una).
-function paginar(items, clave, serieDe) {
-	if (sinPaginas() || items.length <= POR_PAGINA) return { items, nav: "" };
-	// Con `serieDe`, una serie nunca se parte entre dos páginas (salvo que sola no entre en una):
-	// si no cabe en lo que queda de la página, empieza la siguiente.
-	const paginas = [];
-	if (serieDe) {
-		// primer hueco: cada serie va a la primera página donde entra completa (así no quedan páginas casi vacías)
-		for (let i = 0; i < items.length; ) {
-			const sr = serieDe(items[i]);
-			let j = i + 1;
-			while (j < items.length && serieDe(items[j]) === sr) j++;
-			const bloque = items.slice(i, j);
-			if (bloque.length > POR_PAGINA) {
-				for (const it of bloque) { let pg = paginas[paginas.length - 1]; if (!pg || pg.length >= POR_PAGINA) paginas.push(pg = []); pg.push(it); }
-			} else {
-				let pg = paginas.find((q) => q.length + bloque.length <= POR_PAGINA);
-				if (!pg) paginas.push(pg = []);
-				pg.push(...bloque);
-			}
-			i = j;
-		}
-	} else {
-		for (let i = 0; i < items.length; i += POR_PAGINA) paginas.push(items.slice(i, i + POR_PAGINA));
-	}
-	const n = paginas.length;
-	S.pag = S.pag || {};
-	const act = Math.min(Math.max(+S.pag[clave] || 0, 0), n - 1);
-	const nav = `<div class="mo-pages" data-testid="pag-${esc(clave)}">${Array.from({ length: n }, (_, i) => `<button class="mo-page ${i === act ? "on" : ""}" data-act="pag" data-id="${esc(clave)}:${i}" data-testid="pag-${esc(clave)}-${i + 1}">${i + 1}</button>`).join("")}<span class="mo-dim">Página ${act + 1} de ${n}</span></div>`;
-	return { items: paginas[act], nav };
-}
-
 function charCard(c) {
 	if (!c) return "";
 	const bar = (v, max) => `<i style="width:${Math.min(100, Math.round(100 * v / max))}%"></i>`;
@@ -422,7 +387,6 @@ function pjGrilla() {
 		grilla = `<div class="mo-rwrap" data-testid="pj-resultados">${hallados.length ? `<div class="mo-roster">${hallados.map(tarjeta).join("")}</div>` : `<p class="mo-dim" data-testid="pj-sin">No hay ningún personaje con ese nombre.</p>`}</div>`;
 	} else {
 		const serieDe = (it) => (it.grupo ? it.miembros[0] : it.c).serie || "";
-		const pg = paginar(items, "pj", serieDe);
 		let antes = null;
 		const sep = (it) => {
 			const sr = serieDe(it);
@@ -430,7 +394,7 @@ function pjGrilla() {
 			antes = sr;
 			return poner ? `<div class="mo-serie" data-testid="serie-${esc(sr)}"><small>SERIE</small><b>${esc(sr)}</b></div>` : "";
 		};
-		grilla = `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => sep(it) + tarjeta(it)).join("")}</div></div>`;
+		grilla = `<div class="mo-rwrap"><div class="mo-roster">${items.map((it) => sep(it) + tarjeta(it)).join("")}</div></div>`;
 	}
 	return grilla;
 }
@@ -590,7 +554,6 @@ $root.addEventListener("click", (e) => {
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
 		"rk-tab": () => { S.rkTab = id; render(); },
-		pag: () => { const [k, n] = id.split(":"); S.pag = { ...(S.pag || {}), [k]: +n }; render(); },
 		"grp-open": () => { S.grpOpen = id; render(); },
 		"grp-close": () => { S.grpOpen = null; render(); },
 		"pj-ver": () => { S.pjSel = id; render(); $root.querySelector("[data-testid=char-card]")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
