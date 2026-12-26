@@ -36,6 +36,11 @@ for (let i = 1; i <= 12; i++) {
 	log(`vidas ${await page.evaluate(() => { const g = window.__mugenPerfGo || {}; return `ticks ${g.matchTime} · ${(g.players || []).map((p) => `${p.id} ${p.life}/${p.lifeMax}`).join(" · ")}`; })}`);
 }
 
+{
+	const d = JSON.parse(await page.evaluate(() => window.__mugenPerfGo.diag || "[]"));
+	for (const p of [1, 2]) log(`diag P${p}: ` + d.filter((e) => e.P === p).slice(-45).map((e) => `${e.T}:s${e.St}/a${e.Anim}@${Math.round(e.PX)},${Math.round(e.PY)}${e.Inv ? "i" : ""}${e.HP ? "h" : ""}`).join(" "));
+}
+
 async function medir(etiqueta) {
 	const desde = await page.evaluate(() => window.__mugenPerfHistory.length);
 	await page.waitForTimeout(MUESTRA_S * 1000);
