@@ -7,7 +7,7 @@ descompresión son los mismos que usa el motor (engine/src/image.go).
 Uso: portraits.py <id> <ruta .def> [<id> <ruta .def> ...]
 """
 import io, pathlib, re, struct, sys
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "web/portraits"
@@ -78,7 +78,9 @@ def sff2(data, want):
     (spr_ofs, nspr, pal_ofs, npal, lofs, _d, tofs) = struct.unpack_from("<7I", data, 36)
     sprites = [struct.unpack_from("<HHHHhhHBBIIHH", data, spr_ofs + 28 * k) for k in range(nspr)]
     pals = [struct.unpack_from("<HHHHII", data, pal_ofs + 16 * k) for k in range(npal)]
-    index = {(s[0], s[1]): k for k, s in enumerate(sprites)}
+    index = {}
+    for k, s in enumerate(sprites):
+        index.setdefault((s[0], s[1]), k)  # repetidos: vale el primero, como en el motor
     for key in want:
         if key not in index:
             continue
@@ -155,9 +157,96 @@ def portrait(def_path):
     return max(imgs, key=lambda i: i.width * i.height) if imgs else None
 
 
+def stance_key(d, txt):
+    """(grupo, imagen) del primer cuadro de la animación 0: la pose parado en guardia."""
+    m = re.search(r"^\s*anim\s*=\s*([^;\r\n]+)", txt, re.M | re.I)
+    air = d.parent / m.group(1).strip().strip('"') if m else None
+    if air and air.is_file():
+        a = re.search(r"\[\s*begin\s+action\s+0\s*\](.*?)(?=\[\s*begin\s+action|\Z)", air.read_text("latin-1"), re.I | re.S)
+        for line in (a.group(1) if a else "").splitlines():
+            f = re.match(r"\s*(\d+)\s*,\s*(\d+)\s*,", line)
+            if f:
+                return int(f.group(1)), int(f.group(2))
+    return 0, 0
+
+
+def sff1_stance(data, key, act):
+    """Sprite de un SFF v1 con su paleta: la propia, la compartida o la del .act del personaje."""
+    nspr, ofs = struct.unpack_from("<II", data, 20)
+    entries, pal = [], None
+    for i in range(nspr):
+        nxt, size, _x, _y, g, num, link, same = struct.unpack_from("<IIhhHHHB", data, ofs)
+        body = data[ofs + 32:ofs + (nxt - ofs if nxt > ofs + 32 else 32 + size)]
+        if size:
+            if not same or pal is None:
+                pal = body[-768:]
+            entries.append((g, num, body, pal, bool(same)))
+        else:
+            entries.append((g, num) + entries[link][2:] if link < len(entries) else (g, num, b"", pal, True))
+        if nxt == 0:
+            break
+        ofs = nxt
+    for g, num, body, pal, same in entries:
+        if (g, num) == key and body:
+            img = Image.open(io.BytesIO(body))
+            if img.mode not in ("P", "L"):
+                return img.convert("RGBA")
+            px = img.tobytes()
+            if act and (same or g == 0):  # el .act guarda los colores al revés
+                pal = b"".join(act[3 * (255 - i):3 * (255 - i) + 3] for i in range(256))
+            rgba = bytearray()
+            for b in px:
+                rgba += (pal[b * 3:b * 3 + 3] or b"\0\0\0").ljust(3, b"\0") + (b"\xff" if b else b"\0")
+            return Image.frombytes("RGBA", img.size, bytes(rgba))
+    return None
+
+
+def stance(def_path):
+    d = pathlib.Path(def_path)
+    txt = d.read_text(errors="replace")
+    m = re.search(r"^\s*sprite\s*=\s*([^;\r\n]+)", txt, re.M | re.I)
+    if not m:
+        return None
+    sff = d.parent / m.group(1).strip().strip('"')
+    if not sff.is_file():  # el motor no distingue mayúsculas en los nombres; Linux sí
+        sff = next((f for f in sff.parent.glob("*") if f.name.lower() == sff.name.lower()), sff)
+    data = sff.read_bytes()
+    act = None
+    a = re.search(r"^\s*pal1\s*=\s*([^;\r\n]+)", txt, re.M | re.I)
+    if a and data[15] != 2:
+        f = d.parent / a.group(1).strip().strip('"').replace("\\", "/")
+        if f.is_file() and f.stat().st_size >= 768:
+            act = f.read_bytes()[:768]
+    img = None
+    for key in (stance_key(d, txt), (0, 0)):
+        img = sff2(data, [key]) if data[15] == 2 else sff1_stance(data, key, act)
+        if img is not None and img.getbbox():
+            break
+    if img is None or not img.getbbox():
+        return None
+    # fondo liso opaco (hay sprites sobre blanco): se vacía desde las esquinas
+    esquinas = [(0, 0), (img.width - 1, 0), (0, img.height - 1), (img.width - 1, img.height - 1)]
+    colores = {img.getpixel(p) for p in esquinas}
+    if len(colores) == 1 and next(iter(colores))[3]:
+        for p in esquinas:
+            if img.getpixel(p)[3]:
+                ImageDraw.floodfill(img, p, (0, 0, 0, 0))
+    img = img.crop(img.getbbox())
+    img.thumbnail((400, 400), Image.LANCZOS)
+    return img
+
+
 def main(args):
     OUT.mkdir(parents=True, exist_ok=True)
+    sprites = OUT.parent / "sprites"
+    sprites.mkdir(parents=True, exist_ok=True)
     for cid, path in zip(args[0::2], args[1::2]):
+        try:
+            sp = stance(path)
+            if sp is not None:
+                sp.save(sprites / f"{cid}.png")
+        except Exception as e:  # sin sprite la ficha se muestra igual
+            print(f"   sprite de {cid}: no se pudo leer ({e})")
         manual = pathlib.Path(path).parent / "retrato.png"  # retrato elegido a mano (tiene prioridad)
         try:
             img = Image.open(manual) if manual.exists() else portrait(path)

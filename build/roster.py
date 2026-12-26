@@ -80,6 +80,8 @@ for c in chars:
         portraits.main([cid, str(d)])
     if (root / "web/portraits" / (cid + ".png")).exists():
         c["retrato"] = "portraits/" + cid + ".png"
+    if (root / "web/sprites" / (cid + ".png")).exists():
+        c["sprite"] = "sprites/" + cid + ".png"
 
 # Escenarios: nombre visible (del .def) y miniatura (build/stage-thumbs/<slug>.jpg, la genera
 # build/stage_thumb.py a mano al agregar un escenario). El lobby las usa en la votación de mapa.
