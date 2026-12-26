@@ -150,6 +150,26 @@ def recompress_png(png):
     return bytes(out)
 
 
+def rle8_a_png(arg):
+    """RLE8 (formato 2) a PNG de 8 bits (formato 10): mismos píxeles, bastante menos peso."""
+    w, h, src = arg
+    px, i = bytearray(), 0
+    n, fin = w * h, len(src)
+    while len(px) < n and i < fin:
+        d = src[i]; i += 1
+        if d & 0xC0 == 0x40 and i < fin:
+            px += bytes((src[i],)) * (d & 0x3F); i += 1
+        else:
+            px.append(d)
+    if not n or len(px) < n:
+        return None  # dato raro: se deja como está
+    im = Image.frombytes("P", (w, h), bytes(px[:n]))
+    im.putpalette(bytes(v for c in range(256) for v in (c, c, c)))  # el motor usa la paleta del .sff
+    out = io.BytesIO()
+    im.save(out, "PNG", compress_level=9)
+    return struct.pack("<I", n) + out.getvalue()
+
+
 def rewrite_sff(path, keep_spr):
     data = path.read_bytes()
     if data[:12] != b"ElecbyteSpr\x00" or data[15] != 2:
@@ -175,6 +195,18 @@ def rewrite_sff(path, keep_spr):
         if p[5]:
             src = data[lofs + p[4]: lofs + p[4] + p[5]]
             p[4] = len(ldata); ldata += src
+    rle = {}
+    for k in order:
+        s = sp[k]
+        if s[10] > 4 and s[7] == 2:
+            base = tofs if s[12] & 1 else lofs
+            rle[k] = (s[2], s[3], data[base + s[9] + 4: base + s[9] + s[10]])
+    nuevos = {}
+    if rle:
+        with multiprocessing.Pool() as pool:
+            for k, out_png in zip(rle, pool.map(rle8_a_png, rle.values(), chunksize=16)):
+                if out_png and len(out_png) < sp[k][10]:
+                    nuevos[k] = out_png
     # Recompresión PNG8 sin pérdida en paralelo (un proceso por núcleo)
     pngs = {}
     for k in order:
@@ -193,6 +225,10 @@ def rewrite_sff(path, keep_spr):
         if s[10]:
             base = tofs if s[12] & 1 else lofs
             src = data[base + s[9]: base + s[9] + s[10]]
+            if k in nuevos:
+                src = nuevos[k]
+                s[7] = 10
+                s[10] = len(src)
             if done.get(k):
                 src = src[:4] + done[k]
                 s[10] = len(src)
