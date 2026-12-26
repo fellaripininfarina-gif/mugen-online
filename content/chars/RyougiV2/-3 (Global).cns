@@ -1,0 +1,733 @@
+[Statedef -3]
+
+;Var(34) - Palette
+;Var(33) - Random Voice Lines in Certain States
+;Var(32) - Skill Lvl 1 || Lvl 2 || Lvl 3 Used
+;Var(31) - Uses a Basic Skill to Cancel another Basic Skill 1x
+;Var(30) - Air Dash Limit
+;Var(29) - Hold Button to maker a strongest attack
+;Var(28) - HitPauseTime (Used in Helpers)
+;Var(27) - Spark Pos Y (Used in Helpers)
+;Var(26) - Spark Pos X (Used in Helpers)
+;Var(25) - Spark Type (Used in Helpers)
+;Var(22)  - Hits Limit to Start Dampener
+;Var(21) - Hits in Actual Combo
+;Var(20) -  Random Numbers for IA (0 - 80)
+
+;Var(19) - Agressor Width
+;Var(18) - Agressor Pos X
+;Var(17) - Stores the last generated ID
+;Var(16) - Agressor ID
+;Var(15) - Shield State Time
+;Var(14) - Points for Fill Gauge and use Parry (Used in Helpers)
+;Var(13) - Hold X Active in GuardState 
+;Var(12) - Shield System Active/Desactive
+;Var(11) - Shield Effect Pos Y
+;Var(10) - Shield Effect Pos X
+
+;Var(9) - Pos Y For Gauge
+;Var(8) - Pos X For Gauge
+
+;Var(7) - Limit Awaken One Use Per Round
+;Var(6) - Awaken System Active/Desactive
+;Var(5) - Awaken On
+
+;Var(4) - Fourth Bar Unlock
+
+;Var(3) -  Power Blast Active/Desactive
+
+;Var(2) - AirJump Config
+;Var(1) - AirJump Limit
+;Var(0) - Active WindLines in Jump after Run
+
+;Fvar(39) - Custom P2BodyDist
+;Fvar(38) - CornerPush
+
+;==========================================================================================
+
+;===============================================================
+;RESET VARS / SET VARS
+;===============================================================
+
+[State -2, Null]
+Type = Null
+Trigger1 = StateNO != 40 && StateNO != 50
+Trigger1 = Var(0) := 0
+IgnoreHitPause = 1
+
+[State -2, Null]
+Type = Null
+Trigger1 = StateNO != 45  && Var(1) && Pos Y = 0 && StateType = S
+Trigger1 = Var(1) := 0 
+IgnoreHitPause = 1
+
+[State -2, VarAdd]
+Type = Varadd
+Trigger1 = Command = "holdup"
+var(2) = 1
+IgnoreHitPause = 1
+
+[State -2, VarSet]
+Type = VarSet
+Trigger1 = Command != "holdup"
+var(2) = 0
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = StateNO != 110  && StateNO != 115 && StateNO != 40  && Var(30) && Pos Y = 0 && StateType = S
+Trigger1 = Var(30) := 0
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = (StateNO != [1000,1999])
+Trigger1 = Var(31) := 0 
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = (StateNO != [600,605]) &&(StateNO != [1000,1999]) && (StateNO != [2000,2999]) && (StateNO != [3000,3999])
+Trigger1 = Var(32) := 0 
+IgnoreHitPause = 1
+
+;==============================================================================
+;CUSTOM RANDOM
+;===============================================================================
+
+[State -3, Null]
+Type = Null
+Trigger1 = AiLevel && NumEnemy
+Trigger1 = RoundState = 2
+Trigger1 = GameTime%(Cond((AiLevel = [1,2]),12,Cond((AiLevel = [3,4]),8,Cond((AiLevel = [5,6]),6,Cond((AiLevel = [7,8]),2,0))))) = 0
+Trigger1 = Var(20) := 0 + Random%81
+IgnoreHitPause = 1
+
+;==============================================================================
+;CUSTOM P2BODYDIST X
+;===============================================================================
+
+[State -3, Null]
+Type = Null
+Trigger1 = RoundState = 2
+Trigger1 = !NumTarget
+Trigger1 = NumEnemy = 1
+Trigger1 = EnemyNear,ID = Enemy(0),ID
+Trigger1 = FVar(39) := ((Abs((Enemy(0),Pos X - (Enemy(0),Const(Size.Ground.Front)*Facing)) - Pos X)) / 4)
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+TriggerAll = RoundState = 2
+TriggerAll = !NumTarget
+TriggerAll = NumEnemy = 2
+Trigger1 = EnemyNear,ID = Enemy(0),ID
+Trigger1 = FVar(39) := ((Abs((Enemy(0),Pos X - (Enemy(0),Const(Size.Ground.Front)*Facing)) - Pos X)) / 4)
+Trigger2 = EnemyNear,ID = Enemy(1),ID
+Trigger2 = FVar(39) := ((Abs((Enemy(1),Pos X - (Enemy(1),Const(Size.Ground.Front)*Facing)) - Pos X))  / 4)
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = RoundState = 2
+Trigger1 = NumTarget
+Trigger1 = FVar(39) := ((Abs((Target,Pos X - (Target,Const(Size.Ground.Front)*Facing)) - Pos X)) / 4)
+IgnoreHitPause = 1
+
+;===============================================================================
+;AWAKEN
+;===============================================================================
+
+;[State -3, PalFX]
+;Type = PalFX
+;Trigger1 = Name = "Misaka Mikoto"; || Name = "Ryougi Shiki"
+;Trigger1 = Var(6)
+;Trigger1 = Var(5)
+;Time = 1
+;Add = 0,Abs(Ceil(0 +(Sin((GameTime/30.0) * (PI/2)) * 32))),Abs(Ceil(0 +(Sin((GameTime/30.0) * (PI/2)) * 128)))
+;IgnoreHitPause = 1
+
+;[State -3, PalFX]
+;Type = PalFX
+;Trigger1 = Name = "Ryougi Shiki"
+;Trigger1 = Var(6)
+;Trigger1 = Var(5)
+;Time = 1
+;Add = Abs(Ceil(0 +(Sin((GameTime/30.0) * (PI/2)) * 96))),0,0
+;IgnoreHitPause = 1
+
+[State -3, VarAdd]
+Type = VarAdd
+Trigger1 = Var(6)
+Trigger1 = Var(5)
+Trigger1 = StateNO != 700
+Trigger1 = GameTime%60 = 0
+var(5) = -1
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+TriggerAll = Var(6)
+TriggerAll = StateNO != 700
+Trigger1 = Var(5) <= 0
+Trigger1 = Var(5) := 0
+Trigger2 = RoundState != 2
+Trigger2 = Var(5) := 0
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+TriggerAll = Var(6)
+Trigger1 = Var(5)
+Trigger1 = Var(7) := 1
+Trigger2 = RoundState != 2
+Trigger2 = Var(7) := 0
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = StateNO != 700
+Trigger1 = StateNO = 3000 && ((PrevStateNO = [130,131]) || PrevStateNO = 150 ||PrevStateNO = 152)
+Trigger1 = Movehit || ProjHit3500 = 1
+Trigger1 = NumTarget(3000)
+Trigger1 = !(Target(3000),IsHelper)
+Trigger1 = Var(5) := 0
+IgnoreHitPause = 1
+
+[State -3, AttackMulSet]
+Type = AttackMulSet
+Trigger1 = Var(6)
+Trigger1 = Var(5)
+Value = 1.25
+IgnoreHitPause = 1
+
+[State -3, DefenceMulSet]
+Type = DefenceMulSet
+Trigger1 = Var(6)
+Trigger1 = Var(5)
+Value = 0.75
+IgnoreHitPause = 1
+
+[State -3, AttackMulSet]
+Type = AttackMulSet
+Trigger1 = Var(6)
+Trigger1 = !Var(5)
+Value = 1
+IgnoreHitPause = 1
+
+[State -3, DefenceMulSet]
+Type = DefenceMulSet
+Trigger1 = Var(6)
+Trigger1 = !Var(5)
+Value = 1
+IgnoreHitPause = 1
+
+[State -3, LifeAdd]
+Type = LifeAdd
+Trigger1 = Var(6)
+Trigger1 = Var(5)
+Trigger1 = StateNO != 700
+Trigger1 = GameTime%20 = 0
+Trigger1 = (StateNO != [5000,5999])
+;Trigger1 = !GetHitVar(Guarded)
+Value = 2
+IgnoreHitPause = 1
+
+;===============================================================================
+;POWER BARS LIMIT
+;===============================================================================
+
+[State -3, PowerSet]
+Type = PowerSet
+Trigger1 = !Var(4)
+Trigger1 = Power >= 3000
+Value = 3000
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = StateNO = 700
+Trigger1 = StateNO != [3000,4000]
+Trigger1 = Var(4) := 1
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = StateNO != 700
+Trigger1 = StateNO = [3000,4000]
+Trigger1 = Movehit || ProjHit3500 = 1
+Trigger1 = NumTarget(3000)
+Trigger1= Target(3000),IsHelper = 0
+Trigger1 = Var(4) := 0
+IgnoreHitPause = 1
+
+;===============================================================================
+;HITSPARK
+;===============================================================================
+
+[State -3, Null]
+Type = Null
+Trigger1 = MoveContact && Var(28) < 0
+Trigger1 = Var(28) := (HitPauseTime)
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = Var(28) := -1
+
+[State -3, Helper ]
+Type = Helper 
+Trigger1 = Var(25) = 6
+Trigger1 = Var(28) = (HitPauseTime)
+Name = "Grab Hitspark"
+ID = 12020
+StateNO = 12020
+OwnPal = 1
+PauseMoveTime = 99999
+Size.XScale = ID
+Size.YScale = 0
+Size.Ground.Back = (80 + Random%20)
+IgnoreHitPause = 1
+
+;===============================================================================
+;GAUGE
+;===============================================================================
+
+[State -3, Helper]
+Type = Helper
+Trigger1 = Var(3) || Var(6) || Var(12)
+Trigger1 = !NumHelper(4050)
+Trigger1 = RoundState = 2
+Name = "HUD"
+ID = 4050
+StateNO = 4050
+OwnPal = 1
+PauseMoveTime = 99999
+SuperMoveTime = 99999
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = RoundNO = 1
+Trigger1 = RoundState < 2
+Trigger1 = Var(14) := 10
+IgnoreHitPause = 1
+
+[State -3, VarAdd] ;Add 1 for each hit
+Type = VarAdd
+TriggerAll = Var(3) || Var(6) || Var(12)
+TriggerAll = Var(14) = [0,9]
+TriggerAll = !Var(5)
+TriggerAll = (StateNO != [600,605]) && (StateNO != [2000,4000]) ;&& StateNO != 4000 && StateNO != 4010
+TriggerAll = NumHelper(4050)
+TriggerAll = RoundState = 2
+Trigger1 = MoveHit
+Trigger1 = NumTarget
+Trigger1 = Target,GetHitVar(HitCount) < 2
+Trigger1 = Var(28) = (HitPauseTime)
+Trigger2 = MoveType = H
+Trigger2 = !GetHitVar(Guarded) 
+Trigger2 = GetHitVar(HitCount) = 1
+Trigger2 = StateNO = 5000 || StateNO = 5010 || StateNO = 5020 || StateNO = 5070|| StateNO = 5080
+Trigger2 = !Time
+var(14) = 1
+IgnoreHitPause = 1
+
+[State -3, VarAdd] ;Reset in Awaken
+Type = VarSet
+Trigger1 = Var(6)
+Trigger1 = Var(14) > 0
+Trigger1 = Var(5)
+Trigger1 = NumHelper(4050)
+Trigger1 = RoundState = 2
+var(14) = 0
+IgnoreHitPause = 1
+
+[State -3, VarSet] ;Limit Value of Var(14) 
+Type = VarSet 
+Trigger1 = Var(3) || Var(6) || Var(12)
+Trigger1 = Var(14) <= 0
+var(14) = 0
+IgnoreHitPause = 1
+[State -3, VarSet] ;Limit Value of Var(14) 
+Type = VarSet
+Trigger1 = Var(3) || Var(6) || Var(12)
+Trigger1 = Var(14) >= 10
+var(14) = 10 
+IgnoreHitPause = 1
+
+;===============================================================================
+;SHIELD
+;===============================================================================
+
+[State -3, Null]
+Type = Null
+Trigger1 = Var(12)
+Trigger1 = StateNO != 120 && (StateNO != [130,132]) && (StateNO != [150,155])
+Trigger1 = Var(15) := 0 
+IgnoreHitPause = 1
+
+[State -3, Null] 
+Type = Null
+Trigger1 = Var(12)
+Trigger1 = StateNO != 120 && (StateNO != [130,132]) && (StateNO != [150,155])
+Trigger1 = Var(13) := 0 
+IgnoreHitPause = 1
+
+[State -3, Null] ;Reset Var(16) to 0 in moment a player is out of GetHit States
+Type = Null
+Trigger1 = Var(12)
+Trigger1 = (!Var(13) || !(GetHitVar(Guarded))) && MoveType != H
+Trigger1 = Var(16) := 0
+IgnoreHitPause = 1
+
+[State -3, ChangeState] ;ChangeState to Parry State
+Type = ChangeState
+TriggerAll = Var(12)
+TriggerAll = Var(13)
+TriggerAll = Var(14) >= 1
+TriggerAll = StateNO != 350
+TriggerAll = (StateNO = [150,155])
+TriggerAll = StateType != A && Pos Y = 0
+TriggerAll = GetHitVar(Guarded)  = 1
+TriggerAll = MoveType = H
+TriggerAll = GetHitVar(HitShakeTime) > 0
+TriggerAll = PlayerIDExist(Var(16))
+TriggerAll = !HitOver
+Trigger1 = !AiLevel
+Trigger1 = Command = "a"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = PlayerIDExist(Var(16))
+Trigger2 = PlayerID(Var(16)),StateType != A
+Trigger2 = Var(20) = [(0 * AiLevel),(2 * AiLevel)]
+Trigger2 = Fvar(39) <= 50
+Trigger2 = EnemyNear,Pos Y >= -(Const(Size.Height)/2)
+Value = 350
+IgnoreHitPause = 1
+
+[State -3, ChangeState] ;ChangeState to Parry State
+Type = ChangeState
+TriggerAll = SelfAnimExist(350)
+TriggerAll = Var(12)
+TriggerAll = Var(13)
+TriggerAll = Var(14) >= 1
+TriggerAll = StateNO != 4010
+TriggerAll = (StateNO = [150,155])
+;TriggerAll = StateType != A
+TriggerAll = GetHitVar(Guarded)  = 1
+TriggerAll = MoveType = H
+TriggerAll = GetHitVar(HitShakeTime) > 0
+TriggerAll = PlayerIDExist(Var(16))
+TriggerAll = !HitOver
+Trigger1 = !AiLevel
+Trigger1 = Command = "b"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+;Trigger2 = PlayerID(Var(16)),StateType != A
+Trigger2 = Var(20) = [(4 * AiLevel),(6 * AiLevel)]
+;Trigger2 = Fvar(39) <= 50
+Value = 4010
+IgnoreHitPause = 1
+
+;[State -3, ReversalDef]
+;Type = ReversalDef
+;Trigger1 = Var(12)
+;Trigger1 = Var(13)
+;Trigger1 = Var(5)
+;Trigger1 = Var(6)
+;Trigger1 = Power = PowerMax
+;Trigger1 = SelfAnimExist(3500)
+;Trigger1 = TeamMode != Simul
+;Trigger1 = Cond(NumTarget,(Target,TeamMode != Simul),(EnemyNear,TeamMode != Simul))
+;Trigger1 = (StateNO != [3000,3009]) || StateNO != 3500
+;Trigger1 = StateType != A && Pos Y = 0
+;Trigger1 = (StateNO = [130,132]) || (StateNO = [150,155])
+;Reversal.Attr = SCA, NA, SA, HA, NP, SP, HP, NT, ST, HT
+;PauseTime = 0, 0
+;P1StateNO = 3500
+;IgnoreHitPause = 1
+
+;===============================================================================
+;POWER BLAST
+;===============================================================================
+
+[State -3, HitOverride]
+Type = HitOverride
+TriggerAll = Var(3)
+TriggerAll = Var(14) >= 2
+TriggerAll = Power >= 500
+TriggerAll = SelfAnimExist(600)
+TriggerAll = StateNO != [600,605]
+TriggerAll = (StateNO != [120,155])
+TriggerAll = Anim != [120,152]
+TriggerAll = GetHitVar(Guarded)  = 0
+TriggerAll = MoveType = H
+TriggerAll = GetHitVar(HitShakeTime) > 0
+TriggerAll = !HitOver
+Trigger1 = !AiLevel
+Trigger1 = Command = "5AC"
+Attr = SCA, NA, NT, NP
+StateNO = Cond(StateType = A && Pos Y < 0,605,600)
+Time = 20
+IgnoreHitPause = 1
+
+[State -3, HitOverride]
+Type = HitOverride
+TriggerAll = Var(3)
+TriggerAll = Var(14) >= 2
+TriggerAll = Power = [Cond(Life < (LifeMax / 2),1500,1000),2000]
+TriggerAll = SelfAnimExist(600)
+TriggerAll = StateNO != [600,605]
+TriggerAll = (StateNO != [120,155])
+TriggerAll = Anim != [120,152]
+TriggerAll = GetHitVar(AnimType) != 2
+TriggerAll = GetHitVar(Guarded)  = 0
+TriggerAll = MoveType = H
+TriggerAll = GetHitVar(HitShakeTime) > 0
+TriggerAll = !HitOver
+Trigger1 = AiLevel && NumEnemy
+Trigger1 = RoundState = 2
+Trigger1 = Fvar(39) = [-240,240]
+Trigger1 = Var(20) = [(6 * AiLevel),(10 * AiLevel)]
+Attr = SCA, NA,  NT
+StateNO = Cond(StateType = A && Pos Y < 0,605,600)
+Time = 20
+IgnoreHitPause = 1
+
+;===============================================================================
+;CORNERPUSH
+;===============================================================================
+
+[State -3, VarSet];
+Type= VarSet
+Trigger1= FVar(38)
+Trigger1= NumTarget
+Trigger1= (Target, HitOver) || (Target, GetHitVar(HitShakeTime) > 0 && Target, Time <= 0)
+fvar(38) = 0
+
+[State -3, VarSet];
+Type = VarSet
+Trigger1 = MoveContact = 1
+Trigger1 = NumTarget
+fvar(38) = (Target, GetHitVar(XVel))
+ignorehitpause= 1
+
+[State -3, PosAdd]
+Type= PosAdd
+TriggerAll= FVar(38)
+TriggerAll= (StateType = S || StateType = C) && NumTarget
+TriggerAll = Target,StateNO != [5400,5403]
+TriggerAll= !HitPauseTime && (Target, GetHitVar(HitShakeTime) <= 0)
+Trigger1= Target, FrontEdgeBodyDist <= Abs(Target, Vel x)
+Trigger1= (Target, GetHitVar(XVel) * Target, Facing) > 0
+Trigger2= Target, BackEdgeBodyDist <= Abs(Target, Vel x)
+Trigger2= (Target, GetHitVar(XVel) * Target, Facing) < 0
+X= Cond(Target, FrontEdgeBodyDist <= 0, -1, 1) * (Target, Facing) * FVar(38)
+
+[State -3, VarSet]
+Type = VarSet
+Trigger1 = NumTarget
+Trigger1 = Target, GetHitVar(HitShakeTime) <= 0
+fvar(38) = Cond(StateType = S,(Fvar(38) * Const(Movement.Stand.Friction)),(Fvar(38) * Const(Movement.Crouch.Friction)))
+
+;===============================================================================
+;DAMPENER
+;===============================================================================
+
+[State -3, Null]
+Type = Null
+Trigger1 = NumTarget
+Trigger1 = Target,GetHitVar(HitCount) >= 20
+Trigger1 = Var(21) := Target,GetHitVar(HitCount)
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+TriggerAll = !NumTarget
+TriggerAll = NumEnemy > 0
+Trigger1 = EnemyNear,ID = Enemy(0),ID
+Trigger1 = (Enemy(0),MoveType = H && Enemy(0),GetHitVar(HitCount) >= 20)
+Trigger1 = Var(21) := Enemy(0),GetHitVar(HitCount)
+Trigger2 = Enemy(0),NumPartner
+Trigger2 = EnemyNear,ID = Enemy(1),ID
+Trigger2 = (Enemy(1),MoveType = H && Enemy(1),GetHitVar(HitCount) >= 20)
+Trigger2 = Var(21) := Enemy(1),GetHitVar(HitCount)
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+TriggerAll = !NumTarget
+TriggerAll = NumEnemy > 0
+Trigger1 = EnemyNear,ID = Enemy(0),ID 
+Trigger1 = Enemy(0),MoveType != H
+Trigger1 = Var(21) := 0
+Trigger2 = Enemy(0),NumPartner 
+Trigger2= EnemyNear,ID = Enemy(1),ID 
+Trigger2 = Enemy(1),MoveType != H
+Trigger2 = Var(21) := 0
+IgnoreHitPause = 1
+
+[State -3, Null]
+Type = Null
+Trigger1 = Var(21) >= 20
+Trigger1 = Var(22) := 20
+Trigger2 = Var(21) < 20
+Trigger2 = Var(22) := 0
+IgnoreHitPause = 1
+
+;===============================================================================
+;TARGET EFFECTS
+;===============================================================================
+
+;Target 600/605
+
+[State -3, Explod]
+Type = Explod
+TriggerAll = GameTime%2 = 0
+Trigger1 = NumTarget(600)
+Trigger1 = Target(600),StateNO = 5401
+Trigger2 = NumTarget(605)
+Trigger2 = Target(605),StateNO = 5401
+Anim = 11003
+ID = 11003
+Pos = (Target,Pos X + CameraPos X) + (0 * Target,Facing), (Target,Pos Y) + ((Abs(Target,Const(Size.Mid.Pos.Y)) / 2) - Random%(Abs(Target,Const(Size.Mid.Pos.Y))))
+Space = Stage
+Facing = Facing
+Scale = .175, .085
+SprPriority = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State -3, PlaySnd]
+Type = PlaySnd
+TriggerAll = !NumExplod(11006)
+Trigger1 = NumTarget(600)
+Trigger1 = Target(600),StateNO = 5401 || Target(600),StateNO = 5402 && Target(600),Time = 1
+Trigger1 = Target(600),BackEdgeBodyDist < (Target(600),Const(Size.Ground.Back) + Target(600),Const(Size.Ground.Front)) || Target(600),StateNO = 5402 && Target(600),Time = 1
+Trigger2 = NumTarget(605)
+Trigger2= Target(605),StateNO = 5401 || Target(605),StateNO = 5402 && Target(605),Time = 1
+Trigger2 = Target(605),BackEdgeBodyDist < (Target(605),Const(Size.Ground.Back) + Target(605),Const(Size.Ground.Front)) || Target(605),StateNO = 5402 && Target(605),Time = 1
+Value = S5400, 500
+IgnoreHitPause = 1
+
+[State -3, Explod]
+Type = Explod
+TriggerAll = !NumExplod(11006)
+Trigger1 = NumTarget(600)
+Trigger1 = Target(600),StateNO = 5401 || Target(600),StateNO = 5402 && Target(600),Time = 1
+Trigger1 = Target(600),BackEdgeBodyDist < (Target(600),Const(Size.Ground.Back) + Target(600),Const(Size.Ground.Front)) || Target(600),StateNO = 5402 && Target(600),Time = 1
+Trigger2 = NumTarget(605)
+Trigger2= Target(605),StateNO = 5401 || Target(605),StateNO = 5402 && Target(605),Time = 1
+Trigger2 = Target(605),BackEdgeBodyDist < (Target(605),Const(Size.Ground.Back) + Target(605),Const(Size.Ground.Front)) || Target(605),StateNO = 5402 && Target(605),Time = 1
+Anim = 11006
+ID = 11006
+Pos = Cond(Target, Facing = 1,0,ScreenWidth), (Target,ScreenPos Y)
+Space = Screen
+Facing = Target,Facing
+Scale = .8 * CameraZoom, .8 * CameraZoom
+SprPriority = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+Angle = -90
+IgnoreHitPause = 1
+
+;===============================================================================
+;OTHERS
+;===============================================================================
+
+;-------------------------------------------------------------------------------
+;STOP INTRO VOICE
+
+[State -3, StopSnd]
+Type = StopSnd
+Trigger1 = StateNO != [190,199]
+Channel = 15
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;STOP TAUNT VOICE
+
+[State -3, StopSnd]
+Type = StopSnd
+Trigger1 = StateNO != 900
+Channel = 16
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;GET ENERGY IN HURTSTATE
+
+[State -3, PowerAdd]
+Type = PowerAdd
+Trigger1 = MoveType = H
+Trigger1 = !GetHitVar(Guarded) 
+Trigger1 = StateNO = 5000 || StateNO = 5010 || StateNO = 5020 || StateNO = 5070|| StateNO = 5080
+Trigger1= !Time
+Value = Abs(Ceil(GetHitVar(Damage) / 2))
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;ADD POWER TO THE BAR
+
+[State -3, PowerAdd]
+Type = PowerAdd
+TriggerAll = Power < Cond(Var(4),PowerMax,3000)
+TriggerAll = GameTime%2 = 0
+Trigger1 = StateType != C && Pos Y <= 0
+Trigger1 = StateNO = 0 || StateNO = 20 || (StateNO = [40,52]) || (StateNO = [100,110])
+Value = Cond(!Var(5),2,5)
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;FIXES THE PROBLEM OF WALKING ON AIR
+
+[State -3, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = StateNO != [3000,4000]
+Trigger1 = Pos Y < 0
+Trigger1 = StateType = S
+StateType = A
+Physics = A
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;FIXES THE PROBLEM OF WALKING ON UNDERGROUND
+
+[State -3, PosSet]
+Type = PosSet
+Trigger1 = StateNO != [3000,4000]
+Trigger1 = Pos Y > 0
+Trigger1 = MoveType != H
+Y = 0
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;TARGET BOUNCE IN GROUND
+
+[State -3, TargetState]
+Type = TargetState
+Trigger1= NumTarget
+Trigger1 = Target,AuthorName != "Burako"
+Trigger1 = Target,GetHitVar(Fall) 
+Trigger1 = Target,GetHitVar(Fall.YVel) != 0
+Trigger1 = Target,StateNO = 5100
+Trigger1 = Target,AnimTime = 0
+Value = 5101
+IgnoreHitPause = 1
+
+;-------------------------------------------------------------------------------
+;DRAGON BALL CHARACTERS PASSIVE AURA
+[State -3, Helper]
+Type = Helper
+Trigger1 = Name = "Caulifla"
+Trigger1 = !NumHelper(520)
+Name = "Dragon Ball Passive Aura"
+ID = 520
+StateNO = 520
+OwnPal = 1
+PauseMoveTime = 99999
+Size.XScale = 1.0
+Size.YScale = 1.0
+IgnoreHitPause = 1
+

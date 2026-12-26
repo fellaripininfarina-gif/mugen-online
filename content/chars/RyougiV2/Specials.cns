@@ -1,0 +1,2885 @@
+;---------------------------------------------------------------------------
+;236A
+;50 Damage
+[StateDef 1000]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1000
+SprPriority = 2
+FaceP2 = 1
+
+[State 1000, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(31) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1000, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 5
+Add = 256, 256, 256
+SinAdd = -256, -256, -256, 20
+IgnoreHitPause = 1
+
+[State 1000, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1000, VelSet]
+Type = VelSet
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1 = AnimElemTime(7) < 0
+X = 25
+Y = 0
+IgnoreHitPause = 1
+
+[State 1000, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S1000, 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1000, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1000, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1000, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Spawn Effects"
+ID = 1010
+StateNO = 1010
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1000, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(4)
+Anim = 11000
+ID = 11000
+Pos = (Pos X + CameraPos X) + (0 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .85,.85
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+;[State 1010, Helper]
+;Type = Helper
+;Trigger1 = AnimElemTime(4) >= 0
+;Trigger1 = AnimElemTime(8) < 0
+;Trigger1 = Time%4 = 0
+;Name = "AfterImage FX"
+;ID = 103
+;StateNO = 103
+;OwnPal = 1 
+;IgnoreHitPause = 1
+;
+;[State 1010, Explod]
+;Type = Explod
+;Trigger1 = AnimElemTime(4) >= 2
+;Trigger1 = AnimElemTime(8) < 0
+;Trigger1 =  Time%5 = 0
+;Anim = 11001
+;ID = 11001
+;Pos = (Pos X + CameraPos X) + (0 * Facing), (Pos Y)
+;Space = Stage 
+;Facing = Facing
+;Scale = .65,.65
+;SprPrioritY = 3
+;Shadow = 0, 0, 0
+;OwnPal = 1
+;IgnoreHitPause = 1
+;
+;[State 1010, Explod]
+;Type = Explod
+;Trigger1 = AnimElemTime(4) >= 0
+;Trigger1 = AnimElemTime(8) < 0
+;Trigger1 = Time%2= 0
+;Anim = 11003
+;ID = 11003
+;Pos = (Pos X + CameraPos X) + ((0 - Random%40) * Facing), (Pos Y) + (-20 - Random%100)
+;Space = Stage 
+;Facing = Facing
+;Scale = .175, .085
+;SprPrioritY = 1
+;Shadow = 0, 0, 0
+;OwnPal = 1
+;IgnoreHitPause = 1
+
+[State 1000, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Slash Effect"
+ID = 1005
+StateNO = 1005
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = 25,-60
+IgnoreHitPause = 1
+
+[State 1000, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(9)
+Anim = 11000
+ID = 11000
+Pos = (Pos X + CameraPos X) + ((Const(Size.Ground.Front) + 20) * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Vel = 2 * Facing,0
+Scale = -.55,.55
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1000, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(9)
+Value = S102,500
+IgnoreHitPause = 1
+
+[State 1000, Helper]
+Type = Helper
+Trigger1 = FrontEdgeBodyDist > 50
+Trigger1 = !AnimElemTime(1)
+Name = "Push Helper"
+ID = 1020
+StateNO = 1020
+OwnPal = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1000, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1020)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1000, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1000, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1 = AnimElemTime(7) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (15 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(15/4)
+PauseTime = 8,10
+Guard.PauseTime = 8,8
+Sparkno = -1 + (0 * (Var(25) := 3))
+HitSound = S12010,2
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -5,0
+Air.Velocity = -5,-4
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+;ForceNoFall = 1
+Fall = 0
+Fall.YVelocity = 0
+Fall.Recover = 0
+Fall.RecoverTime = 12
+Fall.Damage = 0
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 8
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Persistent = 0
+
+[State 1000, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(13) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1000, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  -82
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  -82
+IgnoreHitPause = 1
+
+[State 1000, ChangeState]
+Type = ChangeState
+Trigger1 = !Ailevel
+Trigger1 = AnimElemTime(4) >= 2 ||  MoveContact 
+Trigger1 = Command = "a" || Command = "b" || Command = "c"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = MoveContact 
+Trigger2 = Fvar(39) <= 45
+Trigger2= EnemyNear,Pos Y >= -(Const(Size.Height)/2)
+Trigger2 = EnemyNear,StateType != L
+Value = 1001
+
+[State 1000, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+
+;---------------------------------------------------------------------------
+;236A
+[StateDef 1001]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1001
+SprPriority = 2
+
+[State 1001, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(4)
+X = 10
+IgnoreHitPause = 1
+
+[State 1001, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S1000, 1
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1001, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1001, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1001, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(4)
+Anim = 11001
+ID = 11001
+Pos = (Pos X + CameraPos X) + (10 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .65,.65
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1001, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Slash Effect"
+ID = 1006
+StateNO = 1006
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = 10,-75
+IgnoreHitPause = 1
+
+[State 1001, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1020)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1001, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1001, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1 = AnimElemTime(5) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = HA ;Overhead
+AnimType = Hard
+Priority = 5,Hit
+Damage = (15 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(15/4)
+PauseTime = 10,12
+Guard.PauseTime = 10,10
+Sparkno = -1 + (0 * (Var(25) := 4))
+HitSound = S12010,4
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -12,0
+Air.Velocity = -12,-4
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+;ForceNoFall = 1
+Fall = 0
+Fall.YVelocity = 0
+Fall.Recover = 0
+Fall.RecoverTime = 12
+Fall.Damage = 0
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 10
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Persistent = 0
+
+[State 1001, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(5) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1001, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Ceil(Const(Size.Mid.Pos.Y) / 2)
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Ceil(Const(Size.Mid.Pos.Y) / 2)
+IgnoreHitPause = 1
+
+[State 1001, ChangeState]
+Type = ChangeState
+Trigger1 = !Ailevel
+Trigger1 = AnimElemTime(4) >= 2  ||  MoveContact
+Trigger1 = Command = "a"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = MoveContact
+Trigger2 = Fvar(39) <= 50 
+Trigger2= EnemyNear,Pos Y >= -(Const(Size.Height)/2)
+Trigger2 = EnemyNear,StateType != L
+Trigger2 = Var(20) = [(0 * AiLevel),(3 * AiLevel)]
+Value = 1002
+
+[State 1001, ChangeState]
+Type = ChangeState
+Trigger1 = !Ailevel
+Trigger1 = AnimElemTime(4) >= 2  ||  MoveContact
+Trigger1 = Command = "b"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = MoveContact
+Trigger2 = Fvar(39) <= 55
+Trigger2= EnemyNear,Pos Y >= -(Const(Size.Height)/2)
+Trigger2 = EnemyNear,StateType != L
+Trigger2 = Var(20) = [(3 * AiLevel),(6 * AiLevel)]
+Value = 1003
+
+[State 1001, ChangeState]
+Type = ChangeState
+Trigger1 = !Ailevel
+Trigger1 = AnimElemTime(4) >= 2  ||  MoveContact
+Trigger1 = Command = "c"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = MoveContact
+Trigger2 = Fvar(39) <= 40
+Trigger2= EnemyNear,Pos Y >= -(Const(Size.Height)/2)
+Trigger2 = EnemyNear,StateType != L
+Trigger2 = Var(20) = [(6 * AiLevel),(10 * AiLevel)]
+Value = 1004
+
+[State 1001, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+;---------------------------------------------------------------------------
+;236A
+[StateDef 1002]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1002
+SprPriority = 2
+
+[State 1002, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(3)
+X = 12
+IgnoreHitPause = 1
+
+[State 1000, PosAdd]
+Type = PosAdd
+Trigger1 = AnimElemTime(3) < 0
+X = -1.25
+IgnoreHitPause = 1
+
+[State 1002, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(3)
+Value = S1000, 2
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1002, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(3)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1002, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(3)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1002, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(3)
+Anim = 11001
+ID = 11001
+Pos = (Pos X + CameraPos X) + (25 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .65,.65
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1002, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(3)
+Name = "Slash Effect"
+ID = 1007
+StateNO = 1007
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = 10,-95
+IgnoreHitPause = 1
+
+[State 1002, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1020)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1002, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1002, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(4) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (20 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(20/4)
+PauseTime = 12,15
+Guard.PauseTime = 12,12
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,6
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -10,-18
+Air.Velocity = -10,-18
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+;ForceNoFall = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 50
+EnvShake.Ampl = -8
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1002, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(4) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1002, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Const(Size.Head.Pos.Y)
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Const(Size.Head.Pos.Y)
+IgnoreHitPause = 1
+
+[State 1002, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+;---------------------------------------------------------------------------
+;236A
+[StateDef 1003]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1003
+SprPriority = 2
+
+[State 1003, Null]
+Type = Null
+Trigger1 = !AnimElemTime(1)
+Trigger1 = Var(29) := 0
+IgnoreHitPause = 1
+[State 1003, ChangeAnim]
+Type = ChangeAnim
+TriggerAll = !Var(29)
+TriggerAll = AnimElemTime(5) >= 0 && AnimElemTime(6) < 0
+TriggerAll = Time = [7,22]
+Trigger1 = !AiLevel
+Trigger1 = Command = "holdb"
+Trigger2= AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = Fvar(39) <= 55
+Trigger2 = Var(20)  = [(0 * AiLevel),(5 * AiLevel)]
+Value = ((Anim - Cond((Time = [15,22]),1,0)) + Cond((Time = [15,22]),(Var(29) := 1),0))
+Elem = 5
+IgnoreHitPause = 1
+
+[State 1003, ChangeAnim]
+Type = ChangeAnim
+Trigger1 = Var(29)
+Value = Anim
+Elem = 6
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1003, Helper]
+Type = Helper
+Trigger1 = Var(29)
+Name = "Hold Button Charge Effect"
+ID = 11010
+StateNO = 11010
+OwnPal = 1
+Size.XScale = 0.685
+Size.YScale = 0.685
+Size.Mid.Pos = -8, -102
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1003, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(6)
+X = 15
+IgnoreHitPause = 1
+
+[State 1003, PosAdd]
+Type = PosAdd
+Trigger1 = AnimElemTime(6) < 0
+X = -0.68
+IgnoreHitPause = 1
+
+[State 1003, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S1000, 3 + Random%2
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1003, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1003, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1003, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(6)
+Anim = 11001
+ID = 11001
+Pos = (Pos X + CameraPos X) + (30 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .65,.65
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1003, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(6)
+Name = "Slash Effect"
+ID = 1008
+StateNO = 1008
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = -5,-90
+IgnoreHitPause = 1
+
+[State 1003, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1020)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1003, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1003, HitDef]
+Type = HitDef
+Trigger1 = !Var(29)
+Trigger1 = AnimElemTime(6) >= 0
+Trigger1 = AnimElemTime(7) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (20 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(20/4)
+PauseTime = 12,15
+Guard.PauseTime = 12,12
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,6
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -18,-12
+Air.Velocity = -18,-12
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+;ForceNoFall = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 50
+EnvShake.Ampl = -8
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1003, HitDef]
+Type = HitDef
+Trigger1 = Var(29)
+Trigger1 = AnimElemTime(6) >= 0
+Trigger1 = AnimElemTime(7) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (30 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(30/4)
+PauseTime = 12,15
+Guard.PauseTime = 12,12
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,6
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -22,-18
+Air.Velocity = -22,-18
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+;ForceNoFall = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 50
+EnvShake.Ampl = -8
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1003, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(7) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1003, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Const(Size.Mid.Pos.Y)
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Const(Size.Mid.Pos.Y)
+IgnoreHitPause = 1
+
+[State 1003, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+;---------------------------------------------------------------------------
+;236A
+[StateDef 1004]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1004
+SprPriority = 2
+
+[State 1004, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(3)
+X = 12
+IgnoreHitPause = 1
+
+[State 1004, PosAdd]
+Type = PosAdd
+Trigger1 = AnimElemTime(3) < 0
+X = -1.25
+IgnoreHitPause = 1
+
+[State 1004, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(3)
+Value = S1000, 5 + Random%2
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1004, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(3)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1004, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(3)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1004, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(3)
+Anim = 11001
+ID = 11001
+Pos = (Pos X + CameraPos X) + (25 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .65,.65
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1004, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(3)
+Name = "Slash Effect"
+ID = 1009
+StateNO = 1009
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = -15,-120
+IgnoreHitPause = 1
+
+[State 1004, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1020)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1004, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1004, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(4) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Up
+Priority = 5,Hit
+Damage = (20 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(20/4)
+PauseTime = 12,15
+Guard.PauseTime = 12,12
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,6
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -8,Const(Velocity.Jump.Y)
+Air.Velocity = -8,Const(Velocity.Jump.Y)
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+;ForceNoFall = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 50
+EnvShake.Ampl = -8
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1004, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(4) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1004, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Const(Size.Head.Pos.Y)
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Const(Size.Head.Pos.Y)
+IgnoreHitPause = 1
+
+[State 1004, ChangeState]
+Type = ChangeState
+TriggerAll = NumTarget(StateNO)
+Trigger1 = !AiLevel
+Trigger1 = Command = "up"
+Trigger2 = AiLevel && NumEnemy
+Trigger2 = RoundState = 2
+Trigger2 = Target(StateNO),Pos Y >= Const(Size.Mid.Pos.Y)
+Trigger2 = !(Target(StateNO),GetHitVar(Guarded))
+Value = 40
+
+[State 1004, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+
+;---------------------------------------------------------------------------
+;236B
+;60 Damage
+[StateDef 1100]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1100
+SprPriority = 2
+FaceP2 = 1
+
+[State 1100, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(31) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1100, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 5
+Add = 256, 256, 256
+SinAdd = -256, -256, -256, 20
+IgnoreHitPause = 1
+
+[State 1100, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1100, VelSet]
+Type = VelSet
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1 = AnimElemTime(8) < 0
+X = 32
+Y = 0
+IgnoreHitPause = 1
+
+[State 1100, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(8)
+Trigger1 = NumTarget(StateNO + 3)
+X = 50
+Y = 0
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1100, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S1100, 0 + Random%2
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1100, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1100, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1100, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Spawn Effects"
+ID = 1110
+StateNO = 1110
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1100, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Slash Effect"
+ID = 1105
+StateNO = 1105
+OwnPal = 1
+Size.XScale = .36
+Size.YScale = .32
+Size.Mid.Pos =175,-95
+IgnoreHitPause = 1
+
+[State 1100, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(9)
+Anim = 11000
+ID = 11000
+Pos = (Pos X + CameraPos X) + ((Const(Size.Ground.Front) + 20) * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Vel = 2 * Facing,0
+Scale = -.55,.55
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1100, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(9)
+Value = S102,500
+IgnoreHitPause = 1
+
+[State 1100, Helper]
+Type = Helper
+Trigger1 = FrontEdgeBodyDist > 50
+Trigger1 = !AnimElemTime(1)
+Name = "Push Helper"
+ID = 1120
+StateNO = 1120
+OwnPal = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1100, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1120)
+Trigger2 = !NumHelper(1120)
+Trigger2 = AnimElemTime(8) >= 0
+Trigger2 = AnimElemTime(9) < 0
+Value = 0
+IgnoreHitPause = 1
+
+[State 1100, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1100, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1 = AnimElemTime(5) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (10 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(10/4)
+PauseTime = 4,8
+Guard.PauseTime = 4,4
+Sparkno = -1 + (0 * (Var(25) := 4))
+HitSound = S12010,2
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -5,0
+Air.Velocity = -5,-4
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 0
+Fall.YVelocity = 0
+Fall.Recover = 0
+Fall.RecoverTime = 12
+Fall.Damage = 0
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 8
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Persistent = 0
+
+[State 1100, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(5) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (10 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(10/4)
+PauseTime = 4,8
+Guard.PauseTime = 4,4
+Sparkno = -1 + (0 * (Var(25) := 4))
+HitSound = S12010,2
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -5,0
+Air.Velocity = -5,-4
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 0
+Fall.YVelocity = 0
+Fall.Recover = 0
+Fall.RecoverTime = 12
+Fall.Damage = 0
+ID = StateNO + 1
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 8
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Persistent = 0
+
+[State 1100, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(6) >= 0
+Trigger1 = AnimElemTime(7) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (10 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(10/4)
+PauseTime = 4,8
+Guard.PauseTime = 4,4
+Sparkno = -1 + (0 * (Var(25) := 4))
+HitSound = S12010,2
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -5,0
+Air.Velocity = -5,-4
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 0
+Fall.YVelocity = 0
+Fall.Recover = 0
+Fall.RecoverTime = 12
+Fall.Damage = 0
+ID = StateNO + 2
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 8
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Persistent = 0
+
+[State 1100, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(7) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Attr = S,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (30 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(30/4)
+PauseTime = 8,12
+Guard.PauseTime = 8,8
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,6
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -6,-15
+Air.Velocity = -6,-15
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO + 3
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 50
+EnvShake.Ampl = -8
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1100, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(8) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1100, Null]
+Type = Null
+Trigger1 = Var(26) :=  165
+Trigger1 = Var(27) :=  -95
+IgnoreHitPause = 1
+
+[State 1100, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+;---------------------------------------------------------------------------
+;236C
+;100 Damage
+[StateDef 1200]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1200
+SprPriority = 2
+PowerAdd = -1000
+FaceP2 = 1
+
+[State 1200, Null]
+Type = Null
+Trigger1 = !Time
+Trigger1 = PrevStateNO = [150,155]
+Trigger1 = Var(14) := (Var(14) - 1)
+IgnoreHitPause = 1
+
+[State 1200, NotHitBy]
+Type = NotHitBy
+Trigger1 = PrevStateNO = [150,155]
+Trigger1 = AnimElemTime(7) < 0
+Value = SCA
+IgnoreHitPause =1
+
+[State 1200, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(32) = 1
+IgnoreHitPause = 1
+
+[State 1200, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1200, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 10
+Add = 256,256,256
+SinAdd = -256,-256,-256,40
+IgnoreHitPause = 1
+
+[State 1200, BGPalFX]
+Type = BGPalFX
+Trigger1 = !AnimElemTime(1)
+Time = 25
+Add = -128,-128,-128
+IgnoreHitPause = 1
+
+[State 1200, BGPalFX]
+Type = BGPalFX
+Trigger1 = Time = 25
+Time = 5
+Add = -128,-128,-128
+SinAdd = 128,128,128,20
+IgnoreHitPause = 1
+
+[State 1200, Pause]
+Type = Pause
+Trigger1 = !AnimElemTime(1)
+Time = 30
+MoveTime = 30
+IgnoreHitPause = 1
+
+[State 1200 Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(1)
+Name = "Skill Portrait"
+ID = 11100
+StateNO = 11100 
+Pos = 0, 0
+OwnPal = 1
+PauseMoveTime = 99999
+Size.Mid.Pos = 28,-48
+IgnoreHitPause = 1
+
+;[State 1200, VelSet]
+;Type = VelSet
+;Trigger1 = AnimElemTime(4)  >= 0
+;Trigger1 = AnimElemTime(7)  < 0
+;X = 32
+;IgnoreHitPause = 1
+
+[State 1200, VelAdd]
+Type = VelAdd
+Trigger1 = !AnimElemTime(4)
+X = 60
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, VelSet]
+Type = VelSet
+Trigger1 = Vel X < 40
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1= AnimElemTime(8) < 0
+X = 40
+IgnoreHitPause = 1
+
+[State 1200, ChangeAnim]
+Type = ChangeAnim
+Trigger1 = MoveHit
+Trigger1= NumTarget(StateNO)
+Trigger1 = AnimElemTime(6)  = 3
+Value = Anim
+Elem = 4
+IgnoreHitPause = 1
+
+[State 1200, PlaySnd]
+Type = PlaySnd
+Trigger1= NumTarget(StateNO)
+Trigger1 = Target(StateNO),GetHitVar(Guarded) = 0
+Value = S1200, (Var(33) := 0 + Random%2)
+VolumeScale = 80
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(4)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Spawn Effects"
+ID = 1215
+StateNO = 1215
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1200, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(4)
+Anim = 11000
+ID = 11000
+Pos = (Pos X + CameraPos X) + (0 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .85,.85
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(4)
+Name = "Slash Effect"
+ID = 1205
+StateNO = 1205
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = 25,-60
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, VelAdd]
+Type = VelAdd
+Trigger1 = !AnimElemTime(9)
+X = -(Vel X / 2.0)
+IgnoreHitPause = 1
+
+[State 1200, Explod]
+Type = Explod
+;Trigger1 = !MoveHit
+Trigger1 = !AnimElemTime(9)
+Anim = 11000
+ID = 11000
+Pos = (Pos X + CameraPos X) + ((Const(Size.Ground.Front) + 20) * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Vel = 2 * Facing,0
+Scale = -.55,.55
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1200, PlaySnd]
+Type = PlaySnd
+;Trigger1 = !MoveHit
+Trigger1 = !AnimElemTime(9)
+Value = S102,500
+IgnoreHitPause = 1
+
+[State 1200, PlayerPush]
+Type = PlayerPush
+Trigger1 = AnimElemTime(4)  >= 0
+Trigger1 = AnimElemTime(7)  < 0
+Value = 0
+IgnoreHitPause = 1
+
+[State 1200, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1200, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(4) >= 0
+Trigger1 = AnimElemTime(7) < 0
+Attr = S,SA      
+HitFlag = MAFD     
+GuardFlag = MA          
+AnimType = Hard
+Priority = 6,Hit
+Damage = 3, Ceil(20/4)
+PauseTime = 0,0
+Guard.PauseTime = 0,10
+Sparkno = -1 + (0 * (Var(25) := 3))
+HitSound = S12010,8
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = 0
+Air.Velocity = 0,0
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 0
+Fall.YVelocity = 0
+Fall.Recover = 0
+Fall.RecoverTime = 12
+Fall.Damage = 0
+ID = StateNO
+HitOnce = 1
+Kill = 0
+Getpower = 0,0
+Givepower = 10,5
+EnvShake.Time = 8
+EnvShake.Freq = 50
+EnvShake.Ampl = -4
+Persistent = 0
+
+[State 1200, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(13) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1200, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) := Const(Size.Mid.Pos.Y)
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Const(Size.Mid.Pos.Y)
+IgnoreHitPause = 1
+
+[State 1200, Helper ]
+Type = Helper 
+Trigger1 = NumTarget(StateNO)
+;Trigger1 = !(Target(StateNO),IsHelper)
+Name = "Slash Hitspark"
+ID = 12010
+StateNO = 12010
+OwnPal = 1
+PauseMoveTime = 99999
+Size.XScale = ID
+Size.YScale = 0
+Size.Ground.Back = (80 + Random%20)
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1200, TargetState]
+Type = TargetState
+Trigger1= NumTarget(StateNO)
+Trigger1 = Target(StateNO),GetHitVar(Guarded) = 0
+;Trigger1 = !(Target(StateNO),IsHelper)
+Value = 1220
+ID = StateNO
+
+[State 1200, ChangeState]
+Type = ChangeState
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Target(StateNO),GetHitVar(Guarded) = 0
+;Trigger1 = !(Target(StateNO),IsHelper)
+Trigger1 = MoveHit = 5
+Value = 1201
+
+[State 1200, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+
+;---------------------------------------------------------------------------
+;236C
+[StateDef 1201]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1201
+SprPriority = 2
+
+[State 1201, ChangeAnim]
+Type = ChangeAnim
+Trigger1 = Time = [0,20]
+Trigger1 = AnimElemTime(3)  = 3
+Value = Anim
+Elem = 1
+IgnoreHitPause = 1
+
+[State 1201, ChangeAnim]
+Type = ChangeAnim
+Trigger1 = Time = 20
+Value = Anim
+Elem = 4
+IgnoreHitPause = 1
+
+[State 1201, VelSet]
+Type = VelSet
+Trigger1 = AnimElemTime(4)  < 0
+X = 12
+IgnoreHitPause = 1
+
+[State 1201, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(4)
+X = 28
+IgnoreHitPause = 1
+
+[State 1201, PlaySnd]
+Type = PlaySnd
+Trigger1= NumTarget(StateNO - 1)
+Trigger1 = Target(StateNO - 1),GetHitVar(Guarded) = 0
+Trigger1 = !AnimElemTime(7)
+Value = S1200, Cond(Var(33) = 0,2,3)
+VolumeScale = 80
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1201, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(6)
+Anim = 11000
+ID = 11000
+Pos = (Pos X + CameraPos X) + ((Const(Size.Ground.Front) + 20) * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Vel = 2 * Facing,0
+Scale = -.55,.55
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1201, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S102,500
+IgnoreHitPause = 1
+
+[State 1201, PlayerPush]
+Type = PlayerPush
+Trigger1 = AnimElemTime(4)  < 0
+Value = 0
+IgnoreHitPause = 1
+
+[State 1201, Helper]
+Type = Helper
+Trigger1= NumTarget(StateNO - 1)
+Trigger1 = Target(StateNO - 1),GetHitVar(Guarded) = 0
+Trigger1 = !AnimElemTime(7)
+Name = "Collision Box"
+ID = 1210
+StateNO = 1210
+Pos = (Target(StateNO - 1),Pos X - Pos X) * Facing, Const(Size.Mid.Pos.Y)
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1201, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(10) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1201, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+
+;---------------------------------------------------------------------------
+; 236C
+[StateDef 1220, TargetState]
+Type = S
+MoveType = H
+Physics = N
+VelSet = 0,0
+Ctrl = 0
+
+[State 1220, ChangeAnim]
+Type = ChangeAnim2
+Trigger1 = !Time
+Value = 1220
+IgnoreHitPause = 1
+
+[State 1220, ScreenBound]
+Type = ScreenBound
+Trigger1 = StateNO = StateNO
+Value = 1
+MoveCamera = 1, 0
+IgnoreHitPause = 1
+
+[State 1220, NotHitBy]
+Type = NotHitBy
+Trigger1 = NumEnemy 
+Trigger1 = Enemy(0),NumTarget(1200)
+Trigger1 = Enemy(0),Cond(1,Target(1200),Cond(1,ID = ID,0),0)
+Trigger1 = PlayerIDExist(Enemy(0),ID)
+Trigger1 = PlayerID(Enemy(0),ID),StateNO = 1201
+Trigger1 = PlayerID(Enemy(0),ID),AnimElemTime(18) >= 0
+Trigger1 = PlayerID(Enemy(0),ID),AnimElemTime(17) < 0
+Trigger2 = NumEnemy = 2
+Trigger2 = Enemy(1),NumTarget(1200)
+Trigger2 = Enemy(1),Cond(1,Target(1200),Cond(1,ID = ID,0),0)
+Trigger2 = PlayerIDExist(Enemy(1),ID)
+Trigger2 = PlayerID(Enemy(1),ID),StateNO = 1201
+Trigger1 = PlayerID(Enemy(1),ID),AnimElemTime(18) >= 0
+Trigger1 = PlayerID(Enemy(1),ID),AnimElemTime(17) < 0
+Value = SCA
+IgnoreHitPause = 1
+
+[State 1220, PlayerPush]
+Type = PlayerPush
+Trigger1 = StateNO = StateNO
+Value = 0
+IgnoreHitPause = 1
+
+[State 1220, PosSet]
+Type = PosSet
+Trigger1 = !Time
+Y = 0
+IgnoreHitPause = 1
+
+[State 1220, SelfState]
+Type = SelfState
+Trigger1 = NumEnemy 
+Trigger1 = Enemy(0),NumTarget(1200)
+Trigger1 = Enemy(0),Cond(1,Target(1200),Cond(1,ID = ID,0),0)
+Trigger1 = PlayerIDExist(Enemy(0),ID)
+Trigger1 = PlayerID(Enemy(0),ID),StateNO != [1200,1201]
+Trigger2 = NumEnemy = 2
+Trigger2 = Enemy(1),NumTarget(1200)
+Trigger2 = Enemy(1),Cond(1,Target(1200),Cond(1,ID = ID,0),0)
+Trigger2 = PlayerIDExist(Enemy(1),ID)
+Trigger2 = PlayerID(Enemy(1),ID),StateNO != [1200,1201]
+Value = 5070
+
+;---------------------------------------------------------------------------
+;214A
+;50 Damage
+[StateDef 1300]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1300
+SprPriority = 2
+FaceP2 = 1
+
+[State 1300, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(31) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1300, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 5
+Add = 256, 256, 256
+SinAdd = -256, -256, -256, 20
+IgnoreHitPause = 1
+
+[State 1300, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1300, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(3)
+X = 28
+Y = -24
+IgnoreHitPause = 1
+
+[State 1300, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Y = Const(Movement.YAccel)
+
+[State 1300, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(6) 
+Y = 0
+
+[State 1300, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(6) >= 0
+Trigger1 = AnimElemTime(10) < 0
+X = -1.72
+
+[State 1300, VelAdd]
+Type = VelAdd
+Trigger1 = !AnimElemTime(10)
+X = 10
+IgnoreHitPause = 1
+
+[State 1300, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = !AnimElemTime(3)
+StateType = A
+Physics = N
+IgnoreHitPause = 1
+
+[State 1300, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(10) >= 0
+Y = Const(Movement.YAccel) / 1.25
+IgnoreHitPause = 1
+
+;[State 1300, StateTypeSet]
+;Type = StateTypeSet
+;Trigger1 = !AnimElemTime(10)
+;StateType = A
+;Physics = A
+;IgnoreHitPause = 1
+
+[State 1300, ChangeState]
+Type = ChangeState
+Trigger1 = AnimElemTime(3) > 0
+Trigger1 = Pos Y >= 0
+Value = 52
+
+[State 1300, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S1300, 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1300, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1300, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1300, NotHitBy]
+Type = NotHitBy
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Value = SCA
+Time = 2
+IgnoreHitPause = 1
+
+[State 1300, Helper]
+Type = Helper
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Trigger1 = Time%3 = 0
+Name = "AfterImage FX"
+ID = 103
+StateNO = 103
+OwnPal = 1 
+IgnoreHitPause = 1
+
+[State 1300, Explod]
+Type = Explod
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Trigger1 = Time%2 = 0
+Anim = 11003
+ID = 11003
+Pos = (Pos X + CameraPos X) + (0 * Facing),(Pos Y) + (-40 - Random%160)
+Space = Stage 
+Facing = Facing
+Scale = 0.0875, 0.0425
+SprPrioritY = 1
+Shadow = 0, 0, 0
+OwnPal = 1
+Angle = Cond(Vel X != 0,((ATan((-1 * Vel Y) / Vel X)) * (180 / PI)),0)
+IgnoreHitPause = 1
+
+[State 1300, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(3)
+Anim = 11005
+ID = 11005
+Pos = (Pos X + CameraPos X) + (-80 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .4 ,.4
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+Trans = Add
+Angle = -90 + ((ATan((-1 * Vel Y) / Vel X)) * (180 / PI));-50
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1300, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(8)
+Name = "Slash Effect"
+ID = 1302
+StateNO = 1302
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = -40,-100
+IgnoreHitPause = 1
+
+[State 1300, Helper]
+Type = Helper
+Trigger1 = FrontEdgeBodyDist > 50
+Trigger1 = !AnimElemTime(3)
+Name = "Push Helper"
+ID = 1310
+StateNO = 1310
+OwnPal = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1300, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1310)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1300, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1300, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(8) >= 0
+Trigger1 = AnimElemTime(9) < 0
+Attr = A,NA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (50 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(50/4)
+PauseTime = 12,12
+Guard.PauseTime = 12,12
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,4
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -8,-12
+Air.Velocity = -8,-12
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1300, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(9) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1300, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Ceil((Pos Y * -1) + (Target(StateNO),Pos Y + (Target(StateNO),Const(Size.Head.Pos.Y))))
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Ceil((Pos Y * -1) + (EnemyNear,Pos Y + (EnemyNear,Const(Size.Head.Pos.Y))))
+IgnoreHitPause = 1
+
+;---------------------------------------------------------------------------
+;214B
+;60 Damage
+[StateDef 1400]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1400
+SprPriority = 2
+FaceP2 = 1
+
+[State 1400, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(31) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1400, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 5
+Add = 256, 256, 256
+SinAdd = -256, -256, -256, 20
+IgnoreHitPause = 1
+
+[State 1400, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1400, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(3)
+X = 28
+Y = -22
+IgnoreHitPause = 1
+
+[State 1400, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Y = Const(Movement.YAccel)
+
+[State 1400, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(6) 
+Y = 0
+
+[State 1400, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(6) >= 0
+Trigger1 = AnimElemTime(10) < 0
+X = -1.72
+
+[State 1400, VelAdd]
+Type = VelAdd
+Trigger1 = !AnimElemTime(10)
+X = 10
+IgnoreHitPause = 1
+
+[State 1400, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = !AnimElemTime(3)
+StateType = A
+Physics = N
+IgnoreHitPause = 1
+
+[State 1400, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(10) >= 0
+Y = Const(Movement.YAccel) / 1.25
+IgnoreHitPause = 1
+
+;[State 1400, StateTypeSet]
+;Type = StateTypeSet
+;Trigger1 = !AnimElemTime(10)
+;StateType = A
+;Physics = A
+;IgnoreHitPause = 1
+
+[State 1400, ChangeState]
+Type = ChangeState
+Trigger1 = AnimElemTime(3) > 0
+Trigger1 = Pos Y >= 0
+Value = 52
+
+[State 1400, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S1400, 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1400, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1400, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1400, NotHitBy]
+Type = NotHitBy
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Value = SCA
+Time = 2
+IgnoreHitPause = 1
+
+[State 1400, Helper]
+Type = Helper
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Trigger1 = Time%3 = 0
+Name = "AfterImage FX"
+ID = 103
+StateNO = 103
+OwnPal = 1 
+IgnoreHitPause = 1
+
+[State 1400, Explod]
+Type = Explod
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Trigger1 = Time%2 = 0
+Anim = 11003
+ID = 11003
+Pos = (Pos X + CameraPos X) + (0 * Facing),(Pos Y) + (-40 - Random%160)
+Space = Stage 
+Facing = Facing
+Scale = 0.0875, 0.0425
+SprPrioritY = 1
+Shadow = 0, 0, 0
+OwnPal = 1
+Angle = Cond(Vel X != 0,((ATan((-1 * Vel Y) / Vel X)) * (180 / PI)),0)
+IgnoreHitPause = 1
+
+[State 1400, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(3)
+Anim = 11005
+ID = 11005
+Pos = (Pos X + CameraPos X) + (-80 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .4 ,.4
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+Trans = Add
+Angle = -90 + ((ATan((-1 * Vel Y) / Vel X)) * (180 / PI))
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1400, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(8)
+Name = "Slash Effect"
+ID = 1401
+StateNO = 1401 
+OwnPal = 1
+Size.XScale = .5
+Size.YScale = .5
+Size.Mid.Pos = -10,-105
+IgnoreHitPause = 1
+
+[State 1400, Helper]
+Type = Helper
+Trigger1 = FrontEdgeBodyDist > 50
+Trigger1 = !AnimElemTime(3)
+Name = "Push Helper"
+ID = 1410
+StateNO = 1410
+OwnPal = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1400, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1410)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1400, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1400, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(8) >= 0
+Trigger1 = AnimElemTime(9) < 0
+Attr = A,NA      
+HitFlag = MAFD     
+GuardFlag = HA
+AnimType = Hard
+Priority = 5,Hit
+Damage = (60 / Cond(Var(22),(1+(Var(21) - Var(22))),1)),Ceil(60/4)
+PauseTime = 12,12
+Guard.PauseTime = 12,12
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,4
+GuardSound = S12100,0
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -8,-12
+Air.Velocity = -8,-12
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 50,25
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 55
+EnvShake.Ampl = -6
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1400, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(9) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1400, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Ceil((Pos Y * -1) + (Target(StateNO),Pos Y + (Target(StateNO),Const(Size.Head.Pos.Y))))
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Ceil((Pos Y * -1) + (EnemyNear,Pos Y + (EnemyNear,Const(Size.Head.Pos.Y))))
+IgnoreHitPause = 1
+
+;---------------------------------------------------------------------------
+;214C
+;100 Damage
+[StateDef 1500]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1500
+SprPriority = 2
+PowerAdd = -1000
+FaceP2 = 1
+
+[State 1500, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(32) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1500, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1500, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 10
+Add = 256,256,256
+SinAdd = -256,-256,-256,40
+IgnoreHitPause = 1
+
+[State 1500, BGPalFX]
+Type = BGPalFX
+Trigger1 = !AnimElemTime(1)
+Time = 25
+Add = -128,-128,-128
+IgnoreHitPause = 1
+
+[State 1500, BGPalFX]
+Type = BGPalFX
+Trigger1 = Time = 25
+Time = 5
+Add = -128,-128,-128
+SinAdd = 128,128,128,20
+IgnoreHitPause = 1
+
+[State 1500, Pause]
+Type = Pause
+Trigger1 = !AnimElemTime(1)
+Time = 30
+MoveTime = 30
+IgnoreHitPause = 1
+
+[State 1500 Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(1)
+Name = "Skill Portrait"
+ID = 11100
+StateNO = 11100 
+Pos = 0, 0
+OwnPal = 1
+PauseMoveTime = 99999
+Size.Mid.Pos = 6,-78
+IgnoreHitPause = 1
+
+[State 1500, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(3)
+X = 36
+Y = -24
+IgnoreHitPause = 1
+
+[State 1500, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Y = Const(Movement.YAccel)
+
+[State 1500, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(6) 
+Y = 0
+
+[State 1500, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(6) >= 0
+Trigger1 = AnimElemTime(10) < 0
+X = -2.20
+
+[State 1500, VelAdd]
+Type = VelAdd
+Trigger1 = !AnimElemTime(10)
+X = 12
+IgnoreHitPause = 1
+
+[State 1500, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = !AnimElemTime(3)
+StateType = A
+Physics = N
+IgnoreHitPause = 1
+
+[State 1500, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(10) >= 0
+Y = Const(Movement.YAccel) / 1.25
+IgnoreHitPause = 1
+
+;[State 1500, StateTypeSet]
+;Type = StateTypeSet
+;Trigger1 = !AnimElemTime(10)
+;StateType = A
+;Physics = A
+;IgnoreHitPause = 1
+
+[State 1500, ChangeState]
+Type = ChangeState
+Trigger1 = AnimElemTime(3) > 0
+Trigger1 = Pos Y >= 0
+Value = 52
+
+[State 1500, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(1)
+Value = S1500, 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1500, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = SCond(Random < 500,1400,1300), 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1500, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1500, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(8)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1500, NotHitBy]
+Type = NotHitBy
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Value = SCA
+Time = 2
+IgnoreHitPause = 1
+
+[State 1500, Helper]
+Type = Helper
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(8) < 0
+Trigger1 = Time%3 = 0
+Name = "AfterImage FX"
+ID = 103
+StateNO = 103
+OwnPal = 1 
+IgnoreHitPause = 1
+
+[State 1500, Explod]
+Type = Explod
+Trigger1 = AnimElemTime(3) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Trigger1 = Time%2 = 0
+Anim = 11003
+ID = 11003
+Pos = (Pos X + CameraPos X) + (0 * Facing),(Pos Y) + (-40 - Random%160)
+Space = Stage 
+Facing = Facing
+Scale = 0.0875, 0.0425
+SprPrioritY = 1
+Shadow = 0, 0, 0
+OwnPal = 1
+Angle = Cond(Vel X != 0,((ATan((-1 * Vel Y) / Vel X)) * (180 / PI)),0)
+IgnoreHitPause = 1
+
+[State 1500, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(3)
+Anim = 11005
+ID = 11005
+Pos = (Pos X + CameraPos X) + (-80 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .4 ,.4
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+Trans = Add
+Angle = -90 + ((ATan((-1 * Vel Y) / Vel X)) * (180 / PI));-50
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1500, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(8)
+Name = "Slash Effect"
+ID = 1501
+StateNO = 1501 
+OwnPal = 1
+Size.XScale = .60
+Size.YScale = .60
+Size.Mid.Pos = -50,-100
+IgnoreHitPause = 1
+
+[State 1500, Helper]
+Type = Helper
+Trigger1 = FrontEdgeBodyDist > 50
+Trigger1 = !AnimElemTime(3)
+Name = "Push Helper"
+ID = 1510
+StateNO = 1510
+OwnPal = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1500, PlayerPush]
+Type = PlayerPush
+Trigger1 = NumHelper(1510)
+Value = 0
+IgnoreHitPause = 1
+
+[State 1500, AssertSpecial]
+Type = AssertSpecial
+Trigger1 = ((Pos X - EnemyNear,Pos X) * EnemyNear,Facing) < 0
+Flag = UnGuardable
+IgnoreHitPause = 1
+
+[State 1500, HitDef]
+Type = HitDef
+Trigger1 = AnimElemTime(8) >= 0
+Trigger1 = AnimElemTime(9) < 0
+Attr = A,SA      
+HitFlag = MAFD     
+GuardFlag = MA
+AnimType = Hard
+Priority = 6,Hit
+Damage = 14, Ceil(100/4)
+PauseTime = 15,15
+Guard.PauseTime = 15,15
+Sparkno = -1 + (0 * (Var(25) := 5))
+HitSound = S12010,4
+GuardSound = S12100,0
+;YAccel = Const(Movement.YAccel)
+Ground.Type = High
+Air.Type = High
+Ground.SlideTime = 15
+Ground.HitTime = 20
+Air.HitTime = 20
+Ground.Velocity = -16,-12
+Air.Velocity = -16,-12
+Ground.Cornerpush.VelOff = 0
+Air.Cornerpush.VelOff = 0
+Down.Cornerpush.VelOff = 0
+Guard.Cornerpush.VelOff = 0
+AirGuard.Cornerpush.VelOff = 0
+P1SprPriority = 2
+P2SprPriority = 1
+Fall = 1
+Fall.YVelocity = 0
+Fall.Recover = 1
+Fall.RecoverTime = 12
+Fall.Damage = 10
+ID = StateNO
+HitOnce = 1
+Getpower = 0,0
+Givepower = 10,5
+EnvShake.Time = 12
+EnvShake.Freq = 55
+EnvShake.Ampl = -8
+Fall.EnvShake.Time = 10
+Fall.EnvShake.Freq = 55
+Fall.EnvShake.Ampl = -8
+Persistent = 0
+
+[State 1500, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(9) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1500, Null]
+Type = Null
+Trigger1 = NumTarget(StateNO)
+Trigger1 = Var(26) :=  Ceil((Target(StateNO),Pos X - Pos X)  * Facing)
+Trigger1 = Var(27) :=  Ceil((Pos Y * -1) + (Target(StateNO),Pos Y + (Target(StateNO),Const(Size.Head.Pos.Y))))
+Trigger2 = !NumTarget(StateNO)
+Trigger2 = Var(26) :=  Ceil((EnemyNear,Pos X - Pos X)  * Facing)
+Trigger2 = Var(27) :=  Ceil((Pos Y * -1) + (EnemyNear,Pos Y + (EnemyNear,Const(Size.Head.Pos.Y))))
+IgnoreHitPause = 1
+
+;[State 1500, TargetState]
+;Type = TargetState
+;Trigger1 = MoveHit
+;Trigger1 = NumTarget(StateNO)
+;Value = 5400
+;ID = StateNO
+;IgnoreHitPause = 1
+;Persistent = 0
+
+;---------------------------------------------------------------------------
+;22C
+;100 Damage
+[StateDef 1600]
+Type = S
+MoveType = A
+Physics = S
+Ctrl = 0
+Anim = 1600
+SprPriority = 2
+PowerAdd = -1000
+FaceP2 = 1
+
+[State 1600, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(32) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1600, VelSet]
+Type = VelSet
+Trigger1 = PrevStateNO != 100
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1600, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 10
+Add = 256,256,256
+SinAdd = -256,-256,-256,40
+IgnoreHitPause = 1
+
+[State 1600, BGPalFX]
+Type = BGPalFX
+Trigger1 = !AnimElemTime(1)
+Time = 25
+Add = -128,-128,-128
+IgnoreHitPause = 1
+
+[State 1600, BGPalFX]
+Type = BGPalFX
+Trigger1 = Time = 25
+Time = 5
+Add = -128,-128,-128
+SinAdd = 128,128,128,20
+IgnoreHitPause = 1
+
+[State 1600, Pause]
+Type = Pause
+Trigger1 = !AnimElemTime(1)
+Time = 30
+MoveTime = 30
+IgnoreHitPause = 1
+
+[State 1600 Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(1)
+Name = "Skill Portrait"
+ID = 11100
+StateNO = 11100 
+Pos = 0, 0
+OwnPal = 1
+PauseMoveTime = 99999
+Size.Mid.Pos = -18,-110
+IgnoreHitPause = 1
+
+[State 1600, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(7)
+Value = S1600, 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1600, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(7)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1600, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(7)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1600, Explod]
+Type = Explod
+Trigger1 = !AnimElemTime(7)
+Anim = 11001
+ID = 11001
+Pos = (Pos X + CameraPos X) + (-5 * Facing), (Pos Y)
+Space = Stage 
+Facing = Facing
+Scale = .65,.65
+SprPrioritY = 3
+Shadow = 0, 0, 0
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1600, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(7)
+Name = "Knife"
+ID = 285
+StateNO = 1610
+Pos = 45, -125
+OwnPal = 1
+IgnoreHitPause = 1
+
+[State 1600, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(10) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1600, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 0
+Ctrl = 1
+
+;---------------------------------------------------------------------------
+;j.22C
+;100 Damage
+[StateDef 1650]
+Type = A
+MoveType = A
+Physics = N
+Ctrl = 0
+Anim = 1650
+SprPriority = 2
+PowerAdd = -1000
+FaceP2 = 1
+
+[State 1650, VarAdd]
+Type = VarAdd
+Trigger1 = !AnimElemTime(1)
+var(32) = 1
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1650, VelSet]
+Type = VelSet
+Trigger1 = !AnimElemTime(1)
+X = 0
+Y = 0
+IgnoreHitPause = 1
+
+[State 1650, PalFX]
+Type = PalFX
+Trigger1 = !AnimElemTime(1)
+Time = 10
+Add = 256,256,256
+SinAdd = -256,-256,-256,40
+IgnoreHitPause = 1
+
+[State 1650, BGPalFX]
+Type = BGPalFX
+Trigger1 = !AnimElemTime(1)
+Time = 25
+Add = -128,-128,-128
+IgnoreHitPause = 1
+
+[State 1650, BGPalFX]
+Type = BGPalFX
+Trigger1 = Time = 25
+Time = 5
+Add = -128,-128,-128
+SinAdd = 128,128,128,20
+IgnoreHitPause = 1
+
+[State 1650, Pause]
+Type = Pause
+Trigger1 = !AnimElemTime(1)
+Time = 30
+MoveTime = 30
+IgnoreHitPause = 1
+
+[State 1650 Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(1)
+Name = "Skill Portrait"
+ID = 11100
+StateNO = 11100 
+Pos = 0, 0
+OwnPal = 1
+PauseMoveTime = 99999
+Size.Mid.Pos = -5,-105
+IgnoreHitPause = 1
+
+[State 1650, VelAdd]
+Type = VelAdd
+Trigger1 = AnimElemTime(2) >= 0
+Trigger1 = AnimElemTime(6) < 0
+Y = Abs(Const(Movement.YAccel) / 2)
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1650, VelSet]
+Type = VelSet
+Trigger1= !AnimElemTime(2)
+X = 8
+Y = -8
+IgnoreHitPause = 1
+Persistent = 0
+
+[State 1650, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = !AnimElemTime(6)
+Physics = A
+IgnoreHitPause = 1
+
+[State 1650, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S1650, 0
+VolumeScale = 80
+IgnoreHitPause = 1
+
+[State 1650, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S6000, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1650, PlaySnd]
+Type = PlaySnd
+Trigger1 = !AnimElemTime(6)
+Value = S6001, 0 + Random%4
+IgnoreHitPause = 1
+
+[State 1650, Helper]
+Type = Helper
+Trigger1 = !AnimElemTime(6)
+Name = "Knife"
+ID = 285
+StateNO = 1660
+Pos = 25, -55
+OwnPal = 1
+Size.Height = 0
+Size.ShadowOffset = 2
+IgnoreHitPause = 1
+
+[State 1650, StateTypeSet]
+Type = StateTypeSet
+Trigger1 = AnimElemTime(9) >= 0
+MoveType = I
+IgnoreHitPause = 1
+
+[State 1650, ChangeState]
+Type = ChangeState
+Trigger1 = !AnimTime
+Value = 50
+Ctrl = 1
