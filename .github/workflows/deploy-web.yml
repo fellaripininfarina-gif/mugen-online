@@ -15,10 +15,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-web
-  cancel-in-progress: true
-
 jobs:
   rules-tests:
     name: Pruebas de reglas (emulador)
@@ -46,6 +42,11 @@ jobs:
 
   build-and-deploy:
     # (ya no espera a rules-tests: las pruebas de reglas corren en paralelo y no demoran la publicación)
+    # Las publicaciones van de a una y nunca se cortan entre sí: la nueva espera a que
+    # termine la que está en curso (las pruebas no ocupan el turno).
+    concurrency:
+      group: deploy-web
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
