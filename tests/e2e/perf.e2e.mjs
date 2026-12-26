@@ -31,6 +31,11 @@ await page.waitForFunction(() => (window.__mugenPerfGo?.players || []).length >=
 log(`pelea en curso (${PARTIDA})`);
 await page.waitForTimeout(5000);
 
+for (let i = 1; i <= 12; i++) {
+	await page.waitForTimeout(10000);
+	log(`vidas ${await page.evaluate(() => { const g = window.__mugenPerfGo || {}; return `ticks ${g.matchTime} · ${(g.players || []).map((p) => `${p.id} ${p.life}/${p.lifeMax}`).join(" · ")}`; })}`);
+}
+
 async function medir(etiqueta) {
 	const desde = await page.evaluate(() => window.__mugenPerfHistory.length);
 	await page.waitForTimeout(MUESTRA_S * 1000);
