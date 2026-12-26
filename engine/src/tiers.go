@@ -62,13 +62,15 @@ type tierConfig struct {
 	Tiers      map[string]tierStats       `json:"tiers"`
 	Personajes map[string]json.RawMessage `json:"personajes"`
 	// Localía: sube "localia" tiers a quien pelea en un mapa de su misma serie.
-	Localia   int               `json:"localia"`
-	CuraForma int               `json:"curaForma"`
-	Series    map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
-	Mapas     map[string]string `json:"mapas"`  // nombre del .def del mapa (minúsculas, sin extensión) → serie
-	chars     map[string]*tierCharDef
-	hash      string
-	err       error
+	Localia int `json:"localia"`
+	// Estadísticas extra de quien juega de local (se suman a las del tier).
+	LocaliaBonus tierStats         `json:"localiaBonus"`
+	CuraForma    int               `json:"curaForma"`
+	Series       map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
+	Mapas        map[string]string `json:"mapas"`  // nombre del .def del mapa (minúsculas, sin extensión) → serie
+	chars        map[string]*tierCharDef
+	hash         string
+	err          error
 }
 
 // Estado de tiers de un jugador (vive en CharGlobalInfo).
@@ -281,7 +283,7 @@ func tierRoundReset() {
 		if home {
 			ts.eff = tierRaise(ts.base, cfg.Localia)
 		}
-		st := cfg.Tiers[ts.eff]
+		st := tierStatsFor(ts.eff, home)
 		ts.cur, ts.level = ts.eff, 0
 		gi := c.gi()
 		gi.data.life, gi.data.attack, gi.data.defence = st.Vida, st.Ataque, st.Defensa
@@ -293,6 +295,18 @@ func tierRoundReset() {
 		}
 	}
 	tierHUDDirty = true
+}
+
+// tierStatsFor son las estadísticas de un tier; el local suma además localiaBonus.
+func tierStatsFor(tier string, home bool) tierStats {
+	cfg := loadTiers()
+	st := cfg.Tiers[tier]
+	if home {
+		st.Vida += cfg.LocaliaBonus.Vida
+		st.Ataque += cfg.LocaliaBonus.Ataque
+		st.Defensa += cfg.LocaliaBonus.Defensa
+	}
+	return st
 }
 
 // tierStageID es el nombre del .def del mapa actual, en minúsculas y sin extensión.
@@ -354,7 +368,7 @@ func tierFormsTick() {
 			up += ts.forms[k].def.Sube
 		}
 		newTier := tierRaise(ts.eff, up)
-		oldSt, newSt := loadTiers().Tiers[ts.cur], loadTiers().Tiers[newTier]
+		oldSt, newSt := tierStatsFor(ts.cur, ts.home), tierStatsFor(newTier, ts.home)
 		oldMax, oldLife := c.lifeMax, c.life
 		delta := newSt.Vida - oldSt.Vida
 		c.lifeMax = Max(1, c.lifeMax+delta)

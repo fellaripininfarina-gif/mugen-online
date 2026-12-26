@@ -63,11 +63,12 @@ Un personaje que pelea en un mapa de **su misma serie** sube **1 tier** (tope S)
 - `series`: la serie de cada personaje (carpeta en minúsculas). Hoy: Gojo = Jujutsu Kaisen, Roger y Shanks = One Piece, Goku, Vegeta, Majin Vegeta y Vegito SSB = Dragon Ball, Midoriya = My Hero Academia, Wesker = Resident Evil, Ichigo y Rangiku = Bleach, Springtrap = Five Nights at Freddy's. Mapas: World Tournament = Dragon Ball, Fazbear's Fright = Five Nights at Freddy's, North Blue = One Piece.
 - `mapas`: la serie de cada mapa (nombre del `.def` en minúsculas, sin extensión). Hoy: `world-tournament` = Dragon Ball.
 - `localia`: cuántos tiers sube (1).
+- `localiaBonus`: estadísticas que suma el local (+100 de vida, +10 de ataque, +10 de defensa), también si ya es tier S. Es el único caso en que las estadísticas cambian.
 
 Reglas:
 
 - Sin serie (personaje o mapa que no figura) no hay bonificación. `stage0-720` no tiene serie.
-- Se decide al empezar cada ronda con el mapa ya elegido. Reemplaza vida, ataque y defensa por los del tier subido, con la misma tabla oficial (no se inventan valores).
+- Se decide al empezar cada ronda con el mapa ya elegido. Vida, ataque y defensa son los del tier subido más `localiaBonus`.
 - Con el tier subido, las **transformaciones** suman encima: forma = tier de localía + lo que sube cada forma, siempre con tope en S. Ejemplo: Goku (tier 2) en World Tournament empieza en Tier 1 y llega a S con su primera forma.
 - Un Tier S de local sigue en S.
 - Es parte de `tiers.json`, así que entra en la huella que se compara al conectar en el online. Los dos navegadores calculan lo mismo porque tienen el mismo mapa y la misma configuración.

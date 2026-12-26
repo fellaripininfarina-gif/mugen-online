@@ -1,6 +1,7 @@
 // tierhud.js -- MUGEN Online: indicador de tier durante la pelea.
 //
-// Una ficha pequeña bajo las barras de cada jugador: tier, vida máxima, ataque y defensa.
+// Una ficha pequeña bajo las barras de cada jugador: tier, vida máxima, ataque y defensa, y debajo
+// el nombre del personaje y su serie (los deja el torneo en window.__mugenPeleadores).
 // El motor llama a window.__mugenTierHUD(lista) solo al empezar la pelea/ronda y cuando
 // alguien cambia de forma (tiers.go), nunca por fotograma. Al subir o bajar de tier la
 // ficha destella un instante, sin tapar la pelea. La barra de vida y la apariencia las
@@ -15,6 +16,7 @@
 	box.setAttribute("aria-live", "polite");
 	stage.appendChild(box);
 	const chips = new Map();
+	const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 	let last = [];
 
 	function place() {
@@ -46,7 +48,8 @@
 			const prev = el.dataset.tier;
 			el.dataset.tier = p.tier;
 			el.className = el.className.replace(/\bt-\S+/g, "").trim() + " t-" + p.tier;
-			el.innerHTML = `<b>${p.tier === "S" ? "S" : "T" + p.tier}</b><span>${p.vida}</span><span>ATQ ${p.ataque}</span><span>DEF ${p.defensa}</span>${p.forma > 0 ? `<i>F${p.forma}</i>` : ""}${p.local ? `<i class="home" title="Localía: +1 tier">LOCAL</i>` : ""}`;
+			const quien = (window.__mugenPeleadores || {})[p.p];
+			el.innerHTML = `<div><b>${p.tier === "S" ? "S" : "T" + p.tier}</b><span>${p.vida}</span><span>ATQ ${p.ataque}</span><span>DEF ${p.defensa}</span>${p.forma > 0 ? `<i>F${p.forma}</i>` : ""}${p.local ? `<i class="home" title="Localía: +1 tier, más vida, ataque y defensa">LOCAL</i>` : ""}</div>${quien ? `<small>${esc(quien.nombre)}${quien.serie ? " · " + esc(quien.serie) : ""}</small>` : ""}`;
 			if (prev && prev !== p.tier) {
 				el.classList.remove("up", "down");
 				void el.offsetWidth; // reiniciar la animación

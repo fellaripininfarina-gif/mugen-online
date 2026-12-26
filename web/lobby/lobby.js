@@ -184,6 +184,7 @@ function verCombate(rapido = false) {
 	$root.innerHTML = "";
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
+	window.__mugenPeleadores = { 1: { nombre: a.nombre, serie: a.serie }, 2: { nombre: b.nombre, serie: b.serie } };
 	window.__mugenStartEngine(argv);
 	if (!rapido) window.__mugenVelocidadMostrar?.();
 }
