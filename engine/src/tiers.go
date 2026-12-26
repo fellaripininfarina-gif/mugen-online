@@ -572,3 +572,31 @@ func rescateTick() {
 		c.setPosY(0, true)
 	}
 }
+
+// MUGEN-ONLINE: algunas técnicas congelan el reloj (TimerFreeze, pausas larguísimas) o no dejan
+// terminar el round (RoundNotOver), y el combate queda colgado. Con límite de tiempo puesto
+// (los torneos), ningún round dura para siempre.
+func roundWatchdog(s *System) {
+	if s.maxRoundTime <= 0 {
+		return
+	}
+	switch {
+	case s.intro == 0: // peleando: el límite más un minuto de técnicas y pausas
+		s.fightTicks++
+		if s.fightTicks > s.maxRoundTime+60*60 {
+			if s.curRoundTime > 0 {
+				LogMessage("Rescate: round colgado, se da por terminado el tiempo")
+			}
+			s.curRoundTime = 0
+			s.supertime, s.pausetime = 0, 0
+		}
+	case s.intro < 0: // ya hay resultado: un minuto como mucho para festejos
+		s.overTicks++
+		if s.overTicks > 60*60 {
+			LogMessage("Rescate: final de round colgado, se pasa al siguiente")
+			s.winskipped = true
+			s.supertime, s.pausetime = 0, 0
+			s.intro = Min(s.intro, -(s.fightScreen.round.over_waittime + s.fightScreen.round.overTime() + 1))
+		}
+	}
+}

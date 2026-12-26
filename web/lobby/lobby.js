@@ -82,6 +82,7 @@ async function init() {
 		try { S.profile = (await get(ref(db, `users/${user.uid}`))).val(); } catch (e) { S.error = humanError(e); }
 		if (!S.profile) { S.screen = "profile"; render(); return; }
 		S.t = cargarTorneo();
+		if (S.t) S.tab = pestana();
 		S.screen = "menu";
 		aplicarResultadoMotor(); // si volvemos de un combate visto en el motor, registra el resultado
 		render();
@@ -172,7 +173,7 @@ function verCombate(rapido = false) {
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
-	const marca = { id: t.id, tipo: pc.tipo, i: pc.i ?? null, r: pc.r ?? null, m: pc.m ?? null, res: null };
+	const marca = { id: t.id, tipo: pc.tipo, i: pc.i ?? null, r: pc.r ?? null, m: pc.m ?? null, res: null, tab: S.tab };
 	try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
 	if (window.__mugenPreload) window.__mugenPreload({ chars: [a.id, b.id], stage });
 	window.__mugenOnEngineExit = () => {
@@ -190,6 +191,9 @@ function verCombate(rapido = false) {
 	if (!rapido) window.__mugenVelocidadMostrar?.();
 }
 
+// La pestaña en la que estaba; en la eliminatoria nunca se vuelve a la de grupos sola.
+const pestana = (antes) => (S.t.fase === "fin" ? "final" : S.t.fase === "llave" && (!antes || antes === "grupos") ? "llave" : antes || "grupos");
+
 // Al volver de la pelea (la página se recarga al terminar el motor): registra el resultado.
 function aplicarResultadoMotor() {
 	let raw = null;
@@ -199,12 +203,14 @@ function aplicarResultadoMotor() {
 	const pc = CA.proximoCombate(S.t);
 	const igual = pc && S.t.id === f.id && pc.tipo === f.tipo && (pc.i ?? null) === f.i && (pc.r ?? null) === f.r && (pc.m ?? null) === f.m;
 	S.screen = "torneo";
+	S.tab = pestana(f.tab);
 	if (!igual) return; // peleas viejas no afectan a otro torneo
 	const r = f.res;
 	if (!r || (r.winner !== 0 && r.winner !== 1)) { S.msg = "El combate no terminó: no se contó. Podés volver a verlo o simularlo."; S.auto = 0; return; }
 	let ganador = null;
 	if (r.w1 === r.w2) ganador = r.l1 !== r.l2 && r.l1 != null && r.l2 != null ? (r.l1 > r.l2 ? 0 : 1) : r.winner; // empate de rounds: define la vida restante
 	registrar(pc, r.w1, r.w2, ganador);
+	if (S.t.fase !== "fin") S.tab = pestana(f.tab);
 	const resultado = `${S.t.part[pc.a].nombre} ${r.w1} - ${r.w2} ${S.t.part[pc.b].nombre}`;
 	const p = S.t.part[S.t.fase === "fin" ? S.t.campeon : 0];
 	S.msg = S.t.fase === "fin" ? `¡Terminó el torneo! Campeón: ${p.nombre}.` : `Resultado: ${resultado}.`;

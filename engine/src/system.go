@@ -37,6 +37,8 @@ const (
 type SystemStateVars struct {
 	randseed          int32
 	matchTime         int32
+	fightTicks        int32 // MUGEN-ONLINE: tope para rounds colgados (tiers.go)
+	overTicks         int32
 	curRoundTime      int32
 	persistRoundCount int32
 	curPlayTime       int32
@@ -2335,6 +2337,7 @@ func (s *System) resetRound() {
 	s.winposetime = s.fightScreen.round.over_wintime
 	s.winwaittime = s.fightScreen.round.over_waittime + s.fightScreen.round.over_forcewintime
 	s.winskipped = false
+	s.fightTicks, s.overTicks = 0, 0
 	s.intro = s.fightScreen.round.start_waittime + s.fightScreen.round.ctrl_time + 1
 	s.curRoundTime = s.maxRoundTime
 	s.curPlayTime = 0
@@ -3113,6 +3116,8 @@ func (s *System) stepRoundState() {
 		}
 		s.curPlayTime++
 	}
+
+	roundWatchdog(s) // MUGEN-ONLINE
 
 	// Post round
 	if s.roundEnded() || s.roundEndDecision() {
