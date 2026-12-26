@@ -1,6 +1,6 @@
 # Sistema de tiers
 
-> **Desde el 26/12/2026 (pedido del usuario):** la vida es 1000 para todos. El Tier 5 es la base (ataque y defensa 100) y cada tier por encima suma +15 de ataque y +15 de defensa: T4 115, T3 130, T2 145, T1 160, S 175. Los números por tier que aparecen más abajo son de la regla anterior.
+> **Regla vigente (26/12/2026, pedido del usuario):** vida 1000, ataque 100 y defensa 100 para todos, sea cual sea el tier o la forma. Solo la localía suma +30 de ataque y +30 de defensa. Los números por tier de más abajo son de reglas anteriores.
 
 ## Dónde se configura
 
@@ -63,7 +63,7 @@ Un personaje que pelea en un mapa de **su misma serie** sube **1 tier** (tope S)
 - `series`: la serie de cada personaje (carpeta en minúsculas). Hoy: Gojo = Jujutsu Kaisen, Roger y Shanks = One Piece, Goku, Vegeta, Majin Vegeta y Vegito SSB = Dragon Ball, Midoriya = My Hero Academia, Wesker = Resident Evil, Ichigo y Rangiku = Bleach, Springtrap = Five Nights at Freddy's. Mapas: World Tournament = Dragon Ball, Fazbear's Fright = Five Nights at Freddy's, North Blue = One Piece.
 - `mapas`: la serie de cada mapa (nombre del `.def` en minúsculas, sin extensión). Hoy: `world-tournament` = Dragon Ball.
 - `localia`: cuántos tiers sube (1).
-- `localiaBonus`: estadísticas que suma el local (+100 de vida, +10 de ataque, +10 de defensa), también si ya es tier S. Se suma a lo que ya da el tier subido.
+- `localiaBonus`: estadísticas que suma el local (+30 de ataque, +30 de defensa), también si ya es tier S. Se suma a lo que ya da el tier subido.
 
 Reglas:
 
