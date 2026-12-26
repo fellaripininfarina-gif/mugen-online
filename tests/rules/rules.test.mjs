@@ -19,7 +19,7 @@ before(async () => {
 after(async () => env.cleanup());
 beforeEach(async () => env.clearDatabase());
 
-const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor"];
+const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi"];
 const CERO = Object.fromEntries(CAMPOS.map((c) => [c, 0]));
 // Lo que sube el cliente al terminar un torneo: el registro del torneo y la suma a cada fila del ranking, en UNA escritura.
 function subida(uid, tid, filas, extra = {}) {

@@ -234,7 +234,11 @@ export function resumenFinal(t) {
 	// el subcampeón solo tiene premio en el Shonen de Oro: sus puntos otra vez
 	const premioCampeon = st[t.campeon].pts;
 	const premioSub = oro ? st[t.sub].pts : 0;
+	// quiénes llegaron a cuartos y a semifinales
+	const enRonda = (desdeElFinal) => new Set((t.llave[t.llave.length - desdeElFinal] || []).flatMap((m) => [m.a, m.b]));
+	const cuartos = enRonda(3), semis = enRonda(2);
 	const filas = t.part.map((p, i) => ({
+		cua: cuartos.has(i) ? 1 : 0, semi: semis.has(i) ? 1 : 0,
 		i, clave: p.clave, id: p.id, nombre: p.nombre, ...st[i],
 		premio: i === t.campeon ? premioCampeon : i === t.sub ? premioSub : 0,
 		fin: i === t.campeon || i === t.sub ? 1 : 0,
@@ -244,10 +248,10 @@ export function resumenFinal(t) {
 	return { oro, total, premioCampeon, premioSub, campeon: t.campeon, sub: t.sub, filas };
 }
 
-// Lo que se suma al ranking global: { <clave>: { pts, pj, v, d, rg, rp, fin, cam, sub, camo, subo, tor } }.
+// Lo que se suma al ranking global: { <clave>: { pts, pj, v, d, rg, rp, fin, cam, sub, camo, subo, tor, cua, semi } }.
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
 	const out = {};
-	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: 1 };
+	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: 1, cua: f.cua, semi: f.semi };
 	return out;
 }

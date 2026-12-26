@@ -93,6 +93,16 @@ jobs:
           projectId: ${{ vars.FIREBASE_PROJECT_ID }}
           channelId: live
 
+      - name: Publicar reglas de Realtime Database
+        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@14 deploy --only database --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+
       - name: Publicar en Cloudflare Pages
         # Requiere el secret CLOUDFLARE_API_TOKEN (permiso "Cloudflare Pages: Edit")
         # y la variable CLOUDFLARE_ACCOUNT_ID. Sin ellos, este paso no corre.
@@ -105,16 +115,6 @@ jobs:
           rsync -a --exclude dev-server.mjs --exclude serve.py --exclude 'test/' --exclude '__pycache__/' web/ "$RUNNER_TEMP/pages/"
           npx --yes wrangler@4 pages project list | grep -q mugen-online || npx --yes wrangler@4 pages project create mugen-online --production-branch=main
           npx --yes wrangler@4 pages deploy "$RUNNER_TEMP/pages" --project-name=mugen-online --branch=main --commit-dirty=true
-
-      - name: Publicar reglas de Realtime Database
-        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@14 deploy --only database --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
-          rm -f "$RUNNER_TEMP/sa.json"
 
   e2e:
     name: E2E torneo y ranking

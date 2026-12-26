@@ -96,6 +96,9 @@ test("premios: el campeón duplica sus propios puntos; el subcampeón se queda c
 	const V = Object.values(d).reduce((s, x) => s + x.v, 0), D = Object.values(d).reduce((s, x) => s + x.d, 0);
 	assert.equal(V, D);
 	assert.equal(V, 24 + 7);
+	const total = (c) => Object.values(d).reduce((s, x) => s + x[c], 0);
+	assert.equal(total("cua"), 8); assert.equal(total("semi"), 4);
+	assert.ok(d[kc].cua === 1 && d[kc].semi === 1);
 });
 
 test("simular de a un combate avanza hasta terminar", () => {

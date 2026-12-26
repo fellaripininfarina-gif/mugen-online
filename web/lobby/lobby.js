@@ -549,12 +549,33 @@ function ubicar() {
 function podio(filas, series) {
 	const uno = (x, n) => {
 		const c = porClave(series ? x.mejor.clave : x.clave);
-		return `<div class="mo-pod p${n}"><i class="mo-pod-medalla">${["👑", "🥈", "🥉"][n - 1]}</i><div class="mo-pod-foto">${c ? foto(c) : ""}</div>
+		return `<div class="mo-pod p${n}" ${series ? "" : `data-act="rk-ver" data-id="${esc(x.clave)}" role="button" tabindex="0"`}><i class="mo-pod-medalla">${["👑", "🥈", "🥉"][n - 1]}</i><div class="mo-pod-foto">${c ? foto(c) : ""}</div>
 		<b>${esc(x.nombre)}</b><span class="mo-pod-pts">${x.pts}<small> pts</small></span><span class="mo-pod-sub">★ ${x.cam + x.camo} · ${RK.porcentaje(x)}% victorias</span><em>${n}</em></div>`;
 	};
 	return `<div class="mo-podio" data-testid="rk-podio">${filas.slice(0, 3).map((x, i) => uno(x, i + 1)).join("")}</div>`;
 }
 const barraV = (x) => `<span class="mo-wr"><b>${RK.porcentaje(x)}%</b><i><u style="width:${RK.porcentaje(x)}%"></u></i></span>`;
+
+// Ficha con todas las estadísticas de un personaje. Se abre encima del ranking, sin redibujarlo (no se mueve la lista).
+function fichaRk(k) {
+	const x = (S.ranking || []).find((f) => f.clave === k);
+	if (!x) return;
+	const c = porClave(k), serie = c && c.serie;
+	// quien jugó una final también jugó semis y cuartos (los torneos viejos solo guardaron las finales)
+	const semis = Math.max(x.semi, x.fin), cuartos = Math.max(x.cua, semis);
+	const bloque = (titulo, datos) => `<h4>${titulo}</h4><dl>${datos.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+	const el = document.createElement("div");
+	el.className = "mo-ficha"; el.dataset.testid = "rk-ficha"; el.dataset.act = "rk-cerrar";
+	el.innerHTML = `<div class="mo-ficha-caja" role="dialog" aria-modal="true">
+	<button class="mo-back" data-act="rk-cerrar" data-testid="rk-ficha-cerrar">\u2715 Cerrar</button>
+	<div class="mo-ficha-top">${c ? foto(c) : ""}<div><b>${esc(x.nombre)}</b><span>${esc(serie || "")}</span><span>Puesto <strong>#${x.pos}</strong> <i class="mo-rt r-${RK.tierRanking(x.pos)}">${RK.tierRanking(x.pos)}</i> · <strong>${x.pts}</strong> puntos</span></div></div>
+	${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo]])}
+	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}
+	<p class="mo-dim">Los cuartos y las semifinales se empezaron a anotar el 26/12; de antes solo se saben los de quienes llegaron a la final.</p></div>`;
+	cerrarFicha();
+	$root.appendChild(el);
+}
+const cerrarFicha = () => $root.querySelector(".mo-ficha")?.remove();
 
 function vRanking() {
 	cargarRanking();
@@ -562,7 +583,7 @@ function vRanking() {
 	const medalla = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : n);
 	const tabla = !lista ? `<p class="mo-dim">Cargando…</p>` : !lista.length ? `<p class="mo-dim" data-testid="rk-vacio">${esc(S.rkError || "Todavía no hay resultados: jugá un torneo para abrir el ranking.")}</p>`
 		: `<table class="mo-rk" data-testid="ranking-table"><thead><tr><th>#</th><th>Personaje</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Torneos jugados">TOR</th></tr></thead><tbody>
-		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}" data-q="${esc(llano(textoRk(x)))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td class="mo-rk-pos">${medalla(x.pos)} <span class="mo-rt r-${RK.tierRanking(x.pos)}" data-testid="rk-tier">${RK.tierRanking(x.pos)}</span></td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.tor}</td></tr>`; }).join("")}</tbody></table>`;
+		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}" data-act="rk-ver" data-id="${esc(x.clave)}" tabindex="0" data-q="${esc(llano(textoRk(x)))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td class="mo-rk-pos">${medalla(x.pos)} <span class="mo-rt r-${RK.tierRanking(x.pos)}" data-testid="rk-tier">${RK.tierRanking(x.pos)}</span></td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.tor}</td></tr>`; }).join("")}</tbody></table>`;
 	const porSeries = S.rkTab === "series";
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead><tr><th>#</th><th>Serie</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Personajes de la serie que jugaron">PERS.</th></tr></thead><tbody>
@@ -641,6 +662,8 @@ $root.addEventListener("click", (e) => {
 		"tr-new": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; nuevoTorneo(); }),
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
+		"rk-ver": () => fichaRk(id),
+		"rk-cerrar": () => { if (e.target.closest(".mo-ficha-caja") && !e.target.closest("button")) return; cerrarFicha(); },
 		"rk-tab": () => { S.rkTab = id; S.rkQ = ""; render(); },
 		pag: () => { const [k, n] = id.split(":"); S.pag = { ...(S.pag || {}), [k]: +n }; render(); },
 		"grp-open": () => { S.grpOpen = id; render(); },
@@ -658,6 +681,8 @@ $root.addEventListener("click", (e) => {
 });
 $root.addEventListener("keydown", (e) => {
 	if (e.key === "Enter" && e.target.id === "pf-name") $root.querySelector('[data-act="save-profile"]').click();
+	if (e.key === "Escape") cerrarFicha();
+	if (e.key === "Enter" && e.target.dataset?.act === "rk-ver") fichaRk(e.target.dataset.id);
 });
 
 init().catch((e) => { S.error = humanError(e); render(); });

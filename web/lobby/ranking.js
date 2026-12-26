@@ -4,7 +4,7 @@
 // La clave sale del campo `grupo` de roster.json (que viene de "grupos" en content/data/tiers.json)
 // o, si no tiene grupo, de su propio id.
 
-export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor"];
+export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi"];
 
 // Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
 export const clave = (c) => String(c.grupo || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "x";
