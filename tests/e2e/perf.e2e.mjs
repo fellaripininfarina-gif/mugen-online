@@ -31,14 +31,20 @@ await page.waitForFunction(() => (window.__mugenPerfGo?.players || []).length >=
 log(`pelea en curso (${PARTIDA})`);
 await page.waitForTimeout(5000);
 
-for (let i = 1; i <= 12; i++) {
-	await page.waitForTimeout(10000);
-	log(`vidas ${await page.evaluate(() => { const g = window.__mugenPerfGo || {}; return `ticks ${g.matchTime} · ${(g.players || []).map((p) => `${p.id} ${p.life}/${p.lifeMax}`).join(" · ")}`; })}`);
-}
-
 {
-	const d = JSON.parse(await page.evaluate(() => window.__mugenPerfGo.diag || "[]"));
-	for (const p of [1, 2]) log(`diag P${p}: ` + d.filter((e) => e.P === p).slice(-45).map((e) => `${e.T}:s${e.St}/a${e.Anim}@${Math.round(e.PX)},${Math.round(e.PY)}${e.Inv ? "i" : ""}${e.HP ? "h" : ""}`).join(" "));
+	const vistos = { 1: [], 2: [] }, ult = { 1: -1, 2: -1 };
+	for (let i = 1; i <= 80; i++) {
+		await page.waitForTimeout(1000);
+		const d = JSON.parse(await page.evaluate(() => window.__mugenPerfGo.diag || "[]"));
+		for (const e of d) if (e.T > ult[e.P]) { ult[e.P] = e.T; const k = `s${e.St}/a${e.Anim}@${Math.round(e.PX)},${Math.round(e.PY)}${e.Inv ? "i" : ""}`; const l = vistos[e.P]; if (!l.length || l[l.length - 1].k !== k) l.push({ t: e.T, k }); }
+	}
+	for (const p of [1, 2]) {
+		const l = vistos[p];
+		log(`P${p} cambios ${l.length}; primeros: ` + l.slice(0, 50).map((x) => `${x.t}:${x.k}`).join(" "));
+		log(`P${p} ultimos: ` + l.slice(-30).map((x) => `${x.t}:${x.k}`).join(" "));
+		const est = {}; for (const x of l) { const s = x.k.split("/")[0]; est[s] = (est[s] || 0) + 1; }
+		log(`P${p} estados: ${JSON.stringify(est)}`);
+	}
 }
 
 async function medir(etiqueta) {
