@@ -405,15 +405,19 @@ function pjGrilla() {
 	const card = (c) => `<button class="mo-char ${S.pjSel === c.id ? "on" : ""}" data-act="pj-ver" data-id="${esc(c.id)}" data-testid="pj-${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`;
 	const items = agrupar(S.roster.chars);
 	const abierto = S.grpOpen && items.find((it) => it.grupo === S.grpOpen);
+	const tarjeta = (it) => (it.grupo
+		? `<button class="mo-char" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="pj-grupo-${esc(it.grupo)}">${img(it.miembros[0])}${tierBadge(it.miembros[0])}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b></button>`
+		: card(it.c));
 	let grilla;
 	const q = llano(S.pjQ);
-	if (q) {
-		// buscando: lista plana con cada versión que coincida
-		const hallados = S.roster.chars.filter((c) => { const t = llano(`${c.name} ${c.grupo || ""} ${c.serie || ""}`); return q.split(" ").every((p) => t.includes(p)); });
-		grilla = `<div class="mo-rwrap" data-testid="pj-resultados">${hallados.length ? `<div class="mo-roster">${hallados.map(card).join("")}</div>` : `<p class="mo-dim" data-testid="pj-sin">No hay ningún personaje con ese nombre.</p>`}</div>`;
-	} else if (abierto) {
+	if (abierto) {
 		grilla = `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2190 Volver a la lista</button><span>Versiones de ${esc(abierto.grupo)}</span></div>
 		<div class="mo-roster">${abierto.miembros.map(card).join("")}</div></div>`;
+	} else if (q) {
+		// buscando: las versiones del mismo personaje siguen juntas en una tarjeta
+		const coincide = (c) => { const t = llano(`${c.name} ${c.grupo || ""} ${c.serie || ""}`); return q.split(" ").every((p) => t.includes(p)); };
+		const hallados = items.filter((it) => (it.grupo ? it.miembros : [it.c]).some(coincide));
+		grilla = `<div class="mo-rwrap" data-testid="pj-resultados">${hallados.length ? `<div class="mo-roster">${hallados.map(tarjeta).join("")}</div>` : `<p class="mo-dim" data-testid="pj-sin">No hay ningún personaje con ese nombre.</p>`}</div>`;
 	} else {
 		const serieDe = (it) => (it.grupo ? it.miembros[0] : it.c).serie || "";
 		const pg = paginar(items, "pj", serieDe);
@@ -424,9 +428,7 @@ function pjGrilla() {
 			antes = sr;
 			return poner ? `<div class="mo-serie" data-testid="serie-${esc(sr)}"><small>SERIE</small><b>${esc(sr)}</b></div>` : "";
 		};
-		grilla = `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => sep(it) + (it.grupo
-			? `<button class="mo-char" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="pj-grupo-${esc(it.grupo)}">${img(it.miembros[0])}${tierBadge(it.miembros[0])}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b></button>`
-			: card(it.c))).join("")}</div></div>`;
+		grilla = `<div class="mo-rwrap">${pg.nav}<div class="mo-roster">${pg.items.map((it) => sep(it) + tarjeta(it)).join("")}</div></div>`;
 	}
 	return grilla;
 }
@@ -568,6 +570,7 @@ function vSettings() {
 // el buscador redibuja solo la lista, para no perder el teclado mientras se escribe
 $root.addEventListener("input", (e) => {
 	if (e.target.dataset?.buscar !== "pj") return;
+	S.grpOpen = null;
 	S.pjQ = e.target.value;
 	const g = document.querySelector("[data-pjg]");
 	if (g) g.innerHTML = pjGrilla();
