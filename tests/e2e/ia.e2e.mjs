@@ -72,7 +72,7 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 		await page.getByTestId("sorteo-cerrar").click();
 		quienes = (await page.getByTestId("tr-next").innerText()).replace(/\s+/g, " ");
 		await page.getByTestId("tr-sim").click();
-		await page.getByTestId("tr-msg").filter({ hasText: "Resultado" }).waitFor({ timeout: 600000 });
+		await page.getByTestId("tr-msg").filter({ hasText: "Resultado" }).waitFor({ timeout: 1200000 }); // 3 rounds largos sin GPU pueden pasar los 10 minutos
 		console.log(`OK simular (${Math.round((Date.now() - t0) / 1000)} s): ${await page.getByTestId("tr-msg").innerText()}`);
 	} catch (e) {
 		fails.push("simular");
