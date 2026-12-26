@@ -338,6 +338,13 @@ command = /$UF
 time = 1
 
 [statedef -2]
+
+; Regeneracion (igual que Daki): 1 de vida cada 5 ticks
+[state -2, regeneracion]
+type = lifeadd
+triggerall = life > 1
+trigger1 = timemod = 5,0
+value = 1
 type = c
 
 [state > combo system]
