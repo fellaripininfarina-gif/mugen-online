@@ -1,0 +1,6 @@
+# Cambios
+
+- Agregado al juego, comprimido (sprites sin uso fuera, sonidos a Ogg).
+- Serie: Jujutsu Kaisen. Tier S asignado en `content/data/tiers.json`.
+- Transformación: ninguna registrada.
+- Daño base bajado con `build/dano_tier.py --aplicar` para igualarlo al resto.
