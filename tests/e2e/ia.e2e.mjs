@@ -78,6 +78,8 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 		fails.push("simular");
 		console.error(`FALLA simular: ${e.message}`);
 		const estado = await page.evaluate(() => JSON.stringify(window.__mugenPerfGo || null)).catch(() => "sin respuesta");
+		const vidas = await page.evaluate(() => { const g = window.__mugenPerfGo || {}; return `ticks ${g.matchTime} · ${(g.players || []).map((p) => `${p.id} ${p.life}/${p.lifeMax}`).join(" · ")}`; }).catch(() => "sin respuesta");
+		console.error(`vidas: ${vidas}`);
 		console.error(`pelea: ${quienes}\nestado: ${String(estado).slice(0, 600)}\n${logs.slice(-25).join("\n")}`);
 		await page.screenshot({ path: "shots/ia-simular.png" }).catch(() => {});
 	}
