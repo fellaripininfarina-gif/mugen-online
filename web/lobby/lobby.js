@@ -30,6 +30,7 @@ const KEY_PELEA = "mugen-torneo-sim-pelea";
 const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; el tier es solo una etiqueta: todos tienen la misma vida, ataque y defensa
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
 const ESPERA_RAPIDA = 3; // lo mismo al simular: da tiempo a leer el resultado o parar
+const TIEMPO_ROUND = 180; // tope por round (segundos de juego): si algo se traba, gana el de más vida
 const VELOCIDAD_SIMULAR = 8; // "simular" = la pelea real del motor, 8 veces más rápida y sin sonido
 
 const S = {
@@ -167,7 +168,7 @@ function verCombate(rapido = false) {
 	if (!pc) return;
 	const a = t.part[pc.a], b = t.part[pc.b];
 	const stage = escenarioDe(t, pc);
-	const argv = ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA), "-s", stage];
+	const argv = ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA), "-s", stage, "-time", String(TIEMPO_ROUND)];
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
