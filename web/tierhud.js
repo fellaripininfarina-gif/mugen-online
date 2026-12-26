@@ -16,6 +16,11 @@
 	box.setAttribute("aria-live", "polite");
 	stage.appendChild(box);
 	const chips = new Map();
+	const campoEl = document.createElement("div"); // nombre del campo y su serie, entre las dos barras
+	campoEl.className = "mo-campo";
+	campoEl.dataset.testid = "campo";
+	campoEl.hidden = true;
+	box.appendChild(campoEl);
 	const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 	let last = [];
 
@@ -33,6 +38,9 @@
 	window.__mugenTierHUD = (list) => {
 		place();
 		last = Array.from(list || []);
+		const campo = window.__mugenCampo;
+		campoEl.hidden = !campo;
+		if (campo) campoEl.innerHTML = `<b>${esc(campo.nombre)}</b>${campo.serie ? `<small>${esc(campo.serie)}</small>` : ""}`;
 		const seen = new Set();
 		for (const p of last) {
 			if (!p.tier) continue; // tier pendiente: sin ficha
@@ -49,7 +57,7 @@
 			el.dataset.tier = p.tier;
 			el.className = el.className.replace(/\bt-\S+/g, "").trim() + " t-" + p.tier;
 			const quien = (window.__mugenPeleadores || {})[p.p];
-			el.innerHTML = `<div><b>${p.tier === "S" ? "S" : "T" + p.tier}</b><span>${p.vida}</span><span>ATQ ${p.ataque}</span><span>DEF ${p.defensa}</span>${p.forma > 0 ? `<i>F${p.forma}</i>` : ""}${p.local ? `<i class="home" title="Localía: +1 tier, más vida, ataque y defensa">LOCAL</i>` : ""}</div>${quien ? `<small>${esc(quien.nombre)}${quien.serie ? " · " + esc(quien.serie) : ""}</small>` : ""}`;
+			el.innerHTML = `<div><b>${p.tier === "S" ? "S" : "T" + p.tier}</b><span>${p.vida}</span><span>ATQ ${p.ataque}</span><span>DEF ${p.defensa}</span>${p.forma > 0 ? `<i>F${p.forma}</i>` : ""}${p.local ? `<i class="home" title="Localía: +30 de ataque y defensa">LOCAL</i>` : ""}</div>${quien ? `<small>${esc(quien.nombre)}${quien.serie ? " · " + esc(quien.serie) : ""}</small>` : ""}`;
 			if (prev && prev !== p.tier) {
 				el.classList.remove("up", "down");
 				void el.offsetWidth; // reiniciar la animación

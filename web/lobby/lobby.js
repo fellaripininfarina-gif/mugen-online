@@ -192,6 +192,8 @@ function verCombate(rapido = false) {
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
 	window.__mugenPeleadores = { 1: { nombre: a.nombre, serie: a.serie }, 2: { nombre: b.nombre, serie: b.serie } };
+	const campo = (S.roster.stageInfo || {})[stage];
+	window.__mugenCampo = campo ? { nombre: campo.name, serie: campo.serie || null } : null;
 	window.__mugenStartEngine(argv);
 	if (!rapido) window.__mugenVelocidadMostrar?.();
 }
