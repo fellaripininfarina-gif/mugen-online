@@ -69,6 +69,11 @@ function humanError(e) {
 const fail = (msg) => { const e = new Error(msg); e.userMsg = msg; throw e; };
 const charDe = (id) => S.roster.chars.find((c) => c.id === id);
 const porClave = (k) => S.roster.chars.find((c) => RK.clave(c) === k);
+// Un torneo guardado conserva los datos de cuando se sorteó: se actualizan tier y estadísticas con los de ahora.
+const ponerAlDia = (t) => {
+	for (const p of (t && t.part) || []) { const c = charDe(p.id); if (c) Object.assign(p, { tier: c.tier ?? null, vida: c.vida, ataque: c.ataque, defensa: c.defensa }); }
+	return t;
+};
 
 // ---------- arranque ----------
 async function init() {
@@ -81,7 +86,7 @@ async function init() {
 		S.uid = user.uid;
 		try { S.profile = (await get(ref(db, `users/${user.uid}`))).val(); } catch (e) { S.error = humanError(e); }
 		if (!S.profile) { S.screen = "profile"; render(); return; }
-		S.t = cargarTorneo();
+		S.t = ponerAlDia(cargarTorneo());
 		if (S.t) S.tab = pestana();
 		S.screen = "menu";
 		aplicarResultadoMotor(); // si volvemos de un combate visto en el motor, registra el resultado
