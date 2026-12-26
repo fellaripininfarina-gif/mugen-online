@@ -242,7 +242,8 @@ def main(args):
     sprites.mkdir(parents=True, exist_ok=True)
     for cid, path in zip(args[0::2], args[1::2]):
         try:
-            sp = stance(path)
+            pose = pathlib.Path(path).parent / "pose.png"  # pose elegida a mano (la de guardia no está en la anim 0)
+            sp = Image.open(pose) if pose.exists() else stance(path)
             if sp is not None:
                 sp.save(sprites / f"{cid}.png")
         except Exception as e:  # sin sprite la ficha se muestra igual
