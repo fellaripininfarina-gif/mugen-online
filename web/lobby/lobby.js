@@ -296,6 +296,7 @@ function render() {
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
 	if (S._screenDrawn !== S.screen) { for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
 	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
+	if (S.screen === "ranking" && S.rkQ) ubicar();
 	for (const [k, val] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = val; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
 }
@@ -523,22 +524,59 @@ function vFinal(t) {
 	${orden.map((x) => `<tr><td>${foto(t.part[x.i])}<span>${esc(t.part[x.i].ent)}</span></td><td>${x.v}</td><td>${x.d}</td><td>${x.pts}</td><td>${x.premio || "—"}</td><td><b>${x.pts + x.premio}</b></td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
+// Nombre, versiones y serie de una fila del ranking, para el buscador.
+const textoRk = (x) => [x.nombre, ...S.roster.chars.filter((c) => RK.clave(c) === x.clave).map((c) => `${c.name} ${c.serie || ""}`)].join(" ");
+
+// Buscador del ranking: no esconde filas (se ve el puesto), resalta las que coinciden y lleva hasta una.
+function ubicar() {
+	const box = document.querySelector(".mo-rk-scroll"), aviso = document.querySelector('[data-testid="rk-hallado"]');
+	if (!box || !aviso) return;
+	const q = llano(S.rkQ), filas = [...box.querySelectorAll("tbody tr")];
+	filas.forEach((f) => f.classList.remove("mo-hit", "mo-hit-on"));
+	const hallados = q ? filas.filter((f) => q.split(" ").every((p) => f.dataset.q.includes(p))) : [];
+	// primero las filas cuyo nombre empieza como lo escrito
+	hallados.sort((a, b) => b.dataset.q.startsWith(q) - a.dataset.q.startsWith(q));
+	hallados.forEach((f) => f.classList.add("mo-hit"));
+	const fila = hallados[(S.rkN || 0) % (hallados.length || 1)];
+	aviso.textContent = !q || !filas.length ? "" : !fila ? "No está en el ranking (todavía no jugó ningún torneo)." : hallados.length > 1 ? `${hallados.length} coincidencias: Enter para pasar a la siguiente.` : "";
+	if (!fila) return;
+	fila.classList.add("mo-hit-on");
+	document.querySelector('[data-testid="rk-buscar"]').scrollIntoView({ block: "start" });
+	box.scrollTop += fila.getBoundingClientRect().top - box.getBoundingClientRect().top - 2 * fila.offsetHeight; // queda arriba: el teclado tapa la mitad de abajo
+}
+
+// Podio: los 3 primeros en grande (el 1º al centro).
+function podio(filas, series) {
+	const uno = (x, n) => {
+		const c = porClave(series ? x.mejor.clave : x.clave);
+		return `<div class="mo-pod p${n}"><i class="mo-pod-medalla">${["👑", "🥈", "🥉"][n - 1]}</i><div class="mo-pod-foto">${c ? foto(c) : ""}</div>
+		<b>${esc(x.nombre)}</b><span class="mo-pod-pts">${x.pts}<small> pts</small></span><span class="mo-pod-sub">★ ${x.cam + x.camo} · ${RK.porcentaje(x)}% victorias</span><em>${n}</em></div>`;
+	};
+	return `<div class="mo-podio" data-testid="rk-podio">${filas.slice(0, 3).map((x, i) => uno(x, i + 1)).join("")}</div>`;
+}
+const barraV = (x) => `<span class="mo-wr"><b>${RK.porcentaje(x)}%</b><i><u style="width:${RK.porcentaje(x)}%"></u></i></span>`;
+
 function vRanking() {
 	cargarRanking();
 	const lista = S.ranking;
 	const medalla = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : n);
 	const tabla = !lista ? `<p class="mo-dim">Cargando…</p>` : !lista.length ? `<p class="mo-dim" data-testid="rk-vacio">${esc(S.rkError || "Todavía no hay resultados: jugá un torneo para abrir el ranking.")}</p>`
 		: `<table class="mo-rk" data-testid="ranking-table"><thead><tr><th>#</th><th>Personaje</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Torneos jugados">TOR</th></tr></thead><tbody>
-		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}"><td class="mo-rk-pos">${medalla(x.pos)} <span class="mo-rt r-${RK.tierRanking(x.pos)}" data-testid="rk-tier">${RK.tierRanking(x.pos)}</span></td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${RK.porcentaje(x)}%</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.tor}</td></tr>`; }).join("")}</tbody></table>`;
+		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}" data-q="${esc(llano(textoRk(x)))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td class="mo-rk-pos">${medalla(x.pos)} <span class="mo-rt r-${RK.tierRanking(x.pos)}" data-testid="rk-tier">${RK.tierRanking(x.pos)}</span></td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.tor}</td></tr>`; }).join("")}</tbody></table>`;
 	const porSeries = S.rkTab === "series";
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead><tr><th>#</th><th>Serie</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Personajes de la serie que jugaron">PERS.</th></tr></thead><tbody>
-		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small></span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${RK.porcentaje(x)}%</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
+		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small></span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
-	return `<section class="mo-panel" data-testid="ranking"><h2>Ranking global</h2>
+	return `<section class="mo-panel mo-rkp" data-testid="ranking"><h2>🏆 Ranking global</h2>
 	<div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
+	${series ? podio(series, true) : !porSeries && lista && lista.length ? podio(lista, false) : ""}
+	<details class="mo-como"><summary>¿Cómo se ordena el ranking?</summary>
 	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
 	${porSeries ? "" : `<p class="mo-dim">Tier por puesto: <b>S</b> 1-30 · <b>A</b> 31-70 · <b>B</b> 71-120 · <b>C</b> 121-180 · <b>D</b> 181-250 · <b>E</b> del 251 en adelante.</p>`}
+	</details>
+	<input type="search" class="mo-buscar" data-buscar="rk" data-testid="rk-buscar" placeholder="${porSeries ? "Buscar serie…" : "Buscar personaje o serie…"}" autocomplete="off" enterkeyhint="search" value="${esc(S.rkQ || "")}">
+	<p class="mo-dim" data-testid="rk-hallado" aria-live="polite"></p>
 	<div class="mo-rk-scroll">${tablaSeries || tabla}</div>${ult}
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
@@ -579,11 +617,17 @@ function vSettings() {
 // ---------- eventos ----------
 // el buscador redibuja solo la lista, para no perder el teclado mientras se escribe
 $root.addEventListener("input", (e) => {
+	if (e.target.dataset?.buscar === "rk") { S.rkQ = e.target.value; S.rkN = 0; ubicar(); return; }
 	if (e.target.dataset?.buscar !== "pj") return;
 	S.grpOpen = null;
 	S.pjQ = e.target.value;
 	const g = document.querySelector("[data-pjg]");
 	if (g) g.innerHTML = pjGrilla();
+});
+$root.addEventListener("keydown", (e) => {
+	if (e.key !== "Enter" || e.target.dataset?.buscar !== "rk") return;
+	S.rkN = (S.rkN || 0) + 1;
+	ubicar();
 });
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
@@ -597,7 +641,7 @@ $root.addEventListener("click", (e) => {
 		"tr-new": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; nuevoTorneo(); }),
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
-		"rk-tab": () => { S.rkTab = id; render(); },
+		"rk-tab": () => { S.rkTab = id; S.rkQ = ""; render(); },
 		pag: () => { const [k, n] = id.split(":"); S.pag = { ...(S.pag || {}), [k]: +n }; render(); },
 		"grp-open": () => { S.grpOpen = id; render(); },
 		"grp-close": () => { S.grpOpen = null; render(); },
