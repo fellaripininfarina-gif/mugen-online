@@ -581,6 +581,14 @@ func roundWatchdog(s *System) {
 		return
 	}
 	switch {
+	case s.intro > s.fightScreen.round.ctrl_time: // presentación que no termina (un personaje esperando al otro)
+		s.introTicks++
+		if s.introTicks > 45*60 {
+			if s.introTicks == 45*60+1 {
+				LogMessage("Rescate: presentación colgada, se saltea")
+			}
+			s.introSkipCall = true // lo mismo que saltearla con un botón
+		}
 	case s.intro == 0: // peleando: el límite más un minuto de técnicas y pausas
 		s.fightTicks++
 		if s.fightTicks > s.maxRoundTime+60*60 {
