@@ -1,0 +1,32 @@
+# Publica solo las reglas de Realtime Database (1-2 minutos), sin esperar la compilación del juego.
+name: Publicar reglas
+
+on:
+  push:
+    branches: [main]
+    paths: [database.rules.json, .github/workflows/reglas.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reglas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            firebase
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Publicar reglas de Realtime Database
+        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@14 deploy --only database --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { crearTorneo, proximoCombate, registrarCombate, simularTodo, simularProximo, tablaGrupo, estadisticas, resumenFinal, deltasRanking, puntosCombate, combatesRestantes, TAMANOS, campeonesPendientes } from "../../web/lobby/campeonato.js";
 import { clave } from "../../web/lobby/ranking.js";
 
@@ -124,4 +125,15 @@ test("Shonen de Oro: 16 campeones con su versión ganadora; el campeón duplica 
 	const d = deltasRanking(t), k = t.part[t.campeon].clave;
 	assert.equal(d[k].camo, 1); assert.equal(d[k].cam, 0); assert.equal(d[k].pts, 2 * st[t.campeon].pts);
 	assert.throws(() => crearTorneo({ chars, oro: pend.slice(0, 15) }), /16 campeones/);
+});
+
+test("ningún torneo posible pasa los topes de las reglas (si no, el servidor lo rechaza entero)", () => {
+	const campos = JSON.parse(readFileSync(new URL("../../database.rules.json", import.meta.url))).rules.ranking.$k;
+	const tope = (c) => Number(campos[c][".validate"].match(/\? \d+ : (\d+)\)/)[1]);
+	const rng = rngSem(11);
+	for (let n = 0; n < 3000; n++) {
+		for (const x of Object.values(deltasRanking(simularTodo(crearTorneo({ chars, rng }), rng)))) {
+			for (const [c, v] of Object.entries(x)) assert.ok(v <= tope(c), `${c} = ${v} supera ${tope(c)}`);
+		}
+	}
 });
