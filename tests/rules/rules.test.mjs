@@ -173,6 +173,8 @@ test("desempate del Poder Dorado: menos de 16, id propio y una sola vez", async 
   const sube = (uid, tid) => { const up = subida(uid, tid, { goku: fila(), vegeta: fila() }); Object.assign(up[`torneos/${tid}`], { tipo: "poder", size: 2 }); return up; };
   await assertFails(update(ref(db("u1")), sube("u1", "otroid12")));
   await assertSucceeds(update(ref(db("u1")), sube("u1", "poder1")));
+  await assertSucceeds(update(ref(db("u1")), sube("u1", "vict1")));
+  await assertSucceeds(update(ref(db("u1")), sube("u1", "part1")));
   await assertFails(update(ref(db("u2")), sube("u2", "poder1")));
 });
 

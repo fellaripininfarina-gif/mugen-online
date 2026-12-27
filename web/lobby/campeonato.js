@@ -89,7 +89,7 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 }
 
 // Mata-mata de desempate del Poder Dorado (de 2 a 16): si no son potencia de 2, algunos pasan directo.
-export function crearPoder({ chars, bloque, empatados, rng = Math.random }) {
+export function crearPoder({ chars, bloque, empatados, premio = "poder", nombre = "PODER DORADO", rng = Math.random }) {
 	const elegidos = mezclar(empatados.map((x) => chars.find((c) => c.id === x.id && clave(c) === x.clave) || chars.find((c) => clave(c) === x.clave)).filter(Boolean), rng);
 	const size = elegidos.length;
 	if (size < 2) throw new Error("No hay rivales para definir el Poder Dorado");
@@ -104,7 +104,7 @@ export function crearPoder({ chars, bloque, empatados, rng = Math.random }) {
 		if (j < cupo - size) { m.pasa = true; llave[1][j >> 1][j % 2 === 0 ? "a" : "b"] = m.a; }
 		else m.b = i++;
 	});
-	return { v: 2, id: "poder" + bloque, tipo: "poder", nombre: "PODER DORADO", bloque, size, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
+	return { v: 2, id: premio + bloque, tipo: "poder", nombre, bloque, size, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
 
 // Estadísticas de cada participante a partir de todos los combates jugados.

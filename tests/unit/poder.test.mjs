@@ -1,35 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calcularPoder, puntajeTorneo } from "../../web/lobby/poder.js";
+import { calcularPremios, puntajeTorneo } from "../../web/lobby/poder.js";
 import { crearPoder, simularTodo, deltasRanking, combatesRestantes } from "../../web/lobby/campeonato.js";
 import { armarRanking } from "../../web/lobby/ranking.js";
 
 const torneos = (n, res) => Object.fromEntries(Array.from({ length: n }, (_, i) => ["t" + String(i).padStart(3, "0"), { fecha: i, res: res(i) }]));
 
-test("se entrega uno cada 10 torneos al que más rindió en esa tanda", () => {
-  assert.deepEqual(calcularPoder(torneos(9, () => ({ goku: 5 }))).premios, []);
-  const r = calcularPoder(torneos(23, (i) => (i < 10 ? { goku: 9, vegeta: 5 } : { goku: 1, vegeta: 2 })));
-  assert.deepEqual(r.premios, ["goku", "vegeta"]);
-  assert.equal(r.jugados, 3);
+test("cada 10 torneos se entregan todos los premios", () => {
+  assert.equal(calcularPremios(torneos(9, () => ({ goku: 5 }))).tandas.length, 0);
+  const serie = (k) => (k === "levi" ? "Titanes" : "Dragon Ball");
+  const ts = torneos(11, (i) => (i === 0 ? { goku: 30, vegeta: 2, levi: 1 } : { goku: 1 }));
+  for (const t of Object.values(ts)) t.vic = { goku: 1 };
+  const r = calcularPremios(ts, serie);
+  assert.equal(r.tandas.length, 1);
+  assert.equal(r.jugados, 1);
+  const x = r.tandas[0];
+  assert.deepEqual([x.poder, x.vict, x.part], ["goku", "goku", "goku"]);
+  assert.deepEqual(x.series, [{ serie: "Dragon Ball", clave: "goku" }, { serie: "Titanes", clave: "levi" }]);
+  assert.deepEqual(r.porClave.goku, { poder: 1, pser: 1, maxv: 1, maxp: 1 });
 });
 
 test("los torneos viejos sin rendimiento no cuentan", () => {
-  assert.equal(calcularPoder({ viejo: { fecha: 1 } }).jugados, 0);
+  assert.equal(calcularPremios({ viejo: { fecha: 1 } }).jugados, 0);
 });
 
-test("el premio pesa en el ranking", () => {
-  assert.ok(puntajeTorneo({ cam: 1, v: 6, pts: 40 }) > puntajeTorneo({ sub: 1, v: 5, pts: 48 }));
-  const l = armarRanking({ goku: { nombre: "Goku", v: 5 }, levi: { nombre: "Levi" } }, { levi: 1 });
-  assert.deepEqual([l[0].clave, l[0].indice, l[0].poder], ["levi", 18, 1]);
+test("los premios pesan en el ranking", () => {
+  assert.ok(puntajeTorneo({ cam: 1, v: 6 }) > puntajeTorneo({ sub: 1, v: 5 }));
+  const l = armarRanking({ goku: { nombre: "Goku", v: 5 }, levi: { nombre: "Levi" } }, { levi: { poder: 1, pser: 1 } });
+  assert.deepEqual([l[0].clave, l[0].indice], ["levi", 22]);
 });
 
-test("con empate queda pendiente hasta que se juega el desempate", () => {
+test("con empate queda pendiente hasta que se juega cada desempate", () => {
   const ts = torneos(10, () => ({ goku: 3, vegeta: 3 }));
-  const r = calcularPoder(ts);
-  assert.deepEqual(r.premios, []);
-  assert.deepEqual(r.pendiente.empatados.map((x) => x.clave), ["goku", "vegeta"]);
-  ts.poder1 = { fecha: 99, tipo: "poder", campeon: { clave: "vegeta" } };
-  assert.deepEqual(calcularPoder(ts).premios, ["vegeta"]);
+  const r = calcularPremios(ts);
+  assert.deepEqual(r.pendientes.map((p) => p.premio), ["poder", "vict", "part"]);
+  assert.deepEqual(r.pendientes[0].empatados.map((x) => x.clave), ["goku", "vegeta"]);
+  for (const id of ["poder1", "vict1", "part1"]) ts[id] = { fecha: 99, tipo: "poder", campeon: { clave: "vegeta" } };
+  const fin = calcularPremios(ts);
+  assert.equal(fin.pendientes.length, 0);
+  assert.deepEqual(fin.porClave.vegeta, { poder: 1, pser: 0, maxv: 1, maxp: 1 });
 });
 
 test("el mata-mata funciona con cualquier cantidad de empatados y solo suma combates", () => {

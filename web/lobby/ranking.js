@@ -15,15 +15,19 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 //   · ser subcampeón     +6    (llegar a la final ya es de lo más difícil)
 //   · campeón de ORO     +24   (el Shonen de Oro vale el doble)
 //   · final de ORO perdida +12
-//   · Poder Dorado       +18   (mejor personaje de 10 torneos; se calcula en poder.js)
+//   · Poder Dorado       +18   (cada 10 torneos; premios en poder.js)
+//   · Más victorias      +10
+//   · Más participaciones +4
+//   · Premio de serie    +4
 //   · cada victoria      +3
 //   · cada derrota       −1
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { poder: 18, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1 };
+export const PESOS = { poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1 };
 
-export const indice = (s) => (s.poder || 0) * PESOS.poder + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d;
+export const PREMIOS = ["poder", "maxv", "maxp", "pser"];
+export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d;
 
 export function ordenar(filas) {
 	return filas.slice().sort((a, b) =>
@@ -42,8 +46,8 @@ export function tierRanking(pos) {
 export const porcentaje = (s) => (s.pj ? Math.round((100 * (s.v || 0)) / s.pj) : 0);
 
 // Une los datos de Firebase ({clave: {nombre, pts, ...}}) en una lista ordenada con posición.
-export function armarRanking(datos, poder = {}) {
-	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, poder: poder[k] || 0, ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
+export function armarRanking(datos, premios = {}) {
+	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, ...Object.fromEntries(PREMIOS.map((c) => [c, premios[k]?.[c] || 0])), ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
 	return ordenar(filas).map((f, i) => ({ ...f, pos: i + 1, indice: indice(f) }));
 }
 
@@ -56,10 +60,10 @@ export function armarRankingSeries(lista, chars) {
 	for (const f of ordenar(lista)) { // en orden: el primero de cada serie es su mejor personaje
 		const nombre = serieDe.get(f.clave);
 		if (!nombre) continue;
-		if (!series.has(nombre)) series.set(nombre, { nombre, mejor: f, personajes: 0, poder: 0, ...Object.fromEntries(CAMPOS.map((c) => [c, 0])) });
+		if (!series.has(nombre)) series.set(nombre, { nombre, mejor: f, personajes: 0, ...Object.fromEntries(PREMIOS.map((c) => [c, 0])), ...Object.fromEntries(CAMPOS.map((c) => [c, 0])) });
 		const s = series.get(nombre);
 		s.personajes++;
-		s.poder += f.poder || 0;
+		for (const c of PREMIOS) s[c] += f[c] || 0;
 		for (const c of CAMPOS) s[c] += f[c] || 0;
 	}
 	return ordenar([...series.values()]).map((s, i) => ({ ...s, pos: i + 1, indice: indice(s) }));
