@@ -50,6 +50,10 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 - Se guarda en Firebase (`ranking/<clave>`, `torneos/<id>`) con reglas en `firebase/gen_rules.py` (generar `database.rules.json` con `python3 firebase/gen_rules.py > database.rules.json`). Sin Cloud Functions no se puede impedir del todo que alguien arme un torneo falso desde la consola: las reglas solo limitan topes y duplicados.
 - Pruebas: `node --test tests/unit/*.test.mjs`, `tests/rules` (emulador, solo en CI) `tests/e2e/torneo.e2e.mjs` (con `?sinmotor=1&nosubir=1`, no toca el ranking real) y `tests/e2e/ia.e2e.mjs` (IA de combate con el motor real; es lo único del motor que se prueba: no hay pruebas de 1v1/2v2, pausa ni mapas).
 
+## Clásicos
+
+Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entrar personajes de una serie, ver si les corresponde alguno. El historial se guarda en `clasicos/<personaje>/<rival>` de Firebase.
+
 ## Menú
 
 TORNEO (nuevo / continuar), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.

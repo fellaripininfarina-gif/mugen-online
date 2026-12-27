@@ -158,3 +158,13 @@ test("Shonen de Oro: sin campeones pendientes no se puede; un torneo normal no u
   await assertFails(update(ref(db("u1")), subidaOro("u1", "oro0004")));
   await assertFails(update(ref(db("u1")), subida("u1", "normal03", { goku: fila({ camo: 1 }), vegeta: fila() }, { tipo: "normal" })));
 });
+
+test("clásicos: suman con un torneo propio donde jugaron los dos, una sola vez y con tope", async () => {
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "torneocl1", { goku: fila(), vegeta: fila() })));
+  const suma = (tid, rival, v) => ({ [`clasicos/goku/${rival}/ult`]: tid, [`clasicos/goku/${rival}/v`]: increment(v), [`clasicos/goku/${rival}/d`]: increment(0) });
+  await assertFails(update(ref(db("u2")), suma("torneocl1", "vegeta", 1)));
+  await assertFails(update(ref(db("u1")), suma("torneocl1", "naruto", 1)));
+  await assertFails(update(ref(db("u1")), suma("torneocl1", "vegeta", 3)));
+  await assertSucceeds(update(ref(db("u1")), suma("torneocl1", "vegeta", 1)));
+  await assertFails(update(ref(db("u1")), suma("torneocl1", "vegeta", 1)));
+});

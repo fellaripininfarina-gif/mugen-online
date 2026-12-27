@@ -4,6 +4,7 @@ import { agrupar } from "./grupos.js";
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
+import * as CL from "./clasicos.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate } from "./combate.js";
 
@@ -158,7 +159,7 @@ function simularUno() {
 	const r = CA.simularCombate(a, b);
 	registrar(pc, r.wa, r.wb);
 	S.msg = "";
-	animarCombate(a, b, r.rounds, pc.etiqueta, () => { render(); autoSiguiente(); });
+	animarCombate(a, b, r.rounds, CL.esClasico(a.clave, b.clave) ? `🔥 CLÁSICO · ${pc.etiqueta}` : pc.etiqueta, () => { render(); autoSiguiente(); });
 }
 function simularTodo() {
 	if (!SIN_MOTOR) { S.t.auto = true; S.t.rapido = true; guardarTorneo(S.t); verCombate(true); return; }
@@ -269,11 +270,25 @@ async function subirRanking() {
 		S.oro = null;
 		t.enviado = true; guardarTorneo(t);
 		S.ranking = null; // se vuelve a leer
+		await subirClasicos(t);
 	} catch (e) {
 		console.error(e);
 		S.subirError = /PERMISSION/i.test(String(e)) ? "El servidor rechazó el resultado (puede que este torneo ya se haya sumado)." : humanError(e);
 	}
 	S.subiendo = false; render();
+}
+
+// Va en una escritura aparte: si fallara, el torneo y el ranking ya quedaron guardados.
+async function subirClasicos(t) {
+	const up = {};
+	for (const [k, rivales] of Object.entries(CL.deltasClasicos(t)))
+		for (const [r, x] of Object.entries(rivales)) {
+			up[`clasicos/${k}/${r}/ult`] = t.id;
+			up[`clasicos/${k}/${r}/v`] = increment(x.v);
+			up[`clasicos/${k}/${r}/d`] = increment(x.d);
+		}
+	if (!Object.keys(up).length) return;
+	try { await update(ref(db), up); } catch (e) { console.error(e); }
 }
 
 async function cargarRanking() {
@@ -284,6 +299,7 @@ async function cargarRanking() {
 		const u = (await get(query(ref(db, "torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
 		S.ultimos = Object.entries(u).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.fecha - a.fecha);
 	} catch (e) { S.ranking = []; S.rkError = "No se pudo cargar el ranking: " + humanError(e); }
+	try { S.clasicos = (await get(ref(db, "clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
 	S._rkCargando = false;
 	if (S.screen === "ranking") render();
 }
@@ -470,7 +486,7 @@ function vProximo(t, pc) {
 	const a = t.part[pc.a], b = t.part[pc.b];
 	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
-	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>
+	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${CL.esClasico(a.clave, b.clave) ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p>` : ""}
 	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${auto}
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
 	<button class="mo-btn" data-act="tr-sim" data-testid="tr-sim">Simular combate</button>
@@ -565,6 +581,14 @@ const serieDeClave = (k) => (S.roster.chars.find((c) => c.serie && RK.clave(c) =
 const bloque = (titulo, datos) => `<h4>${titulo}</h4><dl>${datos.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo]])}
 	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}`;
+// Clásicos: el total y el historial contra cada rival.
+function clasicosFicha(k) {
+	const rivales = CL.rivalesDe(k).map((r) => ({ r, c: porClave(r), v: 0, d: 0, ...(S.clasicos?.[k]?.[r] || {}) })).filter((x) => x.c);
+	if (!rivales.length) return "";
+	const v = rivales.reduce((s, x) => s + x.v, 0), d = rivales.reduce((s, x) => s + x.d, 0);
+	return `<div data-testid="rk-clasicos">${bloque("🔥 Clásicos", [["Jugados", v + d], ["Ganados", v], ["Perdidos", d]])}
+	<div class="mo-ficha-clasicos">${rivales.map((x) => `<div>${foto(x.c)}<b>vs ${esc((S.ranking || []).find((f) => f.clave === x.r)?.nombre || x.c.grupo || x.c.name)}</b><span>${x.v + x.d ? `${x.v} ganados · ${x.d} perdidos` : "sin jugar"}</span></div>`).join("")}</div></div>`;
+}
 const NOTA_FICHA = `<p class="mo-dim">Los cuartos y las semifinales se empezaron a anotar el 26/12; de antes solo se saben los de quienes llegaron a la final.</p>`;
 
 function abrirFicha(cuerpo) {
@@ -584,6 +608,7 @@ function fichaRk(k) {
 	const t = RK.tierRanking(x.pos);
 	abrirFicha(`${cabecera(porClave(k), x.nombre, serieDeClave(k), x, `<i class="mo-rt r-${t}">${t}</i>`)}
 	${estadisticasFicha(x, cuartosDe(x), semisDe(x))}
+	${clasicosFicha(k)}
 	${NOTA_FICHA}`);
 }
 

@@ -8,6 +8,7 @@ Qué hay en la base:
   users/<uid>             perfil (nombre y avatar); lo escribe solo su dueño.
   torneos/<id>            torneo terminado (se escribe una sola vez): quién lo jugó, campeón, subcampeón, participantes.
   ranking/<clave>         ranking global por PERSONAJE (las versiones de un mismo personaje suman en la misma fila).
+  clasicos/<clave>/<rival> historial entre rivales (ganados y perdidos).
   oro/<clave>             campeones que esperan el Shonen de Oro (versión ganadora y torneo); `usado` = ya lo jugó.
 
 Cómo se protege el ranking (no hay servidor propio: cada torneo se juega en el navegador de quien lo crea):
@@ -145,6 +146,37 @@ def oro_rules():
     }
 
 
+def clasicos_rules():
+    # historial de clásicos: clasicos/<personaje>/<rival> = {v, d, ult}; como mucho se cruzan 2 veces por torneo
+    root = up("newData", 4)  # campo -> rival -> personaje -> clasicos -> raíz
+    cambia_ult = "newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+    cuenta = {
+        ".write": f"{AUTH} && newData.exists()",
+        ".validate": (
+            "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && "
+            f"newData.val() <= (data.exists() ? data.val() : 0) + 2 && {cambia_ult}"
+        ),
+    }
+    torneo = f"{root}.child('torneos').child(newData.val())"
+    return {
+        ".read": AUTH,
+        "$k": {"$r": {
+            ".validate": f"$k.matches({CLAVE}) && $r.matches({CLAVE}) && $k !== $r && newData.hasChildren(['v', 'd', 'ult'])",
+            "v": cuenta,
+            "d": cuenta,
+            "ult": {
+                ".write": f"{AUTH} && newData.exists()",
+                ".validate": (
+                    f"newData.isString() && {torneo}.child('por').val() === {ME} && "
+                    f"{torneo}.child('part').child($k).val() === true && {torneo}.child('part').child($r).val() === true && "
+                    "(!data.exists() || data.val() !== newData.val())"
+                ),
+            },
+            "$other": {".validate": False},
+        }},
+    }
+
+
 def rules():
     return {
         "rules": {
@@ -167,6 +199,7 @@ def rules():
             "torneos": torneos_rules(),
             "ranking": ranking_rules(),
             "oro": oro_rules(),
+            "clasicos": clasicos_rules(),
         }
     }
 
