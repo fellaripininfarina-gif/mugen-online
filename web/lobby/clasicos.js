@@ -19,7 +19,7 @@ export const CLASICOS = [
 	// Caballeros del Zodíaco
 	["seiya", "saga"], ["shiryu", "hyoga"], ["ikki", "shaka"], ["milo", "hyoga"],
 	// One Punch Man
-	["saitama", "garou"], ["genos", "mosquitogirl"], ["metalbat", "garou"], ["tatsumaki", "monsterkingorochi"],
+	["saitama", "garou"], ["saitama", "boros"], ["genos", "mosquitogirl"], ["metalbat", "garou"], ["tatsumaki", "monsterkingorochi"],
 	// My Hero Academia
 	["midoriya", "bakugo"], ["allmight", "shigaraki"], ["midoriya", "todoroki"],
 	// Otros anime
