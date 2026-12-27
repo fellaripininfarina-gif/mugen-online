@@ -7,7 +7,7 @@
 export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi"];
 
 // Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
-export const clave = (c) => String(c.grupo || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "x";
+export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "x";
 
 // ---- Cómo se ordena el ranking ----
 // El orden lo decide un índice que pesa lo que más cuesta conseguir:

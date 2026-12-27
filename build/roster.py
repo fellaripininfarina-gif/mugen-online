@@ -73,6 +73,8 @@ for c in chars:
         c.update(tier=None, vida=data_value(folder, "life", 1000), ataque=data_value(folder, "attack", 100), defensa=data_value(folder, "defence", 100))
     if (tiers.get("grupos") or {}).get(cid):
         c["grupo"] = tiers["grupos"][cid]  # mismo personaje, varias versiones: una tarjeta en el selector
+        if (tiers.get("claves") or {}).get(c["grupo"]):
+            c["clave"] = tiers["claves"][c["grupo"]]  # fila del ranking que ya tenía los puntos
     if (tiers.get("series") or {}).get(cid):
         c["serie"] = tiers["series"][cid]  # localía: ver content/data/tiers.json
     d = root / "content/chars" / folder / (folder + ".def")
