@@ -11,7 +11,7 @@
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
 //   duplica sus propios puntos y el subcampeón también suma los suyos otra vez.
 import { clave } from "./ranking.js";
-import { CLASICOS, esClasico } from "./clasicos.js";
+import { esClasico } from "./clasicos.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
 export const NOMBRE_ORO = "SHONEN DE ORO";
@@ -72,16 +72,7 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 		elegidos = mezclar(participantesOro(chars, oro), rng);
 		if (elegidos.length < size) throw new Error("Todavía no hay 16 campeones para el Shonen de Oro");
 	} else {
-		// siempre hay al menos un clásico: se sortea uno y el resto se completa al azar
-		const posibles = CLASICOS.filter(([x, y]) => porClave.has(x) && porClave.has(y));
-		const par = posibles.length ? posibles[Math.floor(rng() * posibles.length)] : [];
-		let claves = mezclar([...porClave.keys()].filter((k) => !par.includes(k)), rng).slice(0, size - par.length);
-		if (par.length) { // los dos rivales van al mismo grupo, así el cruce se juega seguro
-			const g = 4 * Math.floor(rng() * (size / 4));
-			claves.splice(g, 0, ...par);
-			claves = claves.slice(0, size);
-		}
-		elegidos = claves.map((k) => {
+		elegidos = mezclar([...porClave.keys()], rng).slice(0, size).map((k) => {
 			const vs = porClave.get(k);
 			return vs[Math.floor(rng() * vs.length)];
 		});

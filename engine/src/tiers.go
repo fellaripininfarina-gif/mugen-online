@@ -64,8 +64,8 @@ type tierConfig struct {
 	// Localía: sube "localia" tiers a quien pelea en un mapa de su misma serie.
 	Localia int `json:"localia"`
 	// Estadísticas extra de quien juega de local (se suman a las del tier).
-	LocaliaBonus tierStats         `json:"localiaBonus"`
-	CuraForma    int               `json:"curaForma"`
+	LocaliaBonus tierStats `json:"localiaBonus"`
+	CuraForma    int       `json:"curaForma"`
 	// CLÁSICO (-clasico 0|1|2): los dos juegan de local y el jugador indicado suma además esto.
 	ClasicoBonus int32             `json:"clasicoBonus"`
 	Series       map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
