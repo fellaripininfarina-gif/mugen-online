@@ -275,7 +275,7 @@ def rewrite_snd(path):
     with tempfile.TemporaryDirectory() as td:
         def one(arg):  # ffmpeg corre en su propio proceso: hilos alcanzan para paralelizar
             i, (g, n, w) = arg
-            if w[:4] == b"RIFF" and len(w) < 128:  # sonido vacío: el motor no lo puede leer; va un silencio corto
+            if len(w) < 128 and (not w or w[:4] == b"RIFF"):  # sonido vacío: el motor no lo puede leer; va un silencio corto
                 pcm = bytes(8820)
                 fmt = struct.pack("<IHHIIHH", 16, 1, 1, 44100, 88200, 2, 16)
                 return (g, n, b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " + fmt + b"data" + struct.pack("<I", len(pcm)) + pcm), 1
