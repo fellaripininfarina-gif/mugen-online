@@ -540,16 +540,64 @@ const (
 	rescateInvisible = 10 * 60 // ticks sin dibujarse (algunas técnicas lo hacen un rato a propósito)
 )
 
-var rescateT [MaxSimul * 2]struct{ fuera, invisible int }
+// Golpes que no entran: si pasan muchos segundos sin que nadie pierda vida, los dos vuelven parados.
+const rescateSinDano = 20 * 60
+
+var (
+	rescateT     [MaxSimul * 2]struct{ fuera, invisible int }
+	rescateVidas [MaxSimul * 2]int32
+	sinDanoT     int
+)
+
+func rescateEstancado(ancho float32) {
+	cambio := false
+	for i := range rescateVidas {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		if v := sys.chars[i][0].life; v != rescateVidas[i] {
+			rescateVidas[i], cambio = v, true
+		}
+	}
+	if cambio {
+		sinDanoT = 0
+		return
+	}
+	if sinDanoT++; sinDanoT < rescateSinDano {
+		return
+	}
+	sinDanoT = 0
+	LogMessage("Rescate: 20 segundos sin daño, los peleadores vuelven a sus lugares")
+	for i := range rescateVidas {
+		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
+			continue
+		}
+		c := sys.chars[i][0]
+		if c.life <= 0 || c.scf(SCF_standby) || c.scf(SCF_disabled) {
+			continue
+		}
+		lado := float32(-80)
+		if i%2 == 1 {
+			lado = 80
+		}
+		c.setBindTime(0)
+		c.selfState(0, -1, -1, 1, "")
+		c.vel = [3]float32{}
+		c.setPosX((sys.cam.ScreenPos[0]+ancho/2+lado)/c.localscl, true)
+		c.setPosY(0, true)
+	}
+}
 
 func rescateTick() {
 	// fuera del combate (presentación, KO, festejo) no se cuenta nada
 	if sys.roundState() != 2 || sys.cam.Scale <= 0 {
 		rescateT = [MaxSimul * 2]struct{ fuera, invisible int }{}
+		sinDanoT = 0
 		return
 	}
 	ancho := float32(sys.gameWidth) / sys.cam.Scale
 	alto := float32(sys.gameHeight) / sys.cam.Scale
+	rescateEstancado(ancho)
 	for i := 0; i < MaxSimul*2; i++ {
 		if len(sys.chars[i]) == 0 || sys.chars[i][0] == nil {
 			continue
