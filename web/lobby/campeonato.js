@@ -11,6 +11,7 @@
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
 //   duplica sus propios puntos y el subcampeón también suma los suyos otra vez.
 import { clave } from "./ranking.js";
+import { CLASICOS, esClasico } from "./clasicos.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
 export const NOMBRE_ORO = "SHONEN DE ORO";
@@ -71,7 +72,16 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 		elegidos = mezclar(participantesOro(chars, oro), rng);
 		if (elegidos.length < size) throw new Error("Todavía no hay 16 campeones para el Shonen de Oro");
 	} else {
-		elegidos = mezclar([...porClave.keys()], rng).slice(0, size).map((k) => {
+		// siempre hay al menos un clásico: se sortea uno y el resto se completa al azar
+		const posibles = CLASICOS.filter(([x, y]) => porClave.has(x) && porClave.has(y));
+		const par = posibles.length ? posibles[Math.floor(rng() * posibles.length)] : [];
+		let claves = mezclar([...porClave.keys()].filter((k) => !par.includes(k)), rng).slice(0, size - par.length);
+		if (par.length) { // los dos rivales van al mismo grupo, así el cruce se juega seguro
+			const g = 4 * Math.floor(rng() * (size / 4));
+			claves.splice(g, 0, ...par);
+			claves = claves.slice(0, size);
+		}
+		elegidos = claves.map((k) => {
 			const vs = porClave.get(k);
 			return vs[Math.floor(rng() * vs.length)];
 		});
@@ -182,6 +192,24 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 	return t;
 }
 
+// En un clásico los dos juegan de local (suben un tier y suman +10) y el que lleva más puntos en el
+// torneo suma además +5 (empatados: ninguno). Devuelve los dos como van a pelear y quién tiene el +5.
+export const ORDEN_TIERS = ["S", "1", "2", "3", "4", "5"];
+export const BONUS_LOCAL = 10, BONUS_CLASICO = 5, PASO_TIER = 5;
+export function peleadores(t, pc) {
+	const a = t.part[pc.a], b = t.part[pc.b];
+	if (!esClasico(a.clave, b.clave)) return { a, b, clasico: false, lider: null };
+	const st = estadisticas(t), dif = st[pc.a].pts - st[pc.b].pts;
+	const lider = dif > 0 ? 0 : dif < 0 ? 1 : null;
+	const mejorar = (p, i) => {
+		const n = ORDEN_TIERS.indexOf(p.tier);
+		if (n < 0) return p;
+		const extra = BONUS_LOCAL + (n > 0 ? PASO_TIER : 0) + (lider === i ? BONUS_CLASICO : 0);
+		return { ...p, tier: ORDEN_TIERS[Math.max(0, n - 1)], ataque: p.ataque + extra, defensa: p.defensa + extra };
+	};
+	return { a: mejorar(a, 0), b: mejorar(b, 1), clasico: true, lider };
+}
+
 // Simulación rápida de un combate (sin motor): al mejor de 3 rounds con vida, ataque y defensa de cada uno.
 // `pasos` (opcional) recibe la vida de los dos (de 0 a 1) después de cada intercambio, para animar el combate.
 export function simularRound(a, b, rng = Math.random, pasos = null) {
@@ -219,7 +247,8 @@ export function simularCombate(a, b, rng = Math.random) {
 export function simularProximo(t, rng = Math.random) {
 	const pc = proximoCombate(t);
 	if (!pc) return null;
-	registrarCombate(t, pc, simularCombate(t.part[pc.a], t.part[pc.b], rng));
+	const { a, b } = peleadores(t, pc);
+	registrarCombate(t, pc, simularCombate(a, b, rng));
 	return pc;
 }
 export function simularTodo(t, rng = Math.random) { while (simularProximo(t, rng)); return t; }

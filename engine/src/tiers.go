@@ -66,6 +66,8 @@ type tierConfig struct {
 	// Estadísticas extra de quien juega de local (se suman a las del tier).
 	LocaliaBonus tierStats         `json:"localiaBonus"`
 	CuraForma    int               `json:"curaForma"`
+	// CLÁSICO (-clasico 0|1|2): los dos juegan de local y el jugador indicado suma además esto.
+	ClasicoBonus int32             `json:"clasicoBonus"`
 	Series       map[string]string `json:"series"` // carpeta del personaje (minúsculas) → serie
 	Mapas        map[string]string `json:"mapas"`  // nombre del .def del mapa (minúsculas, sin extensión) → serie
 	chars        map[string]*tierCharDef
@@ -84,6 +86,7 @@ type tierState struct {
 	eff     string // tier base de esta ronda: el base subido por localía (igual a base sin localía)
 	home    bool   // juega de local (mapa de su misma serie)
 	cur     string // tier actual
+	extra   int32  // ataque y defensa extra por ir adelante en un clásico
 	level   int    // forma actual (0 = base)
 	forms   []tierForm
 	orig    tierStats // valores del archivo MUGEN original
@@ -277,13 +280,19 @@ func tierRoundReset() {
 		// Localía: en un mapa de su misma serie sube cfg.Localia tiers (tope S). Se decide acá,
 		// al empezar la ronda, con el mapa ya cargado; es igual en los dos navegadores porque
 		// el mapa y tiers.json (con series y mapas) son iguales y entran en la huella.
-		home := tierIsHome(c)
+		clasico, esClasico := sys.cmdFlags["-clasico"]
+		home := esClasico || tierIsHome(c)
+		ts.extra = 0
+		if clasico == fmt.Sprint(i+1) {
+			ts.extra = cfg.ClasicoBonus
+		}
 		ts.home = home
 		ts.eff = ts.base
 		if home {
 			ts.eff = tierRaise(ts.base, cfg.Localia)
 		}
 		st := tierStatsFor(ts.eff, home)
+		st.Ataque, st.Defensa = st.Ataque+ts.extra, st.Defensa+ts.extra
 		ts.cur, ts.level = ts.eff, 0
 		gi := c.gi()
 		gi.data.life, gi.data.attack, gi.data.defence = st.Vida, st.Ataque, st.Defensa
@@ -371,6 +380,7 @@ func tierFormsTick() {
 		newTier := tierRaise(ts.eff, up)
 		oldSt, newSt := tierStatsFor(ts.cur, ts.home), tierStatsFor(newTier, ts.home)
 		oldMax, oldLife := c.lifeMax, c.life
+		newSt.Ataque, newSt.Defensa = newSt.Ataque+ts.extra, newSt.Defensa+ts.extra
 		delta := newSt.Vida - oldSt.Vida
 		c.lifeMax = Max(1, c.lifeMax+delta)
 		// Conservar el daño acumulado: la vida actual cambia lo mismo que la máxima.

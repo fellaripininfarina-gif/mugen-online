@@ -52,7 +52,7 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 
 ## Clásicos
 
-Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entrar personajes de una serie, ver si les corresponde alguno. El historial se guarda en `clasicos/<personaje>/<rival>` de Firebase.
+Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entrar personajes de una serie, ver si les corresponde alguno. El historial se guarda en `clasicos/<personaje>/<rival>` de Firebase. Cada torneo normal sortea al menos un clásico (mismo grupo). En un clásico los dos son locales y el que lleva más puntos en el torneo suma +5 de ataque y defensa (motor: `-clasico 0|1|2`, `clasicoBonus` en tiers.json).
 
 ## Menú
 

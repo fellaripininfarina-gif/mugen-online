@@ -138,9 +138,13 @@ function nuevoTorneo(oro = null) {
 // Mapa de cada combate: se sortea, pero siempre el mismo para un combate (así se precarga el que se va a usar).
 function escenarioDe(t, pc) {
 	const lista = S.roster.stages && S.roster.stages.length ? S.roster.stages : ["stages/stage0-720.def"];
+	// un clásico se pelea en un mapa de su serie, si hay
+	const a = t.part[pc.a], b = t.part[pc.b];
+	const propios = CL.esClasico(a.clave, b.clave) ? lista.filter((s) => (S.roster.stageInfo || {})[s]?.serie === a.serie) : [];
+	const mapas = propios.length ? propios : lista;
 	let h = 2166136261;
 	for (const ch of `${t.id}:${pc.tipo}:${pc.i ?? ""}:${pc.r ?? ""}:${pc.m ?? ""}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-	return lista[(h >>> 0) % lista.length];
+	return mapas[(h >>> 0) % mapas.length];
 }
 
 // ---------- torneo: jugar un combate ----------
@@ -155,7 +159,7 @@ function simularUno() {
 	if (!SIN_MOTOR) { clearTimeout(S.autoTimer); S.t.auto = false; guardarTorneo(S.t); verCombate(true); return; }
 	const pc = CA.proximoCombate(S.t);
 	if (!pc) return;
-	const a = S.t.part[pc.a], b = S.t.part[pc.b];
+	const { a, b } = CA.peleadores(S.t, pc);
 	const r = CA.simularCombate(a, b);
 	registrar(pc, r.wa, r.wb);
 	S.msg = "";
@@ -164,7 +168,7 @@ function simularUno() {
 function simularTodo() {
 	if (!SIN_MOTOR) { S.t.auto = true; S.t.rapido = true; guardarTorneo(S.t); verCombate(true); return; }
 	let pc;
-	while ((pc = CA.proximoCombate(S.t))) { const r = CA.simularCombate(S.t.part[pc.a], S.t.part[pc.b]); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb }); }
+	while ((pc = CA.proximoCombate(S.t))) { const p = CA.peleadores(S.t, pc), r = CA.simularCombate(p.a, p.b); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb }); }
 	guardarTorneo(S.t);
 	S.tab = "final"; S.auto = 0;
 	subirRanking();
@@ -176,6 +180,8 @@ function verCombate(rapido = false) {
 	const a = t.part[pc.a], b = t.part[pc.b];
 	const stage = escenarioDe(t, pc);
 	const argv = ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA), "-s", stage, "-time", String(TIEMPO_ROUND)];
+	const clasico = CA.peleadores(t, pc);
+	if (clasico.clasico) argv.push("-clasico", String(clasico.lider === null ? 0 : clasico.lider + 1));
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
@@ -483,10 +489,10 @@ function vTorneo() {
 }
 
 function vProximo(t, pc) {
-	const a = t.part[pc.a], b = t.part[pc.b];
+	const { a, b, clasico, lider } = CA.peleadores(t, pc);
 	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
-	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${CL.esClasico(a.clave, b.clave) ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p>` : ""}
+	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
 	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${auto}
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
 	<button class="mo-btn" data-act="tr-sim" data-testid="tr-sim">Simular combate</button>
