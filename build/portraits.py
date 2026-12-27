@@ -157,17 +157,20 @@ def portrait(def_path):
     return max(imgs, key=lambda i: i.width * i.height) if imgs else None
 
 
-def stance_key(d, txt):
-    """(grupo, imagen) del primer cuadro de la animación 0: la pose parado en guardia."""
+def stance_keys(d, txt):
+    """(grupo, imagen) candidatos para la pose: la guardia (animación 0) y, si está vacía o rota, caminar y otros."""
     m = re.search(r"^\s*anim\s*=\s*([^;\r\n]+)", txt, re.M | re.I)
     air = d.parent / m.group(1).strip().strip('"') if m else None
+    keys = []
     if air and air.is_file():
-        a = re.search(r"\[\s*begin\s+action\s+0\s*\](.*?)(?=\[\s*begin\s+action|\Z)", air.read_text("latin-1"), re.I | re.S)
-        for line in (a.group(1) if a else "").splitlines():
-            f = re.match(r"\s*(\d+)\s*,\s*(\d+)\s*,", line)
-            if f:
-                return int(f.group(1)), int(f.group(2))
-    return 0, 0
+        t = air.read_text("latin-1")
+        for n in (0, 20, 21, 5, 11, 40, 195, 200):
+            a = re.search(r"\[\s*begin\s+action\s+%d\s*\](.*?)(?=\[\s*begin\s+action|\Z)" % n, t, re.I | re.S)
+            for line in (a.group(1) if a else "").splitlines():
+                f = re.match(r"\s*(\d+)\s*,\s*(\d+)\s*,", line)
+                if f:
+                    keys.append((int(f.group(1)), int(f.group(2))))
+    return list(dict.fromkeys(keys + [(0, 0), (0, 1)]))
 
 
 def sff1_stance(data, key, act):
@@ -175,6 +178,8 @@ def sff1_stance(data, key, act):
     nspr, ofs = struct.unpack_from("<II", data, 20)
     entries, pal = [], None
     for i in range(nspr):
+        if ofs + 32 > len(data):  # archivo recortado: vale lo leído hasta acá
+            break
         nxt, size, _x, _y, g, num, link, same = struct.unpack_from("<IIhhHHHB", data, ofs)
         body = data[ofs + 32:ofs + (nxt - ofs if nxt > ofs + 32 else 32 + size)]
         if size:
@@ -218,11 +223,15 @@ def stance(def_path):
         if f.is_file() and f.stat().st_size >= 768:
             act = f.read_bytes()[:768]
     img = None
-    for key in (stance_key(d, txt), (0, 0)):
-        img = sff2(data, [key]) if data[15] == 2 else sff1_stance(data, key, act)
-        if img is not None and img.getbbox():
+    for key in stance_keys(d, txt):
+        try:  # un sprite roto no debe tapar a los otros
+            i = sff2(data, [key]) if data[15] == 2 else sff1_stance(data, key, act)
+        except Exception:
+            continue
+        if i is not None and i.getbbox():
+            img = i
             break
-    if img is None or not img.getbbox():
+    if img is None:
         return None
     # fondo liso opaco (hay sprites sobre blanco): se vacía desde las esquinas
     esquinas = [(0, 0), (img.width - 1, 0), (0, img.height - 1), (img.width - 1, img.height - 1)]
