@@ -154,6 +154,27 @@ def oro_rules():
     }
 
 
+def etiquetas_rules():
+    # etiquetas de las series: se escriben una sola vez por corte (etiquetas/t16, t36…); solo se ven, no suman nada
+    return {
+        ".read": AUTH,
+        "$n": {
+            ".write": f"{AUTH} && !data.exists() && newData.exists()",
+            ".validate": "$n.matches(/^t[0-9]{2,5}$/) && newData.hasChildren(['fecha'])",
+            "fecha": {".validate": "newData.isNumber() && newData.val() <= now"},
+            "series": {"$i": {
+                ".validate": "newData.hasChildren(['s', 't'])",
+                "s": {".validate": "newData.isString() && newData.val().length <= 60"},
+                "t": {".validate": "newData.isString() && newData.val().matches(/^(aura|frio|duro|paseo)?$/)"},
+                "c": {".validate": "newData.isString() && newData.val().matches(/^(limpio|mejora|empeora|igual)?$/)"},
+                **{k: {".validate": "newData.isNumber() && newData.val() >= 0"} for k in ("tor", "tit", "cua")},
+                "$other": {".validate": False},
+            }},
+            "$other": {".validate": False},
+        },
+    }
+
+
 def clasicos_rules():
     # historial de clásicos: clasicos/<personaje>/<rival> = {v, d, ult}; como mucho se cruzan 2 veces por torneo
     root = up("newData", 4)  # campo -> rival -> personaje -> clasicos -> raíz
@@ -208,6 +229,7 @@ def rules():
             "ranking": ranking_rules(),
             "oro": oro_rules(),
             "clasicos": clasicos_rules(),
+            "etiquetas": etiquetas_rules(),
         }
     }
 

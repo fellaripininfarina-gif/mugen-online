@@ -58,6 +58,10 @@ Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entra
 
 Poder Dorado (+18), premio de cada serie participante a su mejor (+4), Más victorias (+10) y Más participaciones (+4). Se calculan en `web/lobby/poder.js` desde `torneos/<id>/res` y `vic`; no se guardan aparte. Empate en Poder Dorado, victorias o participaciones: mata-mata (`crearPoder`), guardado como `torneos/poder<tanda>`, `vict<tanda>` o `part<tanda>`; suma combates pero no títulos. La ceremonia animada está en `web/lobby/ceremonia.js`.
 
+## Etiquetas de series
+
+A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada.
+
 ## Menú
 
 TORNEO (nuevo / continuar), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.

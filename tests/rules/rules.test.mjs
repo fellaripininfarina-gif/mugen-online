@@ -184,3 +184,10 @@ test("torneos: el rendimiento (res) solo admite números de participantes", asyn
   await assertFails(update(ref(db("u1")), base("torneopd2", { goku: "mucho" })));
   await assertSucceeds(update(ref(db("u1")), base("torneopd3", { goku: 27021, vegeta: -999 })));
 });
+
+test("etiquetas de series: se escriben una sola vez por corte", async () => {
+  const lista = { fecha: serverTimestamp(), series: [{ s: "Bleach", t: "aura", c: "", tor: 8, tit: 2, cua: 5 }, { s: "Naruto", t: "", c: "igual", tor: 4, tit: 0, cua: 1 }] };
+  await assertFails(update(ref(db("u1")), { "etiquetas/x16": lista }));
+  await assertSucceeds(update(ref(db("u1")), { "etiquetas/t16": lista }));
+  await assertFails(update(ref(db("u2")), { "etiquetas/t16": lista }));
+});

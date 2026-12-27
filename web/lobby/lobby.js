@@ -6,6 +6,7 @@ import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
 import * as CL from "./clasicos.js";
 import * as PD from "./poder.js";
+import * as ET from "./etiquetas.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate } from "./combate.js";
 import { animarCeremonia } from "./ceremonia.js";
@@ -310,6 +311,7 @@ async function subirRanking() {
 		t.enviado = true; guardarTorneo(t);
 		S.ranking = null; // se vuelve a leer
 		await subirClasicos(t);
+		await cargarRanking(); // si se llegó a un corte, las etiquetas salen con este torneo
 	} catch (e) {
 		console.error(e);
 		S.subirError = /PERMISSION/i.test(String(e)) ? "El servidor rechazó el resultado (puede que este torneo ya se haya sumado)." : humanError(e);
@@ -330,6 +332,27 @@ async function subirClasicos(t) {
 	try { await update(ref(db), up); } catch (e) { console.error(e); }
 }
 
+// Las etiquetas de las series se calculan una vez por corte (16, 36, 56… torneos) y quedan guardadas.
+async function cargarEtiquetas(todos) {
+	const n = ET.corte(ET.contarTorneos(todos));
+	S.etiquetas = {};
+	if (!n) return;
+	try {
+		let lista = (await get(ref(db, `etiquetas/t${n}`))).val();
+		if (!lista) {
+			let anterior = null;
+			for (let m = n - ET.CADA; m >= ET.PRIMER_CORTE && !anterior; m -= ET.CADA) anterior = (await get(ref(db, `etiquetas/t${m}`))).val()?.series || null;
+			lista = { fecha: serverTimestamp(), series: ET.calcularEtiquetas(RK.armarRankingSeries(S.ranking, S.roster.chars), anterior) };
+			if (!SIN_SUBIR) await set(ref(db, `etiquetas/t${n}`), lista);
+		}
+		S.etiquetas = Object.fromEntries(Object.values(lista.series || {}).map((x) => [x.s, x]));
+	} catch (e) { console.error(e); }
+}
+const etiqueta = (serie) => {
+	const x = S.etiquetas?.[serie], t = ET.ETIQUETAS[x?.t], c = ET.CAMBIOS[x?.c];
+	return (t ? `<span class="mo-etq e-${x.t}" data-testid="rk-etiqueta">${t.icono} ${t.nombre}</span>` : "") + (c ? `<small class="mo-etq-cambio">${c}</small>` : "");
+};
+
 async function cargarRanking() {
 	if (S.ranking || S._rkCargando) return;
 	S._rkCargando = true; S.rkError = "";
@@ -338,6 +361,7 @@ async function cargarRanking() {
 		const todos = (await get(ref(db, "torneos"))).val() || {};
 		S.premios = calcular(todos);
 		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), S.premios.porClave);
+		await cargarEtiquetas(todos);
 		const u = (await get(query(ref(db, "torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
 		S.ultimos = Object.entries(u).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.fecha - a.fecha);
 	} catch (e) { S.ranking = []; S.rkError = "No se pudo cargar el ranking: " + humanError(e); }
@@ -662,6 +686,7 @@ function fichaSerie(nombre) {
 	const suyos = (S.ranking || []).filter((f) => serieDeClave(f.clave) === nombre);
 	const suma = (fn) => suyos.reduce((s, f) => s + fn(f), 0);
 	abrirFicha(`${cabecera(porClave(x.mejor.clave), x.nombre, `${x.personajes} personajes jugaron`, x, "")}
+	${etiqueta(nombre) ? `<p>${etiqueta(nombre)} ${ET.ETIQUETAS[S.etiquetas[nombre].t]?.texto || ""}</p>` : ""}
 	${estadisticasFicha(x, suma(cuartosDe), suma(semisDe))}
 	<p class="mo-dim">Suma lo de todos sus personajes: si en un torneo jugaron dos, cuenta dos participaciones.</p>
 	<h4>Sus personajes</h4>
@@ -680,7 +705,7 @@ function vRanking() {
 	const porSeries = S.rkTab === "series";
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead><tr><th>#</th><th>Serie</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Personajes de la serie que jugaron">PERS.</th></tr></thead><tbody>
-		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small></span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
+		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);
