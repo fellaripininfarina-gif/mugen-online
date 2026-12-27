@@ -8,6 +8,8 @@ import { indice } from "./ranking.js";
 
 export const TORNEOS_POR_PREMIO = 10;
 export const DESEMPATES = { poder: "PODER DORADO", vict: "PREMIO MÁS VICTORIAS", part: "PREMIO MÁS PARTICIPACIONES" };
+// La Copa de Leyendas: la juegan los premiados de cada serie y el ganador se lleva La Corona Shonen.
+export const COPA = "COPA DE LEYENDAS", CORONA = "LA CORONA SHONEN", MAX_COPA = 64;
 const CAMPO = { poder: "poder", vict: "maxv", part: "maxp" };
 export const puntajeTorneo = (delta) => indice(delta);
 
@@ -15,7 +17,7 @@ export const puntajeTorneo = (delta) => indice(delta);
 export function calcularPremios(torneos, serieDe = () => "") {
 	const lista = Object.entries(torneos || {}).filter(([, t]) => t && t.res && t.tipo !== "poder").sort((a, b) => a[1].fecha - b[1].fecha || a[0].localeCompare(b[0]));
 	const tandas = [], porClave = {}, pendientes = [];
-	const dar = (k, campo) => { (porClave[k] ||= { poder: 0, pser: 0, maxv: 0, maxp: 0 })[campo]++; };
+	const dar = (k, campo) => { (porClave[k] ||= { poder: 0, pser: 0, maxv: 0, maxp: 0, corona: 0 })[campo]++; };
 	for (let i = 0; i + TORNEOS_POR_PREMIO <= lista.length; i += TORNEOS_POR_PREMIO) {
 		const n = i / TORNEOS_POR_PREMIO + 1, st = {};
 		for (const [, t] of lista.slice(i, i + TORNEOS_POR_PREMIO))
@@ -25,7 +27,7 @@ export function calcularPremios(torneos, serieDe = () => "") {
 			}
 		const filas = Object.values(st);
 		const mejor = (a, b) => b.idx - a.idx || b.v - a.v || b.tor - a.tor || a.k.localeCompare(b.k);
-		const tanda = { n, series: [], poder: null, vict: null, part: null };
+		const tanda = { n, series: [], poder: null, vict: null, part: null, copa: null };
 		const porSerie = new Map();
 		for (const s of filas.slice().sort(mejor)) {
 			const serie = serieDe(s.k);
@@ -40,7 +42,17 @@ export function calcularPremios(torneos, serieDe = () => "") {
 			tanda[premio] = k;
 			dar(k, CAMPO[premio]);
 		}
+		// Copa de Leyendas entre los premiados de serie (si fueran más de 64, los 64 mejores)
+		if (tanda.series.length >= 2) {
+			const k = torneos["copa" + n]?.campeon?.clave;
+			if (k) { tanda.copa = k; dar(k, "corona"); }
+			else {
+				const premiados = new Set(tanda.series.map((x) => x.clave));
+				pendientes.push({ premio: "copa", bloque: n, empatados: filas.filter((s) => premiados.has(s.k)).sort(mejor).slice(0, MAX_COPA).map((s) => ({ clave: s.k, id: s.id })) });
+			}
+		}
 		tandas.push(tanda);
 	}
+	pendientes.sort((a, b) => (a.premio === "copa") - (b.premio === "copa")); // primero los empates
 	return { tandas, porClave, pendientes, jugados: lista.length % TORNEOS_POR_PREMIO };
 }

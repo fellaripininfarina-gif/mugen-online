@@ -17,7 +17,11 @@ test("cada 10 torneos se entregan todos los premios", () => {
   const x = r.tandas[0];
   assert.deepEqual([x.poder, x.vict, x.part], ["goku", "goku", "goku"]);
   assert.deepEqual(x.series, [{ serie: "Dragon Ball", clave: "goku" }, { serie: "Titanes", clave: "levi" }]);
-  assert.deepEqual(r.porClave.goku, { poder: 1, pser: 1, maxv: 1, maxp: 1 });
+  assert.deepEqual(r.porClave.goku, { poder: 1, pser: 1, maxv: 1, maxp: 1, corona: 0 });
+  assert.equal(r.pendientes[0].premio, "copa");
+  const c = calcularPremios({ ...ts, copa1: { fecha: 99, tipo: "poder", campeon: { clave: "levi" } } }, serie);
+  assert.equal(c.porClave.levi.corona, 1);
+  assert.equal(c.pendientes.length, 0);
 });
 
 test("los torneos viejos sin rendimiento no cuentan", () => {
@@ -38,7 +42,7 @@ test("con empate queda pendiente hasta que se juega cada desempate", () => {
   for (const id of ["poder1", "vict1", "part1"]) ts[id] = { fecha: 99, tipo: "poder", campeon: { clave: "vegeta" } };
   const fin = calcularPremios(ts);
   assert.equal(fin.pendientes.length, 0);
-  assert.deepEqual(fin.porClave.vegeta, { poder: 1, pser: 0, maxv: 1, maxp: 1 });
+  assert.deepEqual(fin.porClave.vegeta, { poder: 1, pser: 0, maxv: 1, maxp: 1, corona: 0 });
 });
 
 test("el mata-mata funciona con cualquier cantidad de empatados y solo suma combates", () => {
@@ -52,4 +56,14 @@ test("el mata-mata funciona con cualquier cantidad de empatados y solo suma comb
     assert.equal(d.reduce((s, x) => s + x.v, 0), n - 1);
     assert.ok(d.every((x) => x.cam === 0 && x.fin === 0 && x.tor === 0));
   }
+});
+
+test("la Copa de Leyendas se juega entre muchos premiados y suma la Corona", () => {
+	const chars = Array.from({ length: 40 }, (_, i) => ({ id: "c" + i, name: "C" + i, tier: "3", vida: 1000, ataque: 100, defensa: 100 }));
+	const t = crearPoder({ chars, bloque: 1, premio: "copa", nombre: "COPA DE LEYENDAS", empatados: chars.map((c) => ({ clave: c.id, id: c.id })) });
+	assert.equal(t.id, "copa1");
+	assert.equal(combatesRestantes(t), 39);
+	simularTodo(t);
+	assert.equal(t.fase, "fin");
+	assert.ok(Object.values(deltasRanking(t)).every((d) => d.pj <= 6 && d.cam === 0));
 });

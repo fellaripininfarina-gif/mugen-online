@@ -191,3 +191,10 @@ test("etiquetas de series: se escriben una sola vez por corte", async () => {
   await assertSucceeds(update(ref(db("u1")), { "etiquetas/t16": lista }));
   await assertFails(update(ref(db("u2")), { "etiquetas/t16": lista }));
 });
+
+test("Copa de Leyendas: admite más de 16 participantes", async () => {
+  const claves = Array.from({ length: 20 }, (_, i) => "pj" + i);
+  const up = subida("u1", "copa1", Object.fromEntries(claves.map((k) => [k, fila()])));
+  Object.assign(up["torneos/copa1"], { tipo: "poder", size: 20 });
+  await assertSucceeds(update(ref(db("u1")), up));
+});

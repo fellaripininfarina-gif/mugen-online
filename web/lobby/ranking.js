@@ -15,6 +15,7 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 //   · ser subcampeón     +6    (llegar a la final ya es de lo más difícil)
 //   · campeón de ORO     +24   (el Shonen de Oro vale el doble)
 //   · final de ORO perdida +12
+//   · La Corona Shonen   +20   (campeón de la Copa de Leyendas)
 //   · Poder Dorado       +18   (cada 10 torneos; premios en poder.js)
 //   · Más victorias      +10
 //   · Más participaciones +4
@@ -24,9 +25,9 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1 };
+export const PESOS = { corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1 };
 
-export const PREMIOS = ["poder", "maxv", "maxp", "pser"];
+export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser"];
 export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d;
 
 export function ordenar(filas) {

@@ -87,8 +87,8 @@ def torneos_rules():
             "fecha": {".validate": "newData.isNumber() && newData.val() <= now"},
             "por": {".validate": f"newData.isString() && newData.val() === {ME}"},
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
-            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && newData.val() < 16))"},
-            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 170"},
+            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
+            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400))"},
             "campeon": {
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
                 "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
@@ -109,7 +109,7 @@ def torneos_rules():
             )}},
             "vic": {"$k": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6"}},
             "ver": {"$k": {".validate": "newData.isString() && newData.val().length <= 80"}},
-            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part)[0-9]+$/))"},
+            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa)[0-9]+$/))"},
             "part": {
                 # en el Shonen de Oro solo participan campeones pendientes
                 "$k": {".validate": (
