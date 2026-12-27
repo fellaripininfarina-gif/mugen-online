@@ -1,0 +1,737 @@
+; States that are always executed (use statedef -2)
+;---------------------------------------------------------------------------
+[StateDef -2]
+
+[State -2, Update Death]
+type = varset
+triggerall = var(57)=10 && var(58)=0
+trigger1 = Life <= 0
+var(58) = 10
+ignorehitpause=1
+
+[State -2, Prevent Death]
+Type = LifeAdd
+Trigger1 = Life <= 0
+Trigger1 = Var(58) = 10
+Value = 1
+IgnoreHitPause = 1
+
+[State -2, Custom Death]
+Type = ChangeState
+Trigger1 = Var(58) = 10
+Trigger1 = StateNo != 5052
+Value = 5052
+Ctrl = 0
+IgnoreHitPause = 1
+
+[State -2, Update Death Var Again]
+Type = VarSet
+Trigger1 = Var(58) = 10
+V = 58
+Value = 2
+IgnoreHitPause = 1
+
+;Helpers para as asas da armadura divina
+;======================================================================
+[State 0, Cabelo]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20001) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20001
+stateno = 20001
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Asa Direita 1]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20002) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20002
+stateno = 20002
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Asa Direita 2]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20003) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20003
+stateno = 20003
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Asa Direita 3]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20004) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20004
+stateno = 20004
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Asa Esquerda 1]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20005) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20005
+stateno = 20005
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Asa Esquerda 2]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20006) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20006
+stateno = 20006
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Asa Esquerda 3]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20007) = 0
+helpertype = normal
+name = "Kamui Wings"
+ID = 20007
+stateno = 20007
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Tail Head]
+type = Helper
+triggerall = var(56)=20000
+trigger1 = numhelper(20008) = 0
+helpertype = normal
+name = "Tail Head"
+ID = 20008
+stateno = 20008
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+
+;==================================================================================
+[State 0, Run]
+type = ChangeState
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x > 100
+trigger1 = random < (ailevel * 100)
+triggerall= stateNo=!650
+trigger1 = pos y = 0
+value = 60
+
+[State 0, Run Atras]
+type = ChangeState
+triggerall = statetype != A
+triggerall = backedgebodydist > 80
+triggerall = frontedgebodydist > 60
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x < 50 && p2movetype = A
+triggerall= stateNo=!650
+trigger1 = random < (ailevel * 100)/3
+value = 105
+
+[State 0, Run Air]
+type = ChangeState
+triggerall = statetype = A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x > 50
+triggerall= stateNo=!650
+trigger1 = random < (ailevel * 100)/3
+value = 65
+
+[State 0, Run Atras Air]
+type = ChangeState
+triggerall = statetype = A
+triggerall = backedgebodydist > 50
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x < 50 && p2movetype = A
+triggerall= stateNo=!650
+trigger1 = random < (ailevel * 100)/2
+trigger2 =  power < 2000
+value = 66
+
+
+;--|-AI Defense-|-----------------------------------------------------------
+[State -1, AI Guard]
+type= changestate
+value=120
+triggerall = stateno!= [5000,5200]
+triggerall= Roundstate = 2 && AiLevel 
+trigger1= numenemy && inguarddist
+trigger1= ctrl && (stateno!=[120,155])&& !(enemynear,ctrl)
+trigger1= !(enemynear,hitdefattr=SCA,AT) && (enemynear,time<120)
+trigger1= statetype!=A || p2statetype=A
+
+[State -1, AI Guard fix]
+Type=Assertspecial
+triggerall = stateno!= [5000,5200]
+Triggerall= Roundstate = 2 && AiLevel 
+Trigger1=StateNo!=[120,155]
+flag=noairguard
+flag2=nocrouchguard
+flag3=nostandguard
+
+[State 0, Power Charge]
+type = ChangeState
+triggerall = statetype != A
+triggerall = power < 4000
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x > 110
+trigger1 = random < (ailevel * 100)
+value = 500
+
+[State 0, Power Charge End]
+type = ChangeState
+triggerall = time >= 12
+triggerall = stateno = 500
+triggerall = ailevel > 0
+trigger1 = power = 4000
+trigger2 = (p2bodydist x < 70) || (enemy,numproj > 0)
+value = 501
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = 10000
+v = 56
+value = 10000
+;ignorehitpause = 
+;persistent = 
+
+
+[State 0, A]
+type = ChangeState
+triggerall = statetype != A
+triggerall = P2MoveType != H
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 25
+trigger1 = random < (ailevel * 100)
+value = 200+var(56)
+
+[State 0, B]
+type = ChangeState
+triggerall = statetype != A
+triggerall = P2MoveType != H
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 25
+trigger1 = random < (ailevel * 100)
+value = 300+var(56)
+
+[State 0, C]
+type = ChangeState
+triggerall = power > 250
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = statetype != A
+triggerall = p2bodydist x  = [150,250]
+trigger1 = random < (ailevel * 10)
+value = 400+var(56)
+
+[State 0, chute correndo]
+type = ChangeState
+triggerall = statetype != A
+triggerall = P2MoveType != H
+triggerall = stateno = 60
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 20
+trigger1 = random < (ailevel * 100)
+value = 630
+
+;Specials
+[State 0, Rozan Sho Ryu Ha]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 40
+Triggerall = power >= 1000
+trigger1 = random < (ailevel * 100)/3
+trigger2 = p2statetype = A
+value = 1000+var(56)
+
+[State 0, Dragon Rage]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 30
+Triggerall = power >= 500
+trigger1 = random < (ailevel * 100)/3
+trigger2 = p2movetype = H
+value = 1500+var(56)
+
+[State 0, Excalibur]
+type = ChangeState
+triggerall = var(56) !=10000
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x >= 120
+Triggerall = power >= 1000
+trigger1 = random < (ailevel * 100)
+value = 2000+var(56)
+
+[State 0, Libra Rush]
+type = ChangeState
+triggerall = var(56) =10000
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 60 && p2bodydist y <= 10
+Triggerall = power >= 750
+trigger1 = random < (ailevel * 100)/2
+value = 2000+var(56)
+
+[State 0, Rozan Ryu Hi Sho]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2statetype != A
+triggerall = p2bodydist x <= 80
+Triggerall = power >= 500
+trigger1 = random < (ailevel * 100)/3
+value = 2500+var(56)
+
+[State 0, Dragon Shield]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2bodydist x <= 45
+Triggerall = power >= 500
+trigger1 = random < (ailevel * 100)
+trigger2 = BackEdgeBodyDist <= 30 
+value = 3000
+
+[State 0, Ultimate]
+type = ChangeState
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = p2statetype != A
+triggerall = p2bodydist x <= 60
+Triggerall = power >= 3000
+trigger1 = random < (ailevel * 100)*2
+value = 6000+var(56)
+
+[State 1000,SPECIAL 1]
+type=ChangeState
+Triggerall = roundstate = 2 && ailevel > 0 && random < (ailevel * 100)/2
+TriggerALL=Power>=1000
+TriggerALL=MoveHit
+Trigger1=StateNo=350 && time >= 17
+Trigger2=(StateNo=[605+var(56),606+var(56)])
+Trigger3=StateNo=607
+Trigger3=StateNo=10607 || StateNo=20607 && time > 26
+Trigger4 = stateno = 10610 && time > 45
+Trigger5 = stateno = 20350 && time >= 62
+value=1001+var(56)
+
+[State 1000,SPECIAL 4]
+type=ChangeState
+Triggerall = roundstate = 2 && ailevel > 0 && random < (ailevel * 100)/2
+TriggerALL=Power>=800
+TriggerALL=MoveHit
+Trigger1=StateNo=350 && time >= 17
+Trigger2=(StateNo=[605+var(56),606+var(56)])
+Trigger3=StateNo=607
+Trigger3=StateNo=10607 || StateNo=20607 && time > 26
+Trigger4 = stateno = 10610 && time > 45
+Trigger5 = stateno = 20350 && time >= 62
+value=2501+var(56)
+
+;---------------------------------------------------------------------------
+; States that are executed when in self's state file (use statedef -3)
+;---------------------------------------------------------------------------
+
+[Statedef -3]
+
+;==================================================================================
+;======| RELACIONADO Ã€ AI - AI RELATED |===========================================
+;==================================================================================
+[State 1000,SPECIAL 1]
+type=ChangeState
+TriggerALL=Power>=1000
+TriggerALL=AILevel=0&&Command="SPECIAL 1"
+TriggerALL=MoveHit
+Trigger1=StateNo=350
+Trigger2=(StateNo=[605+var(56),610+var(56)])
+Trigger3 = stateno = 20350
+value=1001+var(56)
+
+[State 1000,SPECIAL 4]
+type=ChangeState
+TriggerALL=Power>=500
+TriggerALL=AILevel=0&&Command="SPECIAL 4"
+TriggerALL=MoveHit
+Trigger1=StateNo=350
+Trigger2=(StateNo=[605+var(56),610+var(56)])
+Trigger3 = stateno = 20350
+value=2501+var(56)
+
+
+[State -3, Clipboard]
+type = DisplayToClipboard
+trigger1 = 1
+text = "Variavel Ouro : %d, Variavel Paleta : %d, Variavel hit : %d"
+params = var(51),var(54), var(27)
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = 1
+source = 1,1
+dest = var(51),var(54)
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) = 10000
+source = 0,410
+dest = var(54),410
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) != 10000
+source = 0,410
+dest = 0,410
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) = 10000
+source = 0,598
+dest = var(54)-1,739
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) != 10000
+source = 0,598
+dest = 0,598
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) = 10000
+source = 0,450
+dest = var(54)-1,450
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) = 10000
+source = 0,718
+dest = var(54)-1,718
+
+[State 0, RemapPal]
+type = RemapPal
+trigger1 = var(56) = 10000
+source = 0,583
+dest = var(54)-1,583
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno = 191
+id = 185
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno = 191
+id = 186
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = var(54)!=1
+trigger2 = stateno = 191
+id = 197
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = var(54)!=2
+trigger2 = stateno = 191
+id = 198
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = var(54)!=3
+trigger2 = stateno = 191
+id = 199
+
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = stateno !=500
+channel = 1
+
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = stateno !=500
+channel = 2
+
+[State 0,Helper]
+type=Helper
+triggerall=p2movetype=H
+triggerall=numhelper(2650)=0
+trigger1=p2stateno=2610
+helpertype=normal
+name="Rochas Parede"
+ID=2650
+stateno=2650
+pos=0,-30
+postype=p2
+ownpal=1
+Facing=-1
+
+[State 0, Aura Sparking]
+type = Helper
+triggerall = var(56) != 20000
+triggerall = alive
+trigger1 = life<=667 && numhelper(8000) = 0
+helpertype = normal
+name = "Aura Sparking"
+ID = 8000
+stateno = 8000
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0, Land]
+type = Explod
+trigger1=p2stateno=905
+anim = 687
+ID = 687
+pos = -50,0
+postype = p2
+facing = 1
+vfacing = 1
+bindtime = 20
+removetime = -2
+scale = 0.5,0.5
+sprpriority = 1
+ontop = 0
+ownpal = 1
+ignorehitpause = 1
+supermovetime = 999
+angle = -90
+
+[State 0, HELPER ESCALA]
+type = Helper
+trigger1 = NUMHELPER(999999) = 0
+helpertype = normal
+name = "HELPER ESCALA"
+ID = 999999
+stateno = 999999
+pos = 9999,9999
+postype = P1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermove = 999999
+pausemove = 999999
+supermovetime = 999999
+pausemovetime = 999999
+
+[State 0, Gold Aura]
+type = Helper
+triggerall = var(56) = 10000
+trigger1 = numhelper(565) = 0
+helpertype = normal
+name = "Gold Aura"
+ID = 565
+stateno = 565
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermove = 999
+supermovetime = 999
+pausemove = 999
+pausemovetime = 999
+
+[State 0, God Aura]
+type = Helper
+triggerall = var(56) = 20000
+triggerall = var(54) != 3
+trigger1 = numhelper(566) = 0
+helpertype = normal
+name = "Kamui Aura"
+ID = 566
+stateno = 566
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999
+pausemovetime = 999
+
+[State 0,Dark God Aura]
+type=Helper
+triggerall = var(56) = 20000
+triggerall = var(54) = 3
+trigger1 = numhelper(585) = 0
+helpertype=normal
+name=  "Dark Kamui Aura"
+ID=585
+stateno=585
+pos=0,0
+postype=p1
+ownpal=1
+Supermovetime=9999999999
+Pausemovetime=9999999999
+
+
+[State 0, AttackMulSet]
+type = AttackMulSet
+trigger1 = var(56)=10000
+value = 2 
+
+[State 0, DefenceMulSet]
+type = DefenceMulSet
+trigger1 = var(56)=10000
+value = 0.5
+
+[State 0, AttackMulSet]
+type = AttackMulSet
+trigger1 = var(56)=20000
+value = 3 
+
+[State 0, DefenceMulSet]
+type = DefenceMulSet
+trigger1 = var(56)=20000
+value = 0.3
+;This controller plays a sound everytime the player lands from a jump, or
+;from a back-dash.
+[State 0, P2 - In Floor]
+type = Helper
+triggerall = numhelper(8456) = 0
+trigger1 = p2stateno = 8454
+name = "P2 - In Floor"
+ID = 8456
+stateno = 8467
+pos = 0,-30
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[State 0, P2 - In Floor]
+type = Helper
+triggerall = numhelper(8456) = 0
+trigger1 = p2stateno = 8455
+name = "P2 - In Floor"
+ID = 8456
+stateno = 8457
+pos = 0,-30
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[State 0, P2 - Slidding in Floor]
+type = Helper
+triggerall = numhelper(8458) = 0
+trigger1 = p2stateno = 8456
+name = "P2 - Slidding in Floor"
+ID = 8458
+stateno = 8458
+pos = 0,-30
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[State -3, Turn]
+type = ChangeAnim
+trigger1 = var(56) = 10000
+trigger1 = anim = 5
+value = 10005
+
+[State 0, Saltando]
+type = PlaySnd
+triggerall = stateno = 40
+trigger1 = Time = 1
+value = S40,1
+volume = 55
+channel = -1
+
+[State 0, Andando]
+type = PlaySnd
+triggerall = stateno = 20||stateno = 60
+trigger1 = animelem = 3 || animelem = 7
+value = S20,1
+
+[State 0, Super Jump]
+type = PlaySnd
+triggerall = stateno = 80
+trigger1 = Time = 1
+value = S60,1
+channel = -1
+
+[State 0, Land]
+type = PlaySnd
+triggerall = stateno = 52
+trigger1 = time = 1
+value = S52,1
+
+[State 0, Run FWD Air y BACK]
+type = PlaySnd
+triggerall = stateno = 65 || stateno = 70
+trigger1 = time = 1
+value = S40,1

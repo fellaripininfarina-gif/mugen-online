@@ -1,0 +1,705 @@
+;=================IA========================
+[statedef -2]
+
+[State 0, Barra Alma]
+type = Helper
+triggerall = numhelper(3002) = 0
+triggerall = numhelper(750) = 0
+trigger1 = 1
+helpertype = Normal
+name = "Barra Alma"
+ID = 750
+stateno = 750
+pos = 0,0
+postype = Back
+size.xscale = 1
+size.yscale = 1
+facing = 1
+keyctrl = 0
+ownpal = 1
+ignorehitpause = 1
+persistent = 1
+
+[State - Reducir tamaño Explod]
+type = modifyExplod
+trigger1 = numexplod(8048) 
+id = 8048
+scale = (ScreenWidth / 1920.0), (ScreenHeight / 1080.0) * (4.0 / 4.0) * var(7) * 0.005  ; Escala basada en la variable auxiliar
+postype =  Back
+space = Screen
+pos = 10,ScreenHeight / 2
+bindtime = 1
+removetime = -1
+removeongethit = 0
+ignorehitpause = 1
+persistent = 1
+[State - Detener reducción]
+type = VarSet
+trigger1 = var(7) <= 0
+v = 7
+value = 0
+persistent = 1
+[State - Barra Alma]
+type = VarAdd
+triggerall = numhelper(3002) = 0
+triggerall = numhelper(2001) = 0
+trigger1 = 1
+v = 7
+value = GetHitVar(damage) * 0.5
+[State - Barra Alma Golpes]
+type = VarAdd
+triggerall = numhelper(3002) = 0
+triggerall = numhelper(2001) = 0
+trigger1 = 1
+v = 7
+value = enemy,gethitvar(damage) * 0.5 
+[State - Detener Aumento]
+type = VarSet
+trigger1 = var(7) >= 200
+v = 7
+value = 200
+[State 0, Ready To Domain]
+type = VarAdd
+trigger1 = var(7) >= 200
+v = 8    ;fv = 
+value = 1
+ignorehitpause = 1
+persistent = 1
+
+[State - Barra Alma Rebajar Domain 0.2]
+type = VarAdd
+triggerall = random%100 < 15
+trigger1 = numhelper(2001) = 1
+v = 7
+value = -1
+persistent = 0
+[State - Barra Alma Rebajar Domain Expansion]
+type = VarAdd
+trigger1 = numhelper(3002) = 1
+v = 7
+value = -15
+persistent = 0
+
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 500
+channel = 1
+ignorehitpause = 1
+persistent = 1
+[State 0, StopSnd]
+type = StopSnd
+trigger1 =  prevstateno = 500
+channel = 2
+ignorehitpause = 1
+persistent = 1
+[State 0, StopSnd]
+type = StopSnd
+trigger1 =  prevstateno = 500
+channel = 3
+ignorehitpause = 1
+persistent = 1
+
+[State 0, Kokusen Reset]
+type = VarSet
+trigger1 = ctrl = 1
+v = 5   ;fv = 10
+value = 0
+ignorehitpause = 1
+persistent = 1
+
+[State 0, TargetDrop]
+type = TargetDrop
+trigger1 = ctrl = 1
+excludeID = -1
+keepone = 0
+ignorehitpause = 1
+persistent = 0
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = root,stateno != 1001
+id = 1003
+ignorehitpause = 1
+persistent = 1
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = enemy,numhelper(3002) = 0
+v = 44    ;fv = 10
+value = 0
+ignorehitpause = 1
+persistent = 1
+
+[State 0, AssertSpecial]
+type = AssertSpecial
+trigger1 = numhelper(3002) = 1
+flag = Unguardable
+;------------------------------------------------------================================================
+;Self Embodiment Of Perfection
+;==============================================================================
+;Domain ON
+[State 0, Domain ON]
+type = VarSet
+trigger1 = numhelper(3002) = 1
+v = 4
+value = 1
+
+[State - Arriesgar Alma]
+type = VarAdd
+triggerall = numhelper(3002) = 1
+trigger1 = abs(p2bodydist X + p2bodydist x) <= 200 && abs(p2bodydist Y + p2bodydist Y) <= 200 ; Si el jugador está cerca, bajar más rápido
+v = 20
+value = -root,gethitvar(damage) 
+
+[State - Hombre Muerto]
+type = VarAdd
+triggerall = random%100 < 55
+triggerall = numhelper(3002) = 1
+trigger1 = abs(p2bodydist X + p2bodydist x) <= 125 && abs(p2bodydist Y + p2bodydist Y) <= 125 ; Si el jugador está cerca, bajar más rápido
+v = 20
+value = 0-random%4
+
+[State - En Peligro]
+type = VarAdd
+triggerall = numhelper(3002) = 1
+triggerall = random%100 < 20
+trigger1 = abs(p2bodydist X + p2bodydist x) <= 185 && abs(p2bodydist Y + p2bodydist Y) <= 185 ; Si el jugador está lejos, bajar más lento
+v = 20
+value = -1
+
+[State - a Salvo]
+type = VarAdd
+triggerall = numhelper(3002) = 1
+trigger1 = abs(p2bodydist X + p2bodydist x) >= 185 && abs(p2bodydist Y + p2bodydist Y) >= 185 ; Si el jugador está lejos, bajar más lento
+v = 20
+value = 0
+
+;Domain OFF
+[State 0, Domain OFF]
+type = VarSet
+trigger1 = numhelper(3002) = 1
+trigger2 = roundstate != 2
+v = 4
+value = 0
+
+;TIMER ON
+[State 0, VarSet]
+type = VarSet
+trigger1 = numhelper(3002) = 1
+v = 4
+value = 1
+;------------------------------------------------------
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno != 1051
+v = 25    ;fv = 10
+value = 0
+
+[State 0, Golpeado]
+type = PlaySnd
+trigger1 = movetype=H 
+trigger1 = stateno = [5000,5040]
+trigger1 = prevstateno != [5000,5040]
+trigger1 = timemod = 30,0
+value = 5000,ifelse(random < 300,0,ifelse(random < 400,1,ifelse(random < 800,55,3)))
+channel = 2
+volumescale = 999
+
+[State 0, ChangeState]
+type = ChangeState
+trigger1 = p2movetype = a 
+trigger1 = stateno = [0,800]
+trigger1 = stateno !=1350
+trigger1 = stateno !=100
+trigger1 = p2bodydist x < 30
+trigger1 = abs(p2bodydist y) < 40
+trigger1 = pos y = 0
+trigger1 = var(33)=1
+value = 1350-ifelse(command="holdfwd",1250,0)
+ctrl = 0
+
+[State 0, HitOverride]
+type = HitOverride
+trigger1 = var(33)=1
+attr = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+slot = 0
+stateno = 1350-ifelse(command="holdfwd",1250,0)
+time = 1
+forceair = 0
+
+[State 0, Energy Recharge]
+type = ChangeState
+triggerall = numhelper(3002) = 0
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = power < 3000
+triggerall = statetype != A
+trigger1 = abs(p2bodydist X + p2bodydist x) >= 100 && abs(p2bodydist Y + p2bodydist Y) >= 100
+trigger2 = numprojid(100) > 0 || numhelper(100) > 0 
+trigger3 = enemy,vel x <= 5 
+trigger4 = p2movetype = I && random%100 < 25 &&  (ailevel * 100)/4
+trigger5 = p2statetype = L && random%100 < 50 &&  (ailevel * 100)/4
+trigger6 = random%100 < 50 && p2movetype = A && abs(p2bodydist X + p2bodydist x) <= 100 && abs(p2bodydist Y + p2bodydist Y) <= 100
+triggerall = random%100 < 10 &&  (ailevel * 100)/4
+value = 500
+
+[State 0, Power Charge End]
+type = ChangeState
+triggerall = time >= 7
+triggerall = stateno = 500
+triggerall = ailevel > 0
+trigger1 = power = 3000
+trigger2 = p2dist x <= 100 && abs(enemy, pos y - pos y) <= 100
+value = 501
+
+[State 250, Salto]
+type = ChangeState
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = statetype != A
+trigger1 = abs(p2bodydist Y + p2bodydist Y) >= 100 && random%100 < 55 &&  (ailevel * 100)*4
+triggerall = ctrl
+triggerall =  random % 100 < 45 && (ailevel * 100) / 11
+value = 40
+persistent = 0
+
+[State 250, Correr Adelante]
+type = ChangeState
+triggerall = ailevel > 0 && roundstate = 2
+trigger1 = abs(Pos X - enemy, Pos X) >= 100 && random % 100 < 5 && (ailevel * 100) / 4 
+trigger2 = p2movetype != A && abs(Pos X - enemy, Pos X) >= 100 && random % 100 < 5 && (ailevel * 100) / 4 
+trigger3 = enemy,Vel X >= 5 && random % 100 < 5 && (ailevel * 100) / 4 ; Probabilidad del 15%
+trigger4 = p2movetype != H && random % 100 < 5 && (ailevel * 100) / 4 
+triggerall = ctrl
+triggerall =  random % 100 < 15 && (ailevel * 100) / 11
+value = ifelse(pos y < 0,60,60)
+
+[State 0, A]
+type = ChangeState
+triggerall = p2statetype != L
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 75
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 100 && random%100 < 25 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 55 && random%100 < 85 &&  (ailevel * 100)*4
+value = 200 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, A - Down]
+type = ChangeState
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 150
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 5 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 850 && random%100 < 5 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 850 && random%100 < 15 &&  (ailevel * 100)*4
+value = 203 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, B]
+type = ChangeState
+triggerall = p2statetype != L
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 75
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 100 && random%100 < 25 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 55 && random%100 < 85 &&  (ailevel * 100)*4
+value = 205 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, B - Down]
+type = ChangeState
+triggerall = statetype != A
+triggerall = p2statetype != L
+triggerall = ctrl || numhelper(700) > 0 && random%100 < 25 &&  (ailevel * 100)*4
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 75
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 250 && random%100 < 75 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 100 && random%100 < 10 &&  (ailevel * 100)*4
+trigger4 = random%100 < 100 && p2life <= 250 && abs(p2bodydist X + p2bodydist x) <= 100 &&  random < (ailevel * 100)*4
+trigger5 = random%100 < 35 && root,prevstateno = 215 && abs(p2bodydist X + p2bodydist x) <= 150 && random < (ailevel * 100)*4
+value = 204 ; Estado que quieres que la IA use
+persistent = 1
+
+[State 0, C - Grab]
+type = ChangeState
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 65
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = enemy, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = root,stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 175 && random%100 < 10 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 175 && random%100 < 5 &&  (ailevel * 100)*4
+trigger4 = random%100 < 100 && p2stateno = 5050 && abs(p2bodydist X + p2bodydist x) <= 175 && abs(p2bodydist Y + p2bodydist Y) <= 65
+value = 207 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, C - Down]
+type = ChangeState
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 100
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 350 && random%100 < 65 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 150 && random%100 < 15 &&  (ailevel * 100)*4
+value = 206 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, Y - Down]
+type = ChangeState
+triggerall = p2statetype = L
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 50
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = abs(p2bodydist X + p2bodydist x) <= 45 && random%100 < 100 &&  (ailevel * 100)*4
+value = 225 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, A - Air]
+type = ChangeState
+triggerall = statetype = A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 65
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 100 && random%100 < 25 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 100 && random%100 < 85 &&  (ailevel * 100)*4
+value = 600 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, B - Air]
+type = ChangeState
+triggerall = statetype = A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 55
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 170 && random%100 < 25 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 170 && random%100 < 85 &&  (ailevel * 100)*4
+value = 601 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, Mui Counter]
+type = ChangeState
+triggerall = power >= 500
+triggerall = abs(p2bodydist X + p2bodydist x) <= 115 && abs(p2bodydist Y + p2bodydist Y) <= 115
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = p2movetype = A 
+trigger2 = random % 100 < 95 && (ailevel * 100)*4
+value = 1014 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, Soul Crusher]
+type = ChangeState
+value = 1003
+triggerall = statetype = A
+triggerall = enemy, pos X != pos X ; Asegurarse de que el enemigo exista
+trigger1 = abs((P2Dist X) - (P2Dist Y)) <= 50 ; Detectar distancia baja en diagonal ; Estado que quieres activar
+triggerall = random % 100 < 65 && (ailevel * 100)*4
+triggerall = ctrl || numhelper(700) > 0
+triggerall = AILevel > 0 && roundstate = 2
+triggerall = power >= 500
+
+[State 0, Mui Tempen]
+type = ChangeState
+triggerall = p2statetype != L
+triggerall = power >= 500
+triggerall = statetype != A
+triggerall = ctrl || numhelper(700) > 0
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 100
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 25 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 350 && random%100 < 55 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 350 && random%100 < 10 &&  (ailevel * 100)*4
+trigger4 = random%100 < 35 && p2stateno = 2004 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+trigger5 = random%100 < 100 && p2life <= 250 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+value = 1000 ; Estado que quieres que la IA use
+persistent = 1
+
+[State 0, Meat Drill]
+type = ChangeState
+triggerall = p2statetype != L
+triggerall = power >= 500
+triggerall = statetype != A
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 100
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 250 && random%100 < 2 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 350 && random%100 < 55 &&  (ailevel * 100)*4
+trigger4 = random%100 < 35 && p2stateno = 2004 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+value = 1001 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, Transfigured Humans]
+type = ChangeState
+triggerall = numhelper(1006) < 10
+triggerall = power >= 500
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 15 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) >= 50 && abs(p2bodydist Y + p2bodydist Y) >= 200 && random%100 < 5 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) >= 150 && random%100 < 25 &&  (ailevel * 100)*4
+value = 1005 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, Body Repel]
+type = ChangeState
+triggerall = numhelper(1011)= 0
+triggerall = power >= 500
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 200
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = enemy, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) >= 50 && abs(p2bodydist Y + p2bodydist Y) >= 200 && random%100 < 55 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 450 && random%100 < 10 &&  (ailevel * 100)*4
+trigger4 = random%100 < 35 && p2stateno = 2004 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+value = 1010 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, Heavy Smash]
+type = ChangeState
+triggerall = power >= 500
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 100
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = p2stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 150 && abs(p2bodydist Y + p2bodydist Y) <= 100 && random%100 < 35 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 150 && random%100 < 25 &&  (ailevel * 100)*4
+value = 1012 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, Soul BlackFlash]
+type = ChangeState
+triggerall = power >= 1000
+triggerall = p2statetype != L
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 350 && abs(p2bodydist Y + p2bodydist Y) <= 350 && random%100 < 35 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 350 && abs(p2bodydist Y + p2bodydist Y) <= 350 && random%100 < 55 &&  (ailevel * 100)*4
+trigger4 = random%100 < 35 && p2stateno = 2004 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+value = 2003 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+[State 0, Giant Fist]
+type = ChangeState
+triggerall = power >= 1000
+triggerall = statetype != A
+triggerall = ctrl || numhelper(700) > 0
+triggerall =  abs(p2bodydist Y + p2bodydist Y) <= 100
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 55 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) <= 350 && random%100 < 85 &&  (ailevel * 100)*4
+trigger3 = abs(p2bodydist X + p2bodydist x) <= 350 && random%100 < 10 &&  (ailevel * 100)*4
+trigger4 = random%100 < 55 && p2stateno = 2004 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+trigger5 = random%100 < 100 && p2life <= 250 && abs(p2bodydist X + p2bodydist x) <= 350 &&  (ailevel * 100)*4
+value = 1024 ; Estado que quieres que la IA use
+persistent = 1
+
+[State 0, Self Embodiment Of Perfection 0.2]
+type = ChangeState
+triggerall = Var(7) >= 100
+triggerall = numhelper(2001) = 0
+triggerall = numhelper(3002) = 0
+triggerall = statetype != A
+triggerall = abs(p2bodydist X + p2bodydist x) <= 1200 
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = enemy, vel x >= 5  && random%100 < 65 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 + abs(Pos Y - enemy, Pos Y) <= 750 && abs(Pos X - enemy, Pos X) <= 1200 && random%100 < 35 &&  (ailevel * 100)*4
+trigger3 = abs(Pos Y - enemy, Pos Y) <= 1200 && abs(Pos X - enemy, Pos X) <= 750 && random%100 < 8 &&  (ailevel * 100)*4
+value = 2000 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+
+[State 0, Self Embodiment Of Perfection]
+type = ChangeState
+triggerall = Var(7) >= 200
+triggerall = numhelper(2001) = 0
+triggerall = numhelper(3002) = 0
+triggerall = abs(p2bodydist X + p2bodydist x) <= 620 
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa
+trigger1 = p2dist x <= 620 && p2dist y > -300 && p2dist y < 300 && random%100 < 5 &&  (ailevel * 100)/4 ; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger2 = enemy, vel x >= 5  && random%100 < 35 &&  (ailevel * 100)/4
+trigger3 = root,stateno = 60 && abs(Pos Y - enemy, Pos Y) <= 300 && abs(Pos X - enemy, Pos X) <= 340 && random%100 < 5 &&  (ailevel * 100)*4
+trigger4 = random%100 < 35 && abs(Pos Y - enemy, Pos Y) <= 300 && abs(Pos X - enemy, Pos X) <= 340
+trigger5 = (p2Name = "Gojo Satoru" && enemy,AuthorName = "TheCube(Made In Argentina)" && p2stateno = 3000) && random%100 < 100 &&  (ailevel * 100)*4
+value = 3000 ; Estado que quieres que la IA use
+triggerall = ctrl
+persistent = 1
+
+[State 0, Transfiguration]
+type = ChangeState
+triggerall = enemy,numhelper(3002) = 0 
+triggerall = enemy,numhelper(3001) = 0 
+triggerall = enemy,numhelper(3004) = 0 
+triggerall = numhelper(4011) = 0;Cooldown
+triggerall = numhelper(3002) = 1 || numhelper(2001) = 1
+triggerall = statetype != A
+triggerall = ailevel > 0 && roundstate = 2 ; Asegúrate de que la IA esté activa; El enemigo está lejos (ajusta la distancia según sea necesario) ; El enemigo está cargando su energía (ajusta el estado según sea necesario)
+trigger1 = target, vel x >= 5  && random%100 < 95 &&  (ailevel * 100)/4
+trigger2 = stateno = 60 && abs(p2bodydist X + p2bodydist x) >= 50 && abs(p2bodydist Y + p2bodydist Y) >= 200 && random%100 < 5 &&  (ailevel * 100)*4
+trigger3 = random%100 < 100 &&  (ailevel * 100)*4
+value = 3010 ; Estado que quieres que la IA use
+triggerall = ctrl || numhelper(700) > 0
+persistent = 1
+
+;------------------------------------------------------------------------
+; Semi Explotado
+;-------------------------------------------------------------------------------
+[State 0, Semi Explotado]
+type = Helper
+triggerall = p2movetype = H
+triggerall = numhelper(4010) = 0 
+trigger1 = p2stateno = 4009
+helpertype = normal
+name = "Explote"
+ID = 4010
+stateno = 4010
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+persistent = 0
+;------------------------------------------------------------------------
+; Explotado
+;-------------------------------------------------------------------------------
+[State 0, Explotado]
+type = Helper
+triggerall = p2movetype = H
+triggerall = numhelper(4002) = 0 
+trigger1 = p2stateno = 4001
+helpertype = normal
+name = "Explote"
+ID = 4002
+stateno = 4002
+postype = p2
+pos = 0,-25
+facing = 1
+keyctrl = 0
+ownpal = 1
+persistent = 0
+;------------------------------------------------------------------------
+; Pared Rota 2:
+;-------------------------------------------------------------------------------
+[State 0, Choque Leve]
+type = Helper
+triggerall = p2movetype = H
+triggerall = numhelper(214) = 0
+trigger1 = p2stateno = 2005||p2stateno = 1027
+helpertype = normal
+name = "choque"
+ID = 214
+stateno = 214
+postype = p2
+facing = 1
+keyctrl = 0
+persistent = 0
+ownpal = 1
+;===============AI===============
+[statedef -3]
+
+[State 0, Helper de Conexiones]
+type = Helper
+Triggerall = numhelper(700) = 0
+trigger1 = stateno = 200 && movecontact && !ishelper|| stateno = 201 && movecontact && !ishelper|| stateno = 216 && movecontact
+trigger2 = stateno = 205 && movecontact && !ishelper|| stateno = 215 && time > 71 && !ishelper|| stateno = 208 && time > 16 && movecontact && !ishelper|| stateno = 212 && movecontact && !ishelper|| stateno = 225 && movecontact && !ishelper
+helpertype = normal
+name = "Helper de Conexiones"
+ID = 700
+stateno = 700
+pos = 999999,999999
+postype = p1
+
+;===============================================================================
+; Turn Transformaciones:
+;-------------------------------------------------------------------------------
+[State -3, Turn SS2]
+type = ChangeAnim
+triggerall = numhelper(9000) = 1
+trigger1 = anim = 5
+value = 2005
+
+[State -3, VarSet, Apariencia]
+type = VarSet
+trigger1 = numhelper(9000)= 1
+v = 11
+value = 10000
+
+[State -3, VarSet, Golpeado]
+type = VarSet
+trigger1 = numhelper(9000)= 1
+v = 10
+value = 10000
+
+[State -3, VarSet, Apariencia]
+type = VarSet
+trigger1 = Var(6) = 0
+v = 11
+value = 0
+
+[State 0, AngleDraw]
+type = AngleDraw
+triggerall = numhelper(860) = 1
+trigger1 = 1
+value = 0
+scale = 1.1,1.1
+ignorehitpause = 1
+
+;===============================================================================
+; Final Form:
+;===============================================================================
+
+[State 0, Form ON]
+type = VarSet
+trigger1 = numhelper(9000) = 1
+v = 6
+value = 1
+;TIMER ON
+[State 0, VarSet]
+type = VarSet
+trigger1 = numhelper(9000) = 1
+v = 6
+value = 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
