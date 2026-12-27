@@ -168,3 +168,10 @@ test("clásicos: suman con un torneo propio donde jugaron los dos, una sola vez 
   await assertSucceeds(update(ref(db("u1")), suma("torneocl1", "vegeta", 1)));
   await assertFails(update(ref(db("u1")), suma("torneocl1", "vegeta", 1)));
 });
+
+test("torneos: el rendimiento (res) solo admite números de participantes", async () => {
+  const base = (tid, res) => { const up = subida("u1", tid, { goku: fila(), vegeta: fila() }); up[`torneos/${tid}`].res = res; return up; };
+  await assertFails(update(ref(db("u1")), base("torneopd1", { naruto: 1 })));
+  await assertFails(update(ref(db("u1")), base("torneopd2", { goku: "mucho" })));
+  await assertSucceeds(update(ref(db("u1")), base("torneopd3", { goku: 27021, vegeta: -999 })));
+});

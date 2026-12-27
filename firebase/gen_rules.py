@@ -102,6 +102,11 @@ def torneos_rules():
                 "nombre": {".validate": "newData.isString() && newData.val().length <= 40"},
                 "$other": {".validate": False},
             },
+            # cuánto rindió cada participante (para el Poder Dorado)
+            "res": {"$k": {".validate": (
+                "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 200000 && "
+                "newData.parent().parent().child('part').child($k).val() === true"
+            )}},
             "tipo": {".validate": "newData.val() === 'normal' || newData.val() === 'oro'"},
             "part": {
                 # en el Shonen de Oro solo participan campeones pendientes

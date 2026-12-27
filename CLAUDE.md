@@ -54,6 +54,10 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 
 Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entrar personajes de una serie, ver si les corresponde alguno. El historial se guarda en `clasicos/<personaje>/<rival>` de Firebase. El sorteo es completamente al azar: nunca forzar cruces (pedido del usuario). En un clásico los dos son locales y el que lleva más puntos en el torneo suma +5 de ataque y defensa (motor: `-clasico 0|1|2`, `clasicoBonus` en tiers.json).
 
+## Poder Dorado
+
+Cada 10 torneos (normales u Oro) el de mayor índice sumado en esa tanda gana el Poder Dorado (+18 en el ranking). Se calcula en `web/lobby/poder.js` desde `torneos/<id>/res`; no se guarda aparte.
+
 ## Menú
 
 TORNEO (nuevo / continuar), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.

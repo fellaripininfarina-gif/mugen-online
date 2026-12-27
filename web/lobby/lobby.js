@@ -5,6 +5,7 @@ import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
 import * as CL from "./clasicos.js";
+import * as PD from "./poder.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate } from "./combate.js";
 
@@ -263,6 +264,7 @@ async function subirRanking() {
 			fecha: serverTimestamp(), por: S.uid, porNombre: S.profile.name, size: t.size, total: r.total, tipo: r.oro ? "oro" : "normal",
 			campeon: { clave: cam.clave, nombre: cam.ent, id: cam.id }, sub: { clave: sub.clave, nombre: sub.ent },
 			part: Object.fromEntries(t.part.map((p) => [p.clave, true])),
+			res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
 		};
 		for (const [k, x] of Object.entries(d)) {
 			up[`ranking/${k}/nombre`] = nombreDe(k);
@@ -301,7 +303,10 @@ async function cargarRanking() {
 	if (S.ranking || S._rkCargando) return;
 	S._rkCargando = true; S.rkError = "";
 	try {
-		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val());
+		// el Poder Dorado sale de todos los torneos guardados
+		const todos = (await get(ref(db, "torneos"))).val() || {};
+		S.poder = PD.calcularPoder(todos);
+		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), S.poder.porClave);
 		const u = (await get(query(ref(db, "torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
 		S.ultimos = Object.entries(u).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.fecha - a.fecha);
 	} catch (e) { S.ranking = []; S.rkError = "No se pudo cargar el ranking: " + humanError(e); }
@@ -585,7 +590,7 @@ const barraV = (x) => `<span class="mo-wr"><b>${RK.porcentaje(x)}%</b><i><u styl
 const semisDe = (x) => Math.max(x.semi, x.fin), cuartosDe = (x) => Math.max(x.cua, semisDe(x));
 const serieDeClave = (k) => (S.roster.chars.find((c) => c.serie && RK.clave(c) === k) || {}).serie || "";
 const bloque = (titulo, datos) => `<h4>${titulo}</h4><dl>${datos.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
-const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo]])}
+const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo], ["🏅 Poder Dorado", x.poder || 0]])}
 	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}`;
 // Clásicos: el total y el historial contra cada rival.
 function clasicosFicha(k) {
@@ -644,7 +649,10 @@ function vRanking() {
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead><tr><th>#</th><th>Serie</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Personajes de la serie que jugaron">PERS.</th></tr></thead><tbody>
 		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small></span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
+	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
+	const poder = S.poder ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Poder Dorado</h3><p>${S.poder.premios.length ? `Último: <b>${esc(nombreRk(S.poder.premios.at(-1)))}</b> · ` : ""}El próximo se entrega en ${PD.TORNEOS_POR_PREMIO - S.poder.jugados} torneos.</p></div>` : "";
 	return `<section class="mo-panel mo-rkp" data-testid="ranking"><h2>🏆 Ranking global</h2>
+	${poder}
 	<div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
 	${series ? podio(series, true) : !porSeries && lista && lista.length ? podio(lista, false) : ""}
 	<details class="mo-como"><summary>¿Cómo se ordena el ranking?</summary>
