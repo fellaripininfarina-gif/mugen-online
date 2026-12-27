@@ -169,6 +169,13 @@ test("clásicos: suman con un torneo propio donde jugaron los dos, una sola vez 
   await assertFails(update(ref(db("u1")), suma("torneocl1", "vegeta", 1)));
 });
 
+test("desempate del Poder Dorado: menos de 16, id propio y una sola vez", async () => {
+  const sube = (uid, tid) => { const up = subida(uid, tid, { goku: fila(), vegeta: fila() }); Object.assign(up[`torneos/${tid}`], { tipo: "poder", size: 2 }); return up; };
+  await assertFails(update(ref(db("u1")), sube("u1", "otroid12")));
+  await assertSucceeds(update(ref(db("u1")), sube("u1", "poder1")));
+  await assertFails(update(ref(db("u2")), sube("u2", "poder1")));
+});
+
 test("torneos: el rendimiento (res) solo admite números de participantes", async () => {
   const base = (tid, res) => { const up = subida("u1", tid, { goku: fila(), vegeta: fila() }); up[`torneos/${tid}`].res = res; return up; };
   await assertFails(update(ref(db("u1")), base("torneopd1", { naruto: 1 })));

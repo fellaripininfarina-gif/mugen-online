@@ -56,7 +56,7 @@ Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entra
 
 ## Poder Dorado
 
-Cada 10 torneos (normales u Oro) el de mayor índice sumado en esa tanda gana el Poder Dorado (+18 en el ranking). Se calcula en `web/lobby/poder.js` desde `torneos/<id>/res`; no se guarda aparte.
+Cada 10 torneos (normales u Oro) el de mayor índice sumado en esa tanda gana el Poder Dorado (+18 en el ranking). Se calcula en `web/lobby/poder.js` desde `torneos/<id>/res`; no se guarda aparte. Empate en el índice: mata-mata (`crearPoder`), guardado como `torneos/poder<tanda>`; suma combates pero no títulos.
 
 ## Menú
 

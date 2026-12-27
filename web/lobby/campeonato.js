@@ -88,6 +88,25 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 	return { v: 2, id, tipo: oro ? "oro" : "normal", nombre: oro ? NOMBRE_ORO : NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
 }
 
+// Mata-mata de desempate del Poder Dorado (de 2 a 16): si no son potencia de 2, algunos pasan directo.
+export function crearPoder({ chars, bloque, empatados, rng = Math.random }) {
+	const elegidos = mezclar(empatados.map((x) => chars.find((c) => c.id === x.id && clave(c) === x.clave) || chars.find((c) => clave(c) === x.clave)).filter(Boolean), rng);
+	const size = elegidos.length;
+	if (size < 2) throw new Error("No hay rivales para definir el Poder Dorado");
+	let cupo = 2;
+	while (cupo < size) cupo *= 2;
+	const vacio = () => ({ a: null, b: null, wa: null, wb: null, gan: null });
+	const llave = [Array.from({ length: cupo / 2 }, vacio)];
+	for (let n = cupo / 4; n >= 1; n /= 2) llave.push(Array.from({ length: n }, vacio));
+	let i = 0;
+	llave[0].forEach((m, j) => {
+		m.a = i++;
+		if (j < cupo - size) { m.pasa = true; llave[1][j >> 1][j % 2 === 0 ? "a" : "b"] = m.a; }
+		else m.b = i++;
+	});
+	return { v: 2, id: "poder" + bloque, tipo: "poder", nombre: "PODER DORADO", bloque, size, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
+}
+
 // Estadísticas de cada participante a partir de todos los combates jugados.
 export function estadisticas(t) {
 	const st = t.part.map(() => ({ pj: 0, v: 0, d: 0, rg: 0, rp: 0, pts: 0 }));
@@ -155,7 +174,7 @@ export function proximoCombate(t) {
 export function combatesRestantes(t) {
 	const g = t.partidos.filter((p) => p.gan === null).length;
 	if (t.fase === "grupos") return g + (t.size / 2 - 1);
-	return t.llave.reduce((s, r) => s + r.filter((m) => m.gan === null).length, 0);
+	return t.llave.reduce((s, r) => s + r.filter((m) => m.gan === null && !m.pasa).length, 0);
 }
 
 // Registra el resultado: wa/wb = rounds ganados por A y B. Si los rounds empatan hay que indicar `ganador`
@@ -249,20 +268,20 @@ export function resumenFinal(t) {
 	if (t.fase !== "fin") throw new Error("El torneo no terminó");
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
-	const oro = t.tipo === "oro";
+	const oro = t.tipo === "oro", poder = t.tipo === "poder"; // el desempate solo suma sus combates
 	// el campeón siempre duplica lo que hizo él (6 victorias = 21 → 42)
 	// el subcampeón solo tiene premio en el Shonen de Oro: sus puntos otra vez
-	const premioCampeon = st[t.campeon].pts;
+	const premioCampeon = poder ? 0 : st[t.campeon].pts;
 	const premioSub = oro ? st[t.sub].pts : 0;
 	// quiénes llegaron a cuartos y a semifinales
 	const enRonda = (desdeElFinal) => new Set((t.llave[t.llave.length - desdeElFinal] || []).flatMap((m) => [m.a, m.b]));
 	const cuartos = enRonda(3), semis = enRonda(2);
 	const filas = t.part.map((p, i) => ({
-		cua: cuartos.has(i) ? 1 : 0, semi: semis.has(i) ? 1 : 0,
+		cua: !poder && cuartos.has(i) ? 1 : 0, semi: !poder && semis.has(i) ? 1 : 0,
 		i, clave: p.clave, id: p.id, nombre: p.nombre, ...st[i],
 		premio: i === t.campeon ? premioCampeon : i === t.sub ? premioSub : 0,
-		fin: i === t.campeon || i === t.sub ? 1 : 0,
-		cam: !oro && i === t.campeon ? 1 : 0, sub: !oro && i === t.sub ? 1 : 0,
+		fin: !poder && (i === t.campeon || i === t.sub) ? 1 : 0,
+		cam: !oro && !poder && i === t.campeon ? 1 : 0, sub: !oro && !poder && i === t.sub ? 1 : 0,
 		camo: oro && i === t.campeon ? 1 : 0, subo: oro && i === t.sub ? 1 : 0,
 	}));
 	return { oro, total, premioCampeon, premioSub, campeon: t.campeon, sub: t.sub, filas };
@@ -272,6 +291,6 @@ export function resumenFinal(t) {
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
 	const out = {};
-	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: 1, cua: f.cua, semi: f.semi };
+	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: t.tipo === "poder" ? 0 : 1, cua: f.cua, semi: f.semi };
 	return out;
 }

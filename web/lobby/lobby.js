@@ -117,8 +117,20 @@ async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
+	try { S.poder = PD.calcularPoder((await get(ref(db, "torneos"))).val()); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu") { S._oroLeido = true; render(); }
+}
+
+async function nuevoPoder() {
+	await cargarOro();
+	const p = S.poder?.pendiente;
+	if (!p) fail("No hay ningún Poder Dorado por definir.");
+	S.t = CA.crearPoder({ chars: S.roster.chars, ...p });
+	S.tab = "llave"; S.auto = 0;
+	guardarTorneo(S.t);
+	S.screen = "torneo";
+	render();
 }
 
 async function nuevoOro() {
@@ -261,10 +273,13 @@ async function subirRanking() {
 		const cam = t.part[t.campeon], sub = t.part[t.sub];
 		const up = {};
 		up[`torneos/${t.id}`] = {
-			fecha: serverTimestamp(), por: S.uid, porNombre: S.profile.name, size: t.size, total: r.total, tipo: r.oro ? "oro" : "normal",
+			fecha: serverTimestamp(), por: S.uid, porNombre: S.profile.name, size: t.size, total: r.total, tipo: t.tipo,
 			campeon: { clave: cam.clave, nombre: cam.ent, id: cam.id }, sub: { clave: sub.clave, nombre: sub.ent },
 			part: Object.fromEntries(t.part.map((p) => [p.clave, true])),
-			res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
+			...(t.tipo === "poder" ? {} : {
+				res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
+				ver: Object.fromEntries(t.part.map((p) => [p.clave, p.id])),
+			}),
 		};
 		for (const [k, x] of Object.entries(d)) {
 			up[`ranking/${k}/nombre`] = nombreDe(k);
@@ -273,7 +288,7 @@ async function subirRanking() {
 		}
 		// el campeón normal queda anotado para el Shonen de Oro; los que juegan el de Oro salen de la lista
 		if (r.oro) for (const p of t.part) up[`oro/${p.clave}/usado`] = t.id;
-		else up[`oro/${cam.clave}`] = { id: cam.id, nombre: cam.ent, torneo: t.id };
+		else if (t.tipo !== "poder") up[`oro/${cam.clave}`] = { id: cam.id, nombre: cam.ent, torneo: t.id };
 		await update(ref(db), up);
 		S.oro = null;
 		t.enviado = true; guardarTorneo(t);
@@ -373,6 +388,7 @@ function vMenu() {
 	${enCurso ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-continuar"><b>CONTINUAR TORNEO</b><span>${CA.combatesRestantes(t)} combates por jugar</span></button>` : ""}
 	<button class="mo-card" data-act="tr-new" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>${enCurso ? "Descarta el torneo en curso y sortea uno nuevo" : "Sorteo al azar: grupos y eliminación hasta la final"}</span></button>
 	<button class="mo-card oro ${listo ? "listo" : ""}" data-act="tr-oro" data-testid="menu-oro" ${listo ? "" : "disabled"}><b>🏆 SHONEN DE ORO</b><span>${listo ? "¡Listo! Juegan los 16 campeones" : `Se habilita con 16 campeones distintos · ${S.oro ? n : "…"} de ${CA.TAMANO}`}</span></button>
+	${S.poder?.pendiente ? `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-poder"><b>🏅 DEFINIR PODER DORADO</b><span>${S.poder.pendiente.empatados.length} empatados: mata-mata${enCurso ? " (descarta el torneo en curso)" : ""}</span></button>` : ""}
 	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
@@ -478,8 +494,8 @@ function vTorneo() {
 	if (!t) return vMenu();
 	const pc = CA.proximoCombate(t);
 	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
-	const total = t.partidos.length + t.size / 2 - 1;
-	const tabs = [["grupos", "GRUPOS"], ["llave", "LLAVE"], ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
+	const total = t.tipo === "poder" ? t.size - 1 : t.partidos.length + t.size / 2 - 1;
+	const tabs = [...(t.tipo === "poder" ? [] : [["grupos", "GRUPOS"]]), ["llave", "LLAVE"], ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
 	let cuerpo = S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
@@ -520,7 +536,7 @@ function vGrupos(t) {
 function vLlave(t) {
 	if (!t.llave.length) return `<div class="mo-panel"><p class="mo-dim">La eliminatoria empieza cuando termine la fase de grupos: pasan los 2 primeros de cada grupo.</p></div>`;
 	const fila = (idx, m) => {
-		if (idx === null || idx === undefined) return `<div class="mo-br-p tbd">Por definir</div>`;
+		if (idx === null || idx === undefined) return `<div class="mo-br-p tbd">${m.pasa ? "Pasa directo" : "Por definir"}</div>`;
 		const p = t.part[idx];
 		const cls = m.gan === idx ? "win" : m.gan !== null ? "lose" : "";
 		return `<div class="mo-br-p ${cls}">${foto(p)}<span>${esc(p.nombre)}</span>${m.gan !== null ? `<em>${idx === m.a ? m.wa : m.wb}</em>` : ""}</div>`;
@@ -545,6 +561,7 @@ function vFinal(t) {
 	const estado = S.subiendo ? `<div class="mo-wip" data-testid="tr-subir-estado"><div class="mo-spin small"></div> Sumando los puntos al ranking global…</div>`
 		: t.enviado ? `<div class="mo-wip ok" data-testid="tr-subir-estado">✔ Puntos sumados al ranking global</div>`
 		: `<div class="mo-wip" data-testid="tr-subir-estado">${esc(S.subirError || "Todavía no se sumaron los puntos al ranking global.")} <button class="mo-btn small primary" data-act="tr-subir" data-testid="tr-subir">Reintentar</button></div>`;
+	if (t.tipo === "poder") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🏅 PODER DORADO</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Ganó el desempate y se lleva el premio.</p></div>${estado}</div>`;
 	return `<div data-testid="tr-final">
 	<div class="mo-teams small"><div class="mo-panel mo-champ"><h2>CAMPEÓN ★</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>${f(t.campeon).pts} pts en sus combates + <b>${r.premioCampeon}</b> de premio (el doble de lo que hizo)</p></div>
 	<div class="mo-vs"></div><div class="mo-panel mo-champ" style="border-color:#c0c7d1"><h2>SUBCAMPEÓN ☆</h2>${foto(sub)}<h3>${esc(sub.nombre)}</h3><p>${f(t.sub).pts} pts en sus combates ${r.oro ? `+ <b>${r.premioSub}</b> de premio (sus puntos otra vez)` : "(sin premio extra)"}</p></div></div>
@@ -650,7 +667,7 @@ function vRanking() {
 		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small></span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
-	const poder = S.poder ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Poder Dorado</h3><p>${S.poder.premios.length ? `Último: <b>${esc(nombreRk(S.poder.premios.at(-1)))}</b> · ` : ""}El próximo se entrega en ${PD.TORNEOS_POR_PREMIO - S.poder.jugados} torneos.</p></div>` : "";
+	const poder = S.poder ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Poder Dorado</h3><p>${S.poder.premios.length ? `Último: <b>${esc(nombreRk(S.poder.premios.at(-1)))}</b> · ` : ""}${S.poder.pendiente ? "Hay un empate por definir (desde el menú)." : `El próximo se entrega en ${PD.TORNEOS_POR_PREMIO - S.poder.jugados} torneos.`}</p></div>` : "";
 	return `<section class="mo-panel mo-rkp" data-testid="ranking"><h2>🏆 Ranking global</h2>
 	${poder}
 	<div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
@@ -723,6 +740,7 @@ $root.addEventListener("click", (e) => {
 	const acts = {
 		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; }); },
 		"tr-new": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; nuevoTorneo(); }),
+		"tr-poder": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoPoder(); }),
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
 		"rk-ver": () => fichaRk(id),
