@@ -371,12 +371,13 @@ async function cargarRanking() {
 		// el Poder Dorado sale de todos los torneos guardados
 		const todos = (await get(ref(db, "torneos"))).val() || {};
 		S.premios = calcular(todos);
-		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), S.premios.porClave);
+		// los clásicos ganados pesan en el índice: se leen antes de armar el ranking
+		try { S.clasicos = (await get(ref(db, "clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
+		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), S.premios.porClave, S.clasicos);
 		await cargarEtiquetas(todos);
 		const u = (await get(query(ref(db, "torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
 		S.ultimos = Object.entries(u).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.fecha - a.fecha);
 	} catch (e) { S.ranking = []; S.rkError = "No se pudo cargar el ranking: " + humanError(e); }
-	try { S.clasicos = (await get(ref(db, "clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
 	S._rkCargando = false;
 	if (S.screen === "ranking") render();
 }
@@ -659,7 +660,7 @@ const semisDe = (x) => Math.max(x.semi, x.fin), cuartosDe = (x) => Math.max(x.cu
 const serieDeClave = (k) => (S.roster.chars.find((c) => c.serie && RK.clave(c) === k) || {}).serie || "";
 const bloque = (titulo, datos) => `<h4>${titulo}</h4><dl>${datos.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo], ["👑 La Corona Shonen", x.corona || 0], ["🏅 Poder Dorado", x.poder || 0], ["⚔️ Más victorias", x.maxv || 0], ["🎟️ Más participaciones", x.maxp || 0], ["🎖️ Premios de serie", x.pser || 0]])}
-	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}`;
+	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["🔥 Clásicos ganados", x.clv || 0], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}`;
 // Clásicos: el total y el historial contra cada rival.
 function clasicosFicha(k) {
 	const rivales = CL.rivalesDe(k).map((r) => ({ r, c: porClave(r), v: 0, d: 0, ...(S.clasicos?.[k]?.[r] || {}) })).filter((x) => x.c);
