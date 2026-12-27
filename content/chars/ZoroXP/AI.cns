@@ -1,0 +1,72 @@
+[Statedef -2]
+
+[State -2, AI combo reset]
+type = VarSet
+triggerall = AIlevel && var(40) !=0 || !ailevel
+trigger1 = movetype = H || enemynear(var(59)),movetype != H
+v = 40
+value = 0
+
+[State -2, AIremember]
+type = Helper
+triggerall = Ailevel
+trigger1 = !NUMHELPER(161616)
+name = "AIremember"
+ID = 161616
+stateno = 161616
+pos = 999,999
+postype = P1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 9999999999999999999
+pausemovetime = 9999999999999999999
+[State -2, AI HELPER]
+type = Helper
+;triggerall = AIlevel
+trigger1 = !NUMHELPER(999999)
+name = "AI HELPER"
+ID = 999999
+stateno = 999999
+pos = 999,999
+postype = P1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 99999999999999999
+pausemovetime = 99999999999999999
+
+[State detect]
+type = VarSet
+triggerall = ailevel
+trigger1 = MoveReversed = 1
+var(52) = 1
+IgnoreHitPause = 1
+
+[State -3, Delta Vel x for AI]
+type = varset
+triggerall = !IsHelper;
+trigger1 = RoundState = 2 && NumEnemy
+fvar(7) = cond((P2Bodydist x = [-7,9]) && (P2Dist y = [-9,5]),0, ((cond(BackEdgeBodyDist < 20 || FrontEdgeBodyDist < 20 || StateType != A,0,Vel x) * facing) - (cond(Enemynear(var(59)),BackEdgeBodyDist < 20 || Enemynear(var(59)),FrontEdgeBodyDist < 20,0,Enemynear(var(59)),Vel x) * Enemynear(var(59)),facing)) * facing)
+ignorehitpause = 1
+
+[State -3, Delta Vel y for AI]
+type = varset
+triggerall = !IsHelper;
+trigger1 = RoundState = 2 && NumEnemy
+fvar(8) = Enemynear(var(59)),vel y - Vel y
+ignorehitpause = 1
+
+[State -3, Delta Gravity for AI]
+type = varset
+triggerall = !IsHelper;
+trigger1 = RoundState = 2 && NumEnemy
+fvar(9) = cond(enemynear(var(59)),StateType = A  && Enemynear(var(59)),vel y,cond(enemynear(var(59)),MoveType = H,Enemynear(var(59)),GetHitVar(yaccel),Enemynear(var(59)),Const(movement.yaccel) * Enemynear(var(59)),Const(Size.yScale)),0) - cond(StateType = A && vel y,cond(MoveType = H,GetHitVar(yaccel),Const(movement.yaccel) * Const(Size.yScale)),0)
+ignorehitpause = 1
+
+[State -2, DisplayToClipboard]
+type = DisplayToClipboard
+trigger1 = 1
+text = "p2bodydist x = %d, p2bodydist y = %d\nvel x = %d, vel y = %d, prevstateno = %d, var(40) = %d"
+params = p2bodydist x, floor(p2bodydist y), vel x, vel y, prevstateno, var(40)
+ignorehitpause = 1
