@@ -1,6 +1,8 @@
 // Versiones que hablan distinto que el resto de su personaje (la clave es el id de la versión, no la del ranking).
 // Mismo orden que las demás voces: primera vez | voy ganando | voy perdiendo | empatados | me veo favorito | llego de punto | mismo anime
 export default {
+// Guy con las Ocho Puertas ya abiertas: se juega la vida
+guy:"¡La Octava Puerta está abierta, {r}! ¡Este es mi fuego!|Ya sentiste la Noche de Guy.|Me superaste... ¡La juventud todavía arde!|¡Empate! ¡Que este golpe lo decida todo!|Con las ocho abiertas, no pienso perder.|¡Si debo arder hasta el final, que así sea!|¡{r}! ¡Este es el tiempo de la primavera roja!",
 // Super Saiyan: la furia lo vuelve cortante y confiado
 gokuss:"Escucha, {r}: no vine a jugar.|Ya caíste una vez. No me hagas repetirlo.|Me ganaste... Eso me hace hervir la sangre.|Se acabaron los empates, {r}.|No tienes oportunidad. Te lo advierto.|¿Crees que eso me asusta? ¡Ven!|{r}, hoy no voy a contenerme.",
 // SSJ2: más fiero y con ganas de pelea
