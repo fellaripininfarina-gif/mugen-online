@@ -146,7 +146,7 @@ function menuPremios(enCurso) {
 	if (empate) return `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-poder"><b>🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}</b><span>${empate.empatados.length} empatados: mata-mata${descarta}</span></button>`;
 	const copa = S.premios?.pendientes[0];
 	return (S.premios?.tandas.length ? `<button class="mo-card oro listo" data-act="cer-ver" data-testid="menu-premios"><b>🏅 ENTREGA DE PREMIOS</b><span>Ver la ceremonia de los últimos 10 torneos</span></button>` : "")
-		+ (S.premios?.classics.length ? `<button class="mo-card oro listo" data-act="tr-classic" data-testid="menu-classic"><b>⚔️ ${CA.NOMBRE_CLASSIC}</b><span>16 en 8 clásicos al azar${descarta}</span></button>` : "")
+		+ (S.premios?.classics.length ? `<button class="mo-card oro listo" data-act="tr-classic" data-testid="menu-classic"><b>⚔️ ${CA.NOMBRE_CLASSIC}</b><span>8 clásicos al azar, eliminación directa${descarta}</span></button>` : "")
 		+ (copa ? `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-copa"><b>👑 ${PD.COPA}</b><span>${copa.empatados.length} premiados pelean por ${PD.CORONA}${descarta}</span></button>` : "");
 }
 
@@ -177,7 +177,7 @@ async function nuevoOro() {
 function nuevoTorneo(oro = null, classic = null) {
 	if (S.roster.chars.length < 16) fail("No hay suficientes personajes para armar un torneo.");
 	S.t = CA.crearTorneo({ chars: S.roster.chars, oro, classic });
-	S.tab = "grupos"; S.auto = 0;
+	S.tab = classic ? "llave" : "grupos"; S.auto = 0;
 	guardarTorneo(S.t);
 	S.screen = "torneo";
 	animarSorteo(S.t, S.roster.chars);
@@ -554,8 +554,8 @@ function vTorneo() {
 	if (!t) return vMenu();
 	const pc = CA.proximoCombate(t);
 	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
-	const total = t.tipo === "poder" ? t.size - 1 : t.partidos.length + t.size / 2 - 1;
-	const tabs = [...(t.tipo === "poder" ? [] : [["grupos", "GRUPOS"]]), ["llave", "LLAVE"], ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
+	const total = t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
+	const tabs = [...(t.grupos.length ? [["grupos", "GRUPOS"]] : []), ["llave", "LLAVE"], ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
 	let cuerpo = S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>

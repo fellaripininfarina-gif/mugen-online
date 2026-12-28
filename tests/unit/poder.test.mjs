@@ -74,7 +74,8 @@ test("cada 10 torneos hay un Torneo Classic: 8 clásicos con versiones al azar",
 	const chars = [...new Set(CLASICOS.flat())].flatMap((k) => [1, 2].map((v) => ({ id: k + v, name: k + v, clave: k, tier: "3", vida: 1000, ataque: 110, defensa: 110 })));
 	const t = crearTorneo({ chars, classic: 1 });
 	assert.deepEqual([t.id, t.tipo, new Set(t.part.map((p) => p.clave)).size], ["clasico1", "classic", 16]);
-	for (let i = 0; i < 16; i += 2) assert.ok(esClasico(t.part[i].clave, t.part[i + 1].clave));
+	assert.deepEqual([t.grupos.length, t.partidos.length, t.fase, t.llave.map((r) => r.length)], [0, 0, "llave", [8, 4, 2, 1]]);
+	for (const m of t.llave[0]) assert.ok(esClasico(t.part[m.a].clave, t.part[m.b].clave));
 	assert.ok(peleadores(t, proximoCombate(t)).clasico);
 	simularTodo(t);
 	assert.equal(t.fase, "fin");

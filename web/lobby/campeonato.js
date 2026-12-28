@@ -87,7 +87,7 @@ export function crearTorneo({ chars, rng = Math.random, oro = null, classic = nu
 		elegidos = mezclar(participantesOro(chars, oro), rng);
 		if (elegidos.length < size) throw new Error("Todavía no hay 16 campeones para el Shonen de Oro");
 	} else {
-		// en el Classic cada par queda en el mismo grupo y se cruza en la primera jornada
+		// en el Classic cada par seguido es un clásico: se cruzan en la primera ronda
 		elegidos = (classic ? sortearClasicos(porClave, rng) : mezclar([...porClave.keys()], rng).slice(0, size)).map((k) => {
 			const vs = porClave.get(k);
 			return vs[Math.floor(rng() * vs.length)];
@@ -101,7 +101,15 @@ export function crearTorneo({ chars, rng = Math.random, oro = null, classic = nu
 	const partidos = [];
 	for (let j = 0; j < 3; j++) for (let g = 0; g < nG; g++) for (const [x, y] of PAR[j]) partidos.push({ g, j, a: grupos[g][x], b: grupos[g][y], wa: null, wb: null, gan: null });
 	const id = classic ? "clasico" + classic : Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
-	return { v: 2, id, tipo: oro ? "oro" : classic ? "classic" : "normal", nombre: oro ? NOMBRE_ORO : classic ? NOMBRE_CLASSIC : NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
+	const t = { v: 2, id, tipo: oro ? "oro" : classic ? "classic" : "normal", nombre: oro ? NOMBRE_ORO : classic ? NOMBRE_CLASSIC : NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
+	if (classic) {
+		// Classic: eliminación directa desde los octavos, sin fase de grupos
+		const vacio = () => ({ a: null, b: null, wa: null, wb: null, gan: null });
+		t.grupos = []; t.partidos = []; t.fase = "llave";
+		t.llave = [Array.from({ length: size / 2 }, (_, i) => ({ ...vacio(), a: 2 * i, b: 2 * i + 1 }))];
+		for (let n = size / 4; n >= 1; n /= 2) t.llave.push(Array.from({ length: n }, vacio));
+	}
+	return t;
 }
 
 // Mata-mata de desempate del Poder Dorado (de 2 a 16): si no son potencia de 2, algunos pasan directo.

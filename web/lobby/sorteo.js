@@ -7,16 +7,20 @@ export function animarSorteo(t, roster) {
 	document.querySelector(".mo-sorteo")?.remove();
 	const quieto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 	const letras = ["A", "B", "C", "D"];
+	// sin fase de grupos (Torneo Classic) se sortean los cruces de la primera ronda
+	const conGrupos = t.grupos.length > 0;
+	const bloques = conGrupos ? t.grupos : t.llave[0].map((m) => [m.a, m.b]);
+	const titulo = (g) => (conGrupos ? `GRUPO ${letras[g]}` : `CLÁSICO ${g + 1}`);
 	const el = document.createElement("div");
 	el.className = "mo-sorteo" + (t.tipo === "oro" ? " oro" : "");
 	el.dataset.testid = "sorteo";
 	el.setAttribute("role", "dialog");
 	el.setAttribute("aria-label", "Sorteo del torneo");
 	el.innerHTML = `<div class="mo-so-caja">
-		<h2>${t.tipo === "oro" ? "🏆 SHONEN DE ORO" : "SORTEO DEL TORNEO"}</h2>
+		<h2>${t.tipo === "oro" ? "🏆 SHONEN DE ORO" : t.tipo === "classic" ? "⚔️ TORNEO CLASSIC" : "SORTEO DEL TORNEO"}</h2>
 		<p class="mo-so-cuenta" data-testid="sorteo-cuenta">0 de ${t.part.length}</p>
 		<div class="mo-so-ruleta"><div class="mo-so-foto"><i>?</i></div><b></b><small></small></div>
-		<div class="mo-so-grupos">${t.grupos.map((g, gi) => `<div class="mo-so-grupo"><h3>GRUPO ${letras[gi]}</h3>${g.map((_, j) => `<div class="mo-so-lugar" data-lugar="${gi}-${j}"></div>`).join("")}</div>`).join("")}</div>
+		<div class="mo-so-grupos">${bloques.map((g, gi) => `<div class="mo-so-grupo"><h3>${titulo(gi)}</h3>${g.map((_, j) => `<div class="mo-so-lugar" data-lugar="${gi}-${j}"></div>`).join("")}</div>`).join("")}</div>
 		<button class="mo-so-btn" data-testid="sorteo-cerrar">Saltar sorteo</button>
 	</div>`;
 	document.body.appendChild(el);
@@ -39,20 +43,21 @@ export function animarSorteo(t, roster) {
 
 	// orden de un sorteo real: el 1º de cada grupo, después el 2º, etc.
 	const orden = [];
-	for (let j = 0; j < t.grupos[0].length; j++) for (let g = 0; g < t.grupos.length; g++) orden.push([g, j]);
+	if (conGrupos) for (let j = 0; j < bloques[0].length; j++) for (let g = 0; g < bloques.length; g++) orden.push([g, j]);
+	else bloques.forEach((b, g) => b.forEach((_, j) => orden.push([g, j]))); // de a un clásico entero
 	(async () => {
 		await esperar(400);
 		let n = 0;
 		for (const [g, j] of orden) {
 			if (cerrado) return;
-			const p = t.part[t.grupos[g][j]];
+			const p = t.part[bloques[g][j]];
 			ruleta.classList.remove("salio");
 			if (!quieto) for (const paso of [50, 50, 60, 70, 85, 100, 125]) {
 				mostrar(caras[Math.floor(Math.random() * caras.length)], "…");
 				await esperar(paso);
 				if (cerrado) return;
 			}
-			mostrar(p, [p.serie, p.tier != null ? `Tier ${p.tier}` : "", `Grupo ${letras[g]}`].filter(Boolean).join(" · "));
+			mostrar(p, [p.serie, p.tier != null ? `Tier ${p.tier}` : "", titulo(g)].filter(Boolean).join(" · "));
 			ruleta.classList.add("salio");
 			await esperar(quieto ? 300 : 650);
 			if (cerrado) return;
