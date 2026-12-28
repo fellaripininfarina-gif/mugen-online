@@ -742,11 +742,11 @@ function fichaSerie(nombre) {
 const cerrarFicha = () => $root.querySelector(".mo-ficha")?.remove();
 
 // Columnas del ranking: icono y nombre completo, para que se entienda de un vistazo.
-const COLUMNAS = [["💎", "Puntos", "pts"], ["✅", "Ganadas", "v"], ["❌", "Perdidas", "d"], ["📊", "% ganadas", "pct"], ["⚔️", "Finales", "fin"], ["🏆", "Campeón", "cam"], ["🥈", "Sub campeón", "sub"], ["🌟", "Campeón de Oro", "oro"], ["✨", "Sub de Oro", "subo"]];
+const COLUMNAS = [["💎", "Puntos", "pts"], ["✅", "Ganadas", "v"], ["❌", "Perdidas", "d"], ["📊", "% ganadas", "pct"], ["⚔️", "Finales", "fin"], ["🏆", "Campeón", "cam"], ["🥈", "Sub campeón", "sub"], ["🌟", "Campeón de Oro", "oro"], ["✨", "Sub de Oro", "subo"], ["🏅", "Poder Dorado", "poder"]];
 const cabecera = (quien, icono, ultima) => `<tr><th>Puesto</th><th>${quien}</th>${[...COLUMNAS, [icono, ultima, "tor"]].map(([i, n, c]) => `<th class="mo-c-${c}"><i aria-hidden="true">${i}</i>${n.replace(" ", "<br>")}</th>`).join("")}</tr>`;
 // un cero se ve apagado, para que salte lo que cada uno logró
 const dato = (clase, n) => `<td class="mo-c-${clase}${n ? "" : " cero"}">${n ? `<span>${n}</span>` : "—"}</td>`;
-const celdas = (x, ultimo) => `<td class="mo-c-pts"><b>${x.pts}</b></td>${dato("v", x.v)}${dato("d", x.d)}<td class="mo-c-pct">${barraV(x)}</td>${dato("fin", x.fin)}${dato("cam", x.cam)}${dato("sub", x.sub)}${dato("oro", x.camo)}${dato("subo", x.subo)}${dato("tor", ultimo)}`;
+const celdas = (x, ultimo) => `<td class="mo-c-pts"><b>${x.pts}</b></td>${dato("v", x.v)}${dato("d", x.d)}<td class="mo-c-pct">${barraV(x)}</td>${dato("fin", x.fin)}${dato("cam", x.cam)}${dato("sub", x.sub)}${dato("oro", x.camo)}${dato("subo", x.subo)}${dato("poder", x.poder)}${dato("tor", ultimo)}`;
 
 function vRanking() {
 	cargarRanking();
