@@ -9,6 +9,7 @@ import mha from "./voces/mha_opm_bc_7ds.js";
 import resto from "./voces/resto.js";
 import resto2 from "./voces/resto2.js";
 import resto3 from "./voces/resto3.js";
+import FORMAS from "./voces/formas.js";
 import DUELOS from "./duelos.js";
 
 export const VOCES = { ...dbz, ...narutoOp, ...bleach, ...jojo, ...mha, ...resto, ...resto2, ...resto3 };
@@ -19,7 +20,7 @@ const ORDEN = ["S", "1", "2", "3", "4", "5"];
 // Devuelve [{ q: 0 (a) | 1 (b), texto }].
 export function dialogo(a, b, h = { v: 0, d: 0 }, semilla = 0) {
 	const par = [a, b];
-	const frase = (q, i) => (VOCES[par[q].clave] || COMUN).split("|")[i].replaceAll("{r}", par[1 - q].ent);
+	const frase = (q, i) => (FORMAS[par[q].id] || VOCES[par[q].clave] || COMUN).split("|")[i].replaceAll("{r}", par[1 - q].ent);
 	const out = [], di = (q, i) => out.push({ q, texto: frase(q, i) });
 	const x = semilla & 1, y = 1 - x;
 	const jugados = h.v + h.d;

@@ -11,3 +11,11 @@ for (const f of readdirSync(raiz, { recursive: true }).filter((f) => f.endsWith(
 		assert.equal(r.status, 0, String(r.stderr));
 	});
 }
+
+test("las voces por forma tienen 7 frases y se usan según la versión", async () => {
+	const { default: FORMAS } = await import("../../web/lobby/voces/formas.js");
+	const { dialogo } = await import("../../web/lobby/dialogos.js");
+	for (const f of Object.values(FORMAS)) assert.equal(f.split("|").length, 7);
+	const d = dialogo({ id: "gokuui", clave: "goku", ent: "Goku" }, { id: "x", clave: "x", ent: "Krilin" });
+	assert.equal(d[0].texto, "...Ven cuando quieras, Krilin.");
+});
