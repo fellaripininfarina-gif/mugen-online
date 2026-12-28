@@ -46,7 +46,7 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 - Premios: campeón suma el doble de sus propios puntos (ganó 4 combates = 12 → 24); subcampeón se queda con los suyos (12). Estrella ★ por título, ☆ por subcampeonato.
 - **Shonen de Oro**: cada campeón de un torneo normal queda en `oro/<clave>` (con su versión ganadora). Con 16 distintos se habilita; juegan esos 16 (los más antiguos). Premio: campeón el doble de sus propios puntos (hasta 36), subcampeón sus puntos otra vez. Al terminar quedan marcados `usado` y la cuenta arranca de nuevo. En el ranking vale el doble (+24 / +12), con columnas aparte (`camo`, `subo`).
 - Hay dos pestañas: personajes y series (la serie suma lo de todos sus personajes, mismo índice).
-- Orden del ranking: índice `título*12 + final perdida*6 + victorias*3 − derrotas + clásicos ganados*2`; empate: puntos, victorias, menos derrotas.
+- Orden del ranking: índice `título*12 + final perdida*6 + victorias*3 − derrotas + clásicos ganados*4`; empate: puntos, victorias, menos derrotas.
 - Se guarda en Firebase (`ranking/<clave>`, `torneos/<id>`) con reglas en `firebase/gen_rules.py` (generar `database.rules.json` con `python3 firebase/gen_rules.py > database.rules.json`). Sin Cloud Functions no se puede impedir del todo que alguien arme un torneo falso desde la consola: las reglas solo limitan topes y duplicados.
 - Pruebas: `node --test tests/unit/*.test.mjs`, `tests/rules` (emulador, solo en CI) `tests/e2e/torneo.e2e.mjs` (con `?sinmotor=1&nosubir=1`, no toca el ranking real) y `tests/e2e/ia.e2e.mjs` (IA de combate con el motor real; es lo único del motor que se prueba: no hay pruebas de 1v1/2v2, pausa ni mapas).
 

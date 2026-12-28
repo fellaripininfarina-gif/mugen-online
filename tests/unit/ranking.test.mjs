@@ -46,8 +46,8 @@ test("tier según el puesto: 30 S, 40 A, 50 B, 60 C, 70 D y el resto E", () => {
 	assert.deepEqual([1, 30, 31, 70, 71, 120, 121, 180, 181, 250, 251, 900].map(tierRanking), ["S", "S", "A", "A", "B", "B", "C", "C", "D", "D", "E", "E"]);
 });
 
-test("un clásico ganado suma +2 extra en el índice y en la serie", () => {
+test("un clásico ganado suma +4 extra en el índice y en la serie", () => {
 	const f = armarRanking({ goku: { v: 3 }, levi: { v: 3 } }, {}, { goku: { vegeta: { v: 2, d: 1 } } });
-	assert.deepEqual(f.map((x) => [x.clave, x.clv, x.indice]), [["goku", 2, 13], ["levi", 0, 9]]);
-	assert.equal(armarRankingSeries(f, [{ id: "goku", serie: "Dragon Ball" }])[0].indice, 13);
+	assert.deepEqual(f.map((x) => [x.clave, x.clv, x.indice]), [["goku", 2, 17], ["levi", 0, 9]]);
+	assert.equal(armarRankingSeries(f, [{ id: "goku", serie: "Dragon Ball" }])[0].indice, 17);
 });
