@@ -944,6 +944,28 @@
 		return { lazy: true, files, restored, total: idx.total };
 	}
 
+	// Baja a la caché (sin descomprimir ni ocupar memoria) lo que empiece con esos prefijos,
+	// en ese orden. Un archivo por vez, para no quitarle red a lo que se está mirando.
+	async function precacheLazy(mountPoint, prefixes) {
+		mountPoint = absPath(mountPoint);
+		const split = globalThis.__mugenSplit;
+		if (!split || !split.guardar) return 0;
+		const todos = [];
+		(function walk(dir, rel) {
+			for (const [name, node] of dir.children) {
+				if (node.type === "dir") walk(node, rel + name + "/");
+				else if (node.lazy) todos.push([(rel + name).toLowerCase(), node.lazy]);
+			}
+		})(getNode(mountPoint).node, "");
+		let bytes = 0;
+		for (const p of prefixes) {
+			for (const [ruta, l] of todos) {
+				if (ruta.startsWith(p.toLowerCase())) bytes += await split.guardar(l.url, l.hdrOffset, l.hdrOffset + LOCAL_HDR_SLACK + l.compSize - 1);
+			}
+		}
+		return bytes;
+	}
+
 	// Hydrate every still-lazy file under mountPoint whose relative path
 	// starts with one of prefixes (case-insensitive), a few in parallel.
 	// onProgress(doneBytes, totalBytes) counts compressed bytes.
@@ -986,4 +1008,5 @@
 	globalThis.mountZipBuffer = mountZipBuffer;
 	globalThis.mountZipIndex = mountZipIndex;
 	globalThis.prefetchLazy = prefetchLazy;
+	globalThis.precacheLazy = precacheLazy;
 })();

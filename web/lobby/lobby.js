@@ -412,6 +412,12 @@ function preloadSiguiente() {
 	if (S.screen !== "torneo" || !window.__mugenPreload || !S.t) return;
 	const pc = CA.proximoCombate(S.t);
 	if (!pc) return;
+	if (!SIN_MOTOR && window.__mugenPrecache && S._adelanto !== S.t.id) {
+		S._adelanto = S.t.id;
+		// primero los que pelean antes; en la eliminatoria, solo los que siguen en carrera
+		const orden = S.t.fase === "grupos" ? S.t.partidos.filter((p) => p.gan === null).flatMap((p) => [p.a, p.b]) : [pc.a, pc.b, ...S.t.llave.flat().filter((m) => m.gan == null).flatMap((m) => [m.a, m.b])];
+		window.__mugenPrecache([...new Set(orden)].map((i) => S.t.part[i]?.id).filter(Boolean), [escenarioDe(S.t, pc)]);
+	}
 	const sig = `${S.t.id}:${pc.a}:${pc.b}`;
 	if (S._preSig === sig) return;
 	S._preSig = sig;

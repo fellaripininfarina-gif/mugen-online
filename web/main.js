@@ -118,6 +118,17 @@ window.__ikemenBootLog = [];
 		}
 		return Promise.all(jobs).then((r) => r.every(Boolean));
 	};
+	// Adelanta la descarga (solo a la caché) de todos los que quedan en el torneo, así al entrar
+	// a cada pelea no hay que esperar la red. Las listas nuevas se hacen después de la anterior.
+	let colaAdelanto = Promise.resolve();
+	window.__mugenPrecache = (chars, stages) => {
+		if (navigator.connection && navigator.connection.saveData) return colaAdelanto;
+		const prefijos = charPrefixes(chars).concat(...(stages || []).map((s) => charPrefixes([], s)));
+		colaAdelanto = colaAdelanto.then(() => ensureIndex()).then(() => (lazyMode ? precacheLazy("/ikemen", prefijos) : 0))
+			.then((n) => { if (n) console.log("adelanto: " + fmtMB(n) + " guardados para las próximas peleas"); })
+			.catch((e) => console.warn("adelanto:", e));
+		return colaAdelanto;
+	};
 	// Estado para la barra de carga: porcentaje total y etapa actual (pesos según el tamaño típico).
 	window.__mugenPreloadStatus = () => {
 		let d = 0, t = 0;

@@ -156,6 +156,22 @@
 		return out;
 	}
 
+	// Deja en la caché del navegador las piezas de un tramo, sin guardarlas en memoria:
+	// se usa para adelantar la descarga de los peleadores del torneo.
+	async function guardar(name, start, end) {
+		const m = manifests.get(String(name)), c = await cache();
+		if (!m || !c) return 0;
+		let bytes = 0;
+		for (const p of m.parts) {
+			if (p.start > end || p.start + p.size - 1 < start || vivas.has(p.name)) continue;
+			if (await c.match(ckey(p))) continue;
+			const buf = await download(p);
+			await c.put(ckey(p), new Response(buf, { headers: { "Content-Type": "application/octet-stream" } }));
+			bytes += buf.length;
+		}
+		return bytes;
+	}
+
 	// Borra de la caché piezas que ya no pertenecen a ningún archivo actual.
 	async function prune() {
 		try {
@@ -195,6 +211,6 @@
 		} });
 	}
 
-	globalThis.__mugenSplit = { load, manifests, stats };
+	globalThis.__mugenSplit = { load, manifests, stats, guardar };
 	globalThis.__mugenFetch = mugenFetch;
 })();
