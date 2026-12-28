@@ -7,9 +7,9 @@
 // - Eliminatoria: cuartos, semifinales y final (cruces entre grupos distintos). Siempre hay ganador.
 // - Cada combate es al mejor de 3 rounds: gana quien llega a 2. Puntos de ranking por combate:
 //   grupos: victoria 3; eliminatoria: victoria 4. Derrota: 1, o 2 si el perdedor se llevó un round.
-// - Premios del torneo normal: el campeón duplica sus propios puntos; el subcampeón se queda con los suyos.
+// - Premios: el campeón duplica sus propios puntos; el subcampeón suma de premio la mitad de los suyos (redondeo arriba).
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
-//   duplica sus propios puntos y el subcampeón también suma los suyos otra vez.
+//   duplica sus propios puntos y el subcampeón suma la mitad de los suyos.
 import { clave } from "./ranking.js";
 import { esClasico, CLASICOS } from "./clasicos.js";
 
@@ -294,9 +294,9 @@ export function resumenFinal(t) {
 	const total = st.reduce((s, x) => s + x.pts, 0);
 	const oro = t.tipo === "oro", poder = t.tipo === "poder"; // el desempate solo suma sus combates
 	// el campeón siempre duplica lo que hizo él (6 victorias = 21 → 42)
-	// el subcampeón solo tiene premio en el Shonen de Oro: sus puntos otra vez
+	// el subcampeón suma la mitad de lo que hizo él en ese torneo
 	const premioCampeon = poder ? 0 : st[t.campeon].pts;
-	const premioSub = oro ? st[t.sub].pts : 0;
+	const premioSub = poder ? 0 : Math.ceil(st[t.sub].pts / 2);
 	// quiénes llegaron a cuartos y a semifinales
 	const enRonda = (desdeElFinal) => new Set((t.llave[t.llave.length - desdeElFinal] || []).flatMap((m) => [m.a, m.b]));
 	const cuartos = enRonda(3), semis = enRonda(2);
