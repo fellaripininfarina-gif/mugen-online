@@ -67,3 +67,18 @@ test("la Copa de Leyendas se juega entre muchos premiados y suma la Corona", () 
 	assert.equal(t.fase, "fin");
 	assert.ok(Object.values(deltasRanking(t)).every((d) => d.pj <= 6 && d.cam === 0));
 });
+
+test("cada 10 torneos hay un Torneo Classic: 8 clásicos con versiones al azar", async () => {
+	const { crearTorneo, proximoCombate, peleadores, simularTodo } = await import("../../web/lobby/campeonato.js");
+	const { CLASICOS, esClasico } = await import("../../web/lobby/clasicos.js");
+	const chars = [...new Set(CLASICOS.flat())].flatMap((k) => [1, 2].map((v) => ({ id: k + v, name: k + v, clave: k, tier: "3", vida: 1000, ataque: 110, defensa: 110 })));
+	const t = crearTorneo({ chars, classic: 1 });
+	assert.deepEqual([t.id, t.tipo, new Set(t.part.map((p) => p.clave)).size], ["clasico1", "classic", 16]);
+	for (let i = 0; i < 16; i += 2) assert.ok(esClasico(t.part[i].clave, t.part[i + 1].clave));
+	assert.ok(peleadores(t, proximoCombate(t)).clasico);
+	simularTodo(t);
+	assert.equal(t.fase, "fin");
+	const ts = torneos(10, () => ({ goku: 3 }));
+	assert.deepEqual(calcularPremios(ts).classics, [1]);
+	assert.deepEqual(calcularPremios({ ...ts, clasico1: { fecha: 99, tipo: "classic" } }).classics, []);
+});

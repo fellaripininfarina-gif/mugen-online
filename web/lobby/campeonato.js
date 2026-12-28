@@ -11,10 +11,11 @@
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
 //   duplica sus propios puntos y el subcampeón también suma los suyos otra vez.
 import { clave } from "./ranking.js";
-import { esClasico } from "./clasicos.js";
+import { esClasico, CLASICOS } from "./clasicos.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
 export const NOMBRE_ORO = "SHONEN DE ORO";
+export const NOMBRE_CLASSIC = "TORNEO CLASSIC";
 export const TAMANO = 16; // siempre 16 participantes: 4 grupos de 4, cuartos, semifinales y final
 export const TAMANOS = [TAMANO];
 export const RONDAS_PARA_GANAR = 2;
@@ -61,8 +62,22 @@ function participantesOro(chars, campeones) {
 	return out;
 }
 
+// Torneo Classic: 8 clásicos al azar (sin repetir personaje). Devuelve las 16 claves de a pares.
+function sortearClasicos(porClave, rng) {
+	const usados = new Set(), out = [];
+	for (const [a, b] of mezclar(CLASICOS, rng)) {
+		if (out.length === TAMANO) break;
+		if (!porClave.has(a) || !porClave.has(b) || usados.has(a) || usados.has(b)) continue;
+		usados.add(a); usados.add(b);
+		out.push(...mezclar([a, b], rng));
+	}
+	if (out.length < TAMANO) throw new Error("No hay suficientes clásicos para el Torneo Classic");
+	return out;
+}
+
+// `classic` = número de Torneo Classic que se juega.
 // opciones: { chars, rng, oro } (`oro` = lista de campeonesPendientes para armar un Shonen de Oro)
-export function crearTorneo({ chars, rng = Math.random, oro = null }) {
+export function crearTorneo({ chars, rng = Math.random, oro = null, classic = null }) {
 	const size = TAMANO;
 	const porClave = new Map();
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
@@ -72,7 +87,8 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 		elegidos = mezclar(participantesOro(chars, oro), rng);
 		if (elegidos.length < size) throw new Error("Todavía no hay 16 campeones para el Shonen de Oro");
 	} else {
-		elegidos = mezclar([...porClave.keys()], rng).slice(0, size).map((k) => {
+		// en el Classic cada par queda en el mismo grupo y se cruza en la primera jornada
+		elegidos = (classic ? sortearClasicos(porClave, rng) : mezclar([...porClave.keys()], rng).slice(0, size)).map((k) => {
 			const vs = porClave.get(k);
 			return vs[Math.floor(rng() * vs.length)];
 		});
@@ -84,8 +100,8 @@ export function crearTorneo({ chars, rng = Math.random, oro = null }) {
 	const PAR = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
 	const partidos = [];
 	for (let j = 0; j < 3; j++) for (let g = 0; g < nG; g++) for (const [x, y] of PAR[j]) partidos.push({ g, j, a: grupos[g][x], b: grupos[g][y], wa: null, wb: null, gan: null });
-	const id = Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
-	return { v: 2, id, tipo: oro ? "oro" : "normal", nombre: oro ? NOMBRE_ORO : NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
+	const id = classic ? "clasico" + classic : Date.now().toString(36) + Math.floor(rng() * 1e6).toString(36);
+	return { v: 2, id, tipo: oro ? "oro" : classic ? "classic" : "normal", nombre: oro ? NOMBRE_ORO : classic ? NOMBRE_CLASSIC : NOMBRE, size, creado: Date.now(), part, grupos, partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false };
 }
 
 // Mata-mata de desempate del Poder Dorado (de 2 a 16): si no son potencia de 2, algunos pasan directo.

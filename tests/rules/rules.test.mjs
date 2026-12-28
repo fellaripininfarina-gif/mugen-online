@@ -198,3 +198,10 @@ test("Copa de Leyendas: admite más de 16 participantes", async () => {
   Object.assign(up["torneos/copa1"], { tipo: "poder", size: 20 });
   await assertSucceeds(update(ref(db("u1")), up));
 });
+
+test("Torneo Classic: id propio, una sola vez", async () => {
+  const sube = (uid, tid) => subida(uid, tid, { goku: fila(), vegeta: fila() }, { tipo: "classic" });
+  await assertFails(update(ref(db("u1")), sube("u1", "otroid34")));
+  await assertSucceeds(update(ref(db("u1")), sube("u1", "clasico1")));
+  await assertFails(update(ref(db("u2")), sube("u2", "clasico1")));
+});

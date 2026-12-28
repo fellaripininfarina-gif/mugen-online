@@ -146,6 +146,7 @@ function menuPremios(enCurso) {
 	if (empate) return `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-poder"><b>🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}</b><span>${empate.empatados.length} empatados: mata-mata${descarta}</span></button>`;
 	const copa = S.premios?.pendientes[0];
 	return (S.premios?.tandas.length ? `<button class="mo-card oro listo" data-act="cer-ver" data-testid="menu-premios"><b>🏅 ENTREGA DE PREMIOS</b><span>Ver la ceremonia de los últimos 10 torneos</span></button>` : "")
+		+ (S.premios?.classics.length ? `<button class="mo-card oro listo" data-act="tr-classic" data-testid="menu-classic"><b>⚔️ ${CA.NOMBRE_CLASSIC}</b><span>16 en 8 clásicos al azar${descarta}</span></button>` : "")
 		+ (copa ? `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-copa"><b>👑 ${PD.COPA}</b><span>${copa.empatados.length} premiados pelean por ${PD.CORONA}${descarta}</span></button>` : "");
 }
 
@@ -160,15 +161,22 @@ async function nuevoPoder() {
 	render();
 }
 
+async function nuevoClassic() {
+	await cargarOro();
+	const n = S.premios?.classics[0];
+	if (!n) fail("El Torneo Classic se habilita cada 10 torneos.");
+	nuevoTorneo(null, n);
+}
+
 async function nuevoOro() {
 	await cargarOro();
 	if ((S.oro || []).length < CA.TAMANO) fail("Todavía no hay 16 campeones para el Shonen de Oro.");
 	nuevoTorneo(S.oro);
 }
 
-function nuevoTorneo(oro = null) {
+function nuevoTorneo(oro = null, classic = null) {
 	if (S.roster.chars.length < 16) fail("No hay suficientes personajes para armar un torneo.");
-	S.t = CA.crearTorneo({ chars: S.roster.chars, oro });
+	S.t = CA.crearTorneo({ chars: S.roster.chars, oro, classic });
 	S.tab = "grupos"; S.auto = 0;
 	guardarTorneo(S.t);
 	S.screen = "torneo";
@@ -303,7 +311,7 @@ async function subirRanking() {
 			fecha: serverTimestamp(), por: S.uid, porNombre: S.profile.name, size: t.size, total: r.total, tipo: t.tipo,
 			campeon: { clave: cam.clave, nombre: cam.ent, id: cam.id }, sub: { clave: sub.clave, nombre: sub.ent },
 			part: Object.fromEntries(t.part.map((p) => [p.clave, true])),
-			...(t.tipo === "poder" ? {} : {
+			...(t.tipo === "poder" || t.tipo === "classic" ? {} : { // el Classic no entra en la cuenta de los 10
 				res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
 				vic: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, x.v])),
 				ver: Object.fromEntries(t.part.map((p) => [p.clave, p.id])),
@@ -316,7 +324,7 @@ async function subirRanking() {
 		}
 		// el campeón normal queda anotado para el Shonen de Oro; los que juegan el de Oro salen de la lista
 		if (r.oro) for (const p of t.part) up[`oro/${p.clave}/usado`] = t.id;
-		else if (t.tipo !== "poder") up[`oro/${cam.clave}`] = { id: cam.id, nombre: cam.ent, torneo: t.id };
+		else if (t.tipo === "normal") up[`oro/${cam.clave}`] = { id: cam.id, nombre: cam.ent, torneo: t.id };
 		await update(ref(db), up);
 		S.oro = null;
 		t.enviado = true; guardarTorneo(t);
@@ -718,7 +726,7 @@ function vRanking() {
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead><tr><th>#</th><th>Serie</th><th title="Puntos de ranking">PTS</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Porcentaje de victorias">%</th><th title="Finales jugadas">FIN</th><th title="Campeonatos">★</th><th title="Subcampeonatos">☆</th><th title="Shonen de Oro ganados">ORO ★</th><th title="Finales de Oro perdidas">ORO ☆</th><th title="Personajes de la serie que jugaron">PERS.</th></tr></thead><tbody>
 		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre)}</span></td><td><b>${x.pts}</b></td><td>${x.v}</td><td>${x.d}</td><td>${barraV(x)}</td><td>${x.fin}</td><td>${x.cam}</td><td>${x.sub}</td><td class="mo-oro">${x.camo}</td><td>${x.subo}</td><td>${x.personajes}</td></tr>`; }).join("")}</tbody></table>`;
-	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
+	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);
 	const poder = P ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Premios</h3><p>${tanda?.poder ? `Último Poder Dorado: <b>${esc(nombreRk(tanda.poder))}</b> · ` : ""}${empatesPendientes().length ? "Hay un empate por definir (desde el menú)." : P.pendientes.length ? "La Copa de Leyendas está lista para jugarse (desde el menú)." : `La próxima entrega es en ${PD.TORNEOS_POR_PREMIO - P.jugados} torneos.`}</p>${tanda && !empatesPendientes().length ? `<button class="mo-btn small" data-act="cer-ver" data-testid="rk-ceremonia">Ver la entrega</button>` : ""}</div>` : "";
@@ -796,6 +804,7 @@ $root.addEventListener("click", (e) => {
 		"tr-new": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; nuevoTorneo(); }),
 		"cer-ver": () => verCeremonia(),
 		"tr-poder": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoPoder(); }),
+		"tr-classic": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoClassic(); }),
 		"tr-oro": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoOro(); }),
 		tab: () => { S.tab = id; render(); },
 		"rk-ver": () => fichaRk(id),

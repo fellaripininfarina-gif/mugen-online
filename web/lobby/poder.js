@@ -54,5 +54,7 @@ export function calcularPremios(torneos, serieDe = () => "") {
 		tandas.push(tanda);
 	}
 	pendientes.sort((a, b) => (a.premio === "copa") - (b.premio === "copa")); // primero los empates
-	return { tandas, porClave, pendientes, jugados: lista.length % TORNEOS_POR_PREMIO };
+	// Torneo Classic: uno por cada tanda de 10, hasta que se juegue
+	const classics = tandas.map((t) => t.n).filter((n) => !torneos["clasico" + n]);
+	return { tandas, porClave, pendientes, classics, jugados: lista.length % TORNEOS_POR_PREMIO };
 }
