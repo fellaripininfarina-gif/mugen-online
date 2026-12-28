@@ -51,6 +51,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Si algún archivo del menú no se puede leer, el juego queda en "Cargando…": mejor no publicar.
+      - name: Revisar la sintaxis del menú
+        run: for f in web/lobby/*.js web/lobby/voces/*.js; do node --check --input-type=module < "$f" || { echo "error en $f"; exit 1; }; done
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
