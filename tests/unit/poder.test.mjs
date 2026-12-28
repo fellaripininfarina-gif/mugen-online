@@ -83,3 +83,8 @@ test("cada 10 torneos hay un Torneo Classic: 8 clásicos con versiones al azar",
 	assert.deepEqual(calcularPremios(ts).classics, [1]);
 	assert.deepEqual(calcularPremios({ ...ts, clasico1: { fecha: 99, tipo: "classic" } }).classics, []);
 });
+
+test("el Torneo Classic suma un extra a su campeón y subcampeón", () => {
+	const p = calcularPremios({ clasico1: { fecha: 1, tipo: "classic", campeon: { clave: "goku" }, sub: { clave: "vegeta" } } });
+	assert.deepEqual([p.porClave.goku.camc, p.porClave.vegeta.subc], [1, 1]);
+});

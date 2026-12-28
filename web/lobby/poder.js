@@ -17,7 +17,7 @@ export const puntajeTorneo = (delta) => indice(delta);
 export function calcularPremios(torneos, serieDe = () => "") {
 	const lista = Object.entries(torneos || {}).filter(([, t]) => t && t.res && t.tipo !== "poder").sort((a, b) => a[1].fecha - b[1].fecha || a[0].localeCompare(b[0]));
 	const tandas = [], porClave = {}, pendientes = [];
-	const dar = (k, campo) => { (porClave[k] ||= { poder: 0, pser: 0, maxv: 0, maxp: 0, corona: 0 })[campo]++; };
+	const dar = (k, campo) => { (porClave[k] ||= { poder: 0, pser: 0, maxv: 0, maxp: 0, corona: 0 }); porClave[k][campo] = (porClave[k][campo] || 0) + 1; };
 	for (let i = 0; i + TORNEOS_POR_PREMIO <= lista.length; i += TORNEOS_POR_PREMIO) {
 		const n = i / TORNEOS_POR_PREMIO + 1, st = {};
 		for (const [, t] of lista.slice(i, i + TORNEOS_POR_PREMIO))
@@ -52,6 +52,12 @@ export function calcularPremios(torneos, serieDe = () => "") {
 			}
 		}
 		tandas.push(tanda);
+	}
+	// el Torneo Classic pesa un poco más: bonus para su campeón y subcampeón (además de cam/sub)
+	for (const t of Object.values(torneos || {})) {
+		if (t?.tipo !== "classic") continue;
+		if (t.campeon?.clave) dar(t.campeon.clave, "camc");
+		if (t.sub?.clave) dar(t.sub.clave, "subc");
 	}
 	pendientes.sort((a, b) => (a.premio === "copa") - (b.premio === "copa")); // primero los empates
 	// Torneo Classic: uno por cada tanda de 10, hasta que se juegue

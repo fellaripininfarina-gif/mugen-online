@@ -66,7 +66,7 @@ Después, los premiados de serie juegan la **Copa de Leyendas** (mata-mata, hast
 
 ## Torneo Classic
 
-Cada 10 torneos se habilita uno (`torneos/clasico<tanda>`, tipo classic): eliminación directa (sin grupos) de 16: los octavos son 8 clásicos al azar, con versión al azar de cada personaje; después sigue la llave normal. Suma al ranking como un torneo normal, pero no anota para el Oro ni cuenta para los 10 siguientes (no guarda `res`).
+Cada 10 torneos se habilita uno (`torneos/clasico<tanda>`, tipo classic): eliminación directa (sin grupos) de 16: los octavos son 8 clásicos al azar, con versión al azar de cada personaje; después sigue la llave normal. Suma al ranking como un torneo normal y además su campeón lleva +4 (16 en total) y el subcampeón +2 (8 en total) (`camc`/`subc`, se calculan en `poder.js` desde `torneos/`), pero no anota para el Oro ni cuenta para los 10 siguientes (no guarda `res`).
 
 ## Etiquetas de series
 
