@@ -7,6 +7,7 @@ import * as RK from "./ranking.js";
 import * as CL from "./clasicos.js";
 import { dialogo } from "./dialogos.js";
 import * as PD from "./poder.js";
+import "./actualizacion.js";
 import * as ET from "./etiquetas.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate } from "./combate.js";
