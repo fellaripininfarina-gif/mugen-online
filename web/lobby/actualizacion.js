@@ -6,7 +6,7 @@ const API = "https://api.github.com/repos/fellaripininfarina-gif/mugen-online/ac
 const MIN = 60000;
 export const DURACION = 36 * MIN; // lo que tarda el armado y publicación
 export const RAPIDA = 1 * MIN;    // cambios solo de la página: no se rearma el juego
-export const PERSONAJES = 6 * MIN; // solo se arman los personajes que cambiaron
+export const PERSONAJES = 3 * MIN; // solo se arman los personajes que cambiaron
 // la corrida va por el camino corto si su paso "Publicación rápida" está en marcha o ya salió bien
 const corta = (b) => b?.steps?.some((s) => s.name === "Publicación rápida" && (s.status === "in_progress" || s.conclusion === "success"));
 const deNuevos = (b) => b?.steps?.some((s) => s.name === "Publicación de personajes nuevos" && (s.status === "in_progress" || s.conclusion === "success"));
