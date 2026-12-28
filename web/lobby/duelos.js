@@ -60,6 +60,8 @@ export default {
 "asta|yuno":["¡Yuno! ¡El Rey Mago voy a ser yo!","Sigue soñando, Asta. Igual te espero arriba."],
 "yami|zenon":["Oye, huesitos, sobrepasé mis límites.","Capitán de los Toros. Te faltarán límites."],
 "meliodas|escanor":["Escanor, ¿ya salió el sol?","Capitán... lamento que hoy haya amanecido para usted."],
+"meliodas|zeldrisreydemonio":["Zeldris... ese no eres tú. Devuélveme a mi hermano.","Tu hermano ya no habla, Meliodas. Ahora habla tu rey."],
+"andy|victor":["Victor. Siempre apareces cuando menos ganas tengo de verte.","No te encariñes con este cuerpo, Andy. Es mío."],
 "meliodas|ban":["Ban, el que pierde limpia el bar.","Entonces ve buscando la escoba, capitán."],
 "gon|hisoka":["¡Hisoka! ¡Vengo a devolverte el golpe!","Gon~ qué rico creciste♥"],
 "killua|gon":["Gon, no me llores si pierdes.","¡Tú tampoco, Killua! ¡Con todo!"],
