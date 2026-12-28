@@ -1,6 +1,8 @@
 // Versiones que hablan distinto que el resto de su personaje (la clave es el id de la versión, no la del ranking).
 // Mismo orden que las demás voces: primera vez | voy ganando | voy perdiendo | empatados | me veo favorito | llego de punto | mismo anime
 export default {
+griffith:"Soy Griffith, {r}. Tengo un sueño que cumplir.|Ya te superé una vez.|Me venciste. No lo olvidaré.|Estamos iguales. Por ahora.|No estás a la altura de mi sueño.|Todo se puede sacrificar.|{r}, únete a mí o apártate.",
+maverickzero:"Zero. Objetivo: {r}.|Ya te reduje a chatarra.|Me ganaste. Recalculando.|Empate. Saco el sable.|No sos una amenaza.|No voy a caer acá.|{r}, desenfundá.",
 // Corrupt Vessel: el recipiente infectado
 corruptvessel:"(Un grito ahogado)|(Se retuerce: ya te golpeó)|(El brillo naranja arde por ti)|(Vacila un instante)|(Embiste sin control)|(La infección lo empuja)|(Parece reconocer a {r})",
 gokugod:"Te veo, {r}. Mostrame todo tu poder.|Ya sentiste el ki de un dios.|Me superaste. Gracias, ahora sé cómo crecer.|Parejos. Esto se pone interesante.|Con calma: no quiero terminar muy rápido.|Un dios no retrocede.|{r}, peleemos sin guardarnos nada.",
