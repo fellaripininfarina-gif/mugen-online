@@ -1,6 +1,8 @@
 // Versiones que hablan distinto que el resto de su personaje (la clave es el id de la versión, no la del ranking).
 // Mismo orden que las demás voces: primera vez | voy ganando | voy perdiendo | empatados | me veo favorito | llego de punto | mismo anime
 export default {
+// Zohakuten es una forma de Hantengu, con otra personalidad
+zohakuten:"Atacar a un débil es maldad, {r}.|Ya recibiste tu castigo.|Escapaste del juicio. Hoy no.|Empate. El mal aún respira.|Soy quien dicta la sentencia.|Por fuerte que seas, eres un villano.|{r}, confiesa tus crímenes.",
 // Guy con las Ocho Puertas ya abiertas: se juega la vida
 guy:"¡La Octava Puerta está abierta, {r}! ¡Este es mi fuego!|Ya sentiste la Noche de Guy.|Me superaste... ¡La juventud todavía arde!|¡Empate! ¡Que este golpe lo decida todo!|Con las ocho abiertas, no pienso perder.|¡Si debo arder hasta el final, que así sea!|¡{r}! ¡Este es el tiempo de la primavera roja!",
 // Super Saiyan: la furia lo vuelve cortante y confiado

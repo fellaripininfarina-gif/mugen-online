@@ -53,7 +53,23 @@ export const porcentaje = (s) => (s.pj ? Math.round((100 * (s.v || 0)) / s.pj) :
 // `clasicos` = historial de Firebase {clave: {rival: {v, d}}}; de ahí sale `clv` (clásicos ganados).
 // el historial guarda todos los cruces: acá cuentan solo los clásicos
 const ganadosClasicos = (k, rivales) => Object.entries(rivales || {}).reduce((n, [r, x]) => n + (esClasico(k, r) ? Number(x?.v) || 0 : 0), 0);
+// Filas de antes de juntar dos personajes en uno (grupos de tiers.json): lo que sumaron pasa a la fila nueva.
+export const UNIDAS = { zohakuten: "hantengu" };
+function unir(filas) {
+	const out = { ...(filas || {}) };
+	for (const [vieja, nueva] of Object.entries(UNIDAS)) {
+		if (!out[vieja]) continue;
+		const suma = { nombre: "Hantengu", ...out[nueva] };
+		for (const c of new Set([...CAMPOS, ...PREMIOS])) if (out[vieja][c] || suma[c]) suma[c] = (Number(suma[c]) || 0) + (Number(out[vieja][c]) || 0);
+		out[nueva] = suma;
+		delete out[vieja];
+	}
+	return out;
+}
+
 export function armarRanking(datos, premios = {}, clasicos = {}) {
+	datos = unir(datos);
+	premios = unir(premios);
 	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, clv: ganadosClasicos(k, clasicos[k]), ...Object.fromEntries(PREMIOS.map((c) => [c, premios[k]?.[c] || 0])), ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
 	return ordenar(filas).map((f, i) => ({ ...f, pos: i + 1, indice: indice(f) }));
 }

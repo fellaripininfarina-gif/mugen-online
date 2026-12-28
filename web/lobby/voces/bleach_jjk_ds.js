@@ -63,7 +63,6 @@ enmu:"Buenas noches, {r}. Sueña bonito.|Ya te dormiste una vez conmigo.|Despert
 nakime:"(Toca el biwa: la sala cambia)|(Un acorde: ya te perdió una vez)|(Cuerda tensa: recuerda tu victoria)|(Observa a {r} en silencio)|(El castillo ya te rodea)|(Un golpe seco al biwa)|(Te reconoce, sin decir nada)",
 gyokko:"¡Admira mi arte, {r}! Hyo, hyo.|Ya fuiste parte de mi obra.|¡Ignorante! ¡No apreciaste mi vasija!|Empate. La obra está inconclusa.|Te haré escultura.|Un lienzo fuerte dura más.|{r}, sigues sin entender de arte.",
 hantengu:"¡Ay, qué miedo! ¡No me hagas daño, {r}!|¡Te defendí bien aquella vez, perdón!|¡Me atacaste! ¡A un pobre anciano!|¡Empate! ¡Qué terrible!|No es mi culpa lo que te pase.|¡Tan fuerte! ¡Es abuso, abuso!|{r}, no seas cruel conmigo...",
-zohakuten:"Atacar a un débil es maldad, {r}.|Ya recibiste tu castigo.|Escapaste del juicio. Hoy no.|Empate. El mal aún respira.|Soy quien dicta la sentencia.|Por fuerte que seas, eres un villano.|{r}, confiesa tus crímenes.",
 susamaru:"¡{r}! ¡Juguemos a la pelota!|¡Ya te di pelotazo!|¡Me ganaste el juego! ¡Otro!|¡Empate! ¡Punto decisivo!|¡Juego fácil, kyaha!|¡Más fuerte rebota mejor!|¡{r}, no hagas trampa!",
 yahaba:"No ensucies mi kimono, {r}.|Mis flechas ya te arrastraron.|Me venciste. Qué suciedad.|Empate. Cambio la dirección.|No puedes escapar de las flechas.|Eres fuerte, pero iras donde yo diga.|{r}, sigue mis flechas."
 };
