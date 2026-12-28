@@ -15,7 +15,7 @@ export const CLASICOS = [
 	// Demon Slayer
 	["tanjiro", "muzan"], ["rengoku", "akaza"], ["giyu", "akaza"], ["tanjiro", "rui"],
 	// JoJo
-	["jotaro", "dio"], ["jonathan", "dio"], ["josuke", "kira"], ["giorno", "diavolo"], ["johnny", "valentine"], ["jolyne", "pucci"],
+	["jotaro", "dio"], ["jonathan", "dio"], ["josuke", "kira"], ["giorno", "diavolo"], ["johnny", "valentine"], ["johnny", "diego-brando"], ["jolyne", "pucci"],
 	// Caballeros del Zodíaco
 	["seiya", "saga"], ["shiryu", "hyoga"], ["ikki", "shaka"], ["milo", "hyoga"],
 	// One Punch Man
