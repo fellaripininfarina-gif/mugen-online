@@ -4,7 +4,6 @@ hornet:"¡Shaw! Detente ahí, {r}.|Mi aguja ya te enseñó.|Me venciste. Demostr
 hiveknight:"La colmena no pasa, {r}.|Mi aguijón ya la defendió.|Fallé a la reina una vez.|Empate. Zumban los guardias.|Atrás, intruso.|Daré la vida por el panal.|{r}, no toques la miel.",
 soulwarrior:"Alma... dame tu alma, {r}.|Ya bebí de ti.|Me apagaste. El alma vuelve.|Empate. Aún tengo hambre.|El santuario me fortalece.|Fuerte alma: más valiosa.|{r}, te quedarás aquí.",
 grimm:"Bienvenido al baile, {r}.|Ya bailaste y caíste.|Magnífica actuación la tuya.|Empate. ¡Otra pieza!|La función será breve.|Qué gran pareja de baile.|{r}, la llama te recuerda.",
-corruptvessel:"(Un grito ahogado)|(Se retuerce: ya te golpeó)|(El brillo naranja arde por ti)|(Vacila un instante)|(Embiste sin control)|(La infección lo empuja)|(Parece reconocer a {r})",
 collector:"¡Hee hee! ¡{r} para mi colección!|¡Ya te guardé en un frasco!|¡Te escapaste! ¡Malo, malo!|¡Empate! ¡Jajá!|¡Te protegeré... en un frasco!|¡Pieza rara! ¡Qué emoción!|¡{r}, vuelve a casa!",
 thexknight:"(Se inclina ante {r} en silencio)|(Empuña: ya te superó)|(Recuerda tu filo)|(Aguarda, sereno)|(Avanza sin temor)|(Cierra la guardia)|(Saluda como a un viejo conocido)",
 johnnycage:"¿Autógrafo antes o después, {r}?|¡Ya te gané! ¡Salió en la toma!|¡Me ganaste! Era un doble, obvio.|Empate. Repetimos escena.|Estrella contra extra.|Qué fuerte... ¿tienes agente?|{r}, no me golpees la cara, por favor.",

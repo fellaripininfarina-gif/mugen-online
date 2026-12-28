@@ -54,12 +54,13 @@ export const porcentaje = (s) => (s.pj ? Math.round((100 * (s.v || 0)) / s.pj) :
 // el historial guarda todos los cruces: acá cuentan solo los clásicos
 const ganadosClasicos = (k, rivales) => Object.entries(rivales || {}).reduce((n, [r, x]) => n + (esClasico(k, r) ? Number(x?.v) || 0 : 0), 0);
 // Filas de antes de juntar dos personajes en uno (grupos de tiers.json): lo que sumaron pasa a la fila nueva.
-export const UNIDAS = { zohakuten: "hantengu" };
+export const UNIDAS = { zohakuten: "hantengu", corruptvessel: "purevessel" };
+const NOMBRE_UNIDA = { hantengu: "Hantengu", purevessel: "PureVessel" };
 function unir(filas) {
 	const out = { ...(filas || {}) };
 	for (const [vieja, nueva] of Object.entries(UNIDAS)) {
 		if (!out[vieja]) continue;
-		const suma = { nombre: "Hantengu", ...out[nueva] };
+		const suma = { nombre: NOMBRE_UNIDA[nueva], ...out[nueva] };
 		for (const c of new Set([...CAMPOS, ...PREMIOS])) if (out[vieja][c] || suma[c]) suma[c] = (Number(suma[c]) || 0) + (Number(out[vieja][c]) || 0);
 		out[nueva] = suma;
 		delete out[vieja];

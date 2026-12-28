@@ -1,6 +1,10 @@
 // Versiones que hablan distinto que el resto de su personaje (la clave es el id de la versión, no la del ranking).
 // Mismo orden que las demás voces: primera vez | voy ganando | voy perdiendo | empatados | me veo favorito | llego de punto | mismo anime
 export default {
+// Corrupt Vessel: el recipiente infectado
+corruptvessel:"(Un grito ahogado)|(Se retuerce: ya te golpeó)|(El brillo naranja arde por ti)|(Vacila un instante)|(Embiste sin control)|(La infección lo empuja)|(Parece reconocer a {r})",
+gokugod:"Te veo, {r}. Mostrame todo tu poder.|Ya sentiste el ki de un dios.|Me superaste. Gracias, ahora sé cómo crecer.|Parejos. Esto se pone interesante.|Con calma: no quiero terminar muy rápido.|Un dios no retrocede.|{r}, peleemos sin guardarnos nada.",
+zeronightmare:"...{r}... destruir.|Ya... infectado.|Error... error... volver a atacar.|Iguales... por poco tiempo.|Tu virus... soy yo.|Más... oscuridad.|{r}... mismo... origen.",
 // Zohakuten es una forma de Hantengu, con otra personalidad
 zohakuten:"Atacar a un débil es maldad, {r}.|Ya recibiste tu castigo.|Escapaste del juicio. Hoy no.|Empate. El mal aún respira.|Soy quien dicta la sentencia.|Por fuerte que seas, eres un villano.|{r}, confiesa tus crímenes.",
 // Guy con las Ocho Puertas ya abiertas: se juega la vida

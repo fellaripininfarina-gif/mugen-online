@@ -23,7 +23,7 @@ export const CLASICOS = [
 	// My Hero Academia
 	["midoriya", "bakugo"], ["allmight", "shigaraki"], ["midoriya", "todoroki"],
 	// Otros anime
-	["asta", "yuno"], ["yami", "zenon"], ["meliodas", "escanor"], ["meliodas", "ban"], ["meliodas", "zeldrisreydemonio"], ["andy", "victor"], ["guts", "serpico"], ["gon", "hisoka"], ["killua", "gon"], ["netero", "meruem"], ["kurapika", "chrollo"],
+	["asta", "yuno"], ["yami", "zenon"], ["meliodas", "escanor"], ["meliodas", "ban"], ["meliodas", "zeldrisreydemonio"], ["andy", "victor"], ["guts", "serpico"], ["yusuke", "youngertoguro"], ["gon", "hisoka"], ["killua", "gon"], ["netero", "meruem"], ["kurapika", "chrollo"],
 	["yusuke", "hiei"], ["guts", "femto"], ["kenshin", "shishio"], ["levi", "annie"], ["kaneki", "arimakisho"], ["kaneki", "ayatokirishima"], ["edward-elric", "envy"], ["edward-elric", "kingbradley"], ["roymustang", "envy"],
 	["yugi", "kaiba"], ["yugi", "pegasus"], ["jaden", "zane"], ["kaiba", "joey"], ["accelerator", "touma"], ["misaka", "kuroko"],
 	// Juegos y otros
