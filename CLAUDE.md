@@ -20,6 +20,10 @@ Cada vez que se publica una actualización visible para los jugadores (personaje
 - GitHub rechaza archivos de más de 100 MB: otro motivo para subir los comprimidos.
 - Las pruebas de CI corren después de publicar; no demoran que el cambio esté en línea.
 
+## Publicación (desde 28/12/2026)
+
+Si desde lo publicado solo cambió `web/`, `tests/`, `docs/`, `firebase/`, `database.rules.json` o `.md`, va por el **camino corto** (no rearma el juego). `content/`, `build/`, `engine/` o el workflow disparan el armado completo. La subida la hace `build/pages_deploy.py` (wrangler queda de reserva). Juntar varios cambios chicos aparte de los personajes hace que se vean antes.
+
 ## Mismo personaje, varias versiones
 
 Si un personaje nuevo es otra versión de uno que ya está (por ejemplo un segundo Vegeta), se agrega con su propia carpeta y se le pone el mismo nombre de grupo que al otro en `grupos` de `content/data/tiers.json`. El selector los junta en una tarjeta "N personajes". Vegito, por ejemplo, NO es una versión de Vegeta: es otro personaje.
