@@ -91,6 +91,12 @@ def main():
                     rel = os.path.relpath(full, base).replace(os.sep, "/")
                     if not excluded(rel):
                         files[rel] = full
+    escribir(out, files, dirs)
+    print(f"==> content.zip: {len(files)} archivos, {os.path.getsize(out) / 1e6:.1f} MB")
+
+
+def escribir(out, files, dirs):
+    """Zip determinista con esas carpetas y archivos {nombre: ruta}."""
     tmp = out + ".tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for d in sorted(dirs):  # carpetas (también las vacías)
@@ -114,7 +120,6 @@ def main():
         finally:
             zipfile._get_compressor = original
     os.replace(tmp, out)
-    print(f"==> content.zip: {len(files)} archivos, {os.path.getsize(out) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

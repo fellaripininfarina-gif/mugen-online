@@ -2,6 +2,8 @@
 """Publica web/ en Cloudflare Pages usando todos los núcleos (misma API de subida directa que wrangler).
 
   pages_deploy.py completo CARPETA            sube la carpeta armada entera (solo viaja lo que falta)
+  pages_deploy.py incremental CARPETA ANTERIOR  CARPETA tiene lo del repo más las piezas de los personajes nuevos
+                                              (build/armado.py); el resto se toma del manifiesto publicado
   pages_deploy.py rapido   CARPETA ANTERIOR   cambios solo de web/: CARPETA tiene lo que está en el repo;
                                               los personajes y mapas se toman del manifiesto publicado
 
@@ -18,7 +20,7 @@ PROYECTO = "mugen-online"
 API = "https://api.cloudflare.com/client/v4"
 MANIFIESTO = "deploy-manifest.json"
 # lo que genera build/wasm.sh (no está en el repositorio): en modo rápido se conserva lo publicado
-GENERADO = re.compile(r"^(content\.zip\.|ikemen\.wasm\.|roster\.json$|wasm_exec\.js$|version\.txt$|portraits/|sprites/|stage-thumbs/)")
+GENERADO = re.compile(r"^(content\.zip\.|ikemen\.wasm\.|armado\.json$|roster\.json$|wasm_exec\.js$|version\.txt$|portraits/|sprites/|stage-thumbs/)")
 EXCLUIR = re.compile(r"(^|/)(node_modules|__pycache__|\.git|\.DS_Store)(/|$)|^(test/|dev-server\.mjs$|serve\.py$|_headers$|_redirects$|deploy-manifest\.json$)")
 TIPOS = {"html": "text/html", "js": "application/javascript", "mjs": "application/javascript", "css": "text/css",
          "json": "application/json", "txt": "text/plain", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
@@ -78,7 +80,18 @@ def main():
     cuenta, clave, commit = os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"], os.environ["COMMIT"]
     rama = os.environ.get("PAGES_BRANCH") or "main"
     locales = archivos(carpeta)
-    if modo == "rapido":
+    if modo == "incremental":
+        with open(sys.argv[3]) as f:
+            viejo = json.load(f)["files"]
+        with open(os.path.join(carpeta, "content.zip.parts.json")) as f:
+            piezas = [p["name"] for p in json.load(f)["parts"]]
+        # de lo publicado sirven el motor, los retratos y las piezas que el zip nuevo sigue usando
+        hashes = {k: h for k, h in viejo.items() if GENERADO.search(k) and not k.startswith("content.zip.p-")}
+        hashes.update({p: viejo[p] for p in piezas if p in viejo})
+        sin = [p for p in piezas if p not in hashes and p not in locales]
+        if sin:
+            sys.exit(f"error: faltan {len(sin)} piezas (ej. {sin[0]})")
+    elif modo == "rapido":
         with open(sys.argv[3]) as f:
             viejo = json.load(f)["files"]
         hashes = {k: h for k, h in viejo.items() if GENERADO.search(k)}

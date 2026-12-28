@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Genera web/roster.json (personajes y escenarios seleccionables) a partir de content/data/select.def.
 El lobby lo usa para la selección de personaje sincronizada."""
-import json, re, sys, pathlib
+import json, os, re, sys, pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
 sel = (root / "content/data/select.def").read_text(encoding="utf-8", errors="replace")
@@ -53,6 +53,12 @@ def data_value(cid, key, default):
     return int(mm.group(1)) if mm else default
 
 
+# armado incremental (build/armado.py): solo se leen los personajes nuevos; el resto ya está publicado
+PUBLICADOS, NUEVOS = set(), None
+if os.environ.get("PUBLICADO"):
+    PUBLICADOS = set(json.loads(pathlib.Path(os.environ["PUBLICADO"]).read_text())["files"])
+    NUEVOS = set((root / "personajes-nuevos.txt").read_text().split("\n"))
+
 for c in chars:
     folder = c["id"].split("/")[0].removesuffix(".zip")  # carpeta real (Linux distingue mayúsculas)
     cid = folder.lower()  # clave en tiers.json (el motor también la pasa a minúsculas)
@@ -78,12 +84,11 @@ for c in chars:
     if (tiers.get("series") or {}).get(cid):
         c["serie"] = tiers["series"][cid]  # localía: ver content/data/tiers.json
     d = root / "content/chars" / folder / (folder + ".def")
-    if d.exists():
+    if d.exists() and (NUEVOS is None or folder in NUEVOS):
         portraits.main([cid, str(d)])
-    if (root / "web/portraits" / (cid + ".png")).exists():
-        c["retrato"] = "portraits/" + cid + ".png"
-    if (root / "web/sprites" / (cid + ".png")).exists():
-        c["sprite"] = "sprites/" + cid + ".png"
+    for clave, ruta in (("retrato", f"portraits/{cid}.png"), ("sprite", f"sprites/{cid}.png")):
+        if (root / "web" / ruta).exists() or (ruta in PUBLICADOS and folder not in (NUEVOS or ())):
+            c[clave] = ruta
 
 # Escenarios: nombre visible (del .def) y miniatura (build/stage-thumbs/<slug>.jpg, la genera
 # build/stage_thumb.py a mano al agregar un escenario). El lobby las usa en la votación de mapa.

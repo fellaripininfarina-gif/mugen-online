@@ -22,7 +22,7 @@ Cada vez que se publica una actualización visible para los jugadores (personaje
 
 ## Publicación (desde 28/12/2026)
 
-Si desde lo publicado solo cambió `web/`, `tests/`, `docs/`, `firebase/`, `database.rules.json` o `.md`, va por el **camino corto** (no rearma el juego). `content/`, `build/`, `engine/` o el workflow disparan el armado completo. La subida la hace `build/pages_deploy.py` (wrangler queda de reserva). Juntar varios cambios chicos aparte de los personajes hace que se vean antes.
+Si desde lo publicado solo cambió `web/`, `tests/`, `docs/`, `firebase/`, `database.rules.json` o `.md`, va por el **camino corto** (no rearma el juego). Si además cambió `content/` (personajes, mapas, tiers), `build/armado.py` baja y arma **solo lo que cambió** y reutiliza las piezas publicadas (mismo resultado byte por byte: `python3 tests/armado_test.py`). `engine/`, `build/wasm.sh`, `make_zip.py`, `armado.py`, `portraits.py` o el workflow disparan el armado completo. La subida la hace `build/pages_deploy.py` (wrangler queda de reserva). Juntar varios cambios chicos aparte de los personajes hace que se vean antes.
 
 ## Mismo personaje, varias versiones
 

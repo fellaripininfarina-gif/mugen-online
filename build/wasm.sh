@@ -138,47 +138,6 @@ python3 "$ROOT/build/roster.py"
 #    web/split-fetch.js baja piezas enteras (sin Range: algunos nodos de Cloudflare
 #    lo ignoran o tardan con archivos grandes) y las guarda en la caché del
 #    navegador; una pieza que no cambió entre publicaciones no se vuelve a bajar.
-python3 - "$ROOT/web" <<'PY'
-import hashlib, json, pathlib, sys, zipfile
-
-def cortes(f, total, part):
-    """Posiciones donde empieza cada pieza. En el zip se corta donde cambia de personaje (o de carpeta),
-    así agregar uno no corre los bytes de los demás y sus piezas no se vuelven a subir ni a bajar."""
-    marcas = {0, total}
-    if f.suffix == ".zip":
-        with zipfile.ZipFile(f) as z:
-            antes = None
-            for e in sorted(z.infolist(), key=lambda e: e.header_offset):
-                t = e.filename.split("/")
-                pesado = t[0] in ("stages", "sound") and e.filename.endswith((".sff", ".ogg"))
-                if e.is_dir(): grupo = "carpetas"
-                elif t[0] == "chars" and len(t) > 2: grupo = t[1]
-                else: grupo = e.filename if pesado else t[0]
-                if grupo != antes: marcas.add(e.header_offset)
-                antes = grupo
-            marcas.add(z.start_dir)
-    m = sorted(marcas)
-    return [(i, min(i + part, b)) for a, b in zip(m, m[1:]) for i in range(a, b, part)]
-
-web = pathlib.Path(sys.argv[1]); PART = 4 * 1024 * 1024
-for name, typ in (("content.zip", "application/zip"), ("ikemen.wasm", "application/wasm")):
-    f = web / name
-    if not f.exists():
-        continue
-    for old in list(web.glob(name + ".[0-9][0-9][0-9]")) + list(web.glob(name + ".p-*")):
-        old.unlink()
-    total, parts, entero = f.stat().st_size, [], hashlib.sha256()
-    with f.open("rb") as src:  # los cortes cubren el archivo entero, en orden
-        for a, b in cortes(f, total, PART):
-            chunk = src.read(b - a)
-            entero.update(chunk)
-            h = hashlib.sha256(chunk).hexdigest()
-            pn = f"{name}.p-{h[:20]}"
-            (web / pn).write_bytes(chunk); parts.append({"name": pn, "size": len(chunk), "sha256": h})
-    (web / (name + ".parts.json")).write_text(json.dumps({"type": typ, "sha256": entero.hexdigest(), "parts": parts}))
-    f.unlink()
-    print(f"==> {name}: {total / 1e6:.1f} MB en {len(parts)} piezas")
-big = [p.name for p in web.rglob("*") if p.is_file() and p.stat().st_size > 25 * 1024 * 1024]
-if big:
-    sys.exit(f"error: archivos de más de 25 MiB en web/: {big}")
-PY
+python3 "$ROOT/build/armado.py" cortar "$ROOT/web"
+big="$(find "$ROOT/web" -type f -size +25M)"
+if [[ -n "$big" ]]; then echo "error: archivos de más de 25 MiB en web/: $big" >&2; exit 1; fi
