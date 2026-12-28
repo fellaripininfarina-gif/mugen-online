@@ -106,7 +106,7 @@ test("simular de a un combate avanza hasta terminar", () => {
 	const t = crearTorneo({ chars, rng: rngSem(6) });
 	let n = 0;
 	while (simularProximo(t, rngSem(n + 1))) n++;
-	assert.equal(n, 24 + 7);
+	assert.equal(n, 24 + 7 + t.partidos.filter((p) => p.des).length);
 	assert.equal(t.fase, "fin");
 });
 
@@ -136,4 +136,24 @@ test("ningún torneo posible pasa los topes de las reglas (si no, el servidor lo
 			for (const [c, v] of Object.entries(x)) assert.ok(v <= tope(c), `${c} = ${v} supera ${tope(c)}`);
 		}
 	}
+});
+
+test("desempate: empatados en puntos juegan todos contra todos; decide quién pasa y no suma al ranking", () => {
+	const t = crearTorneo({ chars, rng: rngSem(5) });
+	// grupo A: 0, 1 y 2 se ganan en ronda (2-0) y los tres le ganan a 3 -> 7 puntos cada uno
+	const gana = { "0-1": 0, "1-2": 1, "0-2": 2 };
+	let pc;
+	while ((pc = proximoCombate(t)) && !t.partidos[pc.i].des) {
+		const k = [pc.a, pc.b].sort().join("-");
+		const g = pc.a === 3 || pc.b === 3 ? Math.min(pc.a, pc.b) : (gana[k] ?? Math.min(pc.a, pc.b));
+		registrarCombate(t, pc, g === pc.a ? { wa: 2, wb: 0 } : { wa: 0, wb: 2 });
+	}
+	assert.equal(t.fase, "grupos");
+	const desA = t.partidos.filter((p) => p.des && p.g === 0);
+	assert.equal(desA.length, 3);
+	assert.match(proximoCombate(t).etiqueta, /DESEMPATE/);
+	const antes = estadisticas(t);
+	while (t.fase === "grupos") { const p = proximoCombate(t); registrarCombate(t, p, p.a === 2 ? { wa: 2, wb: 0 } : p.b === 2 ? { wa: 0, wb: 2 } : { wa: 2, wb: 0 }); }
+	assert.equal(tablaGrupo(t, 0)[0].i, 2);
+	assert.deepEqual(estadisticas(t), antes);
 });

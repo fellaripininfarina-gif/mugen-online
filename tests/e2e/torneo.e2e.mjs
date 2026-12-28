@@ -46,7 +46,7 @@ try {
 	assert.match(await page.getByTestId("tr-progreso").innerText(), /1 de 31/);
 	await page.getByTestId("tr-sim-todo").click();
 	await page.getByTestId("tr-final").waitFor({ timeout: 30000 });
-	assert.match(await page.getByTestId("tr-progreso").innerText(), /31 de 31/);
+	assert.match(await page.getByTestId("tr-progreso").innerText(), /(\d+) de \1 combates/); // 31 más los desempates que haya
 
 	const d = await page.evaluate(() => window.__mugenDeltas);
 	const claves = Object.keys(d);

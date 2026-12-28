@@ -92,7 +92,7 @@ async function init() {
 		S.uid = user.uid;
 		try { S.profile = (await get(ref(db, `users/${user.uid}`))).val(); } catch (e) { S.error = humanError(e); }
 		if (!S.profile) { S.screen = "profile"; render(); return; }
-		S.t = ponerAlDia(cargarTorneo());
+		S.t = CA.revisarDesempates(ponerAlDia(cargarTorneo()));
 		if (S.t) S.tab = pestana();
 		S.screen = "menu";
 		aplicarResultadoMotor(); // si volvemos de un combate visto en el motor, registra el resultado
@@ -616,7 +616,7 @@ function vGrupos(t) {
 		return `<div class="mo-panel mo-tabla" data-testid="grupo-${String.fromCharCode(65 + g)}"><h3>GRUPO ${String.fromCharCode(65 + g)}</h3>
 		<table><thead><tr><th></th><th>Personaje</th><th title="Jugados">PJ</th><th title="Victorias">V</th><th title="Derrotas">D</th><th title="Rounds a favor / en contra">R</th><th title="Puntos de ranking">PTS</th></tr></thead><tbody>
 		${tabla.map((x, i) => `<tr class="${jugado && i < 2 && t.partidos.every((p) => p.g !== g || p.gan !== null) ? "pasa" : ""}"><td>${i + 1}</td><td>${foto(t.part[x.i])}<span>${esc(t.part[x.i].nombre)}</span> ${tierBadge(t.part[x.i], true)}</td><td>${x.pj}</td><td>${x.v}</td><td>${x.d}</td><td>${x.rg}-${x.rp}</td><td><b>${x.pts}</b></td></tr>`).join("")}
-		</tbody></table></div>`;
+		</tbody></table>${t.partidos.some((p) => p.g === g && p.des) ? `<p class="mo-dim" data-testid="grp-desempate">⚔️ Hay empate en puntos: desempate todos contra todos entre los empatados.</p>` : ""}</div>`;
 	}).join("")}</div>`;
 }
 
@@ -635,7 +635,7 @@ function vLlave(t) {
 function vPartidos(t) {
 	const filas = [];
 	const lin = (etq, m) => `<div class="mo-row"><span><small class="mo-dim">${esc(etq)}</small><br>${esc(t.part[m.a].nombre)} <b>vs</b> ${esc(t.part[m.b].nombre)}</span><span>${m.gan === null ? `<span class="mo-dim">pendiente</span>` : `<b>${m.wa}-${m.wb}</b> · ganó ${esc(t.part[m.gan].nombre)}`}</span></div>`;
-	for (const p of t.partidos) filas.push(lin(`Grupo ${String.fromCharCode(65 + p.g)} · jornada ${p.j + 1}`, p));
+	for (const p of t.partidos) filas.push(lin(`Grupo ${String.fromCharCode(65 + p.g)} · ${p.des ? "desempate" : "jornada " + (p.j + 1)}`, p));
 	t.llave.forEach((r) => r.forEach((m) => { if (m.a !== null && m.b !== null) filas.push(lin(CA.nombreRonda(r.length), m)); }));
 	return `<div class="mo-panel" data-testid="partidos">${filas.join("")}</div>`;
 }

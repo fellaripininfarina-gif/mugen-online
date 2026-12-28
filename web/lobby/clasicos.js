@@ -39,7 +39,7 @@ export const esClasico = (a, b) => rivalesDe(a).includes(b);
 export function deltasClasicos(t) {
 	const d = {};
 	const sumar = (k, rival, campo) => { ((d[k] ||= {})[rival] ||= { v: 0, d: 0 })[campo]++; };
-	for (const m of [...t.partidos, ...t.llave.flat()]) {
+	for (const m of [...t.partidos.filter((p) => !p.des), ...t.llave.flat()]) {
 		if (m.gan === null || m.gan === undefined) continue;
 		const g = t.part[m.gan].clave, p = t.part[m.gan === m.a ? m.b : m.a].clave;
 		sumar(g, p, "v");

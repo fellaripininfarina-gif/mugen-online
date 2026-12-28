@@ -4,6 +4,8 @@
 // - Los participantes salen al azar del catálogo, UNO por personaje (todas las versiones de un mismo
 //   personaje cuentan como el mismo: ver `clave` en ranking.js) y con la versión elegida al azar.
 // - Fase de grupos: 4 grupos de 4, todos contra todos (3 jornadas). Pasan los 2 primeros de cada grupo (8).
+// - Desempate: si al terminar el grupo hay empatados en puntos peleando por pasar (o por el 1.º puesto), juegan todos
+//   contra todos entre ellos. Esos combates solo definen el orden: no suman puntos, victorias ni historial.
 // - Eliminatoria: cuartos, semifinales y final (cruces entre grupos distintos). Siempre hay ganador.
 // - Cada combate es al mejor de 3 rounds: gana quien llega a 2. Puntos de ranking por combate:
 //   grupos: victoria 3; eliminatoria: victoria 4. Derrota: 1, o 2 si el perdedor se llevó un round.
@@ -143,16 +145,47 @@ export function estadisticas(t) {
 			if (m.gan === i) s.v++; else s.d++;
 		}
 	};
-	t.partidos.forEach((m) => aplicar(m, "grupos"));
+	t.partidos.forEach((m) => { if (!m.des) aplicar(m, "grupos"); });
 	t.llave.forEach((r) => r.forEach((m) => aplicar(m, "llave")));
 	return st;
 }
 
-// Tabla de un grupo: ordenada por puntos, diferencia de rounds, rounds a favor y sorteo.
+// Tabla de un grupo: puntos; entre empatados en puntos, lo que hicieron en el desempate (puntos, diferencia y
+// rounds a favor); después diferencia de rounds del grupo, rounds a favor y sorteo.
 export function tablaGrupo(t, g) {
 	const st = estadisticas(t);
+	const des = t.grupos[g].reduce((o, i) => (o[i] = { p: 0, dif: 0, rg: 0 }, o), {});
+	for (const m of t.partidos) {
+		if (!m.des || m.g !== g || m.gan === null) continue;
+		const [pa, pb] = puntosCombate(m.wa, m.wb);
+		for (const [i, w, l, p] of [[m.a, m.wa, m.wb, pa], [m.b, m.wb, m.wa, pb]]) { des[i].p += p; des[i].dif += w - l; des[i].rg += w; }
+	}
 	return t.grupos[g].map((i) => ({ i, ...st[i] })).sort((x, y) =>
-		y.pts - x.pts || (y.rg - y.rp) - (x.rg - x.rp) || y.rg - x.rg || t.part[y.i].sorteo - t.part[x.i].sorteo);
+		y.pts - x.pts || des[y.i].p - des[x.i].p || des[y.i].dif - des[x.i].dif || des[y.i].rg - des[x.i].rg ||
+		(y.rg - y.rp) - (x.rg - x.rp) || y.rg - x.rg || t.part[y.i].sorteo - t.part[x.i].sorteo);
+}
+
+// Agrega los combates de desempate: empatados en puntos que incluyan el 1.º o 2.º puesto, todos contra todos.
+function agregarDesempates(t) {
+	let n = 0;
+	t.grupos.forEach((_, g) => {
+		const tabla = tablaGrupo(t, g);
+		for (let desde = 0; desde < 2;) {
+			const iguales = tabla.filter((x) => x.pts === tabla[desde].pts);
+			let j = 3;
+			for (let a = 0; a < iguales.length; a++) for (let b = a + 1; b < iguales.length; b++, n++)
+				t.partidos.push({ g, j: j++, a: iguales[a].i, b: iguales[b].i, wa: null, wb: null, gan: null, des: true });
+			desde += iguales.length;
+		}
+	});
+	return n;
+}
+
+// Torneo guardado de antes de esta regla: si la eliminatoria todavía no empezó y había empates, se juegan primero.
+export function revisarDesempates(t) {
+	if (!t || t.fase !== "llave" || !t.grupos.length || t.partidos.some((p) => p.des) || t.llave.some((r) => r.some((m) => m.gan !== null))) return t;
+	if (agregarDesempates(t)) { t.llave = []; t.fase = "grupos"; }
+	return t;
 }
 
 // Cruces de la primera ronda de la eliminatoria: 1.º de un grupo contra 2.º de otro, y los dos
@@ -183,7 +216,7 @@ export function proximoCombate(t) {
 		const i = t.partidos.findIndex((p) => p.gan === null);
 		if (i < 0) return null;
 		const p = t.partidos[i];
-		return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `GRUPO ${String.fromCharCode(65 + p.g)} · JORNADA ${p.j + 1}` };
+		return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `GRUPO ${String.fromCharCode(65 + p.g)} · ${p.des ? "DESEMPATE" : "JORNADA " + (p.j + 1)}` };
 	}
 	for (let r = 0; r < t.llave.length; r++) {
 		for (let m = 0; m < t.llave[r].length; m++) {
@@ -213,7 +246,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 	if (m.gan !== null) throw new Error("Ese combate ya está jugado");
 	m.wa = a; m.wb = b; m.gan = a > b ? m.a : m.b;
 	if (t.fase === "grupos") {
-		if (t.partidos.every((p) => p.gan !== null)) armarLlave(t);
+		if (t.partidos.every((p) => p.gan !== null) && (t.partidos.some((p) => p.des) || !agregarDesempates(t))) armarLlave(t);
 	} else {
 		const ult = t.llave.length - 1;
 		if (pc.r < ult) {
