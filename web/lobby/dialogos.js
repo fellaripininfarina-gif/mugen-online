@@ -14,13 +14,15 @@ import DUELOS from "./duelos.js";
 
 export const VOCES = { ...dbz, ...narutoOp, ...bleach, ...jojo, ...mha, ...resto, ...resto2, ...resto3 };
 const COMUN = "Así que tú eres {r}.|Ya te gané una vez.|La última me la ganaste tú.|Vamos iguales.|Esto lo tengo.|No va a ser fácil.|Otra vez nos vemos, {r}.";
+// El id del juego lleva mayúsculas ("Guy", "GokuUI"); las claves de voces/formas.js van en minúsculas.
+const carpeta = (id) => String(id || "").split("/")[0].replace(/\.zip$/i, "").toLowerCase();
 const ORDEN = ["S", "1", "2", "3", "4", "5"];
 
 // a y b: { clave, ent, serie, tier }. h: historial visto por `a` ({ v: ganadas por a, d: perdidas }).
 // Devuelve [{ q: 0 (a) | 1 (b), texto }].
 export function dialogo(a, b, h = { v: 0, d: 0 }, semilla = 0) {
 	const par = [a, b];
-	const frase = (q, i) => (FORMAS[par[q].id] || VOCES[par[q].clave] || COMUN).split("|")[i].replaceAll("{r}", par[1 - q].ent);
+	const frase = (q, i) => (FORMAS[carpeta(par[q].id)] || VOCES[par[q].clave] || COMUN).split("|")[i].replaceAll("{r}", par[1 - q].ent);
 	const out = [], di = (q, i) => out.push({ q, texto: frase(q, i) });
 	const x = semilla & 1, y = 1 - x;
 	const jugados = h.v + h.d;

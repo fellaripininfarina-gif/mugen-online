@@ -19,3 +19,11 @@ test("las voces por forma tienen 7 frases y se usan según la versión", async (
 	const d = dialogo({ id: "gokuui", clave: "goku", ent: "Goku" }, { id: "x", clave: "x", ent: "Krilin" });
 	assert.equal(d[0].texto, "...Ven cuando quieras, Krilin.");
 });
+
+test("las frases por forma se usan con el id real del juego (con mayúsculas)", async () => {
+	const { dialogo } = await import("../../web/lobby/dialogos.js");
+	for (const id of ["Guy", "Guy.zip"]) {
+		const d = dialogo({ id, clave: "guy", ent: "Guy" }, { id: "Dio", clave: "dio", ent: "Dio" });
+		assert.match(d[0].texto, /Octava Puerta/);
+	}
+});
