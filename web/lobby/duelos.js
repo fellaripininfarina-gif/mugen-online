@@ -1,5 +1,6 @@
 // Saludos propios de cada clásico: "a|b": [lo que dice a, lo que contesta b].
 export default {
+"gyomei|kokushibo":["Namu... Un demonio que alguna vez fue espadachín. Te daré descanso.","Tu cuerpo está muy bien forjado. Lástima que sea humano."],
 "goku|vegeta":["¡Vegeta! ¿Entrenaste en la cámara de gravedad otra vez?","Por supuesto, Kakarotto. Hoy te paso por encima."],
 "goku|frieza":["Freezer... todavía no aprendiste, ¿no?","Oh, mono insolente. Cada día te detesto con más cariño."],
 "gohan|cellmax":["No voy a dejar que destruyas la ciudad. ¡Pan me está mirando!","¡GRAAAAAH!"],

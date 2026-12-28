@@ -12,5 +12,7 @@ jaden:"¡Hola, {r}! ¡Que sea divertido!|¡Gané! ¡Fue un duelazo!|¡Perdí, pe
 yugi:"Soy Yugi. Confío en el corazón, {r}.|Gané gracias a mis amigos.|Perdí, pero sigo creyendo.|Empate. La siguiente decide.|Puedo lograrlo.|Aunque seas fuerte, no estoy solo.|{r}, jugaremos con respeto.",
 dotbarrett:"¡{r}! ¡Los populares me caen mal!|¡Te gané! ¿Lo vio alguna chica?|¡Perdí! ¡Qué injusticia!|¡Empate! ¡Ahora me enojo!|¡Explosión y listo!|¡Cuanto más guapo, más fuerte pego!|¡{r}, no me quites atención!",
 mashburnedead:"Hola, {r}. ¿Quieres un profiterol?|Te gané. Con músculo, no magia.|Perdí. Haré más flexiones.|Empate. Voy a comer algo.|Con un dedo.|No tengo magia, tengo brazos.|{r}, ¿haces pesas?",
-rayneames:"{r}. Hazlo corto.|Ya te corté.|Me venciste. No ocurrirá de nuevo.|Empate. Partisanos listos.|Sin esfuerzo.|Por mi familia, no cedo.|{r}, no me hagas perder tiempo."
+rayneames:"{r}. Hazlo corto.|Ya te corté.|Me venciste. No ocurrirá de nuevo.|Empate. Partisanos listos.|Sin esfuerzo.|Por mi familia, no cedo.|{r}, no me hagas perder tiempo.",
+gyomei:"Namu... {r}, pobre alma. Rezaré por vos cuando termine.|Ya cayó ante mi hacha una vez. Que descanse.|Me venciste. Lloro, pero volveré a entrenar.|Empate. El destino aún no decide.|Los dioses guían mi cadena.|Aunque seas más fuerte, mi fe no se rompe.|{r}, conozco tu respiración. No te ocultes.",
+tanjurokamado:"Buenas, {r}. Bailemos con calma.|La otra vez respiré mejor que vos.|Me ganaste. Fue un buen combate.|Empate. La danza puede seguir hasta el amanecer.|Veo tu cuerpo por dentro. Ya sé qué vas a hacer.|Estoy débil, pero el fuego no se apaga.|{r}, me alegra verte. Aun así, voy en serio."
 };

@@ -13,7 +13,7 @@ export const CLASICOS = [
 	// Jujutsu Kaisen
 	["gojo", "sukuna"], ["itadori", "mahito"], ["gojo", "toji"], ["gojo", "geto"], ["yuta", "geto"], ["sukuna", "mahoraga"],
 	// Demon Slayer
-	["tanjiro", "muzan"], ["rengoku", "akaza"], ["giyu", "akaza"], ["tanjiro", "rui"],
+	["tanjiro", "muzan"], ["rengoku", "akaza"], ["giyu", "akaza"], ["tanjiro", "rui"], ["gyomei", "kokushibo"],
 	// JoJo
 	["jotaro", "dio"], ["jonathan", "dio"], ["josuke", "kira"], ["giorno", "diavolo"], ["johnny", "valentine"], ["johnny", "diego-brando"], ["jolyne", "pucci"],
 	// Caballeros del Zodíaco
