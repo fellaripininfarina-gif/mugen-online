@@ -1,0 +1,1004 @@
+ ;===============================================================================
+; INTELIGENCIA ARTIFICIAL:
+;===============================================================================
+[Statedef -2]
+
+;--------------- GUARD
+[State 0, Guard]
+type = ChangeState
+triggerall = stateno != [120,155]
+triggerall = ailevel > 0 && roundstate = 2 && (numenemy) 
+triggerall = (inguarddist)&&(stateno!=[120,155]) && !(enemynear,hitdefattr = SCA,AT) 
+trigger1 = ctrl
+trigger2 = prevstateno = 5120 && ( random<((700)*(ailevel**2/64.0)) )
+trigger2 = ctrl
+trigger3 = numhelper(33333333)
+trigger3 = PlayerIDExist(helper(33333333),var(3))
+trigger3 = PlayerID(helper(33333333),var(3)), pos y > -70
+trigger3 = PlayerID(helper(33333333),var(3)), vel x != 0.0
+trigger3 = cond(numhelper(33333333),helper(33333333), cond(1, var(20) := 2, 0), 0)
+trigger3 = cond(helper(33333333),numexplod((helper(33333333),var(20)*100000000)+PlayerID(helper(33333333),var(3)),stateno) = 0, 1, helper(33333333),numexplod((helper(33333333),var(20)*100000000)+abs(floor(PlayerID(helper(33333333),var(3)),vel x))) = 0)
+trigger3 = random < ((300)*(AILevel ** 2 / 50))
+trigger3 = ailevel >= 5; && !numhelper(1350)
+trigger3 = ctrl
+value = 120
+
+[State -1,] 
+type = explod
+triggerall = numhelper(33333333)
+triggerall = ailevel
+triggerall = ctrl
+triggerall = stateno != [40,52]
+triggerall = statetype = S || statetype = C
+triggerall = numexplod(33330001) = 0
+trigger1 = PlayerIdExist(helper(33333333),var(3)) 
+trigger1 = PlayerID(helper(33333333),var(3)), pos y > -60 
+trigger1 = PlayerID(helper(33333333),var(3)), vel x != 0.0 
+trigger1 = cond(numhelper(33333333),helper(33333333), cond(1, var(20) := 1, 0), 0) 
+trigger1 = cond(helper(33333333),numexplod((helper(33333333),var(20)*100000000)+PlayerID(helper(33333333),var(3)),stateno) = 0, 1, helper(33333333),numexplod((helper(33333333),var(20)*100000000)+abs(floor(PlayerID(helper(33333333),var(3)),vel x))) = 0)
+trigger1 = ceil(((PlayerID(helper(33333333),var(3)), pos x - pos x )* facing) / PlayerID(helper(33333333),var(3)), vel x ) = floor(abs(const(velocity.jump.y)) / const(movement.yaccel))
+anim = helper(33333333), anim 
+ID = 33330001
+ 
+[State -1, ] 
+type = varset
+triggerall = numhelper(33333333)
+trigger1 = numexplod(33330001) = 1
+sysvar(1) = 1
+
+[State -1, ] 
+type = removeexplod
+triggerall = numhelper(33333333)
+triggerall = numexplod(33330001) = 1
+trigger1 = prevstateno = 40
+trigger2 = movetype = H
+ID = 33330001
+ignorehitpause = 1
+;--------------- GUARD 
+
+[State 0, Guard Push]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != A) && (stateno = [120,155]) && (p2bodydist x = [0,30]) && (p2movetype = A)
+trigger1 = random < (ailevel * 100)/2
+value = cond((stateno = [150,151]),500130,cond((stateno = [152,153]),500131,cond((stateno = 154 || stateno = 155 && time <= 10),500132,500130)))
+
+[State 0, Run]
+type = ChangeState
+triggerall = (frontedgebodydist > 50) && (pos y = 0) && (statetype != A) && (var(5) = 0) && (enemy,numproj = 0) && (stateno != 60) && (stateno != 65) && (stateno != 70) && (ailevel > 0) && (roundstate = 2) && (ctrl) && (p2bodydist x >= 100)
+trigger1 = random < (ailevel * 100)/2 && !numexplod(500230)
+value = 60
+
+[State 0, Backdash]
+type = ChangeState
+triggerall = (pos y = 0) && (statetype != A) && (var(5) = 0) && (stateno != 60) && (stateno != 65) && (stateno != 70) && (ailevel > 0) && (roundstate = 2) && (ctrl) && (p2bodydist x = [0,60]) && (backedgebodydist > 50)  && (statetype != A)
+trigger1 = random < (ailevel * 100)/4
+trigger1 = (p2movetype = A)
+trigger2 = (p2bodydist x = [0,110])
+trigger2 = p2dist x < 60 && power<1000
+trigger2 = random < (ailevel * 400)
+value = 70
+
+[State 0, Run FWD]
+type = ChangeState
+triggerall = stateno != 65
+triggerall = stateno != 66
+triggerall = frontedgebodydist > 50
+triggerall = statetype = A && !numexplod(500230)
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = (numexplod(99999) = 0)
+triggerall = (numexplod(12341234) = 0)
+trigger1 = p2bodydist x >= 100
+trigger1 = random < (ailevel * 100)/2
+trigger2 = p2bodydist y < -10
+trigger2 = p2bodydist x < 90
+trigger2 = random < (ailevel * 100)
+value = 65
+[State 0, Run BACK]
+type = ChangeState
+triggerall = stateno != 65
+triggerall = stateno != 66
+triggerall = statetype = A
+triggerall = backedgebodydist > 50
+triggerall = ailevel > 0 && roundstate = 2
+triggerall = ctrl
+triggerall = (numexplod(99999) = 0)
+triggerall = p2bodydist x > 0
+triggerall = p2bodydist x <= 100 && p2movetype = A
+trigger1 = random < (ailevel * 100)/2
+trigger2 = p2stateno = [120,155]  
+trigger2 = random < (ailevel * 100)
+trigger3 = p2statetype = L
+trigger3 = random < (ailevel * 100+enemy, gethitvar(hitcount))
+value = 66
+
+[State 0, String Reset]
+type = ChangeState
+triggerall = (var(54) = 0) && (power = [1500,1700]) && (ailevel > 0) && (roundstate = 2) && (movetype = H) && (p2movetype = A) && (stateno = [200,499]) && (p2bodydist x < 45)
+trigger1 = random < (ailevel * 100)/3
+value = 515
+
+[State 0, Break the Deadlock!]
+type = ChangeState
+triggerall = (power >= 3000) && (ailevel > 0) && (roundstate = 2) && (movetype = H) && (p2movetype = A) && (stateno = [5000,5210]) && (p2bodydist x < 35) && (enemynear,hitdefattr != SCA,HA,HT,HP,NT,ST)
+trigger1 = random < (ailevel * 100)/3
+value = 510
+
+[State 0, Guard Break]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 30) && (p2stateno = [120,155])
+trigger1 = random < (ailevel * 100)/3
+value = 520
+
+[State 0, Power Charge]
+type = ChangeState
+triggerall = !numexplod(500220)   
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != A) && (power < 3000) && (p2bodydist x >= 100)
+trigger1 = random < (ailevel * 100)/2 || p2stateno = cond(enemy,authorname = "Planeptune"||enemy,authorname = "Planeptune Arte"||enemy,authorname = "Nepgear",195,500)
+value = 500
+
+[State 0, Power Charge End]
+type = ChangeState
+triggerall = (ailevel > 0) && (time >= 12) && (stateno = 500)
+trigger1 = (p2bodydist x < 75) || (enemy,numproj > 0) || (p2movetype = A)
+trigger2 = power = 3000
+trigger3 = numhelper(33333333)
+trigger3 = PlayerIDExist(helper(33333333),var(3))
+trigger3 = PlayerID(helper(33333333),var(3)), pos y > -70
+trigger3 = PlayerID(helper(33333333),var(3)), vel x != 0.0
+trigger3 = cond(numhelper(33333333),helper(33333333), cond(1, var(20) := 2, 0), 0)
+trigger3 = cond(helper(33333333),numexplod((helper(33333333),var(20)*100000000)+PlayerID(helper(33333333),var(3)),stateno) = 0, 1, helper(33333333),numexplod((helper(33333333),var(20)*100000000)+abs(floor(PlayerID(helper(33333333),var(3)),vel x))) = 0)
+trigger3 = random < ((300)*(AILevel ** 2 / 40))
+trigger3 = ailevel >= 5; && !numhelper(1350)
+value = 501
+
+[State 0, A Combo]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 15)
+trigger1 = random < (ailevel * 110)
+trigger1= enemynear,pos y>= -const(size.height)
+value = 200
+
+[State 0, Down A]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H)
+trigger1 = (p2bodydist x < 15)
+trigger1 = random < (ailevel * 100)
+trigger1= enemynear,pos y>= -const(size.height)
+value = 230
+
+[State 0, A+B]
+type = ChangeState
+triggerall = (power >= 300) && (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 25) && (p2bodydist y = [-35,25])
+trigger1 = random < (ailevel * 100)
+trigger1= enemynear,pos y>= -const(size.height)
+value = 240
+
+[State 0, B Combo]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 25)
+trigger1 = random < (ailevel * 110)
+trigger1= enemynear,pos y>= -const(size.height)
+value = 300
+
+[State 0, Down B]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 15)
+trigger1 = random < (ailevel * 100)
+trigger1= enemynear,pos y>= -const(size.height)
+value = 330
+
+[State 0, B+C]
+type = ChangeState
+triggerall = (power >= 300) && (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x > 75)
+trigger1 = random < (ailevel * 100)/2
+trigger1= enemynear,pos y>= -const(size.height)*1.55
+value = 340
+
+[State 0, C Combo]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 35)
+trigger1 = random < (ailevel * 100)
+value = 400
+
+[State 0, Down C]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (p2movetype != H) && (p2bodydist x < 35)
+trigger1 = random < (ailevel * 100)
+trigger1= enemynear,pos y>= -const(size.height)
+value = 430
+
+[State 0, A Aire]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype = A) && (p2bodydist x < 15) && (p2bodydist y = [-25,25])
+trigger1 = random < (ailevel * 100)/2
+value = 630
+
+[State 0, B Aire]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype = A) && (p2bodydist x < 35) && (p2bodydist y = [-25,25])
+trigger1 = random < (ailevel * 100)
+value = 600
+
+[State 0, C Aire]
+type = ChangeState
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype = A) && (p2bodydist x < 35) && (p2bodydist y = [-25,25]) 
+trigger1 = random < (ailevel * 100)
+value = 620
+
+[State 0, Down C Aire]
+type = ChangeState
+triggerall =  (var(5) = 0) && (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype = A) && (p2bodydist x =[5,70))
+trigger1 = random < (ailevel * 100)/3
+trigger1= enemynear,pos y>= -const(size.height)*2|| (p2dist y =[20,90])
+value = 630
+
+[State 0, Boulevard of Blooming Dreams]
+type = ChangeState
+triggerall = (numhelper(503) = 0)
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||numhelper(700) > 0) && (statetype != A) && (power >= 3000) && (p2bodydist x = [0,80]) && (enemy,pos y >= -20) && (p2life <= lifemax/3) && (ctrl = 1)
+trigger1 = random < (ailevel * 100)
+value = 3000
+
+[State 0, Romance in D Sharp]
+type = ChangeState
+triggerall = (enemynear,movetype!=A)
+triggerall = (enemynear,statetype!=L)
+triggerall = stateno !=200 
+triggerall = stateno !=230 
+triggerall = stateno !=300
+triggerall = stateno !=400
+triggerall = stateno !=450
+triggerall = !Moveguarded
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||numhelper(700) > 0) && (statetype != A) && (power >= 2000) && (p2bodydist x = [0,80]) && (enemy,pos y >= -120)
+trigger1 = random < (ailevel * 100)/2
+value = 2500
+
+[State 0, Free Grazing]
+type = ChangeState
+triggerall = (enemynear,movetype!=A)
+triggerall = stateno !=200 
+triggerall = stateno !=230 
+triggerall = stateno !=300
+triggerall = stateno !=400
+triggerall = stateno !=450
+triggerall = !Moveguarded
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||numhelper(700) > 0) && (statetype != A) && (power >= 2000) && (p2bodydist x = [30,90]) && (enemy,pos y >= -30) && (enemynear,vel y >-3)
+trigger1 = random < (ailevel * 100)/2
+value = 2600
+
+[State 0, Wisp and Wasp]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,320])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0&&enemy, gethitvar(hitcount)>3)) && (statetype != A) && (power = [500,1000]) && (p2bodydist x = [0,65]) && (enemy,pos y >= -15)
+trigger1 = random < (ailevel * 100)/3
+trigger2 = (stateno=440&&movehit) && (random < (ailevel * 100)/2)
+value = 1000
+[State 0, Clay Claymore]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,320])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0&&enemy, gethitvar(hitcount)>3)) && (statetype != A) && (power = [500,1000]) && (p2bodydist x = [0,65]) && (enemy,pos y >= -15)
+trigger1 = random < (ailevel * 100)/3
+trigger2 = (stateno=440&&movehit) && (random < (ailevel * 100)/2)
+value = 1100
+[State 0, Vernal Bolter]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,310])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0&&enemy, gethitvar(hitcount)>4)) && (statetype != A) && (power = [1000,2100]) && (p2bodydist x = [0,85]) && (enemy,pos y >= -15)
+trigger1 = random < (ailevel * 100)/2
+trigger2 = (stateno=440&&movehit) && (random < (ailevel * 100)/2)
+trigger2 = (stateno=320&&movehit) && (random < (ailevel * 100))
+value = 1300
+[State 0, Marble Claymore]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,310])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0&&enemy, gethitvar(hitcount)>4)) && (statetype != A) && (power = [1000,1600]) && (p2bodydist x = [100,200]) && (enemy,pos y >= -15)
+triggerall = enemynear,stateno = [120,155]
+trigger1 = random < (ailevel * 100)/2
+trigger2 = (stateno=440&&movehit) && (random < (ailevel * 100)/2)
+trigger2 = (stateno=320&&movehit) && (random < (ailevel * 100))
+value = 1220
+[State 0, Blossom Flux]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,310])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0&&enemy, gethitvar(hitcount)>4)) && (statetype != A) && (power = [1000,1600]) && (p2bodydist x = [0,85]) && (enemy,pos y >= -15)
+trigger1 = random < (ailevel * 100)/2
+trigger2 = (stateno=440&&movehit) && (random < (ailevel * 100)/2)
+trigger2 = (stateno=320&&movehit) && (random < (ailevel * 100))
+value = 1200
+[State 0, Blind Forest]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,310])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0)) && (statetype != A) && (power = [1600,2300]) && (p2bodydist x = [0,200]) && (enemy,pos y >= -15)
+trigger1 = random < (ailevel * 100)
+value = 1400
+[State 0, Radiance]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = (stateno!=[200,220])&&(stateno!=[300,310])&&(stateno!=[400,410])
+triggerall = enemynear,statetype!=L
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl||(numhelper(700) > 0)) && (statetype != A) && (power = [1600,2300]) && (p2bodydist x = [0,200]) && (enemy,pos y >= -15)
+trigger1 = random < (ailevel * 100)
+value = 1500
+[State 0, Malachite]
+type = ChangeState
+triggerall = prevstateno!=60
+triggerall = enemynear,statetype!=L
+triggerall = (stateno!=[200,220])&&(stateno!=[300,310])&&(stateno!=[400,430])
+triggerall = (ailevel > 0) && (roundstate = 2) && (ctrl) && (statetype != A) && (power = [500,1000]) && (p2bodydist x = [5,70]) && (enemy,pos y >= -20)
+trigger1 = random < (ailevel * 100)/3
+trigger2 = p2bodydist x < 55
+trigger2 = enemynear,movetype = A && random < (ailevel * 500);/ceil(life*.01)
+trigger3 = p2bodydist x < 55 && enemynear,moveguarded && random < (ailevel * 12300);
+trigger3 = enemynear,movetype = A && (prevstateno = [120,155]);/ceil(life*.01)
+value = 1020
+
+[State 0, Stop SFX PowerCharge]
+type = StopSnd
+trigger1 = stateno != 500
+channel = 3
+[State 0, Stop SFX PowerCharge]
+type = StopSnd
+trigger1 = stateno != 500
+channel = 4
+[State 0, Stop SFX PowerCharge]
+type = StopSnd
+trigger1 = stateno != 500
+channel = 5
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != 500
+channel = 6
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != 500
+channel = 7
+
+[State 0, Stop SFX]
+type = StopSnd
+trigger1 = stateno = [1000,2800]
+trigger1 = stateno = [5000,5300]
+channel = 8
+[State 0, Stop SFX]
+type = StopSnd
+trigger1 = stateno = [1000,2800]
+trigger1 = stateno = [5000,5300]
+channel = 9
+
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != [191,195]
+channel = 10
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != [191,195]
+channel = 11
+
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != [191,195]
+channel = 15
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != [191,195]
+channel = 16
+
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != 1400 && stateno != 1500 && stateno != [2500,2600]
+channel = 22
+[State 0, Stop Voz]
+type = StopSnd
+trigger1 = stateno != 1400 && stateno != 1500 && stateno != [2500,2600]
+channel = 23
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 200
+id = 200
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 210
+id = 210
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 220
+id = 220
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 230
+id = 230
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 240
+id = 240
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 300
+id = 300
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 310
+id = 310
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 320
+id = 320
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 330
+id = 330
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 340
+id = 340
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 400 
+id = 400
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 410
+id = 410
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 420 
+id = 420
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 430
+id = 430
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 440
+id = 440
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 610
+id = 610
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 630
+id = 630
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 1000
+id = 1000
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 1100
+id = 1100
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 1200
+id = 1200
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 1300
+id = 1300
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 1400
+id = 1400
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 1500
+id = 1500
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 2500
+id = 2500
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 2600
+id = 2600
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != 2600
+id = 2605
+
+[State 0]
+Type = varset
+triggerall = !Var(57)
+trigger1 = roundsexisted = 0
+v = 57
+value = palno
+IgnoreHitPause = 1
+[State 0]
+Type = RemapPal
+Trigger1 = RoundNO = 1
+Trigger1 = RoundState <= 1
+Source = 1,1
+Dest = 1,Var(57)
+IgnoreHitPause = 1
+
+;reset
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 1    ;fv = 10
+value = 0
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 10    ;fv = 10
+value = 0
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 11    ;fv = 10
+value = 0
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 12    ;fv = 10
+value = 0
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 13    ;fv = 10
+value = 0
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 15    ;fv = 10
+value = 0
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 17    ;fv = 10
+value = 0
+[State 0, VarRangeSet]
+type = VarRangeSet
+trigger1 = stateno = 0
+trigger2 = stateno = 515
+trigger3 = stateno!=[200,699]
+trigger3 = stateno!=[300,699]
+trigger3 = stateno!=[400,699]
+fvalue = 0
+first = 20
+last = 35
+;-----------------------
+
+[Statedef -3]
+
+;===============================================================
+;-------------------        Config      ------------------------
+;===============================================================
+[State 0, ASSIST ACTIVATION PLAYER]
+type = VarSet
+triggerall=!ailevel
+trigger1 = var(59)!=2
+v = 22   
+value = 1;0  <-------
+;!!!!!!!!!!
+; set this value to 0 if you want to deactivate assists for the player
+;!!!!!!!!!!
+[State 0, ASSIST ACTIVATION AI]
+type = VarSet
+triggerall=ailevel>0
+trigger1 = var(59)!=2
+v = 22   
+value = 0;0  <-------
+;!!!!!!!!!!
+; set this value to 1 if you want to activate assists for the ai
+;!!!!!!!!!!
+
+[State 0, coso]
+type = ModifyExplod
+trigger1 = numexplod(3012885)
+anim = 30128
+ID = 3012885
+pos = ((-3+random%6)*.21),-35+((-3+random%6)*.21)
+postype = p1  ;p2,front,back,left,right
+facing = facing
+vfacing = 1
+bindtime = -1
+removetime = -1
+pausemovetime = 0
+scale = const(size.xscale)+.05,const(size.yscale)+.05
+sprpriority = 0
+ontop = 0
+ownpal = 1
+removeongethit = 0
+
+[State 0, BRUH anime ending]
+type = VarSet
+trigger1 = (stateno != [2500,3001])
+v = 19    
+value = 0
+ignorehitpause = 1
+
+[State 0, HUD]
+type = Helper
+triggerall = var(59)!=2
+triggerall = stateno != [180,182]
+triggerall = stateno != 170
+triggerall = !numhelper(4000) 
+triggerall = alive
+trigger1 = var(22) > 0
+helpertype = normal ;player
+name = "HUD"
+ID = 4000
+stateno = 4000
+pos = -99999,-99999
+postype = p1    ;p2,front,back,left,right
+facing = 1
+keyctrl = 0
+ownpal = 0
+ignorehitpause = 1
+supermovetime = 0
+pausemovetime = 0
+
+[State 0, HUD POSITION]
+type = VarSet
+trigger1 = 1||!time
+v = 27    
+value = 40 ;edit this <-- !!!   DEFAULT 40
+
+[State 0, VarSet]
+type = Varset
+triggerall=gametime>1
+trigger1 = var(22)=1 && var(59)=0
+v = 59 
+value = 1
+;===============================================================
+;-------------------        Config      ------------------------
+;===============================================================
+
+[state -3, AI Detect Projectile System]
+type = helper
+trigger1 = ailevel>=5
+trigger1 = !numhelper(33333333)
+name = "AI Detect Projectile System"
+ID = 33333333
+stateno = 33333333
+postype = p1
+ownpal = 1
+keyctrl = 0
+size.xscale = 1.0
+size.yscale = 1.0
+supermovetime = 2147483647
+pausemovetime = 2147483647
+ignorehitpause = 1
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 20    ;fv = 10
+value = 0
+
+[State 240]
+type = ChangeState
+triggerall = fvar(30) = 0
+triggerall = ailevel = 0 && command = "a" && command = "b"
+triggerall = movecontact
+triggerall = statetype != A
+trigger1 = (stateno=[200,250])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,440])
+value = 240
+
+[State 350]
+type = ChangeState
+triggerall = fvar(31) = 0
+triggerall = ailevel = 0 && command = "b" && command = "c"
+triggerall = movecontact
+triggerall = statetype != A
+trigger1 = (stateno=[200,250])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,440])
+value = 340
+ignorehitpause = 1
+
+[State 605]
+type = ChangeState
+triggerall = fvar(33) = 0
+triggerall = ailevel = 0 && command = "holddown" && command = "a" 
+triggerall = statetype = A
+triggerall = movecontact
+trigger1 = (stateno=[600,630]) || stateno = 45 || stateno = 420
+value = 605
+
+[State 615]
+type = ChangeState
+triggerall = fvar(32) = 0
+triggerall = ailevel = 0 && command = "holddown" && command = "b" 
+triggerall = statetype = A
+triggerall = movecontact
+trigger1 = (stateno=[600,630]) || stateno = 45 || stateno = 420
+value = 615
+
+[State 625]
+type = ChangeState
+triggerall = fvar(29) = 0
+triggerall = ailevel = 0 && command = "holddown" && command = "c" 
+triggerall = statetype = A
+triggerall = movecontact
+trigger1 = (stateno=[600,630]) || stateno = 45 || stateno = 420
+value = 625
+
+[State 230]
+type = ChangeState
+triggerall = fvar(23) < 2
+triggerall = ailevel = 0 && command = "holddown" && command = "a" 
+triggerall = statetype != A
+triggerall = movecontact
+trigger1 = (stateno=[200,240])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,451])
+value = cond(fvar(23) < 1,230,cond(fvar(23)<2,230,230))
+
+[State 340]
+type = ChangeState
+triggerall = fvar(24) = 0
+triggerall = ailevel = 0 && command = "holddown" && command = "b" 
+triggerall = statetype != A
+triggerall = movecontact
+trigger1 = (stateno=[200,250]) || ((numhelper(725)>0) ) && (stateno = 260)
+trigger2 = (stateno=[300,340]) || stateno = 351 || (stateno = 361) || ((numhelper(725)>0) ) && (stateno = 370)
+trigger3 = (stateno=[400,440])
+value = 330
+
+[State 440]
+type = ChangeState
+triggerall = fvar(25) = 0
+triggerall = ailevel = 0 && command = "holddown" && command = "c" 
+triggerall = statetype != A
+triggerall = movecontact
+trigger1 = (stateno=[200,250])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,440])
+value = 430
+
+[State 200]
+type = ChangeState
+triggerall = fvar(20) < 4
+triggerall = ailevel = 0 && command = "a"
+triggerall = statetype != A
+triggerall = movecontact
+trigger1 = (stateno=[200,250])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,450])
+value = cond(fvar(20) < 1,200,cond(fvar(20)<2,210,cond(fvar(20)<3,250,cond(fvar(20)<4,220,200))))
+
+[State 300]
+type = ChangeState
+triggerall = fvar(21) < 4
+triggerall = ailevel = 0 && command = "b"
+triggerall = statetype != A
+triggerall = movecontact
+trigger1 = (stateno=[200,250])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,450])
+value = cond(fvar(21) < 1,300,cond(fvar(21)<2,310,cond(fvar(21)<3,350,cond(fvar(21)<4,320,300))))
+
+[State 400]
+type = ChangeState
+triggerall = fvar(22) < 4
+triggerall = ailevel = 0 && command = "c"
+triggerall = statetype != A
+triggerall = movecontact
+trigger1 = (stateno=[200,250])
+trigger2 = (stateno=[300,350])
+trigger3 = (stateno=[400,450])
+value = cond(fvar(22) < 1,400,cond(fvar(22)<2,410,cond(fvar(22)<3,440,cond(fvar(22)<4,420,400))))
+
+[State 600]
+type = ChangeState
+triggerall = fvar(26) = 0
+triggerall = ailevel = 0 && command = "a" 
+triggerall = statetype = A
+triggerall = movecontact
+trigger1 = (stateno=[600,630]) || stateno = 45 || stateno = 420
+value = 630
+
+[State 610]
+type = ChangeState
+triggerall = fvar(27) < 2
+triggerall = ailevel = 0 && command = "b" 
+triggerall = statetype = A 
+triggerall = movecontact
+trigger1 = (stateno=[600,630]) || stateno = 45 || stateno = 420
+value = cond(fvar(27) < 1,600,cond(fvar(27)<2,610,600))
+
+[State 620]
+type = ChangeState
+triggerall = fvar(28) = 0
+triggerall = ailevel = 0 && command = "c" 
+triggerall = statetype = A
+triggerall = movecontact
+trigger1 = (stateno=[600,630]) || stateno = 45 || stateno = 420
+value = 620
+
+[State 0, Helper de Conexiones]
+type = Helper
+Triggerall = numhelper(700) = 0
+trigger1 = (stateno = [200,260]) || (stateno = [300,370]) || (stateno = [400,440]) || (stateno = [600,630])
+trigger1 = movecontact
+helpertype = normal
+name = "Helper de Conexiones"
+ID = 700
+stateno = 700
+pos = 999999,999999
+postype = p1
+ignorehitpause = 1
+
+;-------------------------------------------------------------------------------------------------------------------------------------------------
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = var(5) = 0 && (stateno = 70||stateno = 45||stateno=615||stateno = 625)
+v = 5
+value = 1
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = var(5) = 1 && pos y >= 0
+v = 5
+value = 0
+
+[State 0, golpeado]
+type = PlaySnd
+trigger1 = movetype = H && (stateno != [0,155]) && !time && hitover=0 && random%2=0
+value = S5000,0+random%3
+ignorehitpause=1
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = pos y = 0
+id = 99999
+
+[State 0, bruh]
+type = ChangeState
+triggerall = stateno = 0||stateno = 20
+trigger1 = pos y < 0
+value = 50
+ctrl = 1
+
+[State 0, Pared Rota]
+type = Helper
+triggerall = p2movetype = H
+triggerall = numhelper(5432) = 0
+trigger1 = enemy,stateno = 82739
+helpertype = normal
+name = "Pared Rota"
+ID = 5432
+stateno = 5432
+pos = 0,-30
+postype = p2
+ownpal = 1
+[State 0, Fly Lines Base en P2]
+type = Helper
+triggerall = p2movetype = H
+triggerall = numhelper(5433) = 0
+trigger1 = p2stateno = 82738
+helpertype = normal
+name = "Fly Lines Base en P2"
+ID = 5433
+stateno = 5433
+pos = 0,0
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+[State 0, Tierra en P2]
+type = Helper
+triggerall = p2movetype = H
+triggerall = numhelper(5435) = 0
+trigger1 = p2stateno = 34689
+helpertype = normal
+name = "tierra en P2"
+ID = 5435
+stateno = 5435
+pos = 0,0
+postype = p1
+ownpal = 1
+ignorehitpause = 1
+
+[State 0, coso]
+type = ModifyExplod
+trigger1 = numexplod(1912)
+anim = 1912
+ID = 1912
+pos = ((-3+random%6)*.4),0+((-3+random%6)*.4)
+postype = p1  ;p2,front,back,left,right
+facing = 1
+vfacing = 1
+bindtime = -1
+removetime = 65
+pausemovetime = 0
+scale = const(size.xscale)+.05,const(size.yscale)+.05
+sprpriority = 4
+ontop = 0
+ownpal = 1
+removeongethit = 0
+
+
+;GUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARD
+[State 0, ChangeState]
+type = ChangeState
+triggerall = statetype=S && statetype != C && statetype != A
+triggerall = numhelper(160)
+triggerall = helper(160),stateno=161
+trigger1 = stateno!=165
+value =165
+ctrl = 0
+ignorehitpause = 1
+persistent = 4
+[State 0, ChangeState]
+type = ChangeState
+triggerall = statetype=C && statetype != S && statetype != A
+triggerall = numhelper(160)
+triggerall = helper(160),stateno=161
+trigger1 = stateno!=166
+value =166
+ctrl = 0
+ignorehitpause = 1
+persistent = 4
+[State 0, ChangeState]
+type = ChangeState
+triggerall = statetype=A && statetype != S && statetype != C
+triggerall = numhelper(160)
+triggerall = helper(160),stateno=161
+trigger1 = stateno!=167
+value =167
+ctrl = 0
+ignorehitpause = 1
+persistent = 4
+
+[State 0, Helper]
+type = Helper
+triggerall = !numhelper(160) 
+triggerall = (numexplod(999165) = 0)
+trigger1 = stateno=120
+helpertype = normal ;player
+name = "PerfectGuard"
+ID = 160
+stateno = 160
+pos = 0,0
+postype = p1    ;p2,front,back,left,right
+facing = 1
+keyctrl = 0
+ownpal = 0
+supermovetime = 99
+pausemovetime = 99
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = (numexplod(999165) >= 1) && (command = "holdfwd")
+id = 999165
+;GUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARDGUARD
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(822) >= 1 && p2stateno != 521
+id = 822
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = stateno = 0
+v = 54    ;fv = 10
+value = 0
+
+[State 0, DisplayToClipboard]
+type = DisplayToClipboard
+trigger1 = 1
+text = "var(53) = %d"
+params = var(53)
