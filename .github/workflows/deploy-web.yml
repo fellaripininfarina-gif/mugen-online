@@ -49,6 +49,14 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
+      # Los personajes ocupan cada vez más: se borran del servidor herramientas que no usamos.
+      - name: Liberar espacio en disco
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          df -h / | tail -1
+
       - uses: actions/checkout@v4
 
       # Si algún archivo del menú no se puede leer, el juego queda en "Cargando…": mejor no publicar.
