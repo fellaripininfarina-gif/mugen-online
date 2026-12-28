@@ -743,22 +743,22 @@ function fichaSerie(nombre) {
 const cerrarFicha = () => $root.querySelector(".mo-ficha")?.remove();
 
 // Columnas del ranking: icono y nombre completo, para que se entienda de un vistazo.
-const COLUMNAS = [["💎", "Puntos", "pts"], ["✅", "Ganadas", "v"], ["❌", "Perdidas", "d"], ["📊", "% ganadas", "pct"], ["⚔️", "Finales", "fin"], ["🏆", "Campeón", "cam"], ["🥈", "Sub campeón", "sub"], ["🌟", "Campeón de Oro", "oro"], ["✨", "Sub de Oro", "subo"], ["🏅", "Poder Dorado", "poder"]];
-const cabeceraTabla = (quien, icono, ultima) => `<tr><th>Puesto</th><th>${quien}</th>${[...COLUMNAS, [icono, ultima, "tor"]].map(([i, n, c]) => `<th class="mo-c-${c}"><i aria-hidden="true">${i}</i>${n.replace(" ", "<br>")}</th>`).join("")}</tr>`;
+const COLUMNAS = [["💎", "Puntos", "pts"], ["🎟️", "Participa\u00ADciones", "part"], ["✅", "Ganadas", "v"], ["❌", "Perdidas", "d"], ["📊", "% ganadas", "pct"], ["⚔️", "Finales", "fin"], ["🏆", "Campeón", "cam"], ["🥈", "Sub campeón", "sub"], ["🌟", "Campeón de Oro", "oro"], ["✨", "Sub de Oro", "subo"], ["🏅", "Poder Dorado", "poder"]];
+const cabeceraTabla = (quien, extra) => `<tr><th>Puesto</th><th>${quien}</th>${[...COLUMNAS, ...(extra ? [extra] : [])].map(([i, n, c]) => `<th class="mo-c-${c}"><i aria-hidden="true">${i}</i>${n.replace(" ", "<br>")}</th>`).join("")}</tr>`;
 // un cero se ve apagado, para que salte lo que cada uno logró
 const dato = (clase, n) => `<td class="mo-c-${clase}${n ? "" : " cero"}">${n ? `<span>${n}</span>` : "—"}</td>`;
-const celdas = (x, ultimo) => `<td class="mo-c-pts"><b>${x.pts}</b></td>${dato("v", x.v)}${dato("d", x.d)}<td class="mo-c-pct">${barraV(x)}</td>${dato("fin", x.fin)}${dato("cam", x.cam)}${dato("sub", x.sub)}${dato("oro", x.camo)}${dato("subo", x.subo)}${dato("poder", x.poder)}${dato("tor", ultimo)}`;
+const celdas = (x, peleadores) => `<td class="mo-c-pts"><b>${x.pts}</b></td>${dato("part", x.tor)}${dato("v", x.v)}${dato("d", x.d)}<td class="mo-c-pct">${barraV(x)}</td>${dato("fin", x.fin)}${dato("cam", x.cam)}${dato("sub", x.sub)}${dato("oro", x.camo)}${dato("subo", x.subo)}${dato("poder", x.poder)}${peleadores === undefined ? "" : dato("tor", peleadores)}`;
 
 function vRanking() {
 	cargarRanking();
 	const lista = S.ranking;
 	const medalla = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : n);
 	const tabla = !lista ? `<p class="mo-dim">Cargando…</p>` : !lista.length ? `<p class="mo-dim" data-testid="rk-vacio">${esc(S.rkError || "Todavía no hay resultados: jugá un torneo para abrir el ranking.")}</p>`
-		: `<table class="mo-rk" data-testid="ranking-table"><thead>${cabeceraTabla("Personaje", "🎮", "Torneos")}</thead><tbody>
-		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}" data-act="rk-ver" data-id="${esc(x.clave)}" tabindex="0" data-q="${esc(llano(textoRk(x)))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td class="mo-rk-pos">${medalla(x.pos)} <span class="mo-rt r-${RK.tierRanking(x.pos)}" data-testid="rk-tier">${RK.tierRanking(x.pos)}</span></td><td>${c ? foto(c) : ""}<span class="mo-rk-nom">${esc(x.nombre)}<small class="mo-dim">${esc(serieDeClave(x.clave))}</small></span></td>${celdas(x, x.tor)}</tr>`; }).join("")}</tbody></table>`;
+		: `<table class="mo-rk" data-testid="ranking-table"><thead>${cabeceraTabla("Personaje")}</thead><tbody>
+		${lista.map((x) => { const c = porClave(x.clave); return `<tr data-testid="rk-${esc(x.clave)}" data-act="rk-ver" data-id="${esc(x.clave)}" tabindex="0" data-q="${esc(llano(textoRk(x)))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td class="mo-rk-pos">${medalla(x.pos)} <span class="mo-rt r-${RK.tierRanking(x.pos)}" data-testid="rk-tier">${RK.tierRanking(x.pos)}</span></td><td>${c ? foto(c) : ""}<span class="mo-rk-nom">${esc(x.nombre)}<small class="mo-dim">${esc(serieDeClave(x.clave))}</small></span></td>${celdas(x)}</tr>`; }).join("")}</tbody></table>`;
 	const porSeries = S.rkTab === "series";
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars) : null;
-	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead>${cabeceraTabla("Serie", "👥", "Peleadores")}</thead><tbody>
+	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead>${cabeceraTabla("Serie", ["👥", "Peleadores", "tor"])}</thead><tbody>
 		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre)}</span></td>${celdas(x, x.personajes)}</tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
