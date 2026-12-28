@@ -88,6 +88,7 @@ type tierState struct {
 	cur     string // tier actual
 	extra   int32  // ataque y defensa extra por ir adelante en un clásico
 	level   int    // forma actual (0 = base)
+	curada  int    // forma más alta por la que ya se curó en esta ronda
 	forms   []tierForm
 	orig    tierStats // valores del archivo MUGEN original
 	origSet bool
@@ -293,7 +294,7 @@ func tierRoundReset() {
 		}
 		st := tierStatsFor(ts.eff, home)
 		st.Ataque, st.Defensa = st.Ataque+ts.extra, st.Defensa+ts.extra
-		ts.cur, ts.level = ts.eff, 0
+		ts.cur, ts.level, ts.curada = ts.eff, 0, 0
 		gi := c.gi()
 		gi.data.life, gi.data.attack, gi.data.defence = st.Vida, st.Ataque, st.Defensa
 		gi.attackBase, gi.defenceBase = st.Ataque, st.Defensa
@@ -389,7 +390,9 @@ func tierFormsTick() {
 			c.life = 0 // reglas normales de derrota del motor
 		}
 		// Curación al transformarse: sube de forma → recupera curaForma % de la vida máxima nueva.
-		if cura := loadTiers().CuraForma; level > ts.level && cura > 0 && c.life > 0 {
+		// Una sola vez por forma y por ronda (hay formas que se apagan y se vuelven a activar).
+		if cura := loadTiers().CuraForma; level > ts.curada && cura > 0 && c.life > 0 {
+			ts.curada = level
 			c.life = Min(c.lifeMax, c.life+c.lifeMax*int32(cura)/100)
 		}
 		c.gi().attackBase, c.gi().defenceBase = newSt.Ataque, newSt.Defensa
