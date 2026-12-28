@@ -6,3 +6,4 @@
 - Daño base revisado con `build/dano_tier.py`.
 
 - Arreglo: el aturdimiento (estado 4997) podía no terminar nunca y la pelea quedaba trabada. Ahora se apoya en el piso y sale a los 160 (seguro a los 300).
+- Zona de golpe del orbe de alma (animación 2150) agrandada para que coincida con el tamaño que se ve.
