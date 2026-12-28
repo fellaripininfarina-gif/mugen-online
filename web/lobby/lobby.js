@@ -764,18 +764,19 @@ function vRanking() {
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);
 	const poder = P ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Premios</h3><p>${tanda?.poder ? `Último Poder Dorado: <b>${esc(nombreRk(tanda.poder))}</b> · ` : ""}${empatesPendientes().length ? "Hay un empate por definir (desde el menú)." : P.pendientes.length ? "La Copa de Leyendas está lista para jugarse (desde el menú)." : `La próxima entrega es en ${PD.TORNEOS_POR_PREMIO - P.jugados} torneos.`}</p>${tanda && !empatesPendientes().length ? `<button class="mo-btn small" data-act="cer-ver" data-testid="rk-ceremonia">Ver la entrega</button>` : ""}</div>` : "";
-	return `<section class="mo-panel mo-rkp" data-testid="ranking"><h2>🏆 Ranking global</h2>
+	return `<section class="mo-panel mo-rkp" data-testid="ranking"><div class="mo-rk-lado"><h2>🏆 Ranking global</h2>
 	${poder}
-	<div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
 	${series ? podio(series, true) : !porSeries && lista && lista.length ? podio(lista, false) : ""}
 	<details class="mo-como"><summary>¿Cómo se ordena el ranking?</summary>
 	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>título Classic +${RK.PESOS.cam + RK.PESOS.camc}</b>, <b>final Classic perdida +${RK.PESOS.sub + RK.PESOS.subc}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>clásico ganado +${RK.PESOS.clv} extra</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
 	${porSeries ? "" : `<p class="mo-dim">Tier por puesto: <b>S</b> 1-30 · <b>A</b> 31-70 · <b>B</b> 71-120 · <b>C</b> 121-180 · <b>D</b> 181-250 · <b>E</b> del 251 en adelante.</p>`}
 	</details>
-	<input type="search" class="mo-buscar" data-buscar="rk" data-testid="rk-buscar" placeholder="${porSeries ? "Buscar serie…" : "Buscar personaje o serie…"}" autocomplete="off" enterkeyhint="search" value="${esc(S.rkQ || "")}">
+	${ult}
+	<button class="mo-btn ghost" data-go="menu">Volver</button></div>
+	<div class="mo-rk-principal"><div class="mo-rk-barra"><div class="mo-pages" role="tablist">${[["personajes", "PERSONAJES"], ["series", "SERIES"]].map(([k, n]) => `<button class="mo-page ${S.rkTab === k ? "on" : ""}" data-act="rk-tab" data-id="${k}" data-testid="rk-tab-${k}">${n}</button>`).join("")}</div>
+	<input type="search" class="mo-buscar" data-buscar="rk" data-testid="rk-buscar" placeholder="${porSeries ? "Buscar serie…" : "Buscar personaje o serie…"}" autocomplete="off" enterkeyhint="search" value="${esc(S.rkQ || "")}"></div>
 	<p class="mo-dim" data-testid="rk-hallado" aria-live="polite"></p>
-	<div class="mo-rk-scroll">${tablaSeries || tabla}</div>${ult}
-	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+	<div class="mo-rk-scroll">${tablaSeries || tabla}</div></div></section>`;
 }
 
 // ---------- novedades (web/novedades.json: una entrada por actualización) ----------
