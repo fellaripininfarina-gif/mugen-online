@@ -176,7 +176,7 @@ def etiquetas_rules():
 
 
 def clasicos_rules():
-    # historial de clásicos: clasicos/<personaje>/<rival> = {v, d, ult}; como mucho se cruzan 2 veces por torneo
+    # historial entre personajes (todos los cruces): clasicos/<personaje>/<rival> = {v, d, ult}; como mucho se cruzan 2 veces por torneo
     root = up("newData", 4)  # campo -> rival -> personaje -> clasicos -> raíz
     cambia_ult = "newData.parent().child('ult').val() !== data.parent().child('ult').val()"
     cuenta = {

@@ -34,14 +34,14 @@ export const CLASICOS = [
 export const rivalesDe = (k) => CLASICOS.filter((p) => p.includes(k)).map((p) => (p[0] === k ? p[1] : p[0]));
 export const esClasico = (a, b) => rivalesDe(a).includes(b);
 
-// Lo que un torneo terminado suma al historial: { clave: { rival: { v, d } } }.
+// Lo que un torneo suma al historial entre personajes (todos los cruces, sean clásico o no):
+// { clave: { rival: { v, d } } }.
 export function deltasClasicos(t) {
 	const d = {};
 	const sumar = (k, rival, campo) => { ((d[k] ||= {})[rival] ||= { v: 0, d: 0 })[campo]++; };
 	for (const m of [...t.partidos, ...t.llave.flat()]) {
 		if (m.gan === null || m.gan === undefined) continue;
 		const g = t.part[m.gan].clave, p = t.part[m.gan === m.a ? m.b : m.a].clave;
-		if (!esClasico(g, p)) continue;
 		sumar(g, p, "v");
 		sumar(p, g, "d");
 	}

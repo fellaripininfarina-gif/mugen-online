@@ -11,11 +11,11 @@ test("los clásicos no se repiten ni enfrentan a un personaje consigo mismo", ()
   assert.ok(rivalesDe("goku").includes("vegeta"));
 });
 
-test("el historial cuenta solo los combates entre rivales", () => {
+test("el historial guarda todos los cruces entre personajes", () => {
   const t = { part: [{ clave: "goku" }, { clave: "vegeta" }, { clave: "levi" }],
     partidos: [{ a: 0, b: 1, gan: 1 }, { a: 0, b: 2, gan: 0 }, { a: 1, b: 2, gan: null }],
     llave: [[{ a: 0, b: 1, gan: 0 }]] };
-  assert.deepEqual(deltasClasicos(t), { vegeta: { goku: { v: 1, d: 1 } }, goku: { vegeta: { v: 1, d: 1 } } });
+  assert.deepEqual(deltasClasicos(t), { vegeta: { goku: { v: 1, d: 1 } }, goku: { vegeta: { v: 1, d: 1 }, levi: { v: 1, d: 0 } }, levi: { goku: { v: 0, d: 1 } } });
 });
 
 const tiers = JSON.parse(readFileSync(new URL("../../content/data/tiers.json", import.meta.url)));

@@ -54,6 +54,10 @@ Todo personaje que se transforme (por su propio comando, como viene de fábrica;
 
 Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entrar personajes de una serie, ver si les corresponde alguno. El historial se guarda en `clasicos/<personaje>/<rival>` de Firebase. El sorteo es completamente al azar: nunca forzar cruces (pedido del usuario). En un clásico los dos son locales y el que lleva más puntos en el torneo suma +5 de ataque y defensa (motor: `-clasico 0|1|2`, `clasicoBonus` en tiers.json).
 
+## Cara a cara antes de pelear
+
+`web/lobby/dialogos.js` arma el diálogo del próximo combate y muestra el historial entre los dos (nodo `clasicos/`, que guarda **todos** los cruces; para el ranking solo cuentan los clásicos). **Al agregar un personaje nuevo, sumarle sus frases en `web/lobby/voces/`** (7, separadas por `|`, en su forma de hablar) y, si entra un clásico, su saludo en `web/lobby/duelos.js`.
+
 ## Premios cada 10 torneos
 
 Poder Dorado (+18), premio de cada serie participante a su mejor (+4), Más victorias (+10) y Más participaciones (+4). Se calculan en `web/lobby/poder.js` desde `torneos/<id>/res` y `vic`; no se guardan aparte. Empate en Poder Dorado, victorias o participaciones: mata-mata (`crearPoder`), guardado como `torneos/poder<tanda>`, `vict<tanda>` o `part<tanda>`; suma combates pero no títulos. La ceremonia animada está en `web/lobby/ceremonia.js`.

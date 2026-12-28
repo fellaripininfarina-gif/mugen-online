@@ -7,6 +7,7 @@
 export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi"];
 
 // Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
+import { esClasico } from "./clasicos.js";
 export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "x";
 
 // ---- Cómo se ordena el ranking ----
@@ -49,9 +50,10 @@ export const porcentaje = (s) => (s.pj ? Math.round((100 * (s.v || 0)) / s.pj) :
 
 // Une los datos de Firebase ({clave: {nombre, pts, ...}}) en una lista ordenada con posición.
 // `clasicos` = historial de Firebase {clave: {rival: {v, d}}}; de ahí sale `clv` (clásicos ganados).
-const ganadosClasicos = (rivales) => Object.values(rivales || {}).reduce((n, x) => n + (Number(x?.v) || 0), 0);
+// el historial guarda todos los cruces: acá cuentan solo los clásicos
+const ganadosClasicos = (k, rivales) => Object.entries(rivales || {}).reduce((n, [r, x]) => n + (esClasico(k, r) ? Number(x?.v) || 0 : 0), 0);
 export function armarRanking(datos, premios = {}, clasicos = {}) {
-	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, clv: ganadosClasicos(clasicos[k]), ...Object.fromEntries(PREMIOS.map((c) => [c, premios[k]?.[c] || 0])), ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
+	const filas = Object.entries(datos || {}).map(([k, s]) => ({ clave: k, nombre: s.nombre || k, retrato: s.retrato || null, clv: ganadosClasicos(k, clasicos[k]), ...Object.fromEntries(PREMIOS.map((c) => [c, premios[k]?.[c] || 0])), ...Object.fromEntries(CAMPOS.map((c) => [c, Number(s[c]) || 0])) }));
 	return ordenar(filas).map((f, i) => ({ ...f, pos: i + 1, indice: indice(f) }));
 }
 

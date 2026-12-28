@@ -5,6 +5,7 @@ import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
 import * as CL from "./clasicos.js";
+import { dialogo } from "./dialogos.js";
 import * as PD from "./poder.js";
 import * as ET from "./etiquetas.js";
 import { animarSorteo } from "./sorteo.js";
@@ -330,6 +331,7 @@ async function subirRanking() {
 		t.enviado = true; guardarTorneo(t);
 		S.ranking = null; // se vuelve a leer
 		await subirClasicos(t);
+		S.historial = null;
 		await cargarRanking(); // si se llegó a un corte, las etiquetas salen con este torneo
 	} catch (e) {
 		console.error(e);
@@ -569,12 +571,36 @@ function vTorneo() {
 	<button class="mo-btn ghost" data-go="menu">Volver al menú${t.fase === "fin" ? "" : " (el torneo se guarda)"}</button></div></section>`;
 }
 
+// Historial entre personajes: se baja una vez y se le suma lo del torneo en curso (todavía sin subir).
+let pidiendoHistorial = false;
+async function cargarHistorial() {
+	if (pidiendoHistorial || S.historial) return;
+	pidiendoHistorial = true;
+	try { S.historial = (await get(ref(db, "clasicos"))).val() || {}; if (S.screen === "torneo" && !$root.classList.contains("gone")) render(); }
+	catch (e) { console.error(e); }
+	pidiendoHistorial = false;
+}
+function historialEntre(t, a, b) {
+	const h = { v: 0, d: 0, ...(S.historial?.[a.clave]?.[b.clave] || {}) };
+	const hoy = t.enviado ? null : CL.deltasClasicos(t)[a.clave]?.[b.clave];
+	return { v: h.v + (hoy?.v || 0), d: h.d + (hoy?.d || 0) };
+}
+// El cara a cara y lo que se dicen antes de pelear.
+function vCruce(t, pc, a, b) {
+	if (!S.historial) { cargarHistorial(); }
+	const h = historialEntre(t, a, b);
+	const marcador = h.v + h.d ? `Historial: ${esc(a.ent)} <b>${h.v} - ${h.d}</b> ${esc(b.ent)}` : "Primera vez que se cruzan";
+	const semilla = (pc.i ?? 0) + (pc.r ?? 0) * 7 + (pc.m ?? 0) + t.id.charCodeAt(t.id.length - 1);
+	return `<div class="mo-cruce" data-testid="tr-cruce"><p class="mo-historial" data-testid="tr-historial">${marcador}</p>${dialogo(a, b, h, semilla)
+		.map((x) => `<div class="mo-globo ${x.q ? "der" : "izq"}"><small>${esc([a, b][x.q].ent)}</small>${esc(x.texto)}</div>`).join("")}</div>`;
+}
+
 function vProximo(t, pc) {
 	const { a, b, clasico, lider } = CA.peleadores(t, pc);
 	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
 	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
-	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${auto}
+	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${vCruce(t, pc, a, b)}${auto}
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
 	<button class="mo-btn" data-act="tr-sim" data-testid="tr-sim">Simular combate</button>
 	${t.auto ? `<button class="mo-btn" data-act="tr-auto-stop" data-testid="tr-auto-stop">Parar</button>` : `<button class="mo-btn" data-act="tr-auto" data-testid="tr-auto">Ver todos seguidos</button>`}
