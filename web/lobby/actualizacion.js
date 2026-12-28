@@ -4,13 +4,16 @@
 // y la versión publicada, de version.txt.
 const API = "https://api.github.com/repos/fellaripininfarina-gif/mugen-online/actions";
 const MIN = 60000;
-export const DURACION = 38 * MIN; // lo que tarda el armado y publicación
+export const DURACION = 28 * MIN; // lo que tarda el armado y publicación
+export const RAPIDA = 3 * MIN;    // cambios solo de la página: no se rearma el juego
+// la corrida va por el camino corto si su paso "Publicación rápida" está en marcha o ya salió bien
+const corta = (b) => b?.steps?.some((s) => s.name === "Publicación rápida" && (s.status === "in_progress" || s.conclusion === "success"));
 export const ANTES = 12 * MIN;    // lo que tarda en empezar una publicación recién pedida
 
 // corridas = [{ created_at, build: { status, started_at } | null }] sin terminar.
 // Devuelve la hora estimada (ms) de la próxima versión, o null si no hay ninguna en camino.
 export function llegada(corridas, ahora) {
-	const enCurso = corridas.filter((c) => c.build?.status === "in_progress").map((c) => Date.parse(c.build.started_at) + DURACION);
+	const enCurso = corridas.filter((c) => c.build?.status === "in_progress").map((c) => Date.parse(c.build.started_at) + (corta(c.build) ? RAPIDA : DURACION));
 	if (enCurso.length) return Math.min(...enCurso);
 	const enEspera = corridas.filter((c) => c.build && c.build.status !== "completed").map((c) => Math.max(ahora, Date.parse(c.created_at) + ANTES) + DURACION);
 	return enEspera.length ? Math.min(...enEspera) : null;

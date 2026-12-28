@@ -49,64 +49,120 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
+      # CAMINO CORTO: si desde lo publicado solo cambió la página (web/), pruebas o textos, no se baja ni se
+      # rearma el juego: se suben esos archivos y el resto se toma del manifiesto publicado (build/pages_deploy.py).
+      - name: ¿Son cambios chicos?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          modo=completo
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            antes=$(curl -sf --max-time 60 "https://mugen-online.pages.dev/deploy-manifest.json?$(date +%s)" | jq -r '.commit // empty' || true)
+            if [ -n "$antes" ] && [ "$antes" != "$GITHUB_SHA" ]; then
+              files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$antes...$GITHUB_SHA" --jq 'if .status == "ahead" and (.files | length) < 300 then .files[] | .filename, (.previous_filename // empty) else "completo" end' || echo completo)
+              echo "$files"
+              if [ -n "$files" ] && ! echo "$files" | grep -qvE '^(web/|tests/|docs/|firebase/|database\.rules\.json$|[^/]*\.md$)'; then modo=rapido; fi
+            fi
+          fi
+          echo "modo=$modo" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Bajar solo la página
+        if: steps.plan.outputs.modo == 'rapido'
+        uses: actions/checkout@v4
+        with:
+          path: rapido
+          sparse-checkout: |
+            web
+            build
+            firebase
+
+      - name: Revisar la sintaxis del menú (camino corto)
+        if: steps.plan.outputs.modo == 'rapido'
+        working-directory: rapido
+        run: for f in web/lobby/*.js web/lobby/voces/*.js; do node --check --input-type=module < "$f" || { echo "error en $f"; exit 1; }; done
+
+      - name: Publicación rápida
+        id: rapido
+        if: steps.plan.outputs.modo == 'rapido' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+        continue-on-error: true   # si falla, sigue el armado completo
+        working-directory: rapido
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          pip install --quiet --break-system-packages blake3 || pip install --quiet blake3
+          curl -sf --max-time 120 "https://mugen-online.pages.dev/deploy-manifest.json?$(date +%s)" -o "$RUNNER_TEMP/anterior.json"
+          python3 build/pages_deploy.py rapido web "$RUNNER_TEMP/anterior.json"
+
+      - name: Publicar reglas de Realtime Database (camino corto)
+        if: steps.rapido.outcome == 'success' && vars.FIREBASE_PROJECT_ID != ''
+        working-directory: rapido
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@14 deploy --only database --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+
       # Los personajes ocupan cada vez más: se borran del servidor herramientas que no usamos.
       - name: Liberar espacio en disco
+        if: steps.rapido.outcome != 'success'
         run: |
           df -h / | tail -1
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           sudo docker image prune --all --force > /dev/null 2>&1 || true
           df -h / | tail -1
 
+      # git escribe los archivos usando todos los núcleos
+      - name: Acelerar la bajada
+        if: steps.rapido.outcome != 'success'
+        run: git config --global checkout.workers 0
+
       - uses: actions/checkout@v4
+        if: steps.rapido.outcome != 'success'
 
       # Si algún archivo del menú no se puede leer, el juego queda en "Cargando…": mejor no publicar.
       - name: Revisar la sintaxis del menú
+        if: steps.rapido.outcome != 'success'
         run: for f in web/lobby/*.js web/lobby/voces/*.js; do node --check --input-type=module < "$f" || { echo "error en $f"; exit 1; }; done
 
       - uses: actions/setup-go@v5
+        if: steps.rapido.outcome != 'success'
         with:
           go-version: "1.24"
           cache-dependency-path: engine/go.sum
 
       - name: Instalar Pillow (retratos del selector)
+        if: steps.rapido.outcome != 'success'
         run: python3 -m pip install --quiet pillow numpy || pip3 install --quiet --break-system-packages pillow numpy
       # Personajes ya optimizados (build/optimize_char.py): si no cambiaron, no se
       # reprocesan (antes ~12 min por ejecución).
+      # la clave solo mira los personajes que hay que comprimir acá: si no cambiaron, no se vuelve a guardar (4 GB)
+      - name: Clave de la caché de personajes
+        id: clave
+        if: steps.rapido.outcome != 'success'
+        run: |
+          k=$( { for d in content/chars/*/; do [ -f "$d.optimizado" ] || git ls-files -s "$d"; done; git ls-files -s build/optimize_char.py; } | sha256sum | cut -c1-20)
+          echo "k=$k" >> "$GITHUB_OUTPUT"
       - name: Caché de personajes optimizados
         id: optcache
+        if: steps.rapido.outcome != 'success'
         uses: actions/cache@v4
         with:
           path: build/.optcache
-          key: optcache-v1-${{ hashFiles('content/chars/**', 'build/optimize_char.py') }}
+          key: optcache-v1-s-${{ steps.clave.outputs.k }}
           restore-keys: optcache-v1-
       # ffmpeg ya no se instala acá (eran ~10 min): los personajes se comprimen ANTES de subirlos al repositorio
       # (python3 build/optimize_char.py content/chars/<Personaje>) y el optimizador salta la conversión si no hay ffmpeg.
       - name: Compilar wasm + contenido
+        if: steps.rapido.outcome != 'success'
         run: bash build/wasm.sh
 
-      - name: Liberar espacio en Firebase Hosting (borra versiones viejas, conserva la activa y las 2 últimas)
-        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
-        continue-on-error: true
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          pip install --quiet --break-system-packages google-auth requests 2>/dev/null || pip install --quiet google-auth requests
-          python3 firebase/limpiar_hosting.py "${{ vars.FIREBASE_PROJECT_ID }}" 2
-
-      - name: Publicar en Firebase Hosting
-        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
-        # Firebase Spark limita el almacenamiento de Hosting (error 429 al pasarse): si falla, que no
-        # frene el deploy en Cloudflare Pages (de ahí corren las pruebas y se juega).
-        continue-on-error: true
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
-          channelId: live
-
       - name: Publicar reglas de Realtime Database
-        if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+        if: steps.rapido.outcome != 'success' && vars.FIREBASE_PROJECT_ID != ''
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -116,9 +172,21 @@ jobs:
           rm -f "$RUNNER_TEMP/sa.json"
 
       - name: Publicar en Cloudflare Pages
+        id: subida
         # Requiere el secret CLOUDFLARE_API_TOKEN (permiso "Cloudflare Pages: Edit")
         # y la variable CLOUDFLARE_ACCOUNT_ID. Sin ellos, este paso no corre.
-        if: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.rapido.outcome != 'success' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+        continue-on-error: true   # si falla, sube la herramienta oficial (paso siguiente)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          pip install --quiet --break-system-packages blake3 || pip install --quiet blake3
+          python3 build/pages_deploy.py completo web
+
+      - name: Publicar en Cloudflare Pages (reserva)
+        if: steps.subida.outcome == 'failure'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
