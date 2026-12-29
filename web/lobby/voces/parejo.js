@@ -476,7 +476,7 @@ narutokid|¡Parejos! ¡De veras que gano!
 sukunaheian|¿A mi altura con cuatro brazos? No.
 vegetass|¡¿Igual al príncipe?! ¡Jamás!
 vegetamajin|Parejos. Justo lo que vine a buscar.
-pepe|Parejos, {r}. Feels... normal.
+pepe|Parejos, {r}. El amor va a desempatar.
 crono|(Se mide con {r}: son iguales)
 kingkong|(Golpea el pecho: un rival de su tamaño)
 cyborg|Estadísticas parejas. Esto se define por ganas.
