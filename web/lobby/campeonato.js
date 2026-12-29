@@ -12,7 +12,7 @@
 // - Premios: el campeón duplica sus propios puntos; el subcampeón suma de premio la mitad de los suyos (redondeo arriba).
 // - SHONEN DE ORO (se habilita con 16 campeones distintos, cada uno con la versión con la que ganó): el campeón
 //   duplica sus propios puntos y el subcampeón suma la mitad de los suyos.
-import { clave } from "./ranking.js";
+import { GRADOS, clave } from "./ranking.js";
 import { NOMBRE_ARCADE, RIVALES, puesto } from "./arcade.js";
 import { NOMBRE_SUPER, PARTICIPANTES, LLAVE, RONDAS } from "./super.js";
 import { esClasico, CLASICOS } from "./clasicos.js";
@@ -386,7 +386,7 @@ export function combatesRestantes(t) {
 
 // Registra el resultado: wa/wb = rounds ganados por A y B. Si los rounds empatan hay que indicar `ganador`
 // (0 = A, 1 = B): el desempate se refleja como victoria 2-1 para que el marcador sea coherente.
-export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
+export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null }) {
 	let a = Math.max(0, Math.min(RONDAS_PARA_GANAR, wa | 0)), b = Math.max(0, Math.min(RONDAS_PARA_GANAR, wb | 0));
 	if (a === b || (ganador !== null && (ganador === 0) !== (a > b))) {
 		if (ganador !== 0 && ganador !== 1) throw new Error("El combate empató y falta definir un ganador");
@@ -395,6 +395,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 	const m = pc.tipo === "grupos" ? t.partidos[pc.i] : t.llave[pc.r][pc.m];
 	if (m.gan !== null) throw new Error("Ese combate ya está jugado");
 	m.wa = a; m.wb = b; m.gan = a > b ? m.a : m.b;
+	if (grados) m.gr = grados;
 	if (t.tipo === "regional") {
 		if (t.partidos.every((p) => p.gan !== null) && !desempatarRegional(t)) cerrarRegional(t, m);
 	} else if (t.tipo === "super") {
@@ -479,15 +480,23 @@ export function simularRound(a, b, rng = Math.random, pasos = null) {
 	}
 	return va > 0 ? 0 : vb > 0 ? 1 : rng() < 0.5 ? 0 : 1;
 }
+// Nota de un round según la vida (0 a 1) con la que terminó el ganador; la misma escala que dibuja el motor
+// (fightscreen.go, winGrade): 0 = E … 6 = Z (sin recibir daño).
+export function notaRound(vida) {
+	if (vida >= 1) return 6;
+	const pct = Math.floor(vida * 100), i = [80, 65, 50, 35, 20].findIndex((min) => pct >= min);
+	return i < 0 ? 0 : 5 - i;
+}
 export function simularCombate(a, b, rng = Math.random) {
 	let wa = 0, wb = 0;
-	const rounds = [];
+	const rounds = [], grados = [[], []];
 	while (wa < RONDAS_PARA_GANAR && wb < RONDAS_PARA_GANAR) {
 		const pasos = [], gana = simularRound(a, b, rng, pasos);
 		if (gana === 0) wa++; else wb++;
 		rounds.push({ gana, pasos });
+		grados[gana].push(notaRound(pasos.at(-1)[gana]));
 	}
-	return { wa, wb, rounds };
+	return { wa, wb, rounds, grados };
 }
 export function simularProximo(t, rng = Math.random) {
 	const pc = proximoCombate(t);
@@ -527,6 +536,16 @@ const perdidas = (t, i) => [...t.partidos.filter((p) => !p.des), ...t.llave.flat
 	.filter((m) => m.gan !== null && m.gan !== i && (m.a === i || m.b === i))
 	.reduce((n, m) => n + ((m.a === i ? m.wa : m.wb) > 0 ? 3 : 2), 0);
 
+// Rounds ganados con cada nota (los desempates no suman, igual que en el resto de las estadísticas).
+function notas(t, i) {
+	const out = Object.fromEntries(GRADOS.map((c) => [c, 0]));
+	for (const m of [...t.partidos.filter((p) => !p.des), ...t.llave.flat()]) {
+		if (m.gan === null || !m.gr) continue;
+		for (const g of m.a === i ? m.gr[0] : m.b === i ? m.gr[1] : []) if (GRADOS[g]) out[GRADOS[g]]++;
+	}
+	return out;
+}
+
 // Lo que se suma al ranking global: { <clave>: { pts, pj, v, d, rg, rp, fin, cam, sub, camo, subo, tor, cua, semi } }.
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
@@ -535,7 +554,8 @@ export function deltasRanking(t) {
 		arv: t.tipo === "arcade" ? f.v : 0, arc1: 0, arc2: 0, arc3: 0,
 		// en el Súper Torneo perder no resta: 2-1 queda en +2 y 2-0 en +1 (la derrota ya cuenta -1)
 		spd: (t.tipo === "super" || t.tipo === "regional") && f.d ? perdidas(t, f.i) : 0, supc: t.tipo === "super" && t.sig?.length === 1 && f.i === t.campeon ? 1 : 0,
-		regv: t.tipo === "regional" && t.jornada === "oro" ? f.v : 0, regc: t.tipo === "regional" && t.jornada === "oro" && f.i === t.campeon ? 1 : 0 };
+		regv: t.tipo === "regional" && t.jornada === "oro" ? f.v : 0, regc: t.tipo === "regional" && t.jornada === "oro" && f.i === t.campeon ? 1 : 0,
+		...notas(t, f.i) };
 	if (t.tipo === "arcade" && t.puesto) out[t.part[0].clave]["arc" + t.puesto] = 1;
 	return out;
 }

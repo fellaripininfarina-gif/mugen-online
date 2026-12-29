@@ -4,7 +4,9 @@
 // La clave sale del campo `grupo` de roster.json (que viene de "grupos" en content/data/tiers.json)
 // o, si no tiene grupo, de su propio id.
 
-export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc"];
+export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc", "ge", "gd", "gc", "gb", "ga", "gs", "gz"];
+// rounds ganados con cada nota, de la peor (E) a la mejor (Z); no pesan en el índice
+export const GRADOS = ["ge", "gd", "gc", "gb", "ga", "gs", "gz"];
 // solo se escriben cuando suman algo (los da un torneo especial)
 export const OPCIONALES = ["arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc"];
 

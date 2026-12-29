@@ -269,8 +269,8 @@ function escenarioDe(t, pc) {
 }
 
 // ---------- torneo: jugar un combate ----------
-function registrar(pc, wa, wb, ganador = null) {
-	CA.registrarCombate(S.t, pc, { wa, wb, ganador });
+function registrar(pc, wa, wb, ganador = null, grados = null) {
+	CA.registrarCombate(S.t, pc, { wa, wb, ganador, grados });
 	guardarTorneo(S.t);
 	if (S.t.fase === "fin") { S.tab = "final"; S.auto = 0; subirRanking(); }
 }
@@ -286,14 +286,14 @@ function simularUno() {
 	if (!pc) return;
 	const { a, b } = CA.peleadores(S.t, pc);
 	const r = CA.simularCombate(a, b);
-	registrar(pc, r.wa, r.wb);
+	registrar(pc, r.wa, r.wb, null, r.grados);
 	S.msg = "";
 	animarCombate(a, b, r.rounds, CL.esClasico(a.clave, b.clave) ? `🔥 CLÁSICO · ${pc.etiqueta}` : pc.etiqueta, () => { render(); autoSiguiente(); });
 }
 function simularTodo() {
 	if (!SIN_MOTOR) { S.t.auto = true; S.t.rapido = true; guardarTorneo(S.t); verCombate(true); return; }
 	let pc;
-	while ((pc = CA.proximoCombate(S.t))) { const p = CA.peleadores(S.t, pc), r = CA.simularCombate(p.a, p.b); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb }); }
+	while ((pc = CA.proximoCombate(S.t))) { const p = CA.peleadores(S.t, pc), r = CA.simularCombate(p.a, p.b); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb, grados: r.grados }); }
 	guardarTorneo(S.t);
 	S.tab = "final"; S.auto = 0;
 	subirRanking();
@@ -316,7 +316,7 @@ function verCombate(rapido = false) {
 	if (window.__mugenPreload) window.__mugenPreload({ chars: [a.id, b.id], stage });
 	window.__mugenOnEngineExit = () => {
 		const r = window.__mugenMatchResult;
-		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2 } : null;
+		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2, gr: [r.grades1 || [], r.grades2 || []] } : null;
 		try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
 		location.reload();
 	};
@@ -349,7 +349,7 @@ function aplicarResultadoMotor() {
 	if (!r || (r.winner !== 0 && r.winner !== 1)) { S.msg = "El combate no terminó: no se contó. Podés volver a verlo o simularlo."; S.auto = 0; return; }
 	let ganador = null;
 	if (r.w1 === r.w2) ganador = r.l1 !== r.l2 && r.l1 != null && r.l2 != null ? (r.l1 > r.l2 ? 0 : 1) : r.winner; // empate de rounds: define la vida restante
-	registrar(pc, r.w1, r.w2, ganador);
+	registrar(pc, r.w1, r.w2, ganador, r.gr);
 	if (S.t.fase !== "fin") S.tab = pestana(f.tab);
 	const resultado = `${S.t.part[pc.a].nombre} ${r.w1} - ${r.w2} ${S.t.part[pc.b].nombre}`;
 	const p = S.t.part[S.t.fase === "fin" ? S.t.campeon : 0];
@@ -401,7 +401,7 @@ async function subirRanking() {
 		for (const [k, x] of Object.entries(d)) {
 			up[`ranking/${k}/nombre`] = nombreDe(k);
 			up[`ranking/${k}/ult`] = t.id;
-			for (const c of RK.CAMPOS) if (!RK.OPCIONALES.includes(c) || x[c]) up[`ranking/${k}/${c}`] = increment(x[c]);
+			for (const c of RK.CAMPOS) if (!(RK.OPCIONALES.includes(c) || RK.GRADOS.includes(c)) || x[c]) up[`ranking/${k}/${c}`] = increment(x[c]);
 		}
 		// el campeón normal queda anotado para el Shonen de Oro; los que juegan el de Oro salen de la lista
 		if (r.oro) for (const p of t.part) up[`oro/${p.clave}/usado`] = t.id;
@@ -803,7 +803,8 @@ const semisDe = (x) => Math.max(x.semi, x.fin), cuartosDe = (x) => Math.max(x.cu
 const serieDeClave = (k) => (S.roster.chars.find((c) => c.serie && RK.clave(c) === k) || {}).serie || "";
 const bloque = (titulo, datos) => `<h4>${titulo}</h4><dl>${datos.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo], ["⚔️ Campeón Classic", x.camc || 0], ["⚔️ Final Classic perdida", x.subc || 0], ["👑 La Corona Shonen", x.corona || 0], ["🏅 Poder Dorado", x.poder || 0], ["⚔️ Más victorias", x.maxv || 0], ["🎟️ Más participaciones", x.maxp || 0], ["🎖️ Premios de serie", x.pser || 0], ["🕹️ Campeón Arcade Dorado", x.arc1 || 0], ["🕹️ Subcampeón Arcade", x.arc2 || 0], ["🕹️ Tercero Arcade", x.arc3 || 0], ["🕹️ Peleas ganadas en Arcade", x.arv || 0], ["🌟 Campeón Súper Torneo", x.supc || 0], ["🥇 Campeón Regional Dorado", x.regc || 0], ["🥇 Peleas ganadas en el Dorado", x.regv || 0], ...(x.lreg === undefined ? [] : [["🗺️ Ligas Regionales ganadas", x.lreg]])])}
-	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["🔥 Clásicos ganados", x.clv || 0], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}`;
+	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["🔥 Clásicos ganados", x.clv || 0], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}
+	${bloque("Rounds ganados por nota", RK.GRADOS.map((c) => [`Rounds ganados con ${c[1].toUpperCase()}`, x[c] || 0]))}`;
 // Clásicos: el total y el historial contra cada rival.
 function clasicosFicha(k) {
 	const rivales = CL.rivalesDe(k).map((r) => ({ r, c: porClave(r), v: 0, d: 0, ...(S.clasicos?.[k]?.[r] || {}) })).filter((x) => x.c);
@@ -812,7 +813,7 @@ function clasicosFicha(k) {
 	return `<div data-testid="rk-clasicos">${bloque("🔥 Clásicos", [["Jugados", v + d], ["Ganados", v], ["Perdidos", d]])}
 	<div class="mo-ficha-clasicos">${rivales.map((x) => `<div>${foto(x.c)}<b>vs ${esc((S.ranking || []).find((f) => f.clave === x.r)?.nombre || x.c.grupo || x.c.name)}</b><span>${x.v + x.d ? `${x.v} ganados · ${x.d} perdidos` : "sin jugar"}</span></div>`).join("")}</div></div>`;
 }
-const NOTA_FICHA = `<p class="mo-dim">Los cuartos y las semifinales se empezaron a anotar el 26/12; de antes solo se saben los de quienes llegaron a la final.</p>`;
+const NOTA_FICHA = `<p class="mo-dim">Los cuartos y las semifinales se empezaron a anotar el 26/12; de antes solo se saben los de quienes llegaron a la final. Las notas de los rounds se anotan desde el 29/12 a la noche.</p>`;
 
 function abrirFicha(cuerpo) {
 	const el = document.createElement("div");

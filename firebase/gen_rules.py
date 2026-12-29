@@ -28,10 +28,13 @@ ME = "auth.uid"
 TOPES = {"pts": (48, 48), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (12, 12), "fin": (1, 1),
          "cam": (1, 0), "sub": (1, 0), "camo": (0, 1), "subo": (0, 1), "tor": (1, 1),
          "cua": (1, 1), "semi": (1, 1),
-         "arv": (6, 0), "arc1": (1, 0), "arc2": (1, 0), "arc3": (1, 0), "spd": (3, 0), "supc": (1, 0), "regv": (7, 0), "regc": (1, 0)}  # (normal, oro)
-NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc")  # no existen en las filas viejas
+         "arv": (6, 0), "arc1": (1, 0), "arc2": (1, 0), "arc3": (1, 0), "spd": (3, 0), "supc": (1, 0), "regv": (7, 0), "regc": (1, 0),
+         **{g: (12, 12) for g in ("ge", "gd", "gc", "gb", "ga", "gs", "gz")}}  # rounds ganados con cada nota  # (normal, oro)
+NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc",
+          "ge", "gd", "gc", "gb", "ga", "gs", "gz")  # no existen en las filas viejas
 # En el Regional Dorado se pelea 7 veces (más que en un torneo)
-TOPES_REGIONAL = {"pts": 28, "pj": 7, "v": 7, "d": 7, "rg": 14, "rp": 14, "spd": 21}
+TOPES_REGIONAL = {"pts": 28, "pj": 7, "v": 7, "d": 7, "rg": 14, "rp": 14, "spd": 21,
+                   **{g: 14 for g in ("ge", "gd", "gc", "gb", "ga", "gs", "gz")}}
 CLAVE = "/^[a-z0-9-]{1,40}$/"
 
 

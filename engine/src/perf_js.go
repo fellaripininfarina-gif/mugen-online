@@ -215,6 +215,16 @@ func perfReport(now uint64) {
 	o.Set("maxRoundTime", sys.maxRoundTime) // MUGEN-ONLINE: -1 = sin límite de tiempo
 	o.Set("curRoundTime", sys.curRoundTime)
 	o.Set("matchTime", sys.matchTime)
+	// MUGEN-ONLINE: nota (0 = E … 6 = Z) de cada round ganado, para las estadísticas del ranking
+	for i := 0; i < 2; i++ {
+		grades := []any{}
+		if wi := sys.fightScreen.winIcons[i]; wi != nil {
+			for _, g := range wi.grades {
+				grades = append(grades, g)
+			}
+		}
+		o.Set("grades"+string(rune('1'+i)), grades)
+	}
 	o.Set("powerShare", sys.cfg.Options.Team.PowerShare)
 	o.Set("simulLoseOnKO", sys.cfg.Options.Simul.LoseOnKO)
 	o.Set("tiersHash", tiersHash())
