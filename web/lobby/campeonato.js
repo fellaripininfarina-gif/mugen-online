@@ -14,6 +14,7 @@
 //   duplica sus propios puntos y el subcampeón suma la mitad de los suyos.
 import { clave } from "./ranking.js";
 import { NOMBRE_ARCADE, RIVALES, puesto } from "./arcade.js";
+import { NOMBRE_SUPER, PARTICIPANTES, LLAVE, RONDAS } from "./super.js";
 import { esClasico, CLASICOS } from "./clasicos.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
@@ -23,7 +24,7 @@ export const TAMANO = 16; // siempre 16 participantes: 4 grupos de 4, cuartos, s
 export const TAMANOS = [TAMANO];
 export const RONDAS_PARA_GANAR = 2;
 // [victoria, derrota sin rounds, derrota ganando un round] según la fase
-export const PUNTOS = { grupos: [3, 1, 2], llave: [4, 1, 2], arcade: [4, 0, 0] };
+export const PUNTOS = { grupos: [3, 1, 2], llave: [4, 1, 2], arcade: [4, 0, 0], super: [3, 1, 2] };
 
 function mezclar(arr, rng) {
 	const a = arr.slice();
@@ -142,7 +143,33 @@ export function crearArcade({ chars, base, protagonista, rivales, rng = Math.ran
 	const llave = Array.from({ length: RIVALES }, (_, i) => [{ a: 0, b: i + 1, wa: null, wb: null, gan: null }]);
 	return { v: 2, id: "arc" + base, tipo: "arcade", nombre: NOMBRE_ARCADE, size: elegidos.length, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
-export const nombreEtapa = (t, r) => (t.tipo === "arcade" ? `PELEA ${r + 1} DE ${RIVALES}` : nombreRonda(t.llave[r].length));
+export const nombreEtapa = (t, r) => (t.tipo === "arcade" ? `PELEA ${r + 1} DE ${RIVALES}` : t.tipo === "super" ? RONDAS[t.jornada - 1] : nombreRonda(t.llave[r].length));
+
+// Una jornada del Súper Torneo. La primera sortea 100: 36 combates y 28 pasan libres, para quedar en 64.
+// `orden` dice quién ocupa cada lugar de la ronda siguiente: un libre o el ganador del combate `m`.
+export function crearJornada({ chars, edicion, jornada, sig, rng = Math.random }) {
+	const buscar = (x) => chars.find((c) => c.id === x.id && clave(c) === x.clave) || chars.find((c) => clave(c) === x.clave);
+	let cruces;
+	if (jornada === 1) {
+		const porClave = new Map();
+		for (const c of chars) porClave.set(clave(c), [...(porClave.get(clave(c)) || []), c]);
+		if (porClave.size < PARTICIPANTES) throw new Error("Faltan personajes para el Súper Torneo");
+		const sorteados = mezclar([...porClave.values()], rng).slice(0, PARTICIPANTES).map((vs) => vs[Math.floor(rng() * vs.length)]);
+		const peleas = PARTICIPANTES - LLAVE;
+		cruces = mezclar([...Array.from({ length: peleas }, (_, i) => [sorteados[2 * i], sorteados[2 * i + 1]]), ...sorteados.slice(2 * peleas).map((c) => [c])], rng);
+	} else {
+		const siguen = (sig || []).map(buscar);
+		cruces = Array.from({ length: Math.floor(siguen.length / 2) }, (_, i) => [siguen[2 * i], siguen[2 * i + 1]].filter(Boolean));
+	}
+	const part = [], ronda = [], orden = [];
+	const anotar = (c) => part.push({ ...datos(c), sorteo: rng() }) - 1;
+	for (const x of cruces) {
+		if (x.length === 2) { orden.push({ m: ronda.length }); ronda.push({ a: anotar(x[0]), b: anotar(x[1]), wa: null, wb: null, gan: null }); }
+		else if (x.length === 1) orden.push({ libre: { clave: clave(x[0]), id: x[0].id } });
+	}
+	if (!ronda.length) throw new Error("No hay combates para esta jornada");
+	return { v: 2, id: `super${edicion}j${jornada}`, tipo: "super", nombre: NOMBRE_SUPER, edicion, jornada, size: part.length, creado: Date.now(), part, grupos: [], partidos: [], llave: [ronda], orden, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
+}
 
 // Estadísticas de cada participante a partir de todos los combates jugados.
 export function estadisticas(t) {
@@ -157,7 +184,7 @@ export function estadisticas(t) {
 		}
 	};
 	t.partidos.forEach((m) => { if (!m.des) aplicar(m, "grupos"); });
-	t.llave.forEach((r) => r.forEach((m) => aplicar(m, t.tipo === "arcade" ? "arcade" : "llave")));
+	t.llave.forEach((r) => r.forEach((m) => aplicar(m, t.tipo === "arcade" || t.tipo === "super" ? t.tipo : "llave")));
 	return st;
 }
 
@@ -256,7 +283,13 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 	const m = pc.tipo === "grupos" ? t.partidos[pc.i] : t.llave[pc.r][pc.m];
 	if (m.gan !== null) throw new Error("Ese combate ya está jugado");
 	m.wa = a; m.wb = b; m.gan = a > b ? m.a : m.b;
-	if (t.tipo === "arcade") {
+	if (t.tipo === "super") {
+		if (t.llave[0].every((x) => x.gan !== null)) {
+			t.sig = t.orden.map((o) => o.libre || { clave: t.part[t.llave[0][o.m].gan].clave, id: t.part[t.llave[0][o.m].gan].id });
+			// `campeon` es el ganador del último combate: solo es el campeón en la gran final
+			t.campeon = m.gan; t.sub = m.gan === m.a ? m.b : m.a; t.fase = "fin";
+		}
+	} else if (t.tipo === "arcade") {
 		// pierde o gana la última: se termina; quedan solo los que llegaron a pelear
 		if (m.gan !== 0 || pc.r === t.llave.length - 1) {
 			t.llave = t.llave.slice(0, pc.r + 1);
@@ -345,7 +378,7 @@ export function resumenFinal(t) {
 	if (t.fase !== "fin") throw new Error("El torneo no terminó");
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
-	const oro = t.tipo === "oro", arcade = t.tipo === "arcade", poder = t.tipo === "poder" || arcade; // el desempate y el arcade suman sus combates, no títulos
+	const oro = t.tipo === "oro", arcade = t.tipo === "arcade", poder = t.tipo === "poder" || t.tipo === "super" || arcade; // suman sus combates, no títulos
 	// el campeón siempre duplica lo que hizo él (6 victorias = 21 → 42)
 	// el subcampeón suma la mitad de lo que hizo él en ese torneo
 	const premioCampeon = poder ? 0 : st[t.campeon].pts;
@@ -368,8 +401,10 @@ export function resumenFinal(t) {
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
 	const out = {};
-	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: t.tipo === "poder" || t.tipo === "arcade" ? 0 : 1, cua: f.cua, semi: f.semi,
-		arv: t.tipo === "arcade" ? f.v : 0, arc1: 0, arc2: 0, arc3: 0 };
+	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: ["poder", "arcade", "super"].includes(t.tipo) ? 0 : 1, cua: f.cua, semi: f.semi,
+		arv: t.tipo === "arcade" ? f.v : 0, arc1: 0, arc2: 0, arc3: 0,
+		// en el Súper Torneo perder no resta: 2-1 queda en +2 y 2-0 en +1 (la derrota ya cuenta -1)
+		spd: t.tipo === "super" && f.d ? (f.rg > 0 ? 3 : 2) : 0, supc: t.tipo === "super" && t.sig?.length === 1 && f.i === t.campeon ? 1 : 0 };
 	if (t.tipo === "arcade" && t.puesto) out[t.part[0].clave]["arc" + t.puesto] = 1;
 	return out;
 }

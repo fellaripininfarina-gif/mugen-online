@@ -76,6 +76,10 @@ Cada 10 torneos se habilita uno (`torneos/clasico<tanda>`, tipo classic): elimin
 
 El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones normales anteriores (distintos, sin él), en orden al azar; si pierde, se termina. 2 ganadas = tercero (+6), 4 = subcampeón (+8), 6 = campeón (+14). Cada pelea ganada vale +4 en el ranking para quien la gana (4 puntos; la derrota resta 1 como siempre). `torneos/arc<id del torneo>` (tipo arcade), lógica en `web/lobby/arcade.js`; no cuenta como participación ni para los 10.
 
+## Súper Torneo Shonen
+
+100 personajes al azar, eliminación directa en 7 jornadas (36 combates y 28 libres en la primera). Las jornadas se habilitan tras el torneo normal 1, 3, 4, 6, 7, 9 y 10 de cada edición (contando desde el 28/12). Campeón +22; en este torneo ganar +3, perder 2-1 +2 y 2-0 +1 (no resta). `torneos/super<edición>j<jornada>` (tipo super, con `sig` = los que pasan), lógica en `web/lobby/super.js`; no cuenta como participación ni para los 10.
+
 ## Etiquetas de series
 
 A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada.

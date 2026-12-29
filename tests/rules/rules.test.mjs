@@ -212,3 +212,11 @@ test("Arcade Dorado: id propio y sus campos solo los suma un arcade", async () =
   await assertFails(update(ref(db("u1")), sube("otro1234", { tipo: "arcade", size: 7 }, {})));
   await assertSucceeds(update(ref(db("u1")), sube("arcabc123", { tipo: "arcade", size: 7, puesto: 1 }, { arc1: 1, arv: 6, pj: 6, v: 6, d: 0, pts: 24 })));
 });
+
+test("Súper Torneo: id por jornada, más de 16 y sus campos solo los suma él", async () => {
+  const claves = Array.from({ length: 72 }, (_, i) => "pj" + i);
+  const sube = (tid, extra, f) => { const up = subida("u1", tid, Object.fromEntries(claves.map((k, i) => [k, fila(i ? {} : f)]))); Object.assign(up[`torneos/${tid}`], extra); return up; };
+  await assertFails(update(ref(db("u1")), sube("torneosu1", {}, { supc: 1 })));
+  await assertFails(update(ref(db("u1")), sube("otro5678", { tipo: "super", size: 72 }, {})));
+  await assertSucceeds(update(ref(db("u1")), sube("super1j1", { tipo: "super", size: 72, total: 180, sig: [{ clave: "pj0", id: "Pj0" }] }, { supc: 1, spd: 3 })));
+});
