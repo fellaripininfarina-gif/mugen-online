@@ -60,7 +60,7 @@ Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entra
 
 ## Cara a cara antes de pelear
 
-`web/lobby/dialogos.js` arma el diálogo del próximo combate y muestra el historial entre los dos (nodo `clasicos/`, que guarda **todos** los cruces; para el ranking solo cuentan los clásicos). **Al agregar un personaje nuevo, sumarle sus frases en `web/lobby/voces/`** (7, separadas por `|`, en su forma de hablar) si la versión es una forma con otra personalidad, sus frases por id en `web/lobby/voces/formas.js`, y, si entra un clásico, su saludo en `web/lobby/duelos.js`.
+`web/lobby/dialogos.js` arma el diálogo del próximo combate y muestra el historial entre los dos (nodo `clasicos/`, que guarda **todos** los cruces; para el ranking solo cuentan los clásicos). **Al agregar un personaje nuevo, sumarle sus frases en `web/lobby/voces/`** (7, separadas por `|`, en su forma de hablar) y su frase para rival del mismo tier en `voces/parejo.js` si la versión es una forma con otra personalidad, sus frases por id en `web/lobby/voces/formas.js`, y, si entra un clásico, su saludo en `web/lobby/duelos.js`.
 
 ## Premios cada 10 torneos
 

@@ -10,6 +10,7 @@ import resto from "./voces/resto.js";
 import resto2 from "./voces/resto2.js";
 import resto3 from "./voces/resto3.js";
 import FORMAS from "./voces/formas.js";
+import PAREJO from "./voces/parejo.js";
 import DUELOS from "./duelos.js";
 
 export const VOCES = { ...dbz, ...narutoOp, ...bleach, ...jojo, ...mha, ...resto, ...resto2, ...resto3 };
@@ -18,6 +19,7 @@ const COMUN = "Así que tú eres {r}.|Ya te gané una vez.|La última me la gana
 const carpeta = (id) => String(id || "").split("/")[0].replace(/\.zip$/i, "").toLowerCase();
 const ORDEN = ["S", "1", "2", "3", "4", "5"];
 
+const COMUN_PAREJO = "Estamos al mismo nivel, {r}.";
 // a y b: { clave, ent, serie, tier }. h: historial visto por `a` ({ v: ganadas por a, d: perdidas }).
 // Devuelve [{ q: 0 (a) | 1 (b), texto }].
 export function dialogo(a, b, h = { v: 0, d: 0 }, semilla = 0) {
@@ -37,6 +39,8 @@ export function dialogo(a, b, h = { v: 0, d: 0 }, semilla = 0) {
 		di(x, situacion(x)); di(y, situacion(y));
 	}
 	const na = ORDEN.indexOf(a.tier), nb = ORDEN.indexOf(b.tier);
+	// según el tier: el más alto habla como favorito, el más bajo como el que llega de punto; con el mismo tier, los dos parejos
 	if (na >= 0 && nb >= 0 && na !== nb) { const fav = na < nb ? 0 : 1; di(fav, 4); di(1 - fav, 5); }
+	else if (na >= 0 && nb >= 0) for (const q of [x, y]) out.push({ q, texto: (PAREJO[carpeta(par[q].id)] || PAREJO[par[q].clave] || COMUN_PAREJO).replaceAll("{r}", par[1 - q].ent) });
 	return out;
 }

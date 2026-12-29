@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { dialogo, VOCES } from "../../web/lobby/dialogos.js";
 import { armarRanking } from "../../web/lobby/ranking.js";
+import PAREJO from "../../web/lobby/voces/parejo.js";
 import DUELOS from "../../web/lobby/duelos.js";
 import { CLASICOS } from "../../web/lobby/clasicos.js";
 
@@ -20,10 +21,15 @@ test("el diálogo depende del historial, del favorito y de la serie", () => {
 	assert.notDeepEqual(primera, ganando);
 	assert.ok(ganando.some((x) => x.q === 0 && x.texto === VOCES.goku.split("|")[1]));
 	assert.ok(ganando.some((x) => x.q === 1 && x.texto === VOCES.naruto.split("|")[2]));
-	assert.equal(dialogo(g, b).length, 2);
+	assert.equal(dialogo(g, b).length, 4); // mismo anime + mismo tier
+	assert.ok(dialogo(g, b).some((x) => x.q === 0 && x.texto === PAREJO.goku.replaceAll("{r}", "broly")));
 });
 
 test("para el ranking solo suman los clásicos del historial", () => {
 	const r = armarRanking({ goku: { pts: 1 } }, {}, { goku: { vegeta: { v: 2, d: 0 }, naruto: { v: 5, d: 0 } } });
 	assert.equal(r[0].clv, 2);
+});
+
+test("cada voz tiene su frase para el mismo tier", () => {
+	for (const k of Object.keys(VOCES)) assert.ok(PAREJO[k], k);
 });
