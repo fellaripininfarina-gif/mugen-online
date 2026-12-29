@@ -51,6 +51,7 @@ def ranking_rules():
     es_arcade = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'arcade'"
     es_super = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'super'"
     es_oro = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro'"
+    es_liga = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'liga'"
     es_regional = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional'"
     for c, (normal, oro) in TOPES.items():
         prev = "(data.exists() ? data.val() : 0)"
@@ -62,7 +63,7 @@ def ranking_rules():
         if c.startswith("arc") or c == "arv":  # solo los da un Arcade Dorado
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_arcade})"
         if c == "spd":  # lo dan el Súper Torneo y la Liga Regional
-            campos[c][".validate"] += f" && (newData.val() === {prev} || {es_super} || {es_regional})"
+            campos[c][".validate"] += f" && (newData.val() === {prev} || {es_super} || {es_regional} || {es_liga})"
         if c.startswith("reg"):  # solo los da el Regional Dorado
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_regional})"
         if c.startswith("sup"):  # solo los da el Súper Torneo
@@ -105,8 +106,8 @@ def torneos_rules():
             "fecha": {".validate": "newData.isNumber() && newData.val() <= now"},
             "por": {".validate": f"newData.isString() && newData.val() === {ME}"},
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
-            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
-            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'regional' && newData.val() <= 2000))"},
+            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'liga' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
+            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'regional' && newData.val() <= 2000) || (newData.parent().child('tipo').val() === 'liga' && newData.val() <= 500))"},
             "campeon": {
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
                 "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
@@ -141,6 +142,9 @@ def torneos_rules():
             "lid": {"$i": {"s": {".validate": "newData.isString() && newData.val().length <= 60"},
                            "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
                            "$other": {".validate": False}}},
+            # Liga Shonen: equipos y mercado (fecha 1) y peleas de la fecha, como texto
+            "mer": {".validate": "newData.isString() && newData.val().length <= 100000"},
+            "lp": {".validate": "newData.isString() && newData.val().length <= 30000"},
             # cuánto rindió cada participante (para el Poder Dorado)
             "res": {"$k": {".validate": (
                 "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 200000 && "
@@ -148,7 +152,7 @@ def torneos_rules():
             )}},
             "vic": {"$k": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6"}},
             "ver": {"$k": {".validate": "newData.isString() && newData.val().length <= 80"}},
-            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/)) || (newData.val() === 'regional' && $tid.matches(/^regional[0-9]+(f([1-9]|10)|oro)$/))"},
+            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/)) || (newData.val() === 'regional' && $tid.matches(/^regional[0-9]+(f([1-9]|10)|oro)$/)) || (newData.val() === 'liga' && $tid.matches(/^liga[0-9]+f([1-9]|1[0-3])$/))"},
             "part": {
                 # en el Shonen de Oro solo participan campeones pendientes
                 "$k": {".validate": (

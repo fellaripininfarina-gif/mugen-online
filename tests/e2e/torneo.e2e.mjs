@@ -78,6 +78,18 @@ try {
 	await page.getByTestId("ranking").waitFor();
 	await page.screenshot({ path: "shots/ranking.png", fullPage: true });
 	await page.getByTestId("rk-tab-series").click();
+	// Liga Shonen: se abre el mercado, se cierra y se juega la primera fecha
+	await page.getByTestId("back-top").click();
+	await page.getByTestId("menu-torneo").click();
+	await page.getByTestId("menu-liga").click();
+	await page.getByTestId("liga-mercado").waitFor({ timeout: 30000 });
+	await page.getByTestId("mer-fin").click();
+	await page.getByTestId("tab-equipos").click();
+	await page.getByTestId("liga-equipos").waitFor();
+	await page.getByTestId("tr-sim-todo").click();
+	await page.getByTestId("tr-final").waitFor({ timeout: 30000 });
+	assert.match(await page.getByTestId("tr-progreso").innerText(), /50 de 50 combates/);
+	await page.screenshot({ path: "shots/liga.png", fullPage: true });
 	assert.deepEqual(errors, [], "sin errores de página");
 	console.log("OK torneo + ranking");
 } catch (e) {

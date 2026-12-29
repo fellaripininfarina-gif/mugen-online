@@ -3,6 +3,7 @@
 import * as AR from "./arcade.js";
 import * as SU from "./super.js";
 import * as RG from "./regional.js";
+import * as LG from "./liga.js";
 import { agrupar } from "./grupos.js";
 import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
@@ -132,7 +133,7 @@ async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); } catch (e) { console.error(e); }
+	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -167,6 +168,7 @@ function otrosPendientes() {
 		S.premios?.pendientes.length && (empatesPendientes().length ? "el desempate de premios" : "Corona Shonen"),
 		S.super?.habilitada && SU.NOMBRE_SUPER,
 		S.regional?.habilitada && (S.regional.fecha === "oro" ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL),
+		S.liga?.habilitada && LG.NOMBRE_LIGA,
 	].filter(Boolean);
 }
 const nombreCampeon = (k) => porClave(k)?.grupo || porClave(k)?.name || "El campeón";
@@ -189,6 +191,7 @@ function vNuevo() {
 	${tarjeta("tr-poder", "menu-copa", "👑 CORONA SHONEN", copa && !empate ? `${copa.empatados.length} mejores de su serie juegan la ${PD.COPA}` : empate ? "Primero hay que definir el empate de los premios" : `${PD.COPA} · ${enTorneos}`, libre && !!copa && !empate)}
 	${s ? tarjeta("tr-super", "menu-super", `🌟 ${SU.NOMBRE_SUPER}`, `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}${s.habilitada ? "" : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}`, libre && s.habilitada) : ""}
 	${g ? tarjeta("tr-regional", "menu-regional", g.fecha === "oro" ? `🥇 ${RG.NOMBRE_DORADO}` : `🗺️ ${RG.NOMBRE_REGIONAL}`, g.fecha === "oro" ? "El reducido: los campeones de región, a eliminación directa" : `Edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? `: ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length} regiones, ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length * 3} combates` : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
+	${S.liga ? tarjeta("tr-liga", "menu-liga", `🏆 ${LG.NOMBRE_LIGA}`, `Edición ${S.liga.edicion} · ${S.liga.fecha === 1 ? "mercado de pases y fecha 1" : LG.nombreFecha(S.liga.fecha).toLowerCase()}${S.liga.habilitada ? "" : " · falta 1 torneo normal"}`, libre && S.liga.habilitada) : ""}
 	${empate ? tarjeta("tr-poder", "menu-poder", `🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}`, `${empate.empatados.length} empatados: mata-mata`, libre) : ""}
 	</div>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
@@ -268,6 +271,72 @@ function escenarioDe(t, pc) {
 	return mapas[(h >>> 0) % mapas.length];
 }
 
+// ---------- Liga Shonen ----------
+async function nuevaLiga() {
+	await cargarOro();
+	if (!S.liga?.habilitada) fail("Todavía no toca fecha de la Liga Shonen: jugá un torneo normal.");
+	// el precio sale del rendimiento y el puesto en el ranking de hoy
+	await cargarRanking();
+	const stats = Object.fromEntries((S.ranking || []).map((f, i) => [f.clave, { indice: RK.indice(f), pos: i + 1 }]));
+	S.t = CA.crearLiga({ chars: S.roster.chars, estado: S.liga, stats });
+	S.tab = S.t.visto < S.t.mov.length ? "mercado" : "tablas"; S.auto = 0; S.msg = ""; S.mercadoPausa = false;
+	guardarTorneo(S.t);
+	S.screen = "torneo";
+	render();
+}
+// El mercado se muestra de a un movimiento, despacio.
+const ESPERA_MERCADO = 1800;
+const mercadoAbierto = (t) => t.tipo === "liga" && t.visto < t.mov.length;
+function mercadoSiguiente() {
+	clearTimeout(S.mercadoTimer);
+	S.mercadoTimer = setTimeout(() => {
+		if (!S.t || !mercadoAbierto(S.t) || S.screen !== "torneo" || S.mercadoPausa) return;
+		S.t.visto++; guardarTorneo(S.t); render();
+	}, ESPERA_MERCADO);
+}
+const club = (t, i) => { const [nombre, icono, color, perfil] = LG.CLUBES[t.eq[i].n]; return { nombre, icono, color, perfil: LG.PERFILES[perfil] }; };
+const jugadorLiga = (k, id) => S.roster.chars.find((c) => c.id === id) || porClave(k);
+const chip = (t, i) => { const c = club(t, i); return `<b class="mo-club" style="--reg:${c.color}">${c.icono} ${esc(c.nombre)}</b>`; };
+const cara = (k, id) => { const c = jugadorLiga(k, id); return `<span class="mo-fichado">${foto(c)}<span>${esc(c?.name || k)}</span></span>`; };
+function vMovimiento(t, m) {
+	const plata = (n) => `<b class="mo-coin">${Math.abs(n)} 🪙</b>`;
+	if (m.tipo === "no") return `<div class="mo-panel mo-mov no"><p>${chip(t, m.o)} rechazó la oferta de ${chip(t, m.e)} (${plata(m.m)})</p>${cara(m.k, m.id)}<p class="mo-dim">❌ No hay pase</p></div>`;
+	if (m.tipo === "pase") return `<div class="mo-panel mo-mov"><p>🤝 PASE: ${chip(t, m.e)} le compra a ${chip(t, m.o)}</p><div class="mo-cambio">${cara(m.k, m.id)}<i>⇄</i>${cara(m.s, m.sid)}</div><p class="mo-dim">${m.m >= 0 ? `Pone además ${plata(m.m)}` : `Recibe además ${plata(m.m)}`}</p></div>`;
+	return `<div class="mo-panel mo-mov"><p>✍️ FICHAJE LIBRE de ${chip(t, m.e)}</p><div class="mo-cambio">${cara(m.k, m.id)}<i>⇄</i>${cara(m.s, m.sid)}</div><p class="mo-dim">${m.m >= 0 ? `Paga ${plata(m.m)} de diferencia` : `Le vuelven ${plata(m.m)}`}</p></div>`;
+}
+function vMercado(t) {
+	const vistos = t.mov.slice(0, t.visto), abierto = mercadoAbierto(t);
+	const dia = vistos.length ? vistos.at(-1).d : 1;
+	if (abierto && !S.mercadoPausa) mercadoSiguiente();
+	const botones = abierto ? `<div class="mo-inline"><button class="mo-btn" data-act="mer-pausa">${S.mercadoPausa ? "▶ Seguir" : "⏸ Pausa"}</button><button class="mo-btn" data-act="mer-dia">Pasar el día</button><button class="mo-btn ghost" data-act="mer-fin" data-testid="mer-fin">Cerrar el mercado</button></div>` : "";
+	const lista = vistos.slice().reverse().map((m, i, a) => `${i === 0 || a[i - 1].d !== m.d ? `<h4 class="mo-dia">DÍA ${m.d}</h4>` : ""}${vMovimiento(t, m)}`).join("");
+	return `<div data-testid="liga-mercado"><h3>${abierto ? `📅 Mercado de pases · día ${dia} de ${LG.DIAS}` : "Mercado cerrado"} · ${t.visto} de ${t.mov.length} movimientos</h3>${botones}<div class="mo-movs">${lista || `<p class="mo-dim">Se abre el mercado…</p>`}</div></div>`;
+}
+function vZonas(t) {
+	const peleas = [...t.previas, ...CA.peleasLiga(t)];
+	const jugados = LG.partidosJugados(peleas);
+	const llave = jugados.filter((m) => m.f > LG.FECHAS_ZONA);
+	const playoffs = llave.length ? `<div class="mo-panel"><h3>Eliminatoria</h3>${llave.slice().sort((x, y) => y.f - x.f || x.g - y.g).map((m) => `<div class="mo-row"><span><small class="mo-dim">${LG.nombreFecha(m.f)}</small><br>${chip(t, m.a)} <b>${m.wa} - ${m.wb}</b> ${chip(t, m.b)}</span></div>`).join("")}</div>` : "";
+	return `${playoffs}<div class="mo-grupos" data-testid="liga-zonas">${[0, 1].map((z) => `<div class="mo-panel mo-tabla"><h3>ZONA ${"AB"[z]}</h3><table><thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>Peleas</th><th>PTS</th></tr></thead><tbody>
+		${LG.tablaZona(peleas, z).map((x, i) => `<tr class="${i < LG.CLASIFICAN ? "pasa" : ""}"><td>${i + 1}</td><td>${chip(t, x.e)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td>${x.gf}-${x.gc}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`).join("")}</div>`;
+}
+function vFecha(t) {
+	const juegos = [...new Set(t.partidos.map((p) => p.g))];
+	return `<div class="mo-grupos" data-testid="liga-fecha">${juegos.map((g) => {
+		const ps = t.partidos.filter((p) => p.g === g), gan = (p, lado) => p.gan !== null && p.gan === p[lado];
+		return `<div class="mo-panel"><h3>${chip(t, ps[0].ea)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${chip(t, ps[0].eb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${esc(t.part[p.a].nombre)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${esc(t.part[p.b].nombre)}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
+	}).join("")}</div>`;
+}
+function vEquipos(t) {
+	const peleas = [...t.previas, ...CA.peleasLiga(t)];
+	const gastado = t.visto >= t.mov.length;
+	return `<div class="mo-grupos" data-testid="liga-equipos">${t.eq.map((e, i) => {
+		const c = club(t, i), { tit, banco } = LG.titulares(e, i, peleas);
+		const fila = (k, rol) => { const j = e.c.find((x) => x.k === k); return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${rol} · T${esc(j.t)}</small> <b class="mo-coin">${j.p} 🪙</b></span></div>`; };
+		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)} · zona ${"AB"[Math.floor(i / LG.EQUIPOS_POR_ZONA)]}</h3><p class="mo-dim">${c.perfil.nombre}: ${c.perfil.lema}.<br>Arrancó con ${e.ini} 🪙${gastado ? ` · le quedan <b>${e.din} 🪙</b>` : ""}</p>${tit.map((k) => fila(k, "Titular")).join("")}${banco.map((k) => fila(k, "Suplente")).join("")}</div>`;
+	}).join("")}</div>`;
+}
+
 // ---------- torneo: jugar un combate ----------
 function registrar(pc, wa, wb, ganador = null, grados = null) {
 	CA.registrarCombate(S.t, pc, { wa, wb, ganador, grados });
@@ -277,6 +346,12 @@ function registrar(pc, wa, wb, ganador = null, grados = null) {
 
 function textoFinArcade(t) {
 	return t.puesto ? `${t.part[0].nombre}: ${AR.PUESTOS[t.puesto]}.` : `${t.part[0].nombre} no llegó al podio del Arcade: sigue siendo campeón del torneo.`;
+}
+
+function textoFinLiga(t) {
+	if (t.jornada < LG.FECHAS) return "¡Terminó la fecha!";
+	const p = t.partidos.filter((x) => x.gan !== null), a = p.filter((x) => x.gan === x.a).length;
+	return `¡${LG.CLUBES[t.eq[a * 2 > p.length ? p[0].ea : p[0].eb].n][0]} es campeón de la ${LG.NOMBRE_LIGA}!`;
 }
 
 // Simular = pelea de verdad (IA contra IA) a alta velocidad. El cálculo sin motor queda solo para las pruebas (?sinmotor).
@@ -332,7 +407,7 @@ function verCombate(rapido = false) {
 }
 
 // La pestaña en la que estaba; en la eliminatoria nunca se vuelve a la de grupos sola.
-const pestana = (antes) => (S.t.fase === "fin" ? "final" : CA.esLigaRegional(S.t) ? (antes === "partidos" || antes === "planteles" ? antes : "tablas") : S.t.fase === "llave" && (!antes || antes === "grupos") ? "llave" : antes || "grupos");
+const pestana = (antes) => (S.t.fase === "fin" ? "final" : S.t.tipo === "liga" ? (antes || "tablas") : CA.esLigaRegional(S.t) ? (antes === "partidos" || antes === "planteles" ? antes : "tablas") : S.t.fase === "llave" && (!antes || antes === "grupos") ? "llave" : antes || "grupos");
 
 // Al volver de la pelea (la página se recarga al terminar el motor): registra el resultado.
 function aplicarResultadoMotor() {
@@ -353,7 +428,7 @@ function aplicarResultadoMotor() {
 	if (S.t.fase !== "fin") S.tab = pestana(f.tab);
 	const resultado = `${S.t.part[pc.a].nombre} ${r.w1} - ${r.w2} ${S.t.part[pc.b].nombre}`;
 	const p = S.t.part[S.t.fase === "fin" ? S.t.campeon : 0];
-	S.msg = S.t.fase === "fin" ? (S.t.tipo === "arcade" ? textoFinArcade(S.t) : S.t.tipo === "regional" ? (S.t.jornada === "oro" ? `¡${p.nombre} ganó el Regional Dorado!` : "¡Terminó la fecha!") : S.t.tipo === "super" ? (S.t.sig.length === 1 ? `¡${p.nombre} ganó el Súper Torneo!` : "¡Terminó la jornada!") : `¡Terminó el torneo! Campeón: ${p.nombre}.`) : `Resultado: ${resultado}.`;
+	S.msg = S.t.fase === "fin" ? (S.t.tipo === "arcade" ? textoFinArcade(S.t) : S.t.tipo === "regional" ? (S.t.jornada === "oro" ? `¡${p.nombre} ganó el Regional Dorado!` : "¡Terminó la fecha!") : S.t.tipo === "liga" ? textoFinLiga(S.t) : S.t.tipo === "super" ? (S.t.sig.length === 1 ? `¡${p.nombre} ganó el Súper Torneo!` : "¡Terminó la jornada!") : `¡Terminó el torneo! Campeón: ${p.nombre}.`) : `Resultado: ${resultado}.`;
 }
 window.__mugenTorneoAplicar = (wa, wb) => { const pc = CA.proximoCombate(S.t); if (pc) registrar(pc, wa, wb, wa === wb ? 0 : null); render(); }; // solo pruebas con ?sinmotor
 
@@ -391,8 +466,9 @@ async function subirRanking() {
 			part: Object.fromEntries(t.part.map((p) => [p.clave, true])),
 			...(t.tipo === "arcade" ? { puesto: t.puesto } : {}),
 			...(t.tipo === "super" ? { sig: t.sig } : {}),
+			...(t.tipo === "liga" ? { lp: JSON.stringify(CA.peleasLiga(t)), ...(t.jornada === 1 ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) } : {}),
 			...(t.tipo === "regional" ? { pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) } : {}),
-			...(t.tipo === "poder" || t.tipo === "classic" || t.tipo === "arcade" || t.tipo === "super" || t.tipo === "regional" ? {} : { // el Classic no entra en la cuenta de los 10
+			...(t.tipo === "poder" || t.tipo === "classic" || t.tipo === "arcade" || t.tipo === "super" || t.tipo === "regional" || t.tipo === "liga" ? {} : { // el Classic no entra en la cuenta de los 10
 				res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
 				vic: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, x.v])),
 				ver: Object.fromEntries(t.part.map((p) => [p.clave, p.id])),
@@ -647,15 +723,15 @@ function vTorneo() {
 	if (!t) return vMenu();
 	const pc = CA.proximoCombate(t);
 	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
-	const total = CA.esLigaRegional(t) ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
-	const tabs = [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
+	const total = CA.esLigaRegional(t) || t.tipo === "liga" ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
+	const tabs = t.tipo === "liga" ? [["mercado", "MERCADO"], ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
-	let cuerpo = S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
+	let cuerpo = t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
 	<div class="mo-bar"><i style="width:${Math.round((100 * jugados) / total)}%"></i></div>
-	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} combates · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
+	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} combates · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : t.tipo === "liga" ? LG.nombreFecha(t.jornada).toLowerCase() : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
 	${S.msg ? `<div class="mo-wip ok" data-testid="tr-msg">${esc(S.msg)}</div>` : ""}
-	${pc ? vProximo(t, pc) : ""}
+	${pc && !mercadoAbierto(t) ? vProximo(t, pc) : ""}
 	<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${S.tab === k ? "on" : ""}" data-act="tab" data-id="${k}" data-testid="tab-${k}">${n}</button>`).join("")}</div>
 	${cuerpo}
 	<div class="mo-inline">${t.fase === "fin" && t.tipo === "normal" && t.enviado ? `<button class="mo-btn primary" data-act="tr-arcade" data-testid="tr-arcade">🕹️ Jugar Arcade Dorado</button>` : ""}${t.fase === "fin" ? `<button class="mo-btn primary" data-go="nuevo" data-testid="tr-otro">Nuevo torneo</button>` : `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Cancelar torneo</button>`}
@@ -758,6 +834,7 @@ function vFinal(t) {
 		const campeones = t.lid ? `<div class="mo-panel" data-testid="regional-campeones"><h3>Campeones de región · +${RK.PESOS.lreg} para cada anime</h3>${t.lid.map((x, r) => `<div class="mo-row"><span>${RG.ESTILOS[r][0]} ${esc(RG.REGIONES[r])}: <b>${esc(x.s)}</b></span><small>al Dorado va ${esc(porClave(x.clave)?.grupo || porClave(x.clave)?.name || x.clave)}</small></div>`).join("")}</div>` : "";
 		return `<div data-testid="tr-final">${estado}${campeones}${vRegional(t)}</div>`;
 	}
+	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vFecha(t)}${vZonas(t)}</div>`;
 	if (t.tipo === "super") {
 		if (t.sig.length === 1) return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🌟 CAMPEÓN DEL ${esc(t.nombre)}</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Suma <b>+${RK.PESOS.supc}</b> al ranking.</p></div>${estado}</div>`;
 		const nombre = (x) => (S.roster.chars.find((c) => c.id === x.id) || porClave(x.clave))?.name || x.clave;
@@ -880,7 +957,7 @@ function vRanking() {
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars, S.ligas) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead>${cabeceraTabla("Serie", ["👥", "Peleadores", "tor"])}</thead><tbody>
 		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre, x)}</span></td>${celdas(x, x.personajes)}</tr>`; }).join("")}</tbody></table>`;
-	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "regional" ? (x.id.endsWith("oro") ? `🥇 <b>${esc(x.campeon.nombre)}</b> · campeón del Regional Dorado` : `🗺️ Liga Regional · fecha ${esc(x.id.split("f")[1])}`) : x.tipo === "super" ? (x.id.endsWith(`j${SU.CALENDARIO.length}`) ? `🌟 <b>${esc(x.campeon.nombre)}</b> · campeón del Súper Torneo` : `🌟 Súper Torneo · jornada ${esc(x.id.split("j")[1])}`) : x.tipo === "arcade" ? `🕹️ <b>${esc(x.campeon.nombre)}</b> · ${esc(AR.PUESTOS[x.puesto] || "sin podio")}` : `${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}`}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
+	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "liga" ? `🏆 Liga Shonen · ${esc(LG.nombreFecha(+x.id.split("f")[1]).toLowerCase())}` : x.tipo === "regional" ? (x.id.endsWith("oro") ? `🥇 <b>${esc(x.campeon.nombre)}</b> · campeón del Regional Dorado` : `🗺️ Liga Regional · fecha ${esc(x.id.split("f")[1])}`) : x.tipo === "super" ? (x.id.endsWith(`j${SU.CALENDARIO.length}`) ? `🌟 <b>${esc(x.campeon.nombre)}</b> · campeón del Súper Torneo` : `🌟 Súper Torneo · jornada ${esc(x.id.split("j")[1])}`) : x.tipo === "arcade" ? `🕹️ <b>${esc(x.campeon.nombre)}</b> · ${esc(AR.PUESTOS[x.puesto] || "sin podio")}` : `${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}`}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);
 	const poder = P ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Premios</h3><p>${tanda?.poder ? `Último Poder Dorado: <b>${esc(nombreRk(tanda.poder))}</b> · ` : ""}${empatesPendientes().length ? "Hay un empate por definir (desde Nuevo torneo)." : P.pendientes.length ? "La Copa de Leyendas está lista para jugarse (desde Nuevo torneo)." : `La próxima entrega es en ${PD.TORNEOS_POR_PREMIO - P.jugados} torneos.`}</p>${tanda && !empatesPendientes().length ? `<button class="mo-btn small" data-act="cer-ver" data-testid="rk-ceremonia">Ver la entrega</button>` : ""}</div>` : "";
@@ -966,6 +1043,10 @@ $root.addEventListener("click", (e) => {
 		"cer-ver": () => verCeremonia(),
 		"tr-poder": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoPoder(); }),
 		"tr-regional": () => guard(nuevoRegional),
+		"tr-liga": () => guard(nuevaLiga),
+		"mer-pausa": () => { S.mercadoPausa = !S.mercadoPausa; clearTimeout(S.mercadoTimer); render(); },
+		"mer-dia": () => { const d = S.t.mov[S.t.visto]?.d; while (S.t.visto < S.t.mov.length && S.t.mov[S.t.visto].d === d) S.t.visto++; guardarTorneo(S.t); render(); },
+		"mer-fin": () => { clearTimeout(S.mercadoTimer); S.t.visto = S.t.mov.length; S.tab = "mercado"; guardarTorneo(S.t); render(); },
 		"tr-super": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevaJornada(); }),
 		"tr-arcade": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoArcade(); }),
 		"tr-classic": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoClassic(); }),
@@ -986,10 +1067,10 @@ $root.addEventListener("click", (e) => {
 		"tr-auto-stop": () => { pararAuto(); render(); },
 		"tr-abandon": () => {
 			if (!b.dataset.seguro) { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Tocá otra vez para borrarlo"; pararAuto(); return; }
-			clearTimeout(S.autoTimer); try { localStorage.removeItem(KEY_PELEA); } catch { /* */ } S.t = null; guardarTorneo(null); S.msg = ""; S.screen = "menu"; render(); },
+			clearTimeout(S.autoTimer); try { localStorage.removeItem(KEY_PELEA); } catch { /* */ } clearTimeout(S.mercadoTimer); S.t = null; guardarTorneo(null); S.msg = ""; S.screen = "menu"; render(); },
 		"tr-subir": () => subirRanking(),
 	};
-	const abre = ["tr-new", "tr-oro", "tr-arcade", "tr-classic", "tr-poder", "tr-super", "tr-regional"].includes(b.dataset.act);
+	const abre = ["tr-new", "tr-oro", "tr-arcade", "tr-classic", "tr-poder", "tr-super", "tr-regional", "tr-liga"].includes(b.dataset.act);
 	if (abre && ocupado()) { S.error = "Hay un torneo en curso: terminalo o cancelalo primero."; render(); return; }
 	if (acts[b.dataset.act]) acts[b.dataset.act]();
 });
