@@ -198,7 +198,7 @@ export function crearJornada({ chars, edicion, jornada, sig, rng = Math.random }
 	return { v: 2, id: `super${edicion}j${jornada}`, tipo: "super", nombre: NOMBRE_SUPER, edicion, jornada, size: part.length, creado: Date.now(), part, grupos: [], partidos: [], llave: [ronda], orden, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
 
-// Liga Regional: una fecha (24 combates) o el Regional Dorado (8 todos contra todos). `estado` = RG.estadoRegional().
+// Liga Regional: una fecha (un combate cada dos animes de cada región) o el Regional Dorado (los campeones, todos contra todos). `estado` = RG.estadoRegional().
 export function crearRegional({ chars, estado, rng = Math.random }) {
 	const { edicion, fecha } = estado, oro = fecha === "oro";
 	const versiones = (k) => chars.filter((c) => clave(c) === k);

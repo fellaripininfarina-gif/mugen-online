@@ -1,14 +1,14 @@
 // SHONEN RIVALS — LIGA REGIONAL y REGIONAL DORADO. Módulo puro.
-// 10 regiones de 6 animes, que quedan SIEMPRE en su región; en cada edición se sortean solo los personajes
-// (5 por anime, o los que tenga). Una edición ya empezada sigue con las regiones con las que arrancó. Ida y vuelta: 10 fechas, una cada
-// 2 torneos normales; en cada fecha cada anime pelea una vez contra otro de su región (un personaje al azar de cada uno).
+// 18 regiones de 6 animes, que quedan SIEMPRE en su región; en cada edición se sortean solo los personajes
+// (5 por anime, o los que tenga). Una edición ya empezada sigue con las regiones con las que arrancó. Ida y vuelta: 10 fechas, una por
+// torneo normal; en cada fecha cada anime pelea una vez contra otro de su región (un personaje al azar de cada uno).
 // Liga: ganar 3, perder 2-1 2, perder 2-0 1. El anime campeón de cada región suma +11 en el ranking de series y su
-// mejor luchador juega el Regional Dorado (8, todos contra todos: +4 / +2 / +1 y el campeón +22).
+// mejor luchador juega el Regional Dorado (18, todos contra todos: +4 / +2 / +1 y el campeón +22).
 // Cada fecha se guarda en torneos/regional<edición>f<fecha> (`pel` = resultados; la 1.ª trae `eq`, los equipos;
 // la 10.ª trae `lid`, los campeones) y el Dorado en torneos/regional<edición>oro.
 export const NOMBRE_REGIONAL = "LIGA REGIONAL", NOMBRE_DORADO = "REGIONAL DORADO";
-export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón", "Región del Trueno", "Región del Hielo"];
-export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 2;
+export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón", "Región del Trueno", "Región del Hielo", "Región del Desierto", "Región del Mar", "Región del Volcán", "Región del Bosque", "Región de la Luna", "Región del Sol", "Región del Tigre", "Región del Titán"];
+export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 1;
 export const DESDE = Date.parse("2026-12-29T01:00:00-03:00"); // cuentan los torneos normales desde acá
 
 const lista = (x) => Object.values(x || {});
@@ -26,8 +26,9 @@ export const regionesDe = (eq) => REGIONES.slice(0, lista(eq).length / POR_REGIO
 export function sortearEquipos(chars, clave, rng = Math.random, base = null) {
 	const series = new Map();
 	for (const c of chars) if (c.serie) { if (!series.has(c.serie)) series.set(c.serie, new Set()); series.get(c.serie).add(clave(c)); }
-	const total = REGIONES.length * POR_REGION;
-	if (series.size < total) throw new Error("No hay suficientes animes para la Liga Regional");
+	// si faltan animes para las 18, se arman las regiones que entren completas
+	const total = Math.min(REGIONES.length, Math.floor(series.size / POR_REGION)) * POR_REGION;
+	if (!total) throw new Error("No hay suficientes animes para la Liga Regional");
 	const fijos = lista(base).map((e) => e.s), libres = azar([...series.keys()].filter((s) => !fijos.includes(s)), rng);
 	return Array.from({ length: total }, (_, i) => (series.has(fijos[i]) ? fijos[i] : libres.pop()))
 		.map((s) => ({ s, c: azar([...series.get(s)], rng).slice(0, PLANTEL) }));

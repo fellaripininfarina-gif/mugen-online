@@ -4,8 +4,8 @@ import * as RG from "../../web/lobby/regional.js";
 import * as CA from "../../web/lobby/campeonato.js";
 import * as RK from "../../web/lobby/ranking.js";
 
-// 70 animes: la mayoría con 7 personajes, algunos con 1
-const chars = Array.from({ length: 70 }, (_, s) => Array.from({ length: s < 4 ? 1 : 7 }, (_, i) => ({ id: `c${s}x${i}`, name: `C${s}x${i}`, serie: "Anime " + s, tier: "3", vida: 1000, ataque: 100, defensa: 100 }))).flat();
+// 112 animes: la mayoría con 7 personajes, algunos con 1
+const chars = Array.from({ length: 112 }, (_, s) => Array.from({ length: s < 4 ? 1 : 7 }, (_, i) => ({ id: `c${s}x${i}`, name: `C${s}x${i}`, serie: "Anime " + s, tier: "3", vida: 1000, ataque: 100, defensa: 100 }))).flat();
 
 test("fechas: ida y vuelta, todos contra todos", () => {
 	const veces = new Map();
@@ -33,28 +33,28 @@ test("una liga completa: 10 fechas, campeones, Regional Dorado y edición siguie
 		return t;
 	};
 	for (let f = 1; f <= RG.FECHAS; f++) {
-		normales(2 * f);
+		normales(f);
 		const t = jugar(), d = CA.deltasRanking(t);
-		assert.equal(t.partidos.filter((p) => !p.des).length, 30);
+		assert.equal(t.partidos.filter((p) => !p.des).length, 54);
 		for (const x of Object.values(d)) {
 			assert.ok(x.pj <= 1 && x.tor === 0 && x.cam === 0);
 			assert.equal(RK.indice(x), x.v ? 3 : x.d ? (x.rg ? 2 : 1) : 0);
 		}
 	}
 	const ligas = RG.ligasGanadas(torneos);
-	assert.equal(Object.keys(ligas).length, 10);
+	assert.equal(Object.keys(ligas).length, 18);
 	assert.equal(RG.estadoRegional(torneos).fecha, "oro");
 	const oro = jugar(), d = CA.deltasRanking(oro);
-	assert.equal(oro.part.length, 10);
-	assert.equal(oro.partidos.filter((p) => !p.des).length, 45);
+	assert.equal(oro.part.length, 18);
+	assert.equal(oro.partidos.filter((p) => !p.des).length, 153);
 	const campeon = d[oro.part[oro.campeon].clave];
 	assert.equal(campeon.regc, 1);
 	assert.equal(RK.indice(campeon), 22 + 4 * campeon.v - campeon.d + campeon.spd);
 	const sig = RG.estadoRegional(torneos);
 	assert.deepEqual([sig.edicion, sig.fecha, sig.habilitada], [2, 1, false]);
-	// las 10 series campeonas suman 11 en el ranking de series
+	// las 18 series campeonas suman 11 en el ranking de series
 	const series = RK.armarRankingSeries(Object.values(chars).map((c) => ({ clave: RK.clave(c), nombre: c.name })), chars, ligas);
-	assert.equal(series.filter((s) => s.indice === 11).length, 10);
+	assert.equal(series.filter((s) => s.indice === 11).length, 18);
 });
 
 test("cada anime queda siempre en su región: se sortean solo los personajes", () => {
@@ -62,7 +62,7 @@ test("cada anime queda siempre en su región: se sortean solo los personajes", (
 	const viejos = uno.slice(0, 48); // una edición de las de 8 regiones
 	const dos = RG.sortearEquipos(chars, RK.clave, Math.random, viejos);
 	assert.deepEqual(dos.slice(0, 48).map((e) => e.s), viejos.map((e) => e.s));
-	assert.equal(new Set(dos.map((e) => e.s)).size, 60);
+	assert.equal(new Set(dos.map((e) => e.s)).size, 108);
 	assert.equal(RG.regionesDe(viejos).length, 8);
 	const t = CA.crearRegional({ chars, estado: { edicion: 1, fecha: 2, eq: viejos, pel: [] } });
 	assert.equal(t.partidos.length, 24);
