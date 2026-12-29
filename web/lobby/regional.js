@@ -8,6 +8,8 @@
 // la 10.ª trae `lid`, los campeones) y el Dorado en torneos/regional<edición>oro.
 export const NOMBRE_REGIONAL = "LIGA REGIONAL", NOMBRE_DORADO = "REGIONAL DORADO";
 export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón", "Región del Trueno", "Región del Hielo", "Región del Desierto", "Región del Mar", "Región del Volcán", "Región del Bosque", "Región de la Luna", "Región del Sol", "Región del Tigre", "Región del Titán"];
+// Ícono y color de cada región, en el mismo orden.
+export const ESTILOS = [["❄️", "#7cc4ff"], ["🌴", "#3ddc84"], ["🌅", "#ff9d4d"], ["🌵", "#e0b36a"], ["☁️", "#a9d8ff"], ["🌀", "#9d6bff"], ["🔥", "#ff5c4d"], ["🐉", "#2fd1b0"], ["⚡", "#ffd93d"], ["🧊", "#8ef0ff"], ["🏜️", "#d99a4e"], ["🌊", "#3d8bff"], ["🌋", "#ff6a2b"], ["🌲", "#6fbf4a"], ["🌙", "#c9b8ff"], ["☀️", "#ffc233"], ["🐯", "#ff8a1f"], ["🗿", "#ff6fae"]];
 export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 1;
 export const DESDE = Date.parse("2026-12-29T01:00:00-03:00"); // cuentan los torneos normales desde acá
 

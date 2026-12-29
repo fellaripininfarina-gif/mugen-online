@@ -457,7 +457,7 @@ const etiquetaFija = (serie) => {
 const marca = (clase, texto) => `<span class="mo-etq e-${clase}" data-testid="rk-insignia">${texto}</span>`;
 const etiqueta = (serie, fila) => etiquetaFija(serie)
 	+ (fila ? ET.insignias(fila).map((id) => marca(id, `${ET.INSIGNIAS[id].icono} ${ET.INSIGNIAS[id].nombre}`)).join("") : "")
-	+ (S.mejores?.[serie] ? marca("region", `🗺️ El mejor de la ${S.mejores[serie]}.ª región`) : "");
+	+ (S.mejores?.[serie] ? marca("region", `${RG.ESTILOS[S.mejores[serie] - 1]?.[0] || "🗺️"} El mejor de la ${S.mejores[serie]}.ª región`) : "");
 
 async function cargarRanking() {
 	if (S.ranking || S._rkCargando) return;
@@ -714,7 +714,7 @@ function vGrupos(t) {
 function vRegional(t) {
 	if (t.jornada === "oro") return `<div class="mo-panel mo-tabla" data-testid="regional-dorado"><table><thead><tr><th></th><th>Personaje</th><th>PJ</th><th>V</th><th>D</th><th>PTS</th></tr></thead><tbody>
 		${CA.tablaDorado(t).map((x, i) => `<tr><td>${i + 1}</td><td>${foto(t.part[x.i])}<span>${esc(t.part[x.i].nombre)}<br><small class="mo-dim">${esc(t.part[x.i].serie || "")}</small></span></td><td>${x.pj}</td><td>${x.v}</td><td>${x.d}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`;
-	return `<div class="mo-grupos" data-testid="regiones">${CA.tablasRegionales(t).map((tabla, r) => `<div class="mo-panel mo-tabla" data-testid="region-${r + 1}"><h3>${r + 1}.ª · ${esc(RG.REGIONES[r])}</h3>
+	return `<div class="mo-grupos" data-testid="regiones">${CA.tablasRegionales(t).map((tabla, r) => `<div class="mo-panel mo-tabla" data-testid="region-${r + 1}" style="--reg:${RG.ESTILOS[r][1]}"><h3><i>${RG.ESTILOS[r][0]}</i> ${r + 1}.ª · ${esc(RG.REGIONES[r])}</h3>
 		<table><thead><tr><th></th><th>Anime</th><th>PJ</th><th>G</th><th>P</th><th>PTS</th></tr></thead><tbody>
 		${tabla.map((x, i) => `<tr class="${t.lid && i === 0 ? "pasa" : ""}"><td>${i + 1}</td><td><span>${esc(x.serie)}</span></td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`).join("")}</div>`;
 }
@@ -734,7 +734,7 @@ function vLlave(t) {
 function vPartidos(t) {
 	const filas = [];
 	const lin = (etq, m) => `<div class="mo-row"><span><small class="mo-dim">${esc(etq)}</small><br>${esc(t.part[m.a].nombre)} <b>vs</b> ${esc(t.part[m.b].nombre)}</span><span>${m.gan === null ? `<span class="mo-dim">pendiente</span>` : `<b>${m.wa}-${m.wb}</b> · ganó ${esc(t.part[m.gan].nombre)}`}</span></div>`;
-	for (const p of t.partidos) filas.push(lin(t.tipo === "regional" ? `${t.jornada === "oro" ? "Regional Dorado" : RG.REGIONES[p.g]}${p.des ? " · desempate" : ""}` : `Grupo ${String.fromCharCode(65 + p.g)} · ${p.des ? "desempate" : "jornada " + (p.j + 1)}`, p));
+	for (const p of t.partidos) filas.push(lin(t.tipo === "regional" ? `${t.jornada === "oro" ? "Regional Dorado" : `${RG.ESTILOS[p.g][0]} ${RG.REGIONES[p.g]}`}${p.des ? " · desempate" : ""}` : `Grupo ${String.fromCharCode(65 + p.g)} · ${p.des ? "desempate" : "jornada " + (p.j + 1)}`, p));
 	t.llave.forEach((r, ri) => r.forEach((m) => { if (m.a !== null && m.b !== null) filas.push(lin(CA.nombreEtapa(t, ri), m)); }));
 	return `<div class="mo-panel" data-testid="partidos">${filas.join("")}</div>`;
 }
@@ -749,7 +749,7 @@ function vFinal(t) {
 		: `<div class="mo-wip" data-testid="tr-subir-estado">${esc(S.subirError || "Todavía no se sumaron los puntos al ranking global.")} <button class="mo-btn small primary" data-act="tr-subir" data-testid="tr-subir">Reintentar</button></div>`;
 	if (t.tipo === "regional") {
 		if (t.jornada === "oro") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🥇 CAMPEÓN DEL ${esc(t.nombre)}</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Suma <b>+${RK.PESOS.regc}</b> al ranking.</p></div>${estado}${vRegional(t)}</div>`;
-		const campeones = t.lid ? `<div class="mo-panel" data-testid="regional-campeones"><h3>Campeones de región · +${RK.PESOS.lreg} para cada anime</h3>${t.lid.map((x, r) => `<div class="mo-row"><span>${esc(RG.REGIONES[r])}: <b>${esc(x.s)}</b></span><small>al Dorado va ${esc(porClave(x.clave)?.grupo || porClave(x.clave)?.name || x.clave)}</small></div>`).join("")}</div>` : "";
+		const campeones = t.lid ? `<div class="mo-panel" data-testid="regional-campeones"><h3>Campeones de región · +${RK.PESOS.lreg} para cada anime</h3>${t.lid.map((x, r) => `<div class="mo-row"><span>${RG.ESTILOS[r][0]} ${esc(RG.REGIONES[r])}: <b>${esc(x.s)}</b></span><small>al Dorado va ${esc(porClave(x.clave)?.grupo || porClave(x.clave)?.name || x.clave)}</small></div>`).join("")}</div>` : "";
 		return `<div data-testid="tr-final">${estado}${campeones}${vRegional(t)}</div>`;
 	}
 	if (t.tipo === "super") {
