@@ -79,7 +79,7 @@ try {
 	await page.screenshot({ path: "shots/ranking.png", fullPage: true });
 	await page.getByTestId("rk-tab-series").click();
 	// Liga Shonen: se abre el mercado, se cierra y se juega la primera fecha
-	await page.getByTestId("back-top").click();
+	await page.goto(`${BASE}/?sinmotor=1&nosubir=1&libre=1`);
 	await page.getByTestId("menu-torneo").click();
 	await page.getByTestId("menu-liga").click();
 	await page.getByTestId("liga-mercado").waitFor({ timeout: 30000 });
