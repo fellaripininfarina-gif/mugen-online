@@ -71,7 +71,8 @@ for c in chars:
         # Formas superiores: cada una sube 1 tier (o "sube") respecto de la anterior, tope S.
         orden, idx, formas = tiers["orden"], tiers["orden"].index(t), []
         for f in (entry.get("formas") or []) if isinstance(entry, dict) else []:
-            idx = max(0, idx - max(1, int(f.get("sube") or 1)))
+            tope = orden.index("S")  # el Z no se alcanza subiendo
+            idx = max(min(idx, tope), idx - max(1, int(f.get("sube") or 1)))
             formas.append({"nombre": f.get("nombre") or f"Forma {len(formas) + 1}", "tier": orden[idx]})
         if formas:
             c["formas"] = formas

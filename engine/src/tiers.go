@@ -177,15 +177,23 @@ func tierIndex(t string) int {
 	return -1
 }
 
-// tierRaise sube n tiers (hacia el índice 0 = el más alto), con tope en el máximo (S).
+// tierRaise sube n tiers (hacia el índice 0 = el más alto), con tope en S. El tier Z
+// no se alcanza subiendo: solo lo tiene quien está catalogado así (y se queda en Z).
 func tierRaise(t string, n int) string {
 	i := tierIndex(t)
 	if i < 0 {
 		return t
 	}
+	tope := tierIndex("S")
+	if tope < 0 {
+		tope = 0
+	}
+	if i <= tope {
+		return t
+	}
 	i -= n
-	if i < 0 {
-		i = 0
+	if i < tope {
+		i = tope
 	}
 	return loadTiers().Orden[i]
 }

@@ -17,7 +17,7 @@ export const VOCES = { ...dbz, ...narutoOp, ...bleach, ...jojo, ...mha, ...resto
 const COMUN = "Así que tú eres {r}.|Ya te gané una vez.|La última me la ganaste tú.|Vamos iguales.|Esto lo tengo.|No va a ser fácil.|Otra vez nos vemos, {r}.";
 // El id del juego lleva mayúsculas ("Guy", "GokuUI"); las claves de voces/formas.js van en minúsculas.
 const carpeta = (id) => String(id || "").split("/")[0].replace(/\.zip$/i, "").toLowerCase();
-const ORDEN = ["S", "1", "2", "3", "4", "5"];
+const ORDEN = ["Z", "S", "1", "2", "3", "4", "5"];
 
 const COMUN_PAREJO = "Estamos al mismo nivel, {r}.";
 // a y b: { clave, ent, serie, tier }. h: historial visto por `a` ({ v: ganadas por a, d: perdidas }).

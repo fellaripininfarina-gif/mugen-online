@@ -43,7 +43,7 @@ test("ranking por series: suma los personajes de cada serie y ordena con el mism
 });
 
 test("tier según el puesto: 30 S, 40 A, 50 B, 60 C, 70 D y el resto E", () => {
-	assert.deepEqual([1, 30, 31, 70, 71, 120, 121, 180, 181, 250, 251, 900].map(tierRanking), ["S", "S", "A", "A", "B", "B", "C", "C", "D", "D", "E", "E"]);
+	assert.deepEqual([1, 10, 11, 30, 31, 70, 71, 120, 121, 180, 181, 250, 251, 900].map(tierRanking), ["Z", "Z", "S", "S", "A", "A", "B", "B", "C", "C", "D", "D", "E", "E"]);
 });
 
 test("un clásico ganado suma +4 extra en el índice y en la serie", () => {

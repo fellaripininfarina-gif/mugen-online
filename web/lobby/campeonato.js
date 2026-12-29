@@ -402,7 +402,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 
 // En un clásico los dos juegan de local (suben un tier y suman +10) y el que lleva más puntos en el
 // torneo suma además +5 (empatados: ninguno). Devuelve los dos como van a pelear y quién tiene el +5.
-export const ORDEN_TIERS = ["S", "1", "2", "3", "4", "5"];
+export const ORDEN_TIERS = ["Z", "S", "1", "2", "3", "4", "5"];
 export const BONUS_LOCAL = 10, BONUS_CLASICO = 5, PASO_TIER = 5;
 export function peleadores(t, pc) {
 	const a = t.part[pc.a], b = t.part[pc.b];
@@ -412,8 +412,9 @@ export function peleadores(t, pc) {
 	const mejorar = (p, i) => {
 		const n = ORDEN_TIERS.indexOf(p.tier);
 		if (n < 0) return p;
-		const extra = BONUS_LOCAL + (n > 0 ? PASO_TIER : 0) + (lider === i ? BONUS_CLASICO : 0);
-		return { ...p, tier: ORDEN_TIERS[Math.max(0, n - 1)], ataque: p.ataque + extra, defensa: p.defensa + extra };
+		const sube = n > ORDEN_TIERS.indexOf("S"); // el Z no se alcanza subiendo
+		const extra = BONUS_LOCAL + (sube ? PASO_TIER : 0) + (lider === i ? BONUS_CLASICO : 0);
+		return { ...p, tier: ORDEN_TIERS[sube ? n - 1 : n], ataque: p.ataque + extra, defensa: p.defensa + extra };
 	};
 	return { a: mejorar(a, 0), b: mejorar(b, 1), clasico: true, lider };
 }

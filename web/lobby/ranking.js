@@ -44,8 +44,8 @@ export function ordenar(filas) {
 		indice(b) - indice(a) || (b.pts || 0) - (a.pts || 0) || (b.v || 0) - (a.v || 0) || (a.d || 0) - (b.d || 0) || String(a.nombre).localeCompare(String(b.nombre)));
 }
 
-// Tier según el puesto en el ranking: 30 en S, 40 en A, 50 en B, 60 en C, 70 en D y el resto en E.
-export const TIERS_RANKING = [["S", 30], ["A", 40], ["B", 50], ["C", 60], ["D", 70], ["E", Infinity]];
+// Tier según el puesto en el ranking: los 10 primeros en Z, los 20 siguientes en S, 40 en A, 50 en B, 60 en C, 70 en D y el resto en E.
+export const TIERS_RANKING = [["Z", 10], ["S", 20], ["A", 40], ["B", 50], ["C", 60], ["D", 70], ["E", Infinity]];
 export function tierRanking(pos) {
 	let hasta = 0;
 	for (const [t, n] of TIERS_RANKING) { hasta += n; if (pos <= hasta) return t; }
