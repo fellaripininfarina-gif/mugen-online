@@ -64,6 +64,8 @@ Las rivalidades están en `web/lobby/clasicos.js` (claves del ranking). Al entra
 
 `web/lobby/dialogos.js` arma el diálogo del próximo combate y muestra el historial entre los dos (nodo `clasicos/`, que guarda **todos** los cruces; para el ranking solo cuentan los clásicos). **Al agregar un personaje nuevo, sumarle sus frases en `web/lobby/voces/`** (7, separadas por `|`, en su forma de hablar) y su frase para rival del mismo tier en `voces/parejo.js` si la versión es una forma con otra personalidad, sus frases por id en `web/lobby/voces/formas.js`, y, si entra un clásico, su saludo en `web/lobby/duelos.js`.
 
+Para que no repitan, la frase propia se mezcla con las de su personalidad (`voces/variantes.js`, `GRUPOS`): al agregar un personaje, sumar su clave al grupo que le toque (si no, es "serio").
+
 ## Premios cada 10 torneos
 
 Poder Dorado (+18), premio de cada serie participante a su mejor (+4), Más victorias (+10) y Más participaciones (+4). Se calculan en `web/lobby/poder.js` desde `torneos/<id>/res` y `vic`; no se guardan aparte. Empate en Poder Dorado, victorias o participaciones: mata-mata (`crearPoder`), guardado como `torneos/poder<tanda>`, `vict<tanda>` o `part<tanda>`; suma combates pero no títulos. La ceremonia animada está en `web/lobby/ceremonia.js`.

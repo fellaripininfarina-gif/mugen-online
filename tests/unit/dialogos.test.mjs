@@ -33,3 +33,15 @@ test("para el ranking solo suman los clásicos del historial", () => {
 test("cada voz tiene su frase para el mismo tier", () => {
 	for (const k of Object.keys(VOCES)) assert.ok(PAREJO[k], k);
 });
+
+test("las frases van variando de una pelea a otra y no se repiten en el mismo cruce", () => {
+	const g = p("goku", "Dragon Ball", "1"), n = p("naruto", "Naruto", "3");
+	const vistas = new Set();
+	for (let s = 1; s <= 60; s++) {
+		const d = dialogo(g, n, { v: 0, d: 0 }, s);
+		assert.equal(new Set(d.map((x) => x.texto)).size, d.length);
+		assert.ok(d.every((x) => x.texto && !x.texto.includes("{r}")));
+		for (const x of d) if (x.q === 0) vistas.add(x.texto);
+	}
+	assert.ok(vistas.size >= 10, "pocas frases distintas: " + vistas.size);
+});

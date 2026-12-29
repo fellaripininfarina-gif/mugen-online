@@ -8,7 +8,7 @@ import { firebaseConfig, SDK } from "./firebase-config.js";
 import * as CA from "./campeonato.js";
 import * as RK from "./ranking.js";
 import * as CL from "./clasicos.js";
-import { dialogo } from "./dialogos.js";
+import { dialogo, mezcla } from "./dialogos.js";
 import * as PD from "./poder.js";
 import "./actualizacion.js";
 import * as ET from "./etiquetas.js";
@@ -658,7 +658,7 @@ function vCruce(t, pc, a, b) {
 	if (!S.historial) { cargarHistorial(); }
 	const h = historialEntre(t, a, b);
 	const marcador = h.v + h.d ? `Historial: ${esc(a.ent)} <b>${h.v} - ${h.d}</b> ${esc(b.ent)}` : "Primera vez que se cruzan";
-	const semilla = (pc.i ?? 0) + (pc.r ?? 0) * 7 + (pc.m ?? 0) + t.id.charCodeAt(t.id.length - 1);
+	const semilla = mezcla(`${t.id}|${JSON.stringify(pc)}|${h.v}-${h.d}`) || 1;
 	return `<div class="mo-cruce" data-testid="tr-cruce"><p class="mo-historial" data-testid="tr-historial">${marcador}</p>${dialogo(a, b, h, semilla)
 		.map((x) => `<div class="mo-globo ${x.q ? "der" : "izq"}"><small>${esc([a, b][x.q].ent)}</small>${esc(x.texto)}</div>`).join("")}</div>`;
 }
