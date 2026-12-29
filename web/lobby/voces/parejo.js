@@ -402,7 +402,6 @@ gloxinia|Fuerzas iguales. El bosque está conmigo.
 galactaknight|...Igual poder. Digno.
 serpico|Parejos... qué fastidio, habrá que esforzarse.
 furnacesonic|POTENCIA EQUIVALENTE. SUBIENDO TEMPERATURA.
-alucard|¿A mi nivel? Qué noche deliciosa.
 bluebeetle|El traje dice que estamos parejos. Genial...
 endoumamoru|¡Parejos! ¡Gana el que no baje los brazos!
 andy|Estamos iguales. Yo igual no muero.

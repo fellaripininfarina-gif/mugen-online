@@ -80,6 +80,7 @@ const charDe = (id) => S.roster.chars.find((c) => c.id === id);
 const porClave = (k) => S.roster.chars.find((c) => RK.clave(c) === k);
 // Un torneo guardado conserva los datos de cuando se sorteó: se actualizan tier y estadísticas con los de ahora.
 const ponerAlDia = (t) => {
+	if (S.roster.chars.length) CA.reemplazarQuitados(t, S.roster.chars); // se quitó un personaje del juego
 	for (const p of (t && t.part) || []) {
 		let c = charDe(p.id);
 		if (!c && p.clave && (c = porClave(p.clave))) Object.assign(p, { id: c.id, nombre: c.name }); // se sacó esa versión: pelea otra del mismo personaje

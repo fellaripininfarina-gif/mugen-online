@@ -136,6 +136,25 @@ export function crearPoder({ chars, bloque, empatados, premio = "poder", nombre 
 	return { v: 2, id: premio + bloque, tipo: "poder", nombre, bloque, size, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
 
+// Un torneo a medio jugar con un personaje que se quitó del juego: entra otro del mismo tier que no esté anotado.
+// Siempre sale el mismo para el mismo torneo, y hereda el lugar y los resultados.
+export function reemplazarQuitados(t, chars) {
+	if (!t?.part) return t;
+	const usados = new Set([...t.part.map((p) => p.clave), ...(t.orden || []).map((o) => o.libre?.clave)].filter(Boolean));
+	t.part.forEach((p, i) => {
+		if (chars.some((c) => c.id === p.id || clave(c) === p.clave)) return;
+		const libres = chars.filter((c) => !usados.has(clave(c)));
+		const mismos = libres.filter((c) => c.tier === p.tier);
+		const pool = mismos.length ? mismos : libres;
+		if (!pool.length) return;
+		const semilla = [...`${t.id}|${p.clave}`].reduce((h, x) => Math.imul(h ^ x.charCodeAt(0), 16777619) >>> 0, 2166136261 + i);
+		const c = pool[semilla % pool.length];
+		usados.add(clave(c));
+		Object.assign(p, datos(c));
+	});
+	return t;
+}
+
 // El personaje de un campeón viejo. Si su fila cambió (p. ej. pasó a un grupo de versiones) se busca por su id.
 export function buscarCampeon(chars, x) {
 	const id = String(x?.id || "").toLowerCase();

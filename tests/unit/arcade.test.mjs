@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { arcadePendiente, DESDE } from "../../web/lobby/arcade.js";
-import { crearArcade, buscarCampeon, proximoCombate, registrarCombate, deltasRanking } from "../../web/lobby/campeonato.js";
+import { crearArcade, buscarCampeon, reemplazarQuitados, proximoCombate, registrarCombate, deltasRanking } from "../../web/lobby/campeonato.js";
 import { indice } from "../../web/lobby/ranking.js";
 
 const chars = Array.from({ length: 8 }, (_, i) => ({ id: "c" + i, name: "C" + i, tier: "3", vida: 1000, ataque: 100, defensa: 100 }));
@@ -29,6 +29,14 @@ test("un campeón quitado del juego se saltea y uno renombrado se encuentra por 
 	assert.ok(!p || (p.rivales.length === 6 && p.rivales.every((r) => r.clave !== fuera)));
 	const x = buscarCampeon([{ id: "Gotenks", grupo: "Gotenks", clave: "otra" }], { clave: "gotenks-viejo", id: "gotenks" });
 	assert.equal(x.id, "Gotenks");
+});
+
+test("un torneo empezado con un personaje quitado sigue con otro del mismo tier", () => {
+	const chars = [{ id: "a", name: "A", tier: "3" }, { id: "b", name: "B", tier: "3" }, { id: "c", name: "C", tier: "1" }];
+	const t = () => ({ id: "t1", part: [{ id: "a", clave: "a", tier: "3" }, { id: "x", clave: "x", tier: "3" }] });
+	const r = reemplazarQuitados(t(), chars);
+	assert.equal(r.part[1].id, "b");
+	assert.deepEqual(reemplazarQuitados(t(), chars).part, r.part);
 });
 
 test("puestos y puntos del Arcade: perder lo termina", () => {
