@@ -79,7 +79,7 @@ function iniciar() {
 		// lo consultado se guarda unos minutos para no gastar consultas al recargar
 		let guardado = null;
 		try { guardado = JSON.parse(localStorage.getItem("mo-actu")); } catch { /* sin almacenamiento */ }
-		if (guardado && Date.now() - guardado.cuando < 4 * MIN) hora = guardado.hora;
+		if (guardado && Date.now() - guardado.cuando < (guardado.hora ? 4 : 2) * MIN) hora = guardado.hora;
 		else {
 			try { hora = await consultar(); } catch { return; }
 			try { localStorage.setItem("mo-actu", JSON.stringify({ cuando: Date.now(), hora })); } catch { /* idem */ }
@@ -89,7 +89,10 @@ function iniciar() {
 	mirarVersion();
 	mirarPublicacion();
 	setInterval(mirarVersion, MIN);
-	setInterval(mirarPublicacion, 5 * MIN);
+	// lo guardado marca cada cuánto se consulta de verdad: 2 min sin nada en camino (así el contador aparece
+	// enseguida) y 4 min con una publicación en marcha
+	setInterval(mirarPublicacion, MIN);
+	document.addEventListener("visibilitychange", () => { if (!document.hidden) { mirarVersion(); mirarPublicacion(); } });
 	setInterval(pintar, 1000);
 }
 
