@@ -1,0 +1,6 @@
+# Cambios
+
+- Agregado al juego, comprimido (sprites sin uso fuera, sonidos a Ogg).
+- Serie: Dragon Ball. Tier S asignado en `content/data/tiers.json`.
+- Daño base bajado con `build/dano_tier.py --aplicar` para emparejarlo.
+- `Gogeta.sff` va partido en trozos (`.part-NN`); la publicación lo une.

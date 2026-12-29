@@ -121,6 +121,8 @@ evilsaitama:"Ni ganas de saber tu nombre... {r}, ¿no?|Ya te gané. Me aburrí i
 // Vegito Blue: todavía más sobrado
 vegitossb:"Con este color me sobra, {r}.|La última fue un paseo.|Ja. Disfrútalo, no se repite.|Desempato cuando quiera.|¿Te presto un brazo de ventaja?|Mejor, no quería aburrirme.|{r}, ni las dos mitades mías te temen.",
 super17:"Sistema activado. Objetivo: {r}.|Ya absorbí tu energía una vez.|Error corregido. No se repite.|Empate. Recalculando.|Mi energía no tiene límite.|Absorberé cada ataque tuyo.|{r}, ya no somos del mismo bando.",
+gogetablue:"Vinimos a terminar esto rápido, {r}.|Con este poder, era obvio.|¿Qué? Nos confiamos.|Empate. Se acaba la fusión.|¡Kamehameha final!|Dos saiyajines valen más que uno.|{r}, no parpadees.",
+gojoteen:"Tranqui, {r}, soy el más fuerte.|Re fácil. ¿Eso era todo?|Eh... eso no estaba en mis planes.|Empate. Qué molestia.|El Infinito no te deja tocarme.|Con Suguru somos invencibles.|{r}, no me hagas bostezar.",
 gohankid:"¡No le voy a tener miedo, {r}!|¡Gané! ¿Papá me vio?|Me dolió mucho... voy a entrenar.|Todavía puedo seguir.|¡Si me hacés enojar, no respondo!|El señor Piccolo me enseñó esto.|{r}, ¡no lastimes a mis amigos!",
 sukunaheianjonhny:"Mírame completo, {r}, y agradécelo.|Ya te rebané una vez.|Me entretuviste. No lo confundas con respeto.|Basta de juego.|Con dos brazos me sobraba. Tengo cuatro.|Vaya, un plato que vale la pena.|{r}, tu época no conoce el miedo verdadero.",
 gohanteen:"Voy a pelear en serio, {r}.|Ya te gané. No quería lastimarte.|Sos fuerte. Voy a entrenar más.|Estamos parejos. No me rindo.|Puedo ganar, pero sin confiarme.|Papá no se rendiría, y yo tampoco.|{r}, ¡demos lo mejor!",

@@ -506,6 +506,11 @@ champa|¿Mismo nivel? Qué insulto.
 dagon|Parejos... el mar decidirá.
 reiseninaba|Estamos a la par. No parpadees.
 miwa|¿Somos parejos? ¡Qué alivio!
+mechasonic|Potencia equivalente. Recalculando.
+luanthehedgehog|¿Igual de fuerte? ¡Mejor todavía!
+sylphiette|Somos parejos. Voy a esforzarme más.
+momonga|Un rival a mi altura. En guardia.
+anosvoldigoad|¿Mi igual? Permitime dudarlo.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.
