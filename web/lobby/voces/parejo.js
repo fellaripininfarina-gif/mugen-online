@@ -496,6 +496,13 @@ choso|Parejos. Un hermano mayor desempata.
 kenjaku|De igual a igual. Qué experimento.
 albedo|¿Mi igual? Qué insolencia.
 tambourine|¿Tan fuerte como yo? Jeje, mejor.
+neptune|¡Mismo nivel! Pero yo soy la protagonista.
+alice|Estamos a la par. Lo decidirá el filo.
+darkseid|¿Un igual? No existe tal cosa.
+roxymigurdia|Nivel parecido. Hay que pensar cada hechizo.
+hitsugaya|Iguales en fuerza. No en temple.
+kohaku|¡Somos parejos! Qué buena pelea va a ser.
+jewelrybonney|Parejos. Yo como más, eso desempata.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.
