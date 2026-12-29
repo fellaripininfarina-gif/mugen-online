@@ -391,7 +391,7 @@ async function subirRanking() {
 			part: Object.fromEntries(t.part.map((p) => [p.clave, true])),
 			...(t.tipo === "arcade" ? { puesto: t.puesto } : {}),
 			...(t.tipo === "super" ? { sig: t.sig } : {}),
-			...(t.tipo === "regional" ? { pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq } : {}), ...(t.lid ? { lid: t.lid } : {}) } : {}),
+			...(t.tipo === "regional" ? { pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) } : {}),
 			...(t.tipo === "poder" || t.tipo === "classic" || t.tipo === "arcade" || t.tipo === "super" || t.tipo === "regional" ? {} : { // el Classic no entra en la cuenta de los 10
 				res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
 				vic: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, x.v])),
@@ -714,7 +714,7 @@ function vGrupos(t) {
 function vPlanteles(t) {
 	const n = RG.POR_REGION;
 	return `<div class="mo-grupos" data-testid="regiones">${RG.regionesDe(t.eq).map((reg, r) => `<div class="mo-panel" style="--reg:${RG.ESTILOS[r][1]}"><h3><i>${RG.ESTILOS[r][0]}</i> ${r + 1}.ª · ${esc(reg)}</h3>
-		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = porClave(k); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${esc(c.grupo || c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
+		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = CA.versionRegional(S.roster.chars, k, t.ver, t.edicion); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${esc(c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
 }
 
 // Tablas de la Liga Regional (por anime) o la llave del Regional Dorado.

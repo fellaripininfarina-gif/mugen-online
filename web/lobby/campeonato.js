@@ -199,21 +199,29 @@ export function crearJornada({ chars, edicion, jornada, sig, rng = Math.random }
 }
 
 // Liga Regional: una fecha (un combate cada dos animes de cada región) o el Regional Dorado (los campeones, a eliminación directa). `estado` = RG.estadoRegional().
+// La tarjeta (versión) con la que un personaje juega toda la edición: la sorteada en la fecha 1. En las ediciones
+// que no la guardaron sale siempre la misma para la misma edición.
+export function versionRegional(chars, k, ver, edicion) {
+	const vs = chars.filter((c) => clave(c) === k);
+	return vs.find((c) => c.id === ver?.[k]) || vs[[...`${edicion}${k}`].reduce((h, x) => (h * 31 + x.charCodeAt(0)) >>> 0, 7) % (vs.length || 1)];
+}
 export function crearRegional({ chars, estado, rng = Math.random }) {
 	const { edicion, fecha } = estado, oro = fecha === "oro";
-	const versiones = (k) => chars.filter((c) => clave(c) === k);
 	const part = [], lugar = new Map();
-	// un personaje entra una sola vez; si tiene varias versiones pelea una al azar
+	// un personaje entra una sola vez, con su tarjeta de la edición
 	const anotar = (k, serie) => {
 		if (lugar.has(k)) return lugar.get(k);
-		let vs = versiones(k);
-		if (!vs.length) vs = chars.filter((c) => c.serie === serie); // se sacó ese personaje: entra otro de su anime
-		const i = part.push({ ...datos(vs[Math.floor(rng() * vs.length)]), sorteo: rng() }) - 1;
+		let c = versionRegional(chars, k, ver, edicion);
+		if (!c) { const otros = chars.filter((x) => x.serie === serie); c = otros[Math.floor(rng() * otros.length)]; } // se sacó ese personaje: entra otro de su anime
+		const i = part.push({ ...datos(c), sorteo: rng() }) - 1;
 		lugar.set(k, i);
 		return i;
 	};
 	const pelea = (x) => ({ j: 0, wa: null, wb: null, gan: null, ...x });
 	const eq = oro ? null : estado.eq || RG.sortearEquipos(chars, clave, rng, estado.base);
+	let ver = estado.ver || {};
+	// edición nueva: a cada peleador del plantel se le sortea su tarjeta
+	if (eq && !estado.eq) ver = Object.fromEntries(eq.flatMap((e) => e.c).map((k) => { const vs = chars.filter((c) => clave(c) === k); return [k, vs[Math.floor(rng() * vs.length)].id]; }));
 	const partidos = [];
 	let llave = [];
 	if (oro) {
@@ -239,7 +247,7 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 			}
 		});
 	}
-	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha}`, tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, previas: oro ? [] : estado.pel };
+	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha}`, tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, ver, previas: oro ? [] : estado.pel };
 }
 
 // Los resultados de esta fecha con equipos y claves (lo que se guarda en `pel`).

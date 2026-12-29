@@ -104,13 +104,13 @@ export function estadoRegional(torneos) {
 	while (fecha <= FECHAS && torneos?.[`regional${edicion}f${fecha}`]) fecha++;
 	const hechas = Array.from({ length: fecha - 1 }, (_, i) => torneos[`regional${edicion}f${i + 1}`]);
 	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c) })) : null;
-	const pel = hechas.flatMap((t) => lista(t.pel));
-	if (fecha > FECHAS) return { edicion, fecha: "oro", habilitada: true, faltan: 0, eq, pel, lid: lista(hechas.at(-1).lid) };
+	const pel = hechas.flatMap((t) => lista(t.pel)), ver = hechas[0]?.ver || null;
+	if (fecha > FECHAS) return { edicion, fecha: "oro", habilitada: true, faltan: 0, eq, ver, pel, lid: lista(hechas.at(-1).lid) };
 	// las regiones son fijas: se heredan de la última edición que las tenga
 	let base = null;
 	for (let e = edicion - 1; e > 0 && !eq; e--) if (torneos[`regional${e}f1`]) { base = lista(torneos[`regional${e}f1`].eq); break; }
 	const faltan = Math.max(0, (edicion - 1) * FECHAS * CADA + fecha * CADA - jugados);
-	return { edicion, fecha, habilitada: faltan === 0, faltan, eq, base, pel, lid: null };
+	return { edicion, fecha, habilitada: faltan === 0, faltan, eq, ver, base, pel, lid: null };
 }
 
 // Ligas ganadas por cada serie (suman +11 en el ranking de series): { serie: cantidad }.

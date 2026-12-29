@@ -29,7 +29,7 @@ test("una liga completa: 10 fechas, campeones, Regional Dorado y edición siguie
 		const t = CA.crearRegional({ chars, estado });
 		assert.equal(new Set(t.part.map((p) => p.clave)).size, t.part.length);
 		CA.simularTodo(t);
-		torneos[t.id] = { tipo: "regional", fecha: 1, pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq } : {}), ...(t.lid ? { lid: t.lid } : {}) };
+		torneos[t.id] = { tipo: "regional", fecha: 1, pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
 		return t;
 	};
 	for (let f = 1; f <= RG.FECHAS; f++) {
@@ -78,4 +78,13 @@ test("plantel fijo: como mucho una vez por vuelta y dos en total", () => {
 		assert.equal(new Set(fechas).size, 6);
 		for (const k of e.c) assert.ok(fechas.filter((x) => x === k).length <= 2);
 	}
+});
+
+test("un personaje con varias tarjetas juega toda la edición con la misma", () => {
+	const dobles = [...chars, ...chars.map((c) => ({ ...c, id: c.id + "-v2", grupo: c.name }))].map((c) => ({ ...c, grupo: c.grupo || c.name }));
+	const eq = RG.sortearEquipos(dobles, RK.clave);
+	const uno = CA.crearRegional({ chars: dobles, estado: { edicion: 1, fecha: 1, eq: null, pel: [] } });
+	const otra = CA.crearRegional({ chars: dobles, estado: { edicion: 1, fecha: 7, eq: uno.eq, ver: uno.ver, pel: [] } });
+	for (const p of otra.part) assert.equal(p.id, uno.ver[p.clave]);
+	assert.ok(eq.length && Object.keys(uno.ver).length >= eq.length);
 });
