@@ -476,5 +476,12 @@ narutokid|¡Parejos! ¡De veras que gano!
 sukunaheian|¿A mi altura con cuatro brazos? No.
 vegetass|¡¿Igual al príncipe?! ¡Jamás!
 vegetamajin|Parejos. Justo lo que vine a buscar.
+pepe|Parejos, {r}. Feels... normal.
+crono|(Se mide con {r}: son iguales)
+kingkong|(Golpea el pecho: un rival de su tamaño)
+cyborg|Estadísticas parejas. Esto se define por ganas.
+godzilla|(Ruge: un titán a su altura)
+jiren|Fuerza pareja. Solo una prevalecerá.
+yingzheng|Igualas al rey en fuerza, no en corona.
 `;
 export default Object.fromEntries(TEXTO.trim().split("\n").map((l) => { const i = l.indexOf("|"); return [l.slice(0, i), l.slice(i + 1)]; }));

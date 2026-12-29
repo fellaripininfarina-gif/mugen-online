@@ -56,5 +56,11 @@ masterchief:"{r}. Terminemos esto.|Ya te vencí. Seguí en tu puesto.|Buen golpe
 pieckfinger:"Ay, {r}... ¿de verdad hay que pelear?|Ya te gané. Lo siento, eh.|Me atrapaste. No me va a pasar dos veces.|Estamos parejos. Qué cansancio.|Mejor rendite, nos ahorramos el trabajo.|Me subestiman siempre. Mejor para mí.|{r}, compañero... sin rencores.",
 scoobydoo:"¿Ruh-roh? ¡{r}!|¡Ji ji! Ya te gané.|¡Rayos! Necesito una Scooby-galleta.|¿Empate? ¿Y si comemos algo?|¡Scooby-Dooby-Doo!|T-tengo miedo... pero no me voy.|¡Hola, {r}! ¿Trajiste comida?",
 melascula:"Qué alma tan apetitosa, {r}.|Ya casi me la trago.|Me ganaste. Me voy a vengar.|Empate. La serpiente sabe esperar.|Tu alma ya es mía.|Cuidado: acorralada muerdo.|{r}, sabés lo que hacemos en los Diez Mandamientos.",
-skeletor:"¡{r}! ¡Inclinate ante Skeletor!|¡Ja ja ja! Ya te aplasté, inútil.|¡Esto es culpa de mis secuaces!|¿Empate? ¡Inaceptable!|¡El poder será mío!|¡Volveré, ya lo verán!|{r}, hasta los villanos necesitamos clase."
+skeletor:"¡{r}! ¡Inclinate ante Skeletor!|¡Ja ja ja! Ya te aplasté, inútil.|¡Esto es culpa de mis secuaces!|¿Empate? ¡Inaceptable!|¡El poder será mío!|¡Volveré, ya lo verán!|{r}, hasta los villanos necesitamos clase.",
+pepe:"Sup, {r}. Feels bad, pero hay que pelear.|Ya te gané. Feels good, man.|Me ganaste... qué bajón.|Empate. Ni fu ni fa.|Tranqui, esta es mía.|Hoy capaz que lloro, pero peleo.|{r}, del mismo feed, ¿no?",
+crono:"(Crono apoya la mano en la katana)|(Sonríe: ya lo venció)|(Se levanta y vuelve a la guardia)|(Asiente, serio)|(Gira la espada, confiado)|(Aprieta los dientes y avanza)|(Saluda a {r} con la cabeza)",
+kingkong:"¡GROOOAR! (golpea su pecho)|¡RRRAH! (ya te aplastó una vez)|Grrr... (se lame la herida)|(Resopla y te mide)|(Ruge desde lo alto)|(No retrocede ni un paso)|(Reconoce a {r} y gruñe)",
+cyborg:"Booyah, {r}. Te tengo escaneado.|Ya te gané. Lo tengo grabado.|Me ganaste. Actualizando sistema.|Empate. Recalculando.|Los números me dan la razón.|Sigo en pie, mitad hombre y todo corazón.|{r}, ¿listo, hermano?",
+godzilla:"¡SKREEEONK!|(Las placas brillan: ya te quemó)|Grrr... (se levanta del mar)|(Ruge sin apartar la mirada)|(El aliento atómico se carga)|(Avanza aunque tiemble)|(Reconoce a {r} y ruge)",
+jiren:"{r}. Muéstrame si tu fuerza significa algo.|Ya fuiste derrotado. La fuerza es absoluta.|Me superaste. No volverá a pasar.|Empate. Todavía no diste todo.|No tienes oportunidad.|No puedo perder. Ya perdí demasiado.|{r}. Conozco tu poder."
 };

@@ -28,6 +28,8 @@ export default {
 "ichigo|aizen":["Aizen, ya no me mareas con ilusiones.","Ichigo Kurosaki. Todo lo que sabes lo decidí yo."],
 "ichigo|byakuya":["Byakuya, aquella vez te gané. Hoy igual.","No presumas, muchacho. Bankai me sobra."],
 "yhwach|ichibei":["Ichibei. Vengo a quitarte los nombres.","Hohoho. El tuyo me lo sé muy bien."],
+"kingkong|godzilla":["(Kong golpea su pecho)","(Godzilla enciende sus placas)"],
+"goku|jiren":["¡Jiren! Quiero pelear contigo otra vez.","Goku. Esta vez no habrá empate."],
 "gojo|sukuna":["Sukuna, ¿listo para la segunda función?","Gojo Satoru. Esta vez te parto y no vuelves."],
 "itadori|mahito":["Mahito. No me olvidé de nada.","¡Itadori! ¡Mi alma favorita!"],
 "gojo|toji":["El cazahechiceros... ya no soy aquel chico.","Pues a ver si el mocoso aprendió a cuidarse la espalda."],

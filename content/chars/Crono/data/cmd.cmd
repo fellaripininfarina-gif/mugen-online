@@ -10518,7 +10518,7 @@ type = hitdef
 trigger1 = !movecontact
 animtype = diagup
 attr = s, st
-damage = 30 + (random % 20), 25
+damage = 30 + (random % 20), 22
 hitflag = mafd
 guardflag = ma
 pausetime = 0, 6
@@ -10987,7 +10987,7 @@ triggerall = p2stateno != 60
 trigger1 = !movecontact
 animtype = medium
 attr = a, na
-damage = 20, 10
+damage = 19, 10
 hitflag = mafd
 guardflag = ma
 pausetime = 0, 10

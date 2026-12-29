@@ -121,5 +121,6 @@ evilsaitama:"Ni ganas de saber tu nombre... {r}, ¿no?|Ya te gané. Me aburrí i
 // Vegito Blue: todavía más sobrado
 vegitossb:"Con este color me sobra, {r}.|La última fue un paseo.|Ja. Disfrútalo, no se repite.|Desempato cuando quiera.|¿Te presto un brazo de ventaja?|Mejor, no quería aburrirme.|{r}, ni las dos mitades mías te temen.",
 gohanteen:"Voy a pelear en serio, {r}.|Ya te gané. No quería lastimarte.|Sos fuerte. Voy a entrenar más.|Estamos parejos. No me rindo.|Puedo ganar, pero sin confiarme.|Papá no se rendiría, y yo tampoco.|{r}, ¡demos lo mejor!",
-aeoncyberhog:"Aeon conectado. ¿Listo, {r}?|Ya te pasé por arriba.|Buen golpe. Acelero.|Empate. Falta la última vuelta.|Mis circuitos dicen que gano.|Mitad máquina, pero no me apago.|{r}, ¡corramos en serio!"
+aeoncyberhog:"Aeon conectado. ¿Listo, {r}?|Ya te pasé por arriba.|Buen golpe. Acelero.|Empate. Falta la última vuelta.|Mis circuitos dicen que gano.|Mitad máquina, pero no me apago.|{r}, ¡corramos en serio!",
+yingzheng:"Yo soy el rey, {r}. Avanza.|Ya te vencí. El rey no olvida.|Me venciste. El rey vuelve a levantarse.|Empate. El rey no cede.|La victoria ya es mía.|Donde yo estoy está el camino del rey.|{r}, súbdito: arrodíllate."
 };
