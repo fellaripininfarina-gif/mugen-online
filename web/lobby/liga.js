@@ -33,6 +33,22 @@ export const precio = (tier, indice = 0, pos = 0) => (BASE[tier] || 30) + Math.m
 // Cuanto más tier S le toca de entrada, menos plata tiene.
 export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
 
+// Premios en ShonenCoin según hasta dónde llegó; se suman al presupuesto de la edición siguiente.
+export const PREMIOS_LIGA = { campeon: 300, sub: 200, semi: 120, cuartos: 80, octavos: 50 };
+// { club: monedas } de una edición terminada (vacío si todavía no se jugó la final).
+export function premiosLiga(eq, peleas) {
+	const jugados = partidosJugados(peleas), out = {};
+	if (!eq || !jugados.some((m) => m.f === FECHAS)) return out;
+	const puesto = { 10: "octavos", 11: "cuartos", 12: "semi", 13: "sub" };
+	for (const m of jugados) {
+		if (m.f <= FECHAS_ZONA) continue;
+		const [gana, pierde] = m.wa > m.wb ? [m.a, m.b] : [m.b, m.a];
+		out[eq[pierde].n] = PREMIOS_LIGA[puesto[m.f]];
+		if (m.f === FECHAS) out[eq[gana].n] = PREMIOS_LIGA.campeon;
+	}
+	return out;
+}
+
 const azar = (arr, rng) => {
 	const a = arr.slice();
 	for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -45,7 +61,7 @@ export const fuerza = (j) => (BASE[j.t] || 30) * 10 + (j.r || 0);
 
 // ---- equipos y mercado ----
 // `chars` = roster; `stats` = { clave: { indice, pos } }. Devuelve { eq, mov }. Jugador: { k, id, t, p, r, s }.
-export function armarMercado(chars, clave, stats = {}, rng = Math.random) {
+export function armarMercado(chars, clave, stats = {}, rng = Math.random, premios = {}) {
 	const porClave = new Map();
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
 	if (porClave.size < 2 * EQUIPOS_POR_ZONA * PLANTEL) throw new Error("No hay suficientes personajes para la " + NOMBRE_LIGA);
@@ -55,7 +71,10 @@ export function armarMercado(chars, clave, stats = {}, rng = Math.random) {
 	};
 	const todos = azar([...porClave.keys()], rng).map(jugador);
 	const eq = azar(CLUBES.map((_, n) => n), rng).map((n, i) => ({ n, c: todos.slice(i * PLANTEL, (i + 1) * PLANTEL) }));
-	for (const e of eq) e.din = e.ini = presupuesto(e.c.filter((j) => j.t === "S").length);
+	for (const e of eq) {
+		e.pre = premios[e.n] || 0;
+		e.din = e.ini = presupuesto(e.c.filter((j) => j.t === "S").length) + e.pre;
+	}
 	const libres = todos.slice(eq.length * PLANTEL);
 	const mov = [], tocados = new Set();
 	const perfil = (e) => PERFILES[CLUBES[e.n][3]];
@@ -177,7 +196,12 @@ export function estadoLiga(torneos) {
 	while (todos[`liga${edicion}f${fecha}`]) fecha++;
 	const hechas = Array.from({ length: fecha - 1 }, (_, i) => todos[`liga${edicion}f${i + 1}`]);
 	const mer = leer(hechas[0]?.mer, {});
+	let premios = {};
+	if (fecha === 1 && edicion > 1) {
+		const antes = Array.from({ length: FECHAS }, (_, i) => todos[`liga${edicion - 1}f${i + 1}`]);
+		premios = premiosLiga(leer(antes[0]?.mer, {}).eq, antes.flatMap((t) => leer(t?.lp, [])));
+	}
 	const ultima = hechas.at(-1) || (edicion > 1 ? todos[`liga${edicion - 1}f${FECHAS}`] : null);
 	const habilitada = !ultima || Object.values(todos).some((t) => t?.tipo === "normal" && t.fecha > ultima.fecha);
-	return { edicion, fecha, habilitada, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
+	return { edicion, fecha, habilitada, premios, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
 }

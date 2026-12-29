@@ -52,5 +52,10 @@ test("una temporada completa: 13 fechas y queda un campeón", () => {
 		assert.equal(LG.estadoLiga(torneos).habilitada, false);
 		torneos[`n${f}`] = { tipo: "normal", fecha: f * 10 + 1 };
 	}
-	assert.equal(LG.estadoLiga(torneos).edicion, 2);
+	const sig = LG.estadoLiga(torneos);
+	assert.equal(sig.edicion, 2);
+	const montos = Object.values(sig.premios).sort((a, b) => b - a);
+	assert.deepEqual(montos, [300, 200, 120, 120, 80, 80, 80, 80, 50, 50, 50, 50, 50, 50, 50, 50]);
+	const t2 = CA.crearLiga({ chars, estado: sig, rng });
+	for (const e of t2.eq) assert.equal(e.pre, sig.premios[e.n] || 0);
 });

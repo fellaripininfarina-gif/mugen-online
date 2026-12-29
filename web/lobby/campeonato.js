@@ -439,7 +439,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 // Liga Shonen: una fecha. `estado` = LG.estadoLiga(); en la fecha 1 se arman los equipos y corre el mercado.
 export function crearLiga({ chars, estado, stats = {}, rng = Math.random }) {
 	const { edicion, fecha } = estado;
-	const nueva = !estado.eq, mer = nueva ? LG.armarMercado(chars, clave, stats, rng) : { eq: estado.eq, mov: estado.mov };
+	const nueva = !estado.eq, mer = nueva ? LG.armarMercado(chars, clave, stats, rng, estado.premios) : { eq: estado.eq, mov: estado.mov };
 	const part = [], lugar = new Map();
 	const anotar = (j, serie) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);

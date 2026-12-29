@@ -320,6 +320,12 @@ function vZonas(t) {
 	return `${playoffs}<div class="mo-grupos" data-testid="liga-zonas">${[0, 1].map((z) => `<div class="mo-panel mo-tabla"><h3>ZONA ${"AB"[z]}</h3><table><thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>Peleas</th><th>PTS</th></tr></thead><tbody>
 		${LG.tablaZona(peleas, z).map((x, i) => `<tr class="${i < LG.CLASIFICAN ? "pasa" : ""}"><td>${i + 1}</td><td>${chip(t, x.e)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td>${x.gf}-${x.gc}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`).join("")}</div>`;
 }
+// Lo que cobra cada club al terminar la Liga (se usa en el mercado de la edición siguiente).
+function vPremios(t) {
+	const premios = LG.premiosLiga(t.eq, [...t.previas, ...CA.peleasLiga(t)]);
+	const filas = t.eq.map((e, i) => [premios[e.n] || 0, i]).filter(([m]) => m).sort((a, b) => b[0] - a[0]);
+	return filas.length ? `<div class="mo-panel" data-testid="liga-premios"><h3>💰 Premios en ShonenCoin</h3><p class="mo-dim">Se suman al presupuesto del próximo mercado.</p>${filas.map(([m, i]) => `<div class="mo-row"><span>${chip(t, i)}</span><b class="mo-coin">+${m} 🪙</b></div>`).join("")}</div>` : "";
+}
 function vFecha(t) {
 	const juegos = [...new Set(t.partidos.map((p) => p.g))];
 	return `<div class="mo-grupos" data-testid="liga-fecha">${juegos.map((g) => {
@@ -333,7 +339,7 @@ function vEquipos(t) {
 	return `<div class="mo-grupos" data-testid="liga-equipos">${t.eq.map((e, i) => {
 		const c = club(t, i), { tit, banco } = LG.titulares(e, i, peleas);
 		const fila = (k, rol) => { const j = e.c.find((x) => x.k === k); return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${rol} · T${esc(j.t)}</small> <b class="mo-coin">${j.p} 🪙</b></span></div>`; };
-		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)} · zona ${"AB"[Math.floor(i / LG.EQUIPOS_POR_ZONA)]}</h3><p class="mo-dim">${c.perfil.nombre}: ${c.perfil.lema}.<br>Arrancó con ${e.ini} 🪙${gastado ? ` · le quedan <b>${e.din} 🪙</b>` : ""}</p>${tit.map((k) => fila(k, "Titular")).join("")}${banco.map((k) => fila(k, "Suplente")).join("")}</div>`;
+		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)} · zona ${"AB"[Math.floor(i / LG.EQUIPOS_POR_ZONA)]}</h3><p class="mo-dim">${c.perfil.nombre}: ${c.perfil.lema}.<br>Arrancó con ${e.ini} 🪙${e.pre ? ` (${e.pre} de premio)` : ""}${gastado ? ` · le quedan <b>${e.din} 🪙</b>` : ""}</p>${tit.map((k) => fila(k, "Titular")).join("")}${banco.map((k) => fila(k, "Suplente")).join("")}</div>`;
 	}).join("")}</div>`;
 }
 
@@ -834,7 +840,7 @@ function vFinal(t) {
 		const campeones = t.lid ? `<div class="mo-panel" data-testid="regional-campeones"><h3>Campeones de región · +${RK.PESOS.lreg} para cada anime</h3>${t.lid.map((x, r) => `<div class="mo-row"><span>${RG.ESTILOS[r][0]} ${esc(RG.REGIONES[r])}: <b>${esc(x.s)}</b></span><small>al Dorado va ${esc(porClave(x.clave)?.grupo || porClave(x.clave)?.name || x.clave)}</small></div>`).join("")}</div>` : "";
 		return `<div data-testid="tr-final">${estado}${campeones}${vRegional(t)}</div>`;
 	}
-	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vFecha(t)}${vZonas(t)}</div>`;
+	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vPremios(t)}${vFecha(t)}${vZonas(t)}</div>`;
 	if (t.tipo === "super") {
 		if (t.sig.length === 1) return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🌟 CAMPEÓN DEL ${esc(t.nombre)}</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Suma <b>+${RK.PESOS.supc}</b> al ranking.</p></div>${estado}</div>`;
 		const nombre = (x) => (S.roster.chars.find((c) => c.id === x.id) || porClave(x.clave))?.name || x.clave;
