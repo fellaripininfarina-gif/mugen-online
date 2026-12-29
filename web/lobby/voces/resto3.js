@@ -99,5 +99,10 @@ rubyrose:"¡Soy Ruby Rose! En guardia, {r}.|¡Ganamos! Crescent Rose no falla.|A
 neo:"Sé kung fu, {r}.|No hay cuchara.|Tengo que volver a la Matrix.|Empate. Otra vez desde el principio.|Esquivo balas; vos sos más lento.|Yo soy el Elegido.|{r}, despertá.",
 emi:"En nombre de la heroína Emilia, {r}, preparate.|El mal nunca gana.|No puede ser... necesito energía sagrada.|Empate. Todavía no terminé.|¡Better Half, a mí!|No persigo demonios por gusto.|{r}, después tengo que volver al trabajo.",
 tien:"Vine a pelear en serio, {r}.|El entrenamiento da sus frutos.|Todavía me falta entrenar.|Empate. Buen combate.|¡Kikoho!|Un guerrero no retrocede.|{r}, mi tercer ojo lo ve todo.",
-ging:"A ver qué sabés hacer, {r}.|Divertido. Pero ya me voy.|Ja, eso no me lo esperaba.|Empate. Lo interesante es el camino.|No le copies a nadie... salvo a mí.|Un buen cazador disfruta el desvío.|{r}, no tengo todo el día."
+ging:"A ver qué sabés hacer, {r}.|Divertido. Pero ya me voy.|Ja, eso no me lo esperaba.|Empate. Lo interesante es el camino.|No le copies a nadie... salvo a mí.|Un buen cazador disfruta el desvío.|{r}, no tengo todo el día.",
+kaiseryamato:"¡Soy Kozuki Oden! Bueno... quiero serlo, {r}.|¡Libre al fin!|Esas cadenas pesaban menos.|Empate. ¡Otra más!|¡Raimei Hakke!|Voy a salir a navegar.|{r}, ¡no me subestimes!",
+commeson:"Soy una copia mejor que el original, {r}.|Tu poder ahora es mío.|No... me estoy deshaciendo.|Empate. Dame un poco más de tu fuerza.|Mirame bien: soy violeta y perfecto.|Con un solo sorbo alcanza.|{r}, quiero copiarte.",
+eris:"¡No te contengas, {r}!|¡Obvio que gané!|¡No vale! Otra vez.|¿Empate? No me gusta.|Ghislaine me enseñó esto.|Soy Eris Boreas Greyrat.|{r}, ¡cuidado con mi espada!",
+alucardjus:"Vamos, {r}, entretenéme.|Un perro más al suelo.|Magnífico. Hace siglos que no sangro.|Empate. La noche es larga.|Liberando restricciones.|Soy el ave de Hermes.|{r}, ¿sos humano o monstruo?",
+gabimaru:"Tengo que volver con mi esposa, {r}.|Trabajo terminado.|No puedo morir acá.|Empate. No pienso rendirme.|Ninpo: Hibachi.|Me dicen el Vacío.|{r}, apartate."
 };

@@ -516,6 +516,11 @@ neo|Estamos iguales. Ni la Matrix lo decide.
 emi|Parece que estamos igualados.
 tien|Mismo nivel. Gana el que entrenó más.
 ging|Igualados. Así da gusto.
+kaiseryamato|¡Somos parejos! ¡Vamos con todo!
+commeson|Iguales. Pronto voy a ser más.
+eris|¿Iguales? ¡Ya vas a ver!
+alucardjus|Un rival a mi altura. Qué placer.
+gabimaru|Mismo nivel. No puedo confiarme.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.
