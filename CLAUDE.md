@@ -78,7 +78,7 @@ Cada 10 torneos se habilita uno (`torneos/clasico<tanda>`, tipo classic): elimin
 
 ## Arcade Dorado
 
-El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones normales anteriores (distintos, sin él), en orden al azar; si pierde, se termina. 2 ganadas = tercero (+6), 4 = subcampeón (+8), 6 = campeón (+14). Cada pelea ganada vale +4 en el ranking para quien la gana (4 puntos; la derrota resta 1 como siempre). `torneos/arc<id del torneo>` (tipo arcade), lógica en `web/lobby/arcade.js`; no cuenta como participación ni para los 10.
+El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones normales anteriores (distintos, sin él), en el orden en que fueron campeones (el más viejo primero); si pierde, se termina. 2 ganadas = tercero (+6), 4 = subcampeón (+8), 6 = campeón (+14). Cada pelea ganada vale +4 en el ranking para quien la gana (4 puntos; la derrota resta 1 como siempre). `torneos/arc<id del torneo>` (tipo arcade), lógica en `web/lobby/arcade.js`; no cuenta como participación ni para los 10.
 
 ## Súper Torneo Shonen
 
@@ -86,11 +86,11 @@ El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones 
 
 ## Liga Regional y Regional Dorado
 
-8 regiones de 6 series al azar (se sortean en la fecha 1 de cada edición), 5 personajes por serie (o los que tenga). Cada combate de liga tiene un solo local, el lado `a` (la vuelta invierte el cruce); `-local 1` en el motor, sin localía por mapa para el otro. El Dorado no tiene local. Ida y vuelta: 10 fechas, una cada 2 torneos normales (desde el 29/12); en cada fecha 24 combates. Liga y ranking: ganar 3, perder 2-1 2, 2-0 1. Empate en el 1.º puesto al final: desempate (no suma). La serie campeona de cada región suma +11 en el ranking de series (se calcula desde `torneos/`, no se guarda) y su mejor personaje va al Regional Dorado: 8 todos contra todos, +4 / +2 / +1 y campeón +22 (`regv`, `regc`). `torneos/regional<edición>f<1..10>` y `regional<edición>oro` (tipo regional, con `eq`, `pel`, `lid`), lógica en `web/lobby/regional.js`; no cuenta como participación ni para los 10.
+10 regiones de 6 series; cada serie queda SIEMPRE en su región (pedido del usuario; una edición empezada con 8 sigue con 8) y en cada edición se sortean solo los personajes, 5 por serie (o los que tenga). Cada combate de liga tiene un solo local, el lado `a` (la vuelta invierte el cruce); `-local 1` en el motor, sin localía por mapa para el otro. El Dorado no tiene local. Ida y vuelta: 10 fechas, una cada 2 torneos normales (desde el 29/12); en cada fecha 30 combates. Liga y ranking: ganar 3, perder 2-1 2, 2-0 1. Empate en el 1.º puesto al final: desempate (no suma). La serie campeona de cada región suma +11 en el ranking de series (se calcula desde `torneos/`, no se guarda) y su mejor personaje va al Regional Dorado: 10 todos contra todos, +4 / +2 / +1 y campeón +22 (`regv`, `regc`). `torneos/regional<edición>f<1..10>` y `regional<edición>oro` (tipo regional, con `eq`, `pel`, `lid`), lógica en `web/lobby/regional.js`; no cuenta como participación ni para los 10.
 
 ## Etiquetas de series
 
-A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada.
+A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada. Aparte, `etiquetas.js` (`insignias`) muestra al momento Gigante, Diminuto, Eterno segundo y "El mejor de la N.ª región".
 
 ## Menú
 

@@ -1,12 +1,13 @@
 // SHONEN RIVALS — LIGA REGIONAL y REGIONAL DORADO. Módulo puro.
-// 8 regiones de 6 animes al azar (5 personajes por anime, o los que tenga). Ida y vuelta: 10 fechas, una cada
+// 10 regiones de 6 animes, que quedan SIEMPRE en su región; en cada edición se sortean solo los personajes
+// (5 por anime, o los que tenga). Una edición ya empezada sigue con las regiones con las que arrancó. Ida y vuelta: 10 fechas, una cada
 // 2 torneos normales; en cada fecha cada anime pelea una vez contra otro de su región (un personaje al azar de cada uno).
 // Liga: ganar 3, perder 2-1 2, perder 2-0 1. El anime campeón de cada región suma +11 en el ranking de series y su
 // mejor luchador juega el Regional Dorado (8, todos contra todos: +4 / +2 / +1 y el campeón +22).
 // Cada fecha se guarda en torneos/regional<edición>f<fecha> (`pel` = resultados; la 1.ª trae `eq`, los equipos;
 // la 10.ª trae `lid`, los campeones) y el Dorado en torneos/regional<edición>oro.
 export const NOMBRE_REGIONAL = "LIGA REGIONAL", NOMBRE_DORADO = "REGIONAL DORADO";
-export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón"];
+export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón", "Región del Trueno", "Región del Hielo"];
 export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 2;
 export const DESDE = Date.parse("2026-12-29T01:00:00-03:00"); // cuentan los torneos normales desde acá
 
@@ -17,13 +18,30 @@ const azar = (arr, rng) => {
 	return a;
 };
 
-// Los 48 equipos: [{ s: serie, c: [claves] }]; la región i son los lugares 6i a 6i+5.
-export function sortearEquipos(chars, clave, rng = Math.random) {
+// Las regiones que tiene un juego de equipos (las ediciones viejas empezaron con 8).
+export const regionesDe = (eq) => REGIONES.slice(0, lista(eq).length / POR_REGION);
+
+// Los equipos: [{ s: serie, c: [claves] }]; la región i son los lugares 6i a 6i+5. `base` = equipos de la edición
+// anterior: cada anime conserva su lugar (y su región); los lugares nuevos se sortean entre los que no tienen región.
+export function sortearEquipos(chars, clave, rng = Math.random, base = null) {
 	const series = new Map();
 	for (const c of chars) if (c.serie) { if (!series.has(c.serie)) series.set(c.serie, new Set()); series.get(c.serie).add(clave(c)); }
 	const total = REGIONES.length * POR_REGION;
 	if (series.size < total) throw new Error("No hay suficientes animes para la Liga Regional");
-	return azar([...series], rng).slice(0, total).map(([s, ks]) => ({ s, c: azar([...ks], rng).slice(0, PLANTEL) }));
+	const fijos = lista(base).map((e) => e.s), libres = azar([...series.keys()].filter((s) => !fijos.includes(s)), rng);
+	return Array.from({ length: total }, (_, i) => (series.has(fijos[i]) ? fijos[i] : libres.pop()))
+		.map((s) => ({ s, c: azar([...series.get(s)], rng).slice(0, PLANTEL) }));
+}
+
+// El puntero de cada región en la última edición jugada: { serie: número de región (1…) }.
+export function mejoresDeRegion(torneos) {
+	let edicion = 0;
+	while (torneos?.[`regional${edicion + 1}f1`]) edicion++;
+	if (!edicion) return {};
+	const hechas = [];
+	for (let f = 1; f <= FECHAS && torneos[`regional${edicion}f${f}`]; f++) hechas.push(torneos[`regional${edicion}f${f}`]);
+	const eq = lista(hechas[0].eq), pel = hechas.flatMap((t) => lista(t.pel)), lid = lista(hechas[FECHAS - 1]?.lid);
+	return Object.fromEntries(regionesDe(eq).map((_, r) => [lid[r]?.s || tablaRegion(eq, pel, r)[0].serie, r + 1]));
 }
 
 // Cruces de una fecha (1 a 10) entre los 6 de una región: posiciones 0..5. La vuelta invierte la ida.
@@ -83,8 +101,11 @@ export function estadoRegional(torneos) {
 	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c) })) : null;
 	const pel = hechas.flatMap((t) => lista(t.pel));
 	if (fecha > FECHAS) return { edicion, fecha: "oro", habilitada: true, faltan: 0, eq, pel, lid: lista(hechas.at(-1).lid) };
+	// las regiones son fijas: se heredan de la última edición que las tenga
+	let base = null;
+	for (let e = edicion - 1; e > 0 && !eq; e--) if (torneos[`regional${e}f1`]) { base = lista(torneos[`regional${e}f1`].eq); break; }
 	const faltan = Math.max(0, (edicion - 1) * FECHAS * CADA + fecha * CADA - jugados);
-	return { edicion, fecha, habilitada: faltan === 0, faltan, eq, pel, lid: null };
+	return { edicion, fecha, habilitada: faltan === 0, faltan, eq, base, pel, lid: null };
 }
 
 // Ligas ganadas por cada serie (suman +11 en el ranking de series): { serie: cantidad }.

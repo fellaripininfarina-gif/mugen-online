@@ -33,8 +33,8 @@ TOPES = {"pts": (48, 48), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12)
 NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc",
           "ge", "gd", "gc", "gb", "ga", "gs", "gz")  # no existen en las filas viejas
 # En el Regional Dorado se pelea 7 veces (más que en un torneo)
-TOPES_REGIONAL = {"pts": 28, "pj": 7, "v": 7, "d": 7, "rg": 14, "rp": 14, "spd": 21,
-                   **{g: 14 for g in ("ge", "gd", "gc", "gb", "ga", "gs", "gz")}}
+TOPES_REGIONAL = {"pts": 36, "pj": 9, "v": 9, "d": 9, "rg": 18, "rp": 18, "spd": 27, "regv": 9,
+                   **{g: 18 for g in ("ge", "gd", "gc", "gb", "ga", "gs", "gz")}}
 CLAVE = "/^[a-z0-9-]{1,40}$/"
 
 
@@ -132,7 +132,7 @@ def torneos_rules():
                           "c": {"$j": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"}},
                           "$other": {".validate": False}}},
             "pel": {"$i": {
-                **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 47"} for k in ("r", "a", "b")},
+                **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 59"} for k in ("r", "a", "b")},
                 **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"} for k in ("wa", "wb")},
                 **{k: {".validate": f"newData.isString() && newData.val().matches({CLAVE})"} for k in ("ka", "kb")},
                 "des": {".validate": "newData.isBoolean()"},

@@ -18,7 +18,7 @@ const jugar = (ganadas) => {
 test("el Arcade lo juega el último campeón contra los 6 anteriores distintos, desde que existe", () => {
 	const p = arcadePendiente(torneos);
 	assert.equal(p.base, "nuevo");
-	assert.deepEqual(p.rivales.map((x) => x.clave), ["c6", "c5", "c4", "c3", "c2", "c1"]);
+	assert.deepEqual(p.rivales.map((x) => x.clave), ["c1", "c2", "c3", "c4", "c5", "c6"]);
 	assert.equal(arcadePendiente({ ...torneos, arcnuevo: { tipo: "arcade" } }), null);
 });
 

@@ -188,7 +188,7 @@ function vNuevo() {
 	${tarjeta("tr-classic", "menu-classic", `⚔️ ${CA.NOMBRE_CLASSIC}`, P?.classics.length ? "8 clásicos al azar, eliminación directa" : `Uno cada 10 torneos · ${enTorneos}`, libre && !!P?.classics.length)}
 	${tarjeta("tr-poder", "menu-copa", "👑 CORONA SHONEN", copa && !empate ? `${copa.empatados.length} mejores de su serie juegan la ${PD.COPA}` : empate ? "Primero hay que definir el empate de los premios" : `${PD.COPA} · ${enTorneos}`, libre && !!copa && !empate)}
 	${s ? tarjeta("tr-super", "menu-super", `🌟 ${SU.NOMBRE_SUPER}`, `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}${s.habilitada ? "" : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}`, libre && s.habilitada) : ""}
-	${g ? tarjeta("tr-regional", "menu-regional", g.fecha === "oro" ? `🥇 ${RG.NOMBRE_DORADO}` : `🗺️ ${RG.NOMBRE_REGIONAL}`, g.fecha === "oro" ? "Los 8 campeones de región, todos contra todos" : `Edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? ": 8 regiones, 24 combates" : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
+	${g ? tarjeta("tr-regional", "menu-regional", g.fecha === "oro" ? `🥇 ${RG.NOMBRE_DORADO}` : `🗺️ ${RG.NOMBRE_REGIONAL}`, g.fecha === "oro" ? "Los campeones de región, todos contra todos" : `Edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? `: ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length} regiones, ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length * 3} combates` : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
 	${empate ? tarjeta("tr-poder", "menu-poder", `🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}`, `${empate.empatados.length} empatados: mata-mata`, libre) : ""}
 	</div>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
@@ -449,10 +449,15 @@ async function cargarEtiquetas(todos) {
 		S.etiquetas = Object.fromEntries(Object.values(lista.series || {}).map((x) => [x.s, x]));
 	} catch (e) { console.error(e); }
 }
-const etiqueta = (serie) => {
+const etiquetaFija = (serie) => {
 	const x = S.etiquetas?.[serie], t = ET.ETIQUETAS[x?.t], c = ET.CAMBIOS[x?.c];
 	return (t ? `<span class="mo-etq e-${x.t}" data-testid="rk-etiqueta">${t.icono} ${t.nombre}</span>` : "") + (c ? `<small class="mo-etq-cambio">${c}</small>` : "");
 };
+// Además de la etiqueta del corte, las que se ven al momento: gigante, diminuto, eterno segundo y mejor de su región.
+const marca = (clase, texto) => `<span class="mo-etq e-${clase}" data-testid="rk-insignia">${texto}</span>`;
+const etiqueta = (serie, fila) => etiquetaFija(serie)
+	+ (fila ? ET.insignias(fila).map((id) => marca(id, `${ET.INSIGNIAS[id].icono} ${ET.INSIGNIAS[id].nombre}`)).join("") : "")
+	+ (S.mejores?.[serie] ? marca("region", `🗺️ El mejor de la ${S.mejores[serie]}.ª región`) : "");
 
 async function cargarRanking() {
 	if (S.ranking || S._rkCargando) return;
@@ -460,7 +465,7 @@ async function cargarRanking() {
 	try {
 		// el Poder Dorado sale de todos los torneos guardados
 		const todos = (await get(ref(db, "torneos"))).val() || {};
-		S.premios = calcular(todos); S.ligas = RG.ligasGanadas(todos);
+		S.premios = calcular(todos); S.ligas = RG.ligasGanadas(todos); S.mejores = RG.mejoresDeRegion(todos);
 		// los clásicos ganados pesan en el índice: se leen antes de armar el ranking
 		try { S.clasicos = (await get(ref(db, "clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
 		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), S.premios.porClave, S.clasicos);
@@ -709,7 +714,7 @@ function vGrupos(t) {
 function vRegional(t) {
 	if (t.jornada === "oro") return `<div class="mo-panel mo-tabla" data-testid="regional-dorado"><table><thead><tr><th></th><th>Personaje</th><th>PJ</th><th>V</th><th>D</th><th>PTS</th></tr></thead><tbody>
 		${CA.tablaDorado(t).map((x, i) => `<tr><td>${i + 1}</td><td>${foto(t.part[x.i])}<span>${esc(t.part[x.i].nombre)}<br><small class="mo-dim">${esc(t.part[x.i].serie || "")}</small></span></td><td>${x.pj}</td><td>${x.v}</td><td>${x.d}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`;
-	return `<div class="mo-grupos" data-testid="regiones">${CA.tablasRegionales(t).map((tabla, r) => `<div class="mo-panel mo-tabla" data-testid="region-${r + 1}"><h3>${esc(RG.REGIONES[r])}</h3>
+	return `<div class="mo-grupos" data-testid="regiones">${CA.tablasRegionales(t).map((tabla, r) => `<div class="mo-panel mo-tabla" data-testid="region-${r + 1}"><h3>${r + 1}.ª · ${esc(RG.REGIONES[r])}</h3>
 		<table><thead><tr><th></th><th>Anime</th><th>PJ</th><th>G</th><th>P</th><th>PTS</th></tr></thead><tbody>
 		${tabla.map((x, i) => `<tr class="${t.lid && i === 0 ? "pasa" : ""}"><td>${i + 1}</td><td><span>${esc(x.serie)}</span></td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`).join("")}</div>`;
 }
@@ -842,7 +847,7 @@ function fichaSerie(nombre) {
 	const suyos = (S.ranking || []).filter((f) => serieDeClave(f.clave) === nombre);
 	const suma = (fn) => suyos.reduce((s, f) => s + fn(f), 0);
 	abrirFicha(`${cabecera(porClave(x.mejor.clave), x.nombre, `${x.personajes} personajes jugaron`, x, "")}
-	${etiqueta(nombre) ? `<p>${etiqueta(nombre)} ${ET.ETIQUETAS[S.etiquetas[nombre].t]?.texto || ""}</p>` : ""}
+	${etiqueta(nombre, x) ? `<p>${etiqueta(nombre, x)}</p>` : ""}${[ET.ETIQUETAS[S.etiquetas?.[nombre]?.t], ...ET.insignias(x).map((id) => ET.INSIGNIAS[id])].filter(Boolean).map((e) => `<p class="mo-dim">${e.icono} ${e.texto}</p>`).join("")}
 	${estadisticasFicha(x, suma(cuartosDe), suma(semisDe))}
 	<p class="mo-dim">Suma lo de todos sus personajes: si en un torneo jugaron dos, cuenta dos participaciones.</p>
 	<h4>Sus personajes</h4>
@@ -868,7 +873,7 @@ function vRanking() {
 	const porSeries = S.rkTab === "series";
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars, S.ligas) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead>${cabeceraTabla("Serie", ["👥", "Peleadores", "tor"])}</thead><tbody>
-		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre)}</span></td>${celdas(x, x.personajes)}</tr>`; }).join("")}</tbody></table>`;
+		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre, x)}</span></td>${celdas(x, x.personajes)}</tr>`; }).join("")}</tbody></table>`;
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "regional" ? (x.id.endsWith("oro") ? `🥇 <b>${esc(x.campeon.nombre)}</b> · campeón del Regional Dorado` : `🗺️ Liga Regional · fecha ${esc(x.id.split("f")[1])}`) : x.tipo === "super" ? (x.id.endsWith(`j${SU.CALENDARIO.length}`) ? `🌟 <b>${esc(x.campeon.nombre)}</b> · campeón del Súper Torneo` : `🌟 Súper Torneo · jornada ${esc(x.id.split("j")[1])}`) : x.tipo === "arcade" ? `🕹️ <b>${esc(x.campeon.nombre)}</b> · ${esc(AR.PUESTOS[x.puesto] || "sin podio")}` : `${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}`}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);

@@ -165,7 +165,7 @@ export function buscarCampeon(chars, x) {
 // Arcade Dorado: el campeón (participante 0) contra los rivales, de a uno y en orden al azar.
 export function crearArcade({ chars, base, protagonista, rivales, rng = Math.random }) {
 	const buscar = (x) => buscarCampeon(chars, x);
-	const elegidos = [buscar(protagonista), ...mezclar(rivales, rng).map(buscar)];
+	const elegidos = [buscar(protagonista), ...rivales.map(buscar)];
 	if (elegidos.some((c) => !c) || elegidos.length !== RIVALES + 1) throw new Error("No están todos los campeones para el Arcade Dorado");
 	const llave = Array.from({ length: RIVALES }, (_, i) => [{ a: 0, b: i + 1, wa: null, wb: null, gan: null }]);
 	return { v: 2, id: "arc" + base, tipo: "arcade", nombre: NOMBRE_ARCADE, size: elegidos.length, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
@@ -213,13 +213,13 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 		return i;
 	};
 	const pelea = (x) => ({ j: 0, wa: null, wb: null, gan: null, ...x });
-	const eq = oro ? null : estado.eq || RG.sortearEquipos(chars, clave, rng);
+	const eq = oro ? null : estado.eq || RG.sortearEquipos(chars, clave, rng, estado.base);
 	const partidos = [];
 	if (oro) {
 		const ids = estado.lid.map((x) => anotar(x.clave, x.s));
 		for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) partidos.push(pelea({ g: 0, a: ids[a], b: ids[b] }));
 	} else {
-		RG.REGIONES.forEach((_, r) => {
+		RG.regionesDe(eq).forEach((_, r) => {
 			for (const [x, y] of RG.cruzarFecha(fecha)) {
 				const [ta, tb] = [r * RG.POR_REGION + x, r * RG.POR_REGION + y];
 				const [a, b] = [ta, tb].map((t) => anotar(eq[t].c[Math.floor(rng() * eq[t].c.length)], eq[t].s));
@@ -232,7 +232,7 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 
 // Los resultados de esta fecha con equipos y claves (lo que se guarda en `pel`).
 export const peleasRegional = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ r: p.g, a: p.ta, b: p.tb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...(p.des ? { des: true } : {}) }));
-export const tablasRegionales = (t) => { const pel = [...t.previas, ...peleasRegional(t)]; return RG.REGIONES.map((_, r) => RG.tablaRegion(t.eq, pel, r)); };
+export const tablasRegionales = (t) => { const pel = [...t.previas, ...peleasRegional(t)]; return RG.regionesDe(t.eq).map((_, r) => RG.tablaRegion(t.eq, pel, r)); };
 
 // Posiciones del Dorado: puntos, desempate, diferencia de rounds.
 export function tablaDorado(t) {

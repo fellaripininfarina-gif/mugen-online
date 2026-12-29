@@ -20,7 +20,8 @@ export function arcadePendiente(torneos, existe = () => true) {
 			if (c.clave !== t.campeon.clave && !rivales.has(c.clave) && existe(c)) rivales.set(c.clave, c.id || null); // un personaje quitado del juego no puede pelear
 		}
 		if (rivales.size < RIVALES) continue;
-		return { base, protagonista: { clave: t.campeon.clave, id: t.campeon.id || null }, rivales: [...rivales].map(([clave, id]) => ({ clave, id })) };
+		// salen en el orden en que fueron campeones: primero el más viejo
+		return { base, protagonista: { clave: t.campeon.clave, id: t.campeon.id || null }, rivales: [...rivales].reverse().map(([clave, id]) => ({ clave, id })) };
 	}
 	return null;
 }

@@ -9,6 +9,20 @@ export const ETIQUETAS = {
 	paseo: { icono: "🧳", nombre: "De paseo", texto: "Casi nunca pasa de grupos." },
 };
 
+// Etiquetas que no esperan al corte: salen de lo acumulado en el ranking de series y se ven al momento.
+export const INSIGNIAS = {
+	gigante: { icono: "🗿", nombre: "Gigante", texto: "Tres títulos o más." },
+	diminuto: { icono: "🐜", nombre: "Diminuto", texto: "Participó varias veces y nunca pasó de grupos." },
+	segundo: { icono: "🥈", nombre: "Eterno segundo", texto: "Perdió dos finales o más y nunca salió campeón." },
+};
+export function insignias({ tor = 0, cam = 0, camo = 0, sub = 0, subo = 0, cua = 0, semi = 0, fin = 0 }) {
+	const titulos = cam + camo, out = [];
+	if (titulos >= 3) out.push("gigante");
+	if (!titulos && sub + subo >= 2) out.push("segundo");
+	if (tor >= MIN_PARTICIPACIONES && !titulos && !Math.max(cua, semi, fin)) out.push("diminuto");
+	return out;
+}
+
 // Último corte alcanzado con esa cantidad de torneos (0 si todavía no hay ninguno).
 export const corte = (torneos) => (torneos < PRIMER_CORTE ? 0 : PRIMER_CORTE + Math.floor((torneos - PRIMER_CORTE) / CADA) * CADA);
 export const contarTorneos = (torneos) => Object.values(torneos || {}).filter((t) => t && t.tipo !== "poder" && t.tipo !== "arcade" && t.tipo !== "super" && t.tipo !== "regional").length;
