@@ -502,6 +502,10 @@ roxymigurdia|Nivel parecido. Hay que pensar cada hechizo.
 hitsugaya|Iguales en fuerza. No en temple.
 kohaku|¡Somos parejos! Qué buena pelea va a ser.
 jewelrybonney|Parejos. Yo como más, eso desempata.
+champa|¿Mismo nivel? Qué insulto.
+dagon|Parejos... el mar decidirá.
+reiseninaba|Estamos a la par. No parpadees.
+miwa|¿Somos parejos? ¡Qué alivio!
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.

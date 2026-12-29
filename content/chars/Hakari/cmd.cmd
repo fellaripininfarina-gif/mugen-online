@@ -448,7 +448,7 @@ trigger2 = numhelper(700) > 0
 [State -1, One Punch Man]
 type = ChangeState
 Triggerall = power >= 500
-value = 1000
+value = 1200
 triggerall = command = "SPECIAL 1"
 Triggerall = statetype != A
 trigger1 = ctrl
@@ -459,7 +459,7 @@ trigger2 = numhelper(700) > 0
 type = ChangeState
 Triggerall = statetype != A
 Triggerall = power >= 500
-value = 1100
+value = 1000
 triggerall = command = "SPECIAL 2"
 trigger1 = ctrl
 trigger2 = numhelper(700) > 0
@@ -469,7 +469,7 @@ trigger2 = numhelper(700) > 0
 type = ChangeState
 Triggerall = statetype != A
 Triggerall = power >= 1000
-value = 1200
+value = 1300
 triggerall = command = "SPECIAL 3"
 trigger1 = ctrl
 trigger2 = numhelper(700) > 0
@@ -478,7 +478,7 @@ trigger2 = numhelper(700) > 0
 [State -1, Im Here]
 type = ChangeState
 Triggerall = power >= 1500
-value = 1400
+value = 1100
 triggerall = command = "SPECIAL 4"
 Triggerall = statetype != A
 trigger1 = ctrl

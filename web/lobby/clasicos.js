@@ -13,7 +13,7 @@ export const CLASICOS = [
 	// MonsterVerse
 	["natsu", "acnologia"], ["gohan", "cell"], ["sukuna", "kashimo"], ["itadori", "junpei"], ["choso", "itadori"], ["whitebeard", "roger"], ["eustasskid", "trafalgarlaw"], ["kingkong", "godzilla"], ["goku", "jiren"],
 	// Jujutsu Kaisen
-	["gojo", "sukuna"], ["itadori", "mahito"], ["gojo", "toji"], ["gojo", "geto"], ["yuta", "geto"], ["sukuna", "mahoraga"],
+	["gojo", "sukuna"], ["toji", "dagon"], ["itadori", "mahito"], ["gojo", "toji"], ["gojo", "geto"], ["yuta", "geto"], ["sukuna", "mahoraga"],
 	// Demon Slayer
 	["tanjiro", "muzan"], ["rengoku", "akaza"], ["giyu", "akaza"], ["tanjiro", "rui"], ["gyomei", "kokushibo"],
 	// JoJo
