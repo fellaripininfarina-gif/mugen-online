@@ -30,6 +30,7 @@ try {
 	await page.getByTestId("back-top").click();
 	// cancelar torneo: se borra y no queda "continuar"
 	await page.getByTestId("menu-torneo").click();
+	await page.getByTestId("sorteo-cerrar").click();
 	await page.locator('.mo-inline [data-go="menu"]').click();
 	await page.getByTestId("menu-cancelar").click();
 	await page.getByTestId("menu-cancelar").click();
