@@ -33,15 +33,14 @@ export function sortearEquipos(chars, clave, rng = Math.random, base = null) {
 		.map((s) => ({ s, c: azar([...series.get(s)], rng).slice(0, PLANTEL) }));
 }
 
-// El puntero de cada región en la última edición jugada: { serie: número de región (1…) }.
+// El campeón de cada región en la última Liga terminada: { serie: número de región (1…) }. Con la Liga sin terminar no hay.
 export function mejoresDeRegion(torneos) {
-	let edicion = 0;
-	while (torneos?.[`regional${edicion + 1}f1`]) edicion++;
-	if (!edicion) return {};
-	const hechas = [];
-	for (let f = 1; f <= FECHAS && torneos[`regional${edicion}f${f}`]; f++) hechas.push(torneos[`regional${edicion}f${f}`]);
-	const eq = lista(hechas[0].eq), pel = hechas.flatMap((t) => lista(t.pel)), lid = lista(hechas[FECHAS - 1]?.lid);
-	return Object.fromEntries(regionesDe(eq).map((_, r) => [lid[r]?.s || tablaRegion(eq, pel, r)[0].serie, r + 1]));
+	let out = {};
+	for (let e = 1; torneos?.[`regional${e}f1`]; e++) {
+		const lid = lista(torneos[`regional${e}f${FECHAS}`]?.lid);
+		if (lid.length) out = Object.fromEntries(lid.map((x, r) => [x.s, r + 1]));
+	}
+	return out;
 }
 
 // Cruces de una fecha (1 a 10) entre los 6 de una región: posiciones 0..5. La vuelta invierte la ida.

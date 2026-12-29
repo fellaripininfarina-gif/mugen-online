@@ -90,7 +90,7 @@ El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones 
 
 ## Etiquetas de series
 
-A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada. Aparte, `etiquetas.js` (`insignias`) muestra al momento Gigante, Diminuto, Eterno segundo y "El mejor de la N.ª región".
+A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada. Aparte, `etiquetas.js` (`insignias`) muestra al momento Gigante, Diminuto, Eterno segundo y "El mejor de la N.ª región" (solo la serie campeona de esa región en la última Liga terminada; nunca el que va puntero).
 
 ## Menú
 
