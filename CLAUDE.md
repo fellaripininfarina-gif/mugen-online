@@ -72,6 +72,10 @@ Después, los premiados de serie juegan la **Copa de Leyendas** (mata-mata, hast
 
 Cada 10 torneos se habilita uno (`torneos/clasico<tanda>`, tipo classic): eliminación directa (sin grupos) de 16: los octavos son 8 clásicos al azar, con versión al azar de cada personaje; después sigue la llave normal. Suma al ranking como un torneo normal y además su campeón lleva +4 (16 en total) y el subcampeón +2 (8 en total) (`camc`/`subc`, se calculan en `poder.js` desde `torneos/`), pero no anota para el Oro ni cuenta para los 10 siguientes (no guarda `res`).
 
+## Arcade Dorado
+
+El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones normales anteriores (distintos, sin él), en orden al azar; si pierde, se termina. 2 ganadas = tercero (+6), 4 = subcampeón (+8), 6 = campeón (+14). Cada pelea ganada vale +4 en el ranking para quien la gana (4 puntos; la derrota resta 1 como siempre). `torneos/arc<id del torneo>` (tipo arcade), lógica en `web/lobby/arcade.js`; no cuenta como participación ni para los 10.
+
 ## Etiquetas de series
 
 A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada.

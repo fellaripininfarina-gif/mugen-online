@@ -11,7 +11,7 @@ export const ETIQUETAS = {
 
 // Último corte alcanzado con esa cantidad de torneos (0 si todavía no hay ninguno).
 export const corte = (torneos) => (torneos < PRIMER_CORTE ? 0 : PRIMER_CORTE + Math.floor((torneos - PRIMER_CORTE) / CADA) * CADA);
-export const contarTorneos = (torneos) => Object.values(torneos || {}).filter((t) => t && t.tipo !== "poder").length;
+export const contarTorneos = (torneos) => Object.values(torneos || {}).filter((t) => t && t.tipo !== "poder" && t.tipo !== "arcade").length;
 
 export const CAMBIOS = { limpio: "✨ Limpió la imagen", mejora: "⬆️ Mejoró", empeora: "⬇️ Empeoró", igual: "➡️ Sigue igual" };
 const VALOR = { aura: 4, duro: 3, "": 2, paseo: 1, frio: 0 };

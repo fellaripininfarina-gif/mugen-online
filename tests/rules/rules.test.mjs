@@ -205,3 +205,10 @@ test("Torneo Classic: id propio, una sola vez", async () => {
   await assertSucceeds(update(ref(db("u1")), sube("u1", "clasico1")));
   await assertFails(update(ref(db("u2")), sube("u2", "clasico1")));
 });
+
+test("Arcade Dorado: id propio y sus campos solo los suma un arcade", async () => {
+  const sube = (tid, extra, f) => { const up = subida("u1", tid, { goku: fila(f), vegeta: fila() }); Object.assign(up[`torneos/${tid}`], extra); return up; };
+  await assertFails(update(ref(db("u1")), sube("torneoarc1", {}, { arc1: 1 })));
+  await assertFails(update(ref(db("u1")), sube("otro1234", { tipo: "arcade", size: 7 }, {})));
+  await assertSucceeds(update(ref(db("u1")), sube("arcabc123", { tipo: "arcade", size: 7, puesto: 1 }, { arc1: 1, arv: 6, pj: 6, v: 6, d: 0, pts: 24 })));
+});

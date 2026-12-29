@@ -4,7 +4,7 @@
 // La clave sale del campo `grupo` de roster.json (que viene de "grupos" en content/data/tiers.json)
 // o, si no tiene grupo, de su propio id.
 
-export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi"];
+export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3"];
 
 // Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
 import { esClasico } from "./clasicos.js";
@@ -17,6 +17,7 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 //   · campeón de ORO     +24   (el Shonen de Oro vale el doble)
 //   · final de ORO perdida +12
 //   · campeón del Torneo Classic +4 extra (16 en total) y subcampeón +2 extra (8 en total)
+//   · Arcade Dorado: campeón +14, segundo +8, tercero +6; y cada pelea ganada en el Arcade vale +4 (3 + 1)
 //   · La Corona Shonen   +20   (campeón de la Copa de Leyendas)
 //   · Poder Dorado       +18   (cada 10 torneos; premios en poder.js)
 //   · Más victorias      +10
@@ -28,10 +29,10 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1 };
+export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6 };
 
 export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser", "camc", "subc"];
-export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv;
+export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + ["arv", "arc1", "arc2", "arc3"].reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
 
 export function ordenar(filas) {
 	return filas.slice().sort((a, b) =>
