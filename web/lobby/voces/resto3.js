@@ -104,5 +104,10 @@ kaiseryamato:"¡Soy Kozuki Oden! Bueno... quiero serlo, {r}.|¡Libre al fin!|Esa
 commeson:"Soy una copia mejor que el original, {r}.|Tu poder ahora es mío.|No... me estoy deshaciendo.|Empate. Dame un poco más de tu fuerza.|Mirame bien: soy violeta y perfecto.|Con un solo sorbo alcanza.|{r}, quiero copiarte.",
 eris:"¡No te contengas, {r}!|¡Obvio que gané!|¡No vale! Otra vez.|¿Empate? No me gusta.|Ghislaine me enseñó esto.|Soy Eris Boreas Greyrat.|{r}, ¡cuidado con mi espada!",
 alucardjus:"Vamos, {r}, entretenéme.|Un perro más al suelo.|Magnífico. Hace siglos que no sangro.|Empate. La noche es larga.|Liberando restricciones.|Soy el ave de Hermes.|{r}, ¿sos humano o monstruo?",
-gabimaru:"Tengo que volver con mi esposa, {r}.|Trabajo terminado.|No puedo morir acá.|Empate. No pienso rendirme.|Ninpo: Hibachi.|Me dicen el Vacío.|{r}, apartate."
+gabimaru:"Tengo que volver con mi esposa, {r}.|Trabajo terminado.|No puedo morir acá.|Empate. No pienso rendirme.|Ninpo: Hibachi.|Me dicen el Vacío.|{r}, apartate.",
+"nejihyuga":"El destino ya está escrito, {r}.|Ya lo había visto con mi Byakugan.|Quizá el destino se pueda cambiar.|Empate. Probemos una vez más.|Ocho trigramas, sesenta y cuatro palmas.|Soy del clan Hyuga. No subestimes eso.|{r}, veo cada punto de tu chakra.",
+"kamenrideragito":"Voy a proteger este lugar, {r}.|Ya pasó. ¿Estás bien?|Todavía puedo levantarme.|Empate. No pienso retroceder.|¡Henshin!|Mi poder sigue despertando.|{r}, pelearé por lo que quiero cuidar.",
+"zangetsuk":"Mostrame quién es el rey, {r}.|El caballo no le gana a este jinete.|Ja... no está mal.|Empate. Seguimos hasta que caiga uno.|Getsuga Tenshō.|Dejame salir del todo.|{r}, no dudes o te como.",
+"sonicblack":"¡Demasiado lento, {r}!|Ni me despeiné.|Tsk. Fue suerte.|Empate. Otra carrera.|Este poder oscuro quiere salir.|Probá seguirme el ritmo.|{r}, parpadeá y perdiste.",
+"snape":"Qué decepción, {r}.|Predecible. Como siempre.|Cinco puntos menos... para mí.|Empate. No te creas especial.|Sectumsempra.|Controlá tu mente. Es inútil si no.|{r}, pase a mi despacho."
 };

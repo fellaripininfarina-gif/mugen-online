@@ -521,6 +521,11 @@ commeson|Iguales. Pronto voy a ser más.
 eris|¿Iguales? ¡Ya vas a ver!
 alucardjus|Un rival a mi altura. Qué placer.
 gabimaru|Mismo nivel. No puedo confiarme.
+nejihyuga|Mismo nivel. El destino decidirá.
+kamenrideragito|Parejos. Voy con todo.
+zangetsuk|Iguales... solo uno puede ser el rey.
+sonicblack|¿Igual que yo? Eso habrá que verlo.
+snape|A la par. Qué irritante.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.

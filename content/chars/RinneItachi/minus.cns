@@ -1,0 +1,898 @@
+[Statedef -2]
+
+[State -2, AI HELPER]
+type = Helper
+trigger1 = !NUMHELPER(999999)
+name = "AI HELPER"
+ID = 999999
+stateno = 999999
+pos = 999,999
+postype = P1
+facing = 1
+keyctrl = 0
+ownpal = 1
+supermovetime = 999999
+pausemovetime = 999999
+
+[State -2, Juggle Count]
+type = VarAdd
+trigger1 = !IsHelper && stateno != 39600
+trigger1 = MoveHit = 1
+trigger1 = !HitPauseTime
+trigger1 = !(HitDefAttr = SCA,AT)
+var(45) = 1
+
+[State -2, Juggle Reset Single]
+type = VarSet
+triggerAll = NumEnemy = 1 && var(45)
+trigger1 = (Enemy, StateType != A) && (Enemy, StateNo != [5100, 5109]) && (Enemy, Time >= 1)
+trigger2 = (Enemy, MoveType != H) || (Enemy, StateNo = [120,155]) || (Enemy, Ctrl)
+var(45) = 0
+ignoreHitPause = 1
+
+[State -2, Juggle Reset Simul]
+type = VarSet
+triggerAll = NumEnemy >= 2 && var(45)
+trigger1 = (EnemyNear(0), StateType != A) && (EnemyNear(0), Time >= 1)
+trigger2 = (EnemyNear(0), MoveType != H) || (EnemyNear(0), StateNo = [120,155]) || (EnemyNear(0), Ctrl)
+trigger3 = (EnemyNear(1), StateType != A) && (EnemyNear(0), Time >= 1)
+trigger4 = (EnemyNear(1), MoveType != H) || (EnemyNear(0), StateNo = [120,155]) || (EnemyNear(0), Ctrl)
+var(45) = 0
+ignoreHitPause = 1
+
+[State -2, Free Juggling]
+type = VarSet
+trigger1 = RoundState != 2
+var(45) = 0
+ignoreHitPause = 1
+
+[State -2, Juggle Flag]
+type = VarSet
+trigger1 = NumEnemy && !var(46)
+trigger1 = (EnemyNear, StateNo = 5040) && !(EnemyNear, Ctrl)
+var(46) = 1
+ignorehitpause = 1
+
+[State -2, Juggle Flag Reset Single]
+type = VarSet
+triggerAll = NumEnemy = 1 && var(46)
+trigger1 = (Enemy, MoveType != H) && (Enemy, StateNo != 5040)
+trigger2 = !(Enemy, HitShakeOver) || (Enemy, StateType = L) || (Enemy, Ctrl)
+var(46) = 0
+ignoreHitPause = 1
+
+[State -2, Juggle Flag Reset Simul]
+type = VarSet
+triggerAll = NumEnemy >= 2 && var(46)
+trigger1 = (EnemyNear(0), MoveType != H) && (EnemyNear(0), StateNo != 5040)
+trigger2 = !(EnemyNear(0), HitShakeOver) || (EnemyNear(0), StateType = L) || (EnemyNear(0), Ctrl)
+trigger3 = (EnemyNear(1), MoveType != H) && (EnemyNear(1), StateNo != 5040)
+trigger4 = !(EnemyNear(1), HitShakeOver) || (EnemyNear(1), StateType = L) || (EnemyNear(1), Ctrl)
+var(46) = 0
+ignoreHitPause = 1
+
+[state -2, juggle check]
+type = assertSpecial
+trigger1 = roundstate = 2 
+flag = nojugglecheck
+
+[State -2, yaccel]
+Type = VarSet
+TriggerAll = NumHelper(999999)
+TriggerAll = EnemyNear(var(59)),Vel Y != 0
+TriggerAll = EnemyNear(var(59)),Pos Y < (((EnemyNear(var(59)),Anim != [5051,5059]) && (EnemyNear(var(59)),Anim != [5061,5069 ])) && (EnemyNear(var(59)),StateNo = 5050))*25 
+TriggerAll = fvar(20) != Helper(999999),fvar(0)
+Trigger1 = EnemyNear(var(59)) ,StateNo != [5000,5210]
+Trigger2 = EnemyNear(var(59)),MoveType != H
+FV = 20
+Value = Helper(999999),fvar(0)
+IgnoreHitPause = 1
+
+[State -2, yaccel]
+Type = VarSet
+TriggerAll = EnemyNear(var(59)),Vel Y != 0
+TriggerAll = EnemyNear(var(59)),MoveType = H
+TriggerAll = EnemyNear(var(59)),Pos Y < (((EnemyNear(var(59)),Anim != [5051,5059]) && (EnemyNear(var(59)),Anim != [5061,5069 ])) && (EnemyNear(var(59)),StateNo = 5050))*25
+TriggerAll = fvar(20) != EnemyNear(var(59)),GetHitVar(yaccel) 
+Trigger1 = EnemyNear(var(59)),StateNo = [5000,5210]
+FV = 20
+Value = EnemyNear(var(59)),GetHitVar(yaccel)
+IgnoreHitPause = 1
+
+[State -2, yaccel]
+Type = VarSet 
+Trigger1= fvar(20) != 0 && EnemyNear(var(59)),Vel Y = 0
+FV = 20
+Value = 0
+IgnoreHitPause = 1
+
+[state -2 detecto]
+type = varset
+triggerall = var(52) = 0 && teammode != simul
+trigger1 = movereversed = 1
+var(52) = enemynear(var(59)),prevstateno
+ignorehitpause = 1
+
+[State -2, DisplayToClipboard]
+type = DisplayToClipboard
+trigger1 = 1
+text = "p2bodydist x = %d, p2bodydist y = %d\nvel x = %d, vel y = %d, prevstateno = %d, var(45) = %d"
+params = p2bodydist x, floor(p2bodydist y), vel x, vel y, prevstateno, var(45)
+ignorehitpause = 1
+
+[State 0, HitOverride]
+type = HitOverride
+triggerall = life < 2 && p2life !=0 && var(58) != 12345 && prevstateno != 1450 && prevstateno != 30014 && stateno != 1450 && stateno != 30014 && !ishelper && stateno != [3449,3459]
+trigger1 = 1
+attr = SCA,AA,AP,AT
+stateno = 3449
+time = 2
+ignorehitpause = 1
+
+[State 0, VarAdd]
+type = VarAdd
+triggerall = var(17)>0
+trigger1 = 1
+var(17) = -1
+
+[State 0, VarSet]
+type = VarSet
+triggerall = var(28) && enemy,stateno != 5300
+trigger1 = ((Enemy, MoveType != H) || (Enemy, Ctrl) || movetype = H || ctrl)
+var(28) = 0
+
+[State 0, SelfState]
+type = SelfState
+triggerall = life <= 1 && var(58) != 12345 && !ishelper && prevstateno != 1450 && prevstateno != 30014 && stateno != 1450 && stateno != 30014 && stateno != [3449,3459]
+trigger1 = stateno = 5000 || stateno = 5020 || stateno = 5050
+value = 3449
+ignorehitpause = 1
+
+[State 0, LifeSet]
+type = LifeSet
+triggerall = life < 1 && p2life !=0 && var(58) != 12345 && prevstateno != 1450 && prevstateno != 30014 && stateno != 1450 && stateno != 30014 && !ishelper && stateno != [3449,3459]
+trigger1 = 1
+value = 1
+
+[State 0, AssertSpecial]
+type = AssertSpecial
+triggerall = var(58) != 12345 && p2life!=0 && prevstateno != 1450 && prevstateno != 30014 && stateno != 1450 && stateno != 30014 ;&& !ishelper && roundstate = 2 ;&& var(38) = var(37)
+trigger1 = 1
+flag = noko
+flag2 = nokoslow
+ignorehitpause = 1
+
+[State 0, NotHitBy]
+type = NotHitBy
+trigger1 = var(7)
+trigger1 = numhelper(72080)
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+time = 1
+ignorehitpause = 1
+
+[State 0, HitBy]
+type = HitBy
+trigger1 = numhelper(72080)
+trigger1 = helper(72080),anim = 9999
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+time = 1
+ignorehitpause = 1
+
+[State 0, NotHitBy]
+type = notHitBy
+trigger1 = var(4)
+trigger1 = numhelper(2080)
+value = SCA,NA,SA,HA,NP,SP,HP,NT,ST,HT
+time = 1
+ignorehitpause = 1
+
+[State 0, ChangeState]
+type = ChangeState
+triggerall = numhelper(72080) && stateno != 70000
+trigger1 = helper(72080),stateno = 72081 && (ctrl || stateno = 21 || (stateno = [500,501]))
+value = 70010
+ctrl = 0
+ignorehitpause = 1
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = var(11) && ctrl
+var(11) = 0
+
+[State -2, VarSet]
+type = VarSet
+trigger1 = 1
+fvar(14) = enemynear,const(size.head.pos.y)
+ignorehitpause = 1
+
+[State 0, VarSet]
+type = VarSet
+triggerall = stateno != 70000
+triggerall = var(7) < 0 || (var(7) !=0 && (!numhelper(70001)|| !numhelper(70005)))
+trigger1 = 1
+var(7) = 0
+
+[state -2]
+type = assertSpecial
+trigger1 = stateno = 1400 || stateno = 1420 || stateno = 1421
+flag = noko
+flag2 = nokoslow
+flag3 = roundnotover
+
+[state -1, nth]
+type = nothitby
+triggerall = stateno = 1300 || stateno = 1301 || prevstateno = 1300
+trigger1 = enemynear,stateno = 1350 || p2stateno = 1350
+value = sca,na,sa,np,sp,hp,ha,ht,at,st,nt
+time = 1
+ignorehitpause = 1
+
+[State 0, PlaySnd]
+type = PlaySnd
+triggerall = p2stateno = 62061|| numexplod(60801)
+trigger1 = time = 53 
+value = S5,55
+volume = 15
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(205) && (movetype = h|| stateno = [0,50])
+id = 205
+
+[State 0,RemoveExplod]
+type=RemoveExplod
+triggerall = numexplod(73542)
+trigger1=stateno!=73100
+id=73542
+ignorehitpause=1
+
+; Intro
+[State 0, StopSnd]
+type = StopSnd
+triggerall = !ishelper && stateno = 0
+trigger1 = ((prevstateno = [190,199]) || prevstateno = 1910 || prevstateno = 1912) && time < 5 && (stateno != 1910 || prevstateno = 1910) 
+channel = 0
+
+; power charge
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 500 && time < 5
+channel = 2
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 500 && time < 5
+channel = 3
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 500 && time < 5
+channel = 4
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = prevstateno = 500 && time < 5
+channel = 5
+[State 0, StopSnd]
+type = StopSnd
+trigger1 = stateno = 30018 && time > 25
+channel = 2
+
+[State 0, ChangeState]
+type = ChangeState
+triggerall = ishelper && stateno != 15001 && stateno != 15400 && stateno = [15000,15999]
+trigger1 = parent,stateno = 470 && parent,time >= 5
+value = 15400
+ignorehitpause = 1
+
+[State -2]
+Type = VarSet
+trigger1 = !ishelper
+var(38) = var(37) = gametime
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(4000) && (movetype = H || stateno = [0,155])
+id = 4000
+ignorehitpause = 1
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = !numhelper(1702)
+id = 1002
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(71556) && (ctrl||movetype = H||!alive)
+id = 71556
+ignorehitpause = 1
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(71557) && (ctrl||movetype = H||!alive)
+id = 71557
+ignorehitpause = 1
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(6330) && (ctrl||movetype = H||!alive)
+id = 6330
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(6340) && (ctrl||movetype = H||!alive)
+id = 6340
+
+[Statedef -3]
+
+[State -3]
+Type = VarSet
+trigger1 = !ishelper
+var(37) = gametime
+
+[state -3, AI Detect Projectile System]
+type = helper
+triggerall = ailevel
+trigger1 = !numhelper(33333333)
+name = "AI Detect Projectile System"
+ID = 33333333
+stateno = 33333333
+postype = p1
+ownpal = 1
+keyctrl = 0
+size.xscale = 1.0
+size.yscale = 1.0
+supermovetime = 2147483647
+pausemovetime = 2147483647
+ignorehitpause = 1
+
+[State -3,]
+type = varset
+trigger1 = ailevel
+var(59) = cond((!EnemyNear,Alive && NumEnemy = 2),1,0)
+
+[State 0,]
+type = Helper
+triggerall = !numhelper(62062)
+trigger1 = stateno = 62000
+trigger1 = p2stateno = 62061
+helpertype = normal
+name = "WHat"
+ID = 62062
+stateno = 62062
+pos = 0,0
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+ignorehitpause = 1
+
+[State 0,]
+type = RemoveExplod
+trigger1 = stateno!= 81600
+id = 81605
+ignorehitpause = 1
+;--------------------------------------------------------------------
+[State 0, Helper]
+type = Helper
+triggerall = !numhelper(440) && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 436
+trigger2 = p2stateno = 436 ;&& (stateno = 70630||prevstateno = 70630||stateno = 50|| prevstateno = 1002 || stateno = 1002)
+helpertype = normal
+name = "Pared Rota"
+ID = 440
+stateno = 440
+pos = 0,-30
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[State 0, Helper]
+type = Helper
+triggerall = !numhelper(453) && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 452
+trigger2 = (p2stateno = 452) ;&& (stateno = 60000 || prevstateno = 60000)
+helpertype = normal
+name = "Polvo en P2"
+ID = 453
+stateno = 453
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+;===============================================================================
+[State 0, Helper]
+type = helper
+triggerall = !numhelper(8116) && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 8175 ;|| p2stateno = 71775
+helpertype = Normal
+name = "1"
+ID = 8116
+stateno = 8116
+pos = 20,0
+postype = P1
+facing = 1
+ownpal = 1
+ignorehitpause = 1
+size.xscale = .4
+size.yscale = .4
+
+[State 0, Helper]
+type = helper
+triggerall = !numhelper(8126) && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 8171;|| p2stateno = 71771
+helpertype = Normal
+name = "1"
+ID = 8126
+stateno = 8126
+pos = 20,0
+postype = P1
+facing = 1
+persistent = 0
+ignorehitpause = 1
+ownpal = 1
+size.xscale = .4
+size.yscale = .4
+
+;===============================================================================
+; 
+;-------------------------------------------------------------------------------
+[State 0, Helper]
+type = Helper
+triggerall = !numhelper(445) && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 435 || target,stateno = 73103
+trigger2 = p2stateno = 435 || p2stateno = 73103;&& (stateno = 50||stateno = 70630 || prevstateno = 73101 || prevstateno = 70630 || prevstateno = 1002|| stateno = 1002)
+helpertype = normal
+name = "P2"
+ID = 445
+stateno = 445
+pos = 0,0
+postype = p1
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[state 0, Helper]
+type = Helper
+triggerall = !numhelper(446) && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 435 || target,stateno = 73103
+trigger2 = p2stateno = 435 || p2stateno = 73103 ;&& (stateno = 50||stateno = 70630|| prevstateno = 73101|| prevstateno = 70630 || prevstateno = 1002 || stateno = 1002)
+stateno = 446
+name = "p2"
+id = 446
+pos = 0, -30
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[state 0]
+type = helper
+triggerall = numhelper(449) = 0 && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 447 || target,stateno = 451 || target,stateno = 71100
+trigger2 = (p2stateno = 451 || p2stateno = 447 || p2stateno = 71100) ;&& (stateno = 60000 || prevstateno = 60000)
+stateno = 449
+id = 449
+pos = 0, 0
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+
+[State 0, FX]
+type = Explod
+triggerall = numexplod(701700) = 0 && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 448
+trigger2 = p2stateno = 448 ;&& (stateno = 60000|| prevstateno = 60000)
+anim = 7017
+ID = 701700
+pos = 1,-35
+postype = p2
+scale = .31,.25
+ontop = 1
+ownpal = 1
+angle = -90
+
+[state 0]
+type = helper
+triggerall = numhelper(431) = 0 && p2movetype = H
+trigger1 = numtarget
+trigger1 = target,stateno = 448
+trigger2 = p2stateno = 448 ;&& (stateno = 60000 || prevstateno = 60000)
+stateno = 431
+id = 431
+pos = 0, -30
+postype = p2
+facing = 1
+keyctrl = 0
+ownpal = 1
+;===============================================================================
+; Mangekyo Mode: 25% chance to counter a counter
+;-------------------------------------------------------------------------------
+[State -3, I've seen through you]
+type = ChangeState
+triggerall = var(16) && !var(7) && random <= 250 && (stateno != [2000,2800]) && (stateno != [39000,46099])
+trigger1 = movereversed = [1,2]
+value = 1701
+ignorehitpause = 1
+;-------------------------------------------------------------------------------
+; Awakening:
+;-------------------------------------------------------------------------------
+[state 0, yes]
+type = poweradd
+triggerall = !var(16) && var(4)
+triggerall = stateno = [2001,2021]
+trigger1 = gametime%5
+value = 1
+
+[State 0, Explosion]
+type = Explod
+triggerall = stateno = 170||stateno = 181
+triggerall = var(4)
+trigger1 = time = 1
+anim = 9022
+ID = 9022
+pos = 0,0
+postype = left
+facing = 1
+vfacing = 1
+bindtime = -1
+removetime = -2
+scale = 999,999
+sprpriority = 9
+ontop = 1
+ownpal = 1
+removeongethit = 0
+ignorehitpause = 1
+supermovetime = 99999
+pausemovetime = 99999
+
+[State 0, PlaySnd]
+type = PlaySnd
+triggerall = stateno = 170||stateno = 181
+triggerall = var(4)
+trigger1 = time = 1
+value = S2,2
+volume = 999
+
+[State 0, EnvShake]
+type = EnvShake
+triggerall = stateno = 170||stateno = 181
+triggerall = var(4)
+trigger1 = time = 1
+time = 10
+freq = 60
+ampl = -8
+phase = 90
+
+[State 0, Pause]
+type = Pause
+triggerall = var(4)
+trigger1 = movehit = 1
+time = 3
+movetime = 0
+
+[State 0, EnvShake]
+type = EnvShake
+triggerall = var(4)
+trigger1 = movehit = 1
+time = 5
+freq = 60
+ampl = -4
+phase = 90
+
+[State 0, AttackMulSet]
+type = AttackMulSet
+trigger1 = 1
+value = 1+fvar(2)
+
+[State 0, DefenceMulSet]
+type = DefenceMulSet
+trigger1 = 1
+value = 1-fvar(2)
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = !var(4)
+fv = 2
+value = 0
+
+[State 0, VarSet]
+type = VarSet
+trigger1 = var(4)
+fv = 2
+value = .2
+;===============================================================================
+; SUSANOO:
+;-------------------------------------------------------------------------------
+[State 0, Escudo Invisible]
+type = Helper
+trigger1 = var(4)
+trigger1 = !numhelper(2080)
+helpertype = normal
+name = "Escudo Invisible"
+ID = 2080
+stateno = 2080
+pos = 0,0
+postype = p1
+supermovetime = 999999999999999
+pausemovetime = 999999999999999
+size.ground.back = 50
+size.ground.front = 50
+size.air.back = 50
+size.air.front = 50
+size.height = 50
+
+[State 0, Escudo Invisible]
+type = Helper
+trigger1 = var(7)
+trigger1 = !numhelper(72080)
+helpertype = normal
+name = "Escudo Invisible"
+ID = 72080
+stateno = 72080
+pos = 0,0
+postype = p1
+supermovetime = 999999999999999
+pausemovetime = 999999999999999
+size.ground.back = 15
+size.ground.front = 15
+size.air.back = 15
+size.air.front = 15
+size.height = 30
+
+[State 0, aura]
+type = Helper
+triggerall = var(4)
+trigger1 = !numhelper(90100)
+trigger1 = stateno = [2000,2800]
+helpertype = normal
+name = "aura"
+ID = 90100
+stateno = 9010
+pos = 0,0
+ownpal = 1
+postype = p1
+sprpriority = 1
+supermovetime = 999999999100
+pausemovetime = 999999999100
+size.xscale = .9
+size.yscale = .9
+
+[State 0, Gotas]
+type = Explod
+triggerall = var(4)
+trigger1 = timemod = 22,0
+trigger1 = stateno = [2000,2751]
+anim = 560
+ID = 560
+pos = -20+random%25,-30-random%72
+postype = p1
+facing = cond(random < 500,1,-1)
+vfacing = 1
+bindtime = 1
+vel = cond(random < 500,-.5,.5),-2.5
+removetime = -2
+scale = 0.43,0.43
+sprpriority = 2
+ontop = 1
+ownpal = 1
+supermovetime = 999
+
+;===============================================================================
+;PERFECT SUSANOO:
+;-------------------------------------------------------------------------------
+[State 0, AngleDraw]
+type = AngleDraw
+trigger1 = stateno = [39001,39999]
+trigger2 = stateno = 39000 && time >= 60
+value = 0
+scale = .6,.6
+ignorehitpause = 1
+
+[state 0, yes]
+type = poweradd
+triggerall = var(16)
+triggerall = var(6)
+triggerall = stateno = [39000,39021]
+trigger1 = gametime%3
+value = 1
+
+[State 0, Trans]
+type = Trans
+trigger1 = stateno = [39001,39999]
+trigger2 = stateno = 39000 && time >= 60
+trans = Add
+ignorehitpause = 1
+
+[State 0, AssertSpecial]
+type = AssertSpecial
+trigger1 = stateno = [39001,39999]
+trigger2 = stateno = 39000 && time >= 60
+flag = Noshadow
+ignorehitpause = 1
+
+[State 0, Aura]
+type = Explod
+trigger1 = stateno = [39001,39999]
+trigger1 = numexplod(3400001) = 0
+anim = 560
+ID = 3400001
+pos = 0,-120
+postype = p1
+bindtime = -1
+scale = .5,.8
+removetime = -1
+sprpriority = -2
+ontop = 1
+ownpal = 1
+supermovetime = 99999999
+pausemovetime = 99999999
+
+; ELIMINAR AURAS
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = stateno != [39001,39999]
+trigger2 = roundstate != 2
+id = 3400001
+
+[State 0, Escudo Invisible 2]
+type = Helper
+trigger1 = stateno = [39001,39999]
+trigger1 = numhelper(39081) = 0
+helpertype = normal
+name = "Escudo Invisible 2"
+ID = 39081
+stateno = 39081
+pos = 0,0
+postype = p1
+supermovetime = 9999999999999
+pausemovetime = 9999999999999
+
+[State 0, PosSet]
+type = Posadd
+trigger1 = !alive && prevstateno = [39001,39999]
+trigger1 = time = 1
+y = -140
+
+[State 0, PlaySnd]
+type = PlaySnd
+trigger1 = !alive && prevstateno = [39001,39999]
+trigger1 = time = 1
+value = S5,30
+volume = 50
+
+[State 0, EnvShake]
+type = EnvShake
+trigger1 = !alive && prevstateno = [39001,39999]
+trigger1 = time = 1
+time = 30
+;-------------------------------------------------------------------------------
+; Sonidos Comunes:
+;-------------------------------------------------------------------------------
+[State 0, Andando]
+type = PlaySnd
+triggerall = anim = 20 || anim = 21
+triggerall = stateno = 20 || stateno = 21
+trigger1 = animelem = 3 || animelem = 6
+value = S20,1
+
+[State 0, Jump]
+type = PlaySnd
+triggerall = stateno = 40  || stateno = 100 || stateno = 105
+trigger1 = Time = 1
+value = S40,1
+volume = 55
+channel = -1
+
+[State 0, Super Jump]
+type = PlaySnd
+triggerall = stateno = 80
+trigger1 = Time = 1
+value = S60,1
+volume = 55
+channel = -1
+
+[State 0, Land]
+type = PlaySnd
+triggerall = stateno = 52
+trigger1 = time = 1
+value = S52,1
+volume = 50
+
+[State 0, Run]
+type = PlaySnd
+triggerall = stateno = 60||stateno = 70
+trigger1 = time = 1
+value = S40,2
+volume = 50
+
+[State 0, Golpeado]
+type = PlaySnd
+trigger1 = movetype=H && (stateno!=[0,155]) && time = 0 && HitOver=0 && random%3=0
+value = 5000,cond(random < 500,1,cond(random < 500,2,3))
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+triggerall = numexplod(7701)
+trigger1 = enemy,stateno != 1350
+id = 7701
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+triggerall = numexplod(1520)
+trigger1 = stateno != [1500,1501]
+id = 1520
+
+[State 0, Susano Block]
+type = Explod
+triggerall = var(16) && !var(7)
+trigger1 = !numexplod(4050) && (stateno = [120,155]) 
+anim = 4050
+ID = 4050
+pos = 1,2
+postype = p1
+facing = 1
+vfacing = 1
+bindtime = -1
+removetime = -1
+scale = 0.69,0.69
+sprpriority = -1
+ontop = 0
+ownpal = 1
+removeongethit = 0
+trans = add
+
+[State 0, Susano Block]
+type = Explod
+triggerall = var(16) && !var(7)
+trigger1 = !numexplod(4051) && (stateno = [120,155]) 
+anim = 4051
+ID = 4051
+pos = 1,2
+postype = p1
+facing = 1
+vfacing = 1
+bindtime = -1
+removetime = -1
+scale = 0.69,0.69
+sprpriority = 2
+ontop = 0
+ownpal = 1
+removeongethit = 0
+trans = add
+
+[State 0, Susano Block]
+type = Explod
+triggerall = var(16) && !var(7)
+trigger1 = numexplod(4051) < 2 && (stateno = [120,155]) 
+anim = 4051
+ID = 4051
+pos = 1,2
+postype = p1
+facing = 1
+vfacing = 1
+bindtime = -1
+removetime = -1
+scale = 0.69,0.69
+sprpriority = 2
+ontop = 1
+ownpal = 1
+removeongethit = 0
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(4050) && stateno != [120,155]
+id = 4050
+
+[State 0, RemoveExplod]
+type = RemoveExplod
+trigger1 = numexplod(4051) && stateno != [120,155]
+id = 4051
