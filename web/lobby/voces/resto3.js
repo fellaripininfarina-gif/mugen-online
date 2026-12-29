@@ -94,5 +94,10 @@ mechasonic:"Objetivo fijado: {r}. Iniciando ataque.|Victoria registrada.|Daño c
 luanthehedgehog:"¡Dale, {r}, a ver quién es más rápido!|¡Gané! Ni transpiré.|Uf... la próxima te alcanzo.|¡Empate! Otra ronda ya.|¡Todavía me queda otra transformación!|No subestimes a este erizo.|¡{r}, seguime si podés!",
 sylphiette:"No quiero lastimarte, {r}, pero no voy a ceder.|Lo logré... gracias por la pelea.|Perdón, no fui suficiente.|Empate. Todavía puedo seguir.|Mi magia sin canto es rápida.|Tengo gente que proteger.|{r}, voy a pelear en serio.",
 momonga:"Alto ahí, {r}. La Marina no retrocede.|Justicia cumplida.|Fallé en mi deber.|Empate. Mantengo la posición.|Disciplina ante todo.|Mi espada no tiembla.|{r}, como vicealmirante, te detendré.",
-anosvoldigoad:"¿Creíste que podías vencerme, {r}?|Era evidente.|Vaya, esto sí es interesante.|Empate. Me entretuviste.|¿Creés que por morir no puedo revivir?|El Rey Demonio no conoce límites.|{r}, te concedo pelear contra mí."
+anosvoldigoad:"¿Creíste que podías vencerme, {r}?|Era evidente.|Vaya, esto sí es interesante.|Empate. Me entretuviste.|¿Creés que por morir no puedo revivir?|El Rey Demonio no conoce límites.|{r}, te concedo pelear contra mí.",
+rubyrose:"¡Soy Ruby Rose! En guardia, {r}.|¡Ganamos! Crescent Rose no falla.|Ay... tengo que entrenar más.|¡Empate! Igual fue genial.|¡Con mi semblanza no me ves!|Las cazadoras no se rinden.|{r}, ¿viste mi guadaña? ¡Es preciosa!",
+neo:"Sé kung fu, {r}.|No hay cuchara.|Tengo que volver a la Matrix.|Empate. Otra vez desde el principio.|Esquivo balas; vos sos más lento.|Yo soy el Elegido.|{r}, despertá.",
+emi:"En nombre de la heroína Emilia, {r}, preparate.|El mal nunca gana.|No puede ser... necesito energía sagrada.|Empate. Todavía no terminé.|¡Better Half, a mí!|No persigo demonios por gusto.|{r}, después tengo que volver al trabajo.",
+tien:"Vine a pelear en serio, {r}.|El entrenamiento da sus frutos.|Todavía me falta entrenar.|Empate. Buen combate.|¡Kikoho!|Un guerrero no retrocede.|{r}, mi tercer ojo lo ve todo.",
+ging:"A ver qué sabés hacer, {r}.|Divertido. Pero ya me voy.|Ja, eso no me lo esperaba.|Empate. Lo interesante es el camino.|No le copies a nadie... salvo a mí.|Un buen cazador disfruta el desvío.|{r}, no tengo todo el día."
 };

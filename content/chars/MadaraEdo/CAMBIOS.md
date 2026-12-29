@@ -1,0 +1,6 @@
+# Cambios
+
+- Agregado al juego, comprimido (sprites sin uso fuera, sonidos a Ogg).
+- Serie: Naruto. Tier 2 asignado en `content/data/tiers.json`.
+- Transformación: Susano'o perfecto (`stateno = [3000,3499]`), sube 1 tier.
+- Daño base revisado con `build/dano_tier.py --aplicar`.

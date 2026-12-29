@@ -511,6 +511,11 @@ luanthehedgehog|¿Igual de fuerte? ¡Mejor todavía!
 sylphiette|Somos parejos. Voy a esforzarme más.
 momonga|Un rival a mi altura. En guardia.
 anosvoldigoad|¿Mi igual? Permitime dudarlo.
+rubyrose|¿Somos parejos? ¡Qué emocionante!
+neo|Estamos iguales. Ni la Matrix lo decide.
+emi|Parece que estamos igualados.
+tien|Mismo nivel. Gana el que entrenó más.
+ging|Igualados. Así da gusto.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.
