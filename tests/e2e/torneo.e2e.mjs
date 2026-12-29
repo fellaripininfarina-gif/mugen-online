@@ -12,7 +12,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 try {
-	await page.goto(`${BASE}/?sinmotor=1&nosubir=1`);
+	await page.goto(`${BASE}/?sinmotor=1&nosubir=1&libre=1`);
 	await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
 	await page.getByTestId("profile-name").fill("Probador");
 	await page.getByTestId("profile-save").click();

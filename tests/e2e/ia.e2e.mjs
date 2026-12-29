@@ -43,7 +43,7 @@ async function pelea(label, url, arrancar) {
 	await page.close();
 }
 
-await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) => {
+await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1&libre=1`, async (page) => {
 	await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
 	await page.getByTestId("profile-name").fill("Probador");
 	await page.getByTestId("profile-save").click();
@@ -65,7 +65,7 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 	page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
 	page.on("crash", () => logs.push("LA PÁGINA SE CAYÓ"));
 	try {
-		await page.goto(`${BASE}/?perf=1&nosubir=1`);
+		await page.goto(`${BASE}/?perf=1&nosubir=1&libre=1`);
 		await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
 		await page.getByTestId("profile-name").fill("Probador");
 		await page.getByTestId("profile-save").click();

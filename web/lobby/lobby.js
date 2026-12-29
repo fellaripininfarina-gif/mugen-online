@@ -154,20 +154,34 @@ function verCeremonia() {
 const empatesPendientes = () => (S.premios?.pendientes || []).filter((p) => p.premio !== "copa");
 // No se juega un torneo arriba de otro: mientras haya uno sin terminar (o sin sumar sus puntos) no se abre otro.
 const ocupado = () => !!S.t && (S.t.fase !== "fin" || !S.t.enviado);
+// El torneo normal va último: mientras haya otro torneo listo para jugar, primero se juega ese.
+// (`libre=1` es solo para las pruebas, y solo vale con `nosubir`.)
+const SIN_ORDEN = SIN_SUBIR && new URLSearchParams(location.search).has("libre");
+function otrosPendientes() {
+	if (SIN_ORDEN) return [];
+	return [
+		(S.oro || []).length >= CA.TAMANO && "Shonen de Oro",
+		S.arcade && AR.NOMBRE_ARCADE,
+		S.premios?.classics.length && CA.NOMBRE_CLASSIC,
+		S.premios?.pendientes.length && (empatesPendientes().length ? "el desempate de premios" : "Corona Shonen"),
+		S.super?.habilitada && SU.NOMBRE_SUPER,
+		S.regional?.habilitada && (S.regional.fecha === "oro" ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL),
+	].filter(Boolean);
+}
 const nombreCampeon = (k) => porClave(k)?.grupo || porClave(k)?.name || "El campeón";
 const tarjeta = (act, testid, titulo, texto, listo) => `<button class="mo-card oro ${listo ? "listo" : ""}" data-act="${act}" data-testid="${testid}" ${listo ? "" : "disabled"}><b>${titulo}</b><span>${texto}</span></button>`;
 
 // Pantalla "Nuevo torneo": están todos y cada uno se habilita solo cuando le toca.
 function vNuevo() {
 	if (S._screenDrawn !== "nuevo" || S.oro === null) cargarOro();
-	const libre = !ocupado(), P = S.premios, s = S.super, g = S.regional;
+	const libre = !ocupado(), P = S.premios, s = S.super, g = S.regional, otros = otrosPendientes();
 	const n = (S.oro || []).length, faltanCiclo = P ? PD.TORNEOS_POR_PREMIO - P.jugados : null;
 	const empate = (P?.pendientes || []).find((x) => x.premio !== "copa"), copa = (P?.pendientes || []).find((x) => x.premio === "copa");
 	const enTorneos = faltanCiclo === null ? "…" : `Faltan ${faltanCiclo} torneo${faltanCiclo > 1 ? "s" : ""}`;
 	return `<section class="mo-menu" data-testid="nuevo">
 	<div class="mo-hero"><h1>NUEVO<br><span>TORNEO</span></h1><p class="mo-dim">${libre ? "Cada torneo se habilita cuando se puede jugar." : "Hay un torneo en curso: terminalo o cancelalo para abrir otro."}</p></div>
 	<div class="mo-cards">
-	${tarjeta("tr-new", "menu-normal", "⚔️ TORNEO NORMAL", "16 al azar: grupos y eliminación hasta la final", libre)}
+	${tarjeta("tr-new", "menu-normal", "⚔️ TORNEO NORMAL", S.oro === null && !SIN_ORDEN ? "Revisando qué torneos hay pendientes…" : otros.length ? `Antes hay que jugar: ${otros.map(esc).join(", ")}` : "16 al azar: grupos y eliminación hasta la final", libre && !otros.length && (S.oro !== null || SIN_ORDEN))}
 	${tarjeta("tr-oro", "menu-oro", "🏆 SHONEN DE ORO", n >= CA.TAMANO ? "Juegan los 16 campeones" : `Se habilita con 16 campeones distintos · ${S.oro ? n : "…"} de ${CA.TAMANO}`, libre && n >= CA.TAMANO)}
 	${tarjeta("tr-arcade", "menu-arcade-dorado", `🕹️ ${AR.NOMBRE_ARCADE}`, S.arcade ? `${esc(nombreCampeon(S.arcade.protagonista.clave))} contra los 6 campeones anteriores` : "Se habilita cuando sale un campeón de un torneo normal", libre && !!S.arcade)}
 	${tarjeta("tr-classic", "menu-classic", `⚔️ ${CA.NOMBRE_CLASSIC}`, P?.classics.length ? "8 clásicos al azar, eliminación directa" : `Uno cada 10 torneos · ${enTorneos}`, libre && !!P?.classics.length)}
@@ -926,7 +940,13 @@ $root.addEventListener("click", (e) => {
 	const id = b.dataset.id;
 	const acts = {
 		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; }); },
-		"tr-new": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; nuevoTorneo(); }),
+		"tr-new": () => guard(async () => {
+			clearTimeout(S.autoTimer); S.msg = "";
+			await cargarOro();
+			const otros = otrosPendientes();
+			if (otros.length) fail(`Antes del torneo normal hay que jugar: ${otros.join(", ")}.`);
+			nuevoTorneo();
+		}),
 		"cer-ver": () => verCeremonia(),
 		"tr-poder": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoPoder(); }),
 		"tr-regional": () => guard(nuevoRegional),
