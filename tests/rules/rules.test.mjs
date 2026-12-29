@@ -34,7 +34,8 @@ function subida(uid, tid, filas, extra = {}) {
   for (const [k, x] of Object.entries(filas)) {
     up[`ranking/${k}/nombre`] = k;
     up[`ranking/${k}/ult`] = tid;
-    for (const c of CAMPOS) up[`ranking/${k}/${c}`] = increment((x ?? {})[c] ?? 0);
+    // los campos de torneos especiales (arc1, supc…) solo se escriben si la fila los trae, como hace el juego
+    for (const c of new Set([...CAMPOS, ...Object.keys(x ?? {})])) up[`ranking/${k}/${c}`] = increment((x ?? {})[c] ?? 0);
   }
   return up;
 }
