@@ -188,7 +188,7 @@ function vNuevo() {
 	${tarjeta("tr-classic", "menu-classic", `⚔️ ${CA.NOMBRE_CLASSIC}`, P?.classics.length ? "8 clásicos al azar, eliminación directa" : `Uno cada 10 torneos · ${enTorneos}`, libre && !!P?.classics.length)}
 	${tarjeta("tr-poder", "menu-copa", "👑 CORONA SHONEN", copa && !empate ? `${copa.empatados.length} mejores de su serie juegan la ${PD.COPA}` : empate ? "Primero hay que definir el empate de los premios" : `${PD.COPA} · ${enTorneos}`, libre && !!copa && !empate)}
 	${s ? tarjeta("tr-super", "menu-super", `🌟 ${SU.NOMBRE_SUPER}`, `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}${s.habilitada ? "" : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}`, libre && s.habilitada) : ""}
-	${g ? tarjeta("tr-regional", "menu-regional", g.fecha === "oro" ? `🥇 ${RG.NOMBRE_DORADO}` : `🗺️ ${RG.NOMBRE_REGIONAL}`, g.fecha === "oro" ? "Los campeones de región, todos contra todos" : `Edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? `: ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length} regiones, ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length * 3} combates` : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
+	${g ? tarjeta("tr-regional", "menu-regional", g.fecha === "oro" ? `🥇 ${RG.NOMBRE_DORADO}` : `🗺️ ${RG.NOMBRE_REGIONAL}`, g.fecha === "oro" ? "El reducido: los campeones de región, a eliminación directa" : `Edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? `: ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length} regiones, ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length * 3} combates` : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
 	${empate ? tarjeta("tr-poder", "menu-poder", `🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}`, `${empate.empatados.length} empatados: mata-mata`, libre) : ""}
 	</div>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
@@ -228,7 +228,7 @@ async function nuevoRegional() {
 	await cargarOro();
 	if (!S.regional?.habilitada) fail("Todavía no toca fecha de la Liga Regional.");
 	S.t = CA.crearRegional({ chars: S.roster.chars, estado: S.regional });
-	S.tab = "tablas"; S.auto = 0; S.msg = "";
+	S.tab = S.t.jornada === "oro" ? "llave" : "tablas"; S.auto = 0; S.msg = "";
 	guardarTorneo(S.t);
 	S.screen = "torneo";
 	render();
@@ -332,7 +332,7 @@ function verCombate(rapido = false) {
 }
 
 // La pestaña en la que estaba; en la eliminatoria nunca se vuelve a la de grupos sola.
-const pestana = (antes) => (S.t.fase === "fin" ? "final" : S.t.tipo === "regional" ? (antes === "partidos" ? antes : "tablas") : S.t.fase === "llave" && (!antes || antes === "grupos") ? "llave" : antes || "grupos");
+const pestana = (antes) => (S.t.fase === "fin" ? "final" : CA.esLigaRegional(S.t) ? (antes === "partidos" || antes === "planteles" ? antes : "tablas") : S.t.fase === "llave" && (!antes || antes === "grupos") ? "llave" : antes || "grupos");
 
 // Al volver de la pelea (la página se recarga al terminar el motor): registra el resultado.
 function aplicarResultadoMotor() {
@@ -647,10 +647,10 @@ function vTorneo() {
 	if (!t) return vMenu();
 	const pc = CA.proximoCombate(t);
 	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
-	const total = t.tipo === "regional" ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
-	const tabs = [...(t.tipo === "regional" ? [["tablas", "TABLAS"]] : []), ...(t.tipo === "regional" ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
+	const total = CA.esLigaRegional(t) ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
+	const tabs = [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
-	let cuerpo = S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : t.tipo === "regional" ? vRegional(t) : vGrupos(t);
+	let cuerpo = S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
 	<div class="mo-bar"><i style="width:${Math.round((100 * jugados) / total)}%"></i></div>
 	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} combates · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
@@ -710,10 +710,16 @@ function vGrupos(t) {
 	}).join("")}</div>`;
 }
 
-// Tablas de la Liga Regional (por anime) o posiciones del Regional Dorado (por personaje).
+// Planteles de la Liga: los peleadores designados de cada anime y a quién le toca en esta fecha.
+function vPlanteles(t) {
+	const n = RG.POR_REGION;
+	return `<div class="mo-grupos" data-testid="regiones">${RG.regionesDe(t.eq).map((reg, r) => `<div class="mo-panel" style="--reg:${RG.ESTILOS[r][1]}"><h3><i>${RG.ESTILOS[r][0]}</i> ${r + 1}.ª · ${esc(reg)}</h3>
+		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = porClave(k); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${esc(c.grupo || c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
+}
+
+// Tablas de la Liga Regional (por anime) o la llave del Regional Dorado.
 function vRegional(t) {
-	if (t.jornada === "oro") return `<div class="mo-panel mo-tabla" data-testid="regional-dorado"><table><thead><tr><th></th><th>Personaje</th><th>PJ</th><th>V</th><th>D</th><th>PTS</th></tr></thead><tbody>
-		${CA.tablaDorado(t).map((x, i) => `<tr><td>${i + 1}</td><td>${foto(t.part[x.i])}<span>${esc(t.part[x.i].nombre)}<br><small class="mo-dim">${esc(t.part[x.i].serie || "")}</small></span></td><td>${x.pj}</td><td>${x.v}</td><td>${x.d}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`;
+	if (t.jornada === "oro") return vLlave(t);
 	return `<div class="mo-grupos" data-testid="regiones">${CA.tablasRegionales(t).map((tabla, r) => `<div class="mo-panel mo-tabla" data-testid="region-${r + 1}" style="--reg:${RG.ESTILOS[r][1]}"><h3><i>${RG.ESTILOS[r][0]}</i> ${r + 1}.ª · ${esc(RG.REGIONES[r])}</h3>
 		<table><thead><tr><th></th><th>Anime</th><th>PJ</th><th>G</th><th>P</th><th>PTS</th></tr></thead><tbody>
 		${tabla.map((x, i) => `<tr class="${t.lid && i === 0 ? "pasa" : ""}"><td>${i + 1}</td><td><span>${esc(x.serie)}</span></td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`).join("")}</div>`;

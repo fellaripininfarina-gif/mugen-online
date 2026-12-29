@@ -46,10 +46,10 @@ test("una liga completa: 10 fechas, campeones, Regional Dorado y edición siguie
 	assert.equal(RG.estadoRegional(torneos).fecha, "oro");
 	const oro = jugar(), d = CA.deltasRanking(oro);
 	assert.equal(oro.part.length, 18);
-	assert.equal(oro.partidos.filter((p) => !p.des).length, 153);
+	assert.equal(oro.llave.flat().filter((m) => !m.pasa).length, 17);
 	const campeon = d[oro.part[oro.campeon].clave];
 	assert.equal(campeon.regc, 1);
-	assert.equal(RK.indice(campeon), 22 + 4 * campeon.v - campeon.d + campeon.spd);
+	assert.equal(RK.indice(campeon), 22 + 4 * campeon.v);
 	const sig = RG.estadoRegional(torneos);
 	assert.deepEqual([sig.edicion, sig.fecha, sig.habilitada], [2, 1, false]);
 	// las 18 series campeonas suman 11 en el ranking de series
@@ -66,4 +66,16 @@ test("cada anime queda siempre en su región: se sortean solo los personajes", (
 	assert.equal(RG.regionesDe(viejos).length, 8);
 	const t = CA.crearRegional({ chars, estado: { edicion: 1, fecha: 2, eq: viejos, pel: [] } });
 	assert.equal(t.partidos.length, 24);
+});
+
+test("plantel fijo: como mucho una vez por vuelta y dos en total", () => {
+	const eq = RG.sortearEquipos(chars, RK.clave);
+	for (const e of eq) {
+		const fechas = Array.from({ length: RG.FECHAS }, (_, i) => RG.turno(e.c, i + 1));
+		if (e.c.length < 6) continue;
+		assert.equal(new Set(fechas.slice(0, 5)).size, 5);
+		assert.equal(new Set(fechas.slice(5)).size, 5);
+		assert.equal(new Set(fechas).size, 6);
+		for (const k of e.c) assert.ok(fechas.filter((x) => x === k).length <= 2);
+	}
 });

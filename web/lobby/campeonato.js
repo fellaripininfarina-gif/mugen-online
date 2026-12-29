@@ -170,7 +170,7 @@ export function crearArcade({ chars, base, protagonista, rivales, rng = Math.ran
 	const llave = Array.from({ length: RIVALES }, (_, i) => [{ a: 0, b: i + 1, wa: null, wb: null, gan: null }]);
 	return { v: 2, id: "arc" + base, tipo: "arcade", nombre: NOMBRE_ARCADE, size: elegidos.length, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
-export const nombreEtapa = (t, r) => (t.tipo === "arcade" ? `PELEA ${r + 1} DE ${RIVALES}` : t.tipo === "super" ? RONDAS[t.jornada - 1] : nombreRonda(t.llave[r].length));
+export const nombreEtapa = (t, r) => (t.tipo === "regional" && t.llave[r].some((m) => m.pasa) ? "PREVIA" : t.tipo === "arcade" ? `PELEA ${r + 1} DE ${RIVALES}` : t.tipo === "super" ? RONDAS[t.jornada - 1] : nombreRonda(t.llave[r].length));
 
 // Una jornada del Súper Torneo. La primera sortea 100: 36 combates y 28 pasan libres, para quedar en 64.
 // `orden` dice quién ocupa cada lugar de la ronda siguiente: un libre o el ganador del combate `m`.
@@ -198,7 +198,7 @@ export function crearJornada({ chars, edicion, jornada, sig, rng = Math.random }
 	return { v: 2, id: `super${edicion}j${jornada}`, tipo: "super", nombre: NOMBRE_SUPER, edicion, jornada, size: part.length, creado: Date.now(), part, grupos: [], partidos: [], llave: [ronda], orden, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
 
-// Liga Regional: una fecha (un combate cada dos animes de cada región) o el Regional Dorado (los campeones, todos contra todos). `estado` = RG.estadoRegional().
+// Liga Regional: una fecha (un combate cada dos animes de cada región) o el Regional Dorado (los campeones, a eliminación directa). `estado` = RG.estadoRegional().
 export function crearRegional({ chars, estado, rng = Math.random }) {
 	const { edicion, fecha } = estado, oro = fecha === "oro";
 	const versiones = (k) => chars.filter((c) => clave(c) === k);
@@ -215,31 +215,36 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 	const pelea = (x) => ({ j: 0, wa: null, wb: null, gan: null, ...x });
 	const eq = oro ? null : estado.eq || RG.sortearEquipos(chars, clave, rng, estado.base);
 	const partidos = [];
+	let llave = [];
 	if (oro) {
-		const ids = estado.lid.map((x) => anotar(x.clave, x.s));
-		for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) partidos.push(pelea({ g: 0, a: ids[a], b: ids[b] }));
+		// el reducido: eliminación directa; si no son potencia de 2, algunos pasan directo
+		const ids = mezclar(estado.lid.map((x) => anotar(x.clave, x.s)), rng);
+		let cupo = 2;
+		while (cupo < ids.length) cupo *= 2;
+		const vacio = () => ({ a: null, b: null, wa: null, wb: null, gan: null });
+		llave = [Array.from({ length: cupo / 2 }, vacio)];
+		for (let n = cupo / 4; n >= 1; n /= 2) llave.push(Array.from({ length: n }, vacio));
+		let i = 0;
+		llave[0].forEach((m, j) => {
+			m.a = ids[i++];
+			if (j < cupo - ids.length) { m.pasa = true; llave[1][j >> 1][j % 2 === 0 ? "a" : "b"] = m.a; }
+			else m.b = ids[i++];
+		});
 	} else {
 		RG.regionesDe(eq).forEach((_, r) => {
 			for (const [x, y] of RG.cruzarFecha(fecha)) {
 				const [ta, tb] = [r * RG.POR_REGION + x, r * RG.POR_REGION + y];
-				const [a, b] = [ta, tb].map((t) => anotar(eq[t].c[Math.floor(rng() * eq[t].c.length)], eq[t].s));
+				const [a, b] = [ta, tb].map((t) => anotar(RG.turno(eq[t].c, fecha), eq[t].s));
 				partidos.push(pelea({ g: r, a, b, ta, tb }));
 			}
 		});
 	}
-	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha}`, tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, previas: oro ? [] : estado.pel };
+	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha}`, tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, previas: oro ? [] : estado.pel };
 }
 
 // Los resultados de esta fecha con equipos y claves (lo que se guarda en `pel`).
 export const peleasRegional = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ r: p.g, a: p.ta, b: p.tb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...(p.des ? { des: true } : {}) }));
 export const tablasRegionales = (t) => { const pel = [...t.previas, ...peleasRegional(t)]; return RG.regionesDe(t.eq).map((_, r) => RG.tablaRegion(t.eq, pel, r)); };
-
-// Posiciones del Dorado: puntos, desempate, diferencia de rounds.
-export function tablaDorado(t) {
-	const st = estadisticas(t), des = t.part.map(() => 0);
-	for (const m of t.partidos) if (m.des && m.gan !== null) { const [pa, pb] = puntosCombate(m.wa, m.wb, "llave"); des[m.a] += pa; des[m.b] += pb; }
-	return st.map((x, i) => ({ i, ...x, des: des[i] })).sort((x, y) => y.pts - x.pts || y.des - x.des || (y.rg - y.rp) - (x.rg - x.rp) || y.rg - x.rg || t.part[y.i].sorteo - t.part[x.i].sorteo);
-}
 
 // Empate en el 1.º puesto: los empatados en puntos juegan todos contra todos (una sola vez). Devuelve cuántos combates agregó.
 function desempatarRegional(t) {
@@ -249,10 +254,7 @@ function desempatarRegional(t) {
 		for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++, n++)
 			t.partidos.push({ g, j: 1, a: ids[a].i, b: ids[b].i, wa: null, wb: null, gan: null, des: true, ...extra(ids[a], ids[b]) });
 	};
-	if (t.jornada === "oro") {
-		const tabla = tablaDorado(t), arriba = tabla.filter((x) => x.pts === tabla[0].pts);
-		if (arriba.length > 1) cruzar(0, arriba);
-	} else if (t.jornada === RG.FECHAS) {
+	if (t.jornada === RG.FECHAS) {
 		const pel = [...t.previas, ...peleasRegional(t)];
 		tablasRegionales(t).forEach((tabla, r) => {
 			const arriba = tabla.filter((x) => x.pts === tabla[0].pts);
@@ -269,15 +271,10 @@ function desempatarRegional(t) {
 }
 
 function cerrarRegional(t, ultimo) {
-	if (t.jornada === "oro") {
-		const [primero, segundo] = tablaDorado(t);
-		t.campeon = primero.i; t.sub = segundo.i;
-	} else {
-		t.campeon = ultimo.gan; t.sub = ultimo.gan === ultimo.a ? ultimo.b : ultimo.a; // el campeón real sale de las tablas
-		if (t.jornada === RG.FECHAS) {
-			const pel = [...t.previas, ...peleasRegional(t)];
-			t.lid = tablasRegionales(t).map((tabla) => ({ s: tabla[0].serie, clave: RG.mejorDe(pel, tabla[0].t) }));
-		}
+	t.campeon = ultimo.gan; t.sub = ultimo.gan === ultimo.a ? ultimo.b : ultimo.a; // en la Liga el campeón real sale de las tablas
+	if (t.jornada === RG.FECHAS) {
+		const pel = [...t.previas, ...peleasRegional(t)];
+		t.lid = tablasRegionales(t).map((tabla) => ({ s: tabla[0].serie, clave: RG.mejorDe(pel, tabla[0].t) }));
 	}
 	t.fase = "fin";
 }
@@ -294,7 +291,7 @@ export function estadisticas(t) {
 			if (m.gan === i) s.v++; else s.d++;
 		}
 	};
-	t.partidos.forEach((m) => { if (!m.des) aplicar(m, t.tipo === "regional" && t.jornada === "oro" ? "llave" : "grupos"); });
+	t.partidos.forEach((m) => { if (!m.des) aplicar(m, "grupos"); });
 	t.llave.forEach((r) => r.forEach((m) => aplicar(m, t.tipo === "arcade" || t.tipo === "super" ? t.tipo : "llave")));
 	return st;
 }
@@ -396,7 +393,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 	if (m.gan !== null) throw new Error("Ese combate ya está jugado");
 	m.wa = a; m.wb = b; m.gan = a > b ? m.a : m.b;
 	if (grados) m.gr = grados;
-	if (t.tipo === "regional") {
+	if (esLigaRegional(t)) {
 		if (t.partidos.every((p) => p.gan !== null) && !desempatarRegional(t)) cerrarRegional(t, m);
 	} else if (t.tipo === "super") {
 		if (t.llave[0].every((x) => x.gan !== null)) {
