@@ -481,6 +481,14 @@ crono|(Se mide con {r}: son iguales)
 kingkong|(Golpea el pecho: un rival de su tamaño)
 cyborg|Estadísticas parejas. Esto se define por ganas.
 acnologia|¿Un igual? Ese animal no existe.
+android17|Parejos. Entonces gana el que tenga más calma.
+aoitodo|Iguales en fuerza. ¿Y en gustos?
+ace|Estamos parejos. Que hable el fuego.
+cell|¿Un igual? Solo hasta que te absorba.
+beatrice|Parejos, de hecho. Betty no lo admite.
+junpei|Somos parecidos... por eso puedo ganarte.
+noritoshikamo|Nivel equivalente. Decidirá la precisión.
+kashimo|¡De igual a igual! Justo lo que buscaba.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.

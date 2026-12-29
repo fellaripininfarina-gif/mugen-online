@@ -1,5 +1,8 @@
 // Saludos propios de cada clásico: "a|b": [lo que dice a, lo que contesta b].
 export default {
+"gohan|cell":["Cell... Esta vez no voy a dudar.","¡Ah, Gohan! Enojate. Quiero verte perfecto otra vez."],
+"sukuna|kashimo":["Así que vos sos el que mendiga una pelea.","¡Sukuna! Esperé cuatrocientos años para esto."],
+"itadori|junpei":["Junpei... No quiero pelear con vos.","Yo tampoco, Itadori. Pero esta vez no me voy a escapar."],
 "natsu|acnologia":["¡Acnologia! ¡Por Igneel y por todos, te voy a quemar!","Otro cachorro de dragón. Vení a morir como los demás."],
 "gyomei|kokushibo":["Namu... Un demonio que alguna vez fue espadachín. Te daré descanso.","Tu cuerpo está muy bien forjado. Lástima que sea humano."],
 "goku|vegeta":["¡Vegeta! ¿Entrenaste en la cámara de gravedad otra vez?","Por supuesto, Kakarotto. Hoy te paso por encima."],
