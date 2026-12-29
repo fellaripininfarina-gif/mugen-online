@@ -260,7 +260,8 @@ function escenarioDe(t, pc) {
 	const lista = S.roster.stages && S.roster.stages.length ? S.roster.stages : ["stages/stage0-720.def"];
 	// un clásico se pelea en un mapa de su serie, si hay
 	const a = t.part[pc.a], b = t.part[pc.b];
-	const propios = CL.esClasico(a.clave, b.clave) ? lista.filter((s) => (S.roster.stageInfo || {})[s]?.serie === a.serie) : [];
+	// en la Liga Regional, en un mapa del anime del local, si hay
+	const propios = CA.esLigaRegional(t) || CL.esClasico(a.clave, b.clave) ? lista.filter((s) => (S.roster.stageInfo || {})[s]?.serie === a.serie) : [];
 	const mapas = propios.length ? propios : lista;
 	let h = 2166136261;
 	for (const ch of `${t.id}:${pc.tipo}:${pc.i ?? ""}:${pc.r ?? ""}:${pc.m ?? ""}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
@@ -306,6 +307,7 @@ function verCombate(rapido = false) {
 	const argv = ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA), "-s", stage, "-time", String(TIEMPO_ROUND)];
 	const clasico = CA.peleadores(t, pc);
 	if (clasico.clasico) argv.push("-clasico", String(clasico.lider === null ? 0 : clasico.lider + 1));
+	if (CA.esLigaRegional(t)) argv.push("-local", "1");
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
@@ -680,10 +682,10 @@ function vCruce(t, pc, a, b) {
 }
 
 function vProximo(t, pc) {
-	const { a, b, clasico, lider } = CA.peleadores(t, pc);
+	const { a, b, clasico, lider, local } = CA.peleadores(t, pc);
 	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
-	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
+	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${local === 0 ? `<p class="mo-dim" data-testid="tr-local">🏠 Local: ${esc(a.nombre)} (sube un tier y suma +10)</p>` : ""}${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
 	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${vCruce(t, pc, a, b)}${auto}
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
 	<button class="mo-btn" data-act="tr-sim" data-testid="tr-sim">Simular combate</button>

@@ -291,6 +291,10 @@ func tierRoundReset() {
 		// el mapa y tiers.json (con series y mapas) son iguales y entran en la huella.
 		clasico, esClasico := sys.cmdFlags["-clasico"]
 		home := esClasico || tierIsHome(c)
+		// -local 1|2 (Liga Regional): solo ese lado es local, sin importar el mapa.
+		if local, hay := sys.cmdFlags["-local"]; hay {
+			home = local == fmt.Sprint(i+1)
+		}
 		ts.extra = 0
 		if clasico == fmt.Sprint(i+1) {
 			ts.extra = cfg.ClasicoBonus

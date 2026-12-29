@@ -430,8 +430,19 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null }) {
 // torneo suma además +5 (empatados: ninguno). Devuelve los dos como van a pelear y quién tiene el +5.
 export const ORDEN_TIERS = ["S", "1", "2", "3", "4", "5"];
 export const BONUS_LOCAL = 10, BONUS_CLASICO = 5, PASO_TIER = 5;
+// Liga Regional (ida y vuelta): en cada combate hay un solo local, el primero; la vuelta invierte el cruce,
+// así que en la revancha le toca al otro. El Regional Dorado no tiene local.
+export const esLigaRegional = (t) => t.tipo === "regional" && t.jornada !== "oro";
+function comoLocal(p) {
+	const n = ORDEN_TIERS.indexOf(p.tier);
+	if (n < 0) return p;
+	const extra = BONUS_LOCAL + (n > 0 ? PASO_TIER : 0);
+	return { ...p, tier: ORDEN_TIERS[Math.max(0, n - 1)], ataque: p.ataque + extra, defensa: p.defensa + extra };
+}
+
 export function peleadores(t, pc) {
 	const a = t.part[pc.a], b = t.part[pc.b];
+	if (esLigaRegional(t)) return { a: comoLocal(a), b, clasico: false, lider: null, local: 0 };
 	if (!esClasico(a.clave, b.clave)) return { a, b, clasico: false, lider: null };
 	const st = estadisticas(t), dif = st[pc.a].pts - st[pc.b].pts;
 	const lider = dif > 0 ? 0 : dif < 0 ? 1 : null;
