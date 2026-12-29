@@ -120,6 +120,8 @@ yamiyugi:"Es hora del duelo, {r}.|Mi estrategia ya te venció.|Subestimé tus ca
 evilsaitama:"Ni ganas de saber tu nombre... {r}, ¿no?|Ya te gané. Me aburrí igual.|Ah, me ganaste. Qué fastidio.|Terminemos, tengo cosas que romper.|Un golpe. Y eso que me contengo mal.|A ver si me haces sentir algo.|{r}, hoy no estoy para héroes.",
 // Vegito Blue: todavía más sobrado
 vegitossb:"Con este color me sobra, {r}.|La última fue un paseo.|Ja. Disfrútalo, no se repite.|Desempato cuando quiera.|¿Te presto un brazo de ventaja?|Mejor, no quería aburrirme.|{r}, ni las dos mitades mías te temen.",
+gohankid:"¡No le voy a tener miedo, {r}!|¡Gané! ¿Papá me vio?|Me dolió mucho... voy a entrenar.|Todavía puedo seguir.|¡Si me hacés enojar, no respondo!|El señor Piccolo me enseñó esto.|{r}, ¡no lastimes a mis amigos!",
+sukunaheianjonhny:"Mírame completo, {r}, y agradécelo.|Ya te rebané una vez.|Me entretuviste. No lo confundas con respeto.|Basta de juego.|Con dos brazos me sobraba. Tengo cuatro.|Vaya, un plato que vale la pena.|{r}, tu época no conoce el miedo verdadero.",
 gohanteen:"Voy a pelear en serio, {r}.|Ya te gané. No quería lastimarte.|Sos fuerte. Voy a entrenar más.|Estamos parejos. No me rindo.|Puedo ganar, pero sin confiarme.|Papá no se rendiría, y yo tampoco.|{r}, ¡demos lo mejor!",
 aeoncyberhog:"Aeon conectado. ¿Listo, {r}?|Ya te pasé por arriba.|Buen golpe. Acelero.|Empate. Falta la última vuelta.|Mis circuitos dicen que gano.|Mitad máquina, pero no me apago.|{r}, ¡corramos en serio!",
 yingzheng:"Yo soy el rey, {r}. Avanza.|Ya te vencí. El rey no olvida.|Me venciste. El rey vuelve a levantarse.|Empate. El rey no cede.|La victoria ya es mía.|Donde yo estoy está el camino del rey.|{r}, súbdito: arrodíllate."

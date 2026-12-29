@@ -489,6 +489,13 @@ beatrice|Parejos, de hecho. Betty no lo admite.
 junpei|Somos parecidos... por eso puedo ganarte.
 noritoshikamo|Nivel equivalente. Decidirá la precisión.
 kashimo|¡De igual a igual! Justo lo que buscaba.
+coby|Somos parejos. Igual voy a dar un paso más.
+whitebeard|Gurarara. Hacía rato que no veía uno así.
+eustasskid|Al mismo nivel. Peor para vos.
+choso|Parejos. Un hermano mayor desempata.
+kenjaku|De igual a igual. Qué experimento.
+albedo|¿Mi igual? Qué insolencia.
+tambourine|¿Tan fuerte como yo? Jeje, mejor.
 raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.

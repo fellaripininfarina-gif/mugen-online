@@ -2,6 +2,9 @@
 export default {
 "gohan|cell":["Cell... Esta vez no voy a dudar.","¡Ah, Gohan! Enojate. Quiero verte perfecto otra vez."],
 "sukuna|kashimo":["Así que vos sos el que mendiga una pelea.","¡Sukuna! Esperé cuatrocientos años para esto."],
+"choso|itadori":["Vos... sos mi hermano menor.","¿Qué? ¡No entiendo nada, pero igual voy a pelear!"],
+"whitebeard|roger":["Roger... todavía sonreís igual.","¡Newgate! Una más, como en los viejos tiempos."],
+"eustasskid|trafalgarlaw":["No te metas en mi camino, Law.","Lo mismo digo, Kid-ya."],
 "itadori|junpei":["Junpei... No quiero pelear con vos.","Yo tampoco, Itadori. Pero esta vez no me voy a escapar."],
 "natsu|acnologia":["¡Acnologia! ¡Por Igneel y por todos, te voy a quemar!","Otro cachorro de dragón. Vení a morir como los demás."],
 "gyomei|kokushibo":["Namu... Un demonio que alguna vez fue espadachín. Te daré descanso.","Tu cuerpo está muy bien forjado. Lástima que sea humano."],

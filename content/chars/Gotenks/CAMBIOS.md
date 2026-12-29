@@ -1,0 +1,3 @@
+# Gotenks
+
+- Agregado y comprimido.

@@ -48,6 +48,7 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 	await page.getByTestId("profile-name").fill("Probador");
 	await page.getByTestId("profile-save").click();
 	await page.getByTestId("menu-torneo").click();
+	await page.getByTestId("menu-normal").click();
 	await page.getByTestId("sorteo-cerrar").click();
 	await page.getByTestId("tr-ver").click();
 	await page.getByTestId("vel-mas").click();
@@ -69,6 +70,7 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1`, async (page) =>
 		await page.getByTestId("profile-name").fill("Probador");
 		await page.getByTestId("profile-save").click();
 		await page.getByTestId("menu-torneo").click();
+		await page.getByTestId("menu-normal").click();
 		await page.getByTestId("sorteo-cerrar").click();
 		quienes = (await page.getByTestId("tr-next").innerText()).replace(/\s+/g, " ");
 		await page.getByTestId("tr-sim").click();
