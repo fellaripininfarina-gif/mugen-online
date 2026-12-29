@@ -1,0 +1,3 @@
+# GojoShinrashi
+
+- Agregado y comprimido.

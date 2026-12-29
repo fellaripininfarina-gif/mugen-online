@@ -480,6 +480,8 @@ pepe|Parejos, {r}. El amor va a desempatar.
 crono|(Se mide con {r}: son iguales)
 kingkong|(Golpea el pecho: un rival de su tamaño)
 cyborg|Estadísticas parejas. Esto se define por ganas.
+acnologia|¿Un igual? Ese animal no existe.
+raphtalia|Estamos parejos. Mi espada va a decidir.
 godzilla|(Ruge: un titán a su altura)
 jiren|Fuerza pareja. Solo una prevalecerá.
 yingzheng|Igualas al rey en fuerza, no en corona.
