@@ -27,7 +27,7 @@ export const CLUBES = [
 	["Cometas FC", "☄️", "#7cc4ff", "analista"], ["Tornado Ninja", "🌪️", "#3ddc84", "negociante"], ["Gigantes del Oeste", "🗿", "#8fa3a0", "ahorrador"], ["Cobras Reales", "🐍", "#6fbf4a", "hincha"],
 ];
 
-const BASE = { S: 150, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
+const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
 export const precio = (tier, indice = 0, pos = 0) => (BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
 // Cuanto más tier S le toca de entrada, menos plata tiene.
