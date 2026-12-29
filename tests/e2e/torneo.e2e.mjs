@@ -20,7 +20,9 @@ try {
 	// las pantallas viejas ya no existen
 	for (const id of ["menu-jugar", "menu-amigos", "menu-historia", "menu-arcade"]) assert.equal(await page.getByTestId(id).count(), 0, id + " no debería estar");
 
+	await page.getByTestId("menu-torneo").click();
 	await page.getByTestId("menu-oro").waitFor();
+	await page.locator('[data-testid=nuevo] [data-go="menu"]').click();
 	// lista de personajes: grilla por series, con páginas; al tocar uno se ve su ficha
 	await page.getByTestId("menu-personajes").click();
 	await page.getByTestId("personajes").waitFor();
@@ -30,13 +32,19 @@ try {
 	await page.getByTestId("back-top").click();
 	// cancelar torneo: se borra y no queda "continuar"
 	await page.getByTestId("menu-torneo").click();
+	await page.getByTestId("menu-normal").click();
 	await page.getByTestId("sorteo-cerrar").click();
 	await page.locator('.mo-inline [data-go="menu"]').click();
+	// con un torneo en curso no se puede abrir otro
+	await page.getByTestId("menu-torneo").click();
+	assert.ok(await page.getByTestId("menu-normal").isDisabled(), "en curso: el normal está deshabilitado");
+	await page.locator('[data-testid=nuevo] [data-go="menu"]').click();
 	await page.getByTestId("menu-cancelar").click();
 	await page.getByTestId("menu-cancelar").click();
 	await page.getByTestId("menu-torneo").waitFor();
 	assert.equal(await page.getByTestId("menu-continuar").count(), 0, "cancelado: no debería poder continuarse");
 	await page.getByTestId("menu-torneo").click();
+	await page.getByTestId("menu-normal").click();
 	// el sorteo muestra los participantes de a uno; se puede saltar
 	await page.getByTestId("sorteo").waitFor();
 	await page.waitForFunction(() => /^[1-9]/.test(document.querySelector('[data-testid=sorteo-cuenta]').textContent), null, { timeout: 20000 });

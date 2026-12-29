@@ -132,7 +132,7 @@ async function cargarOro() {
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
 	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos); S.super = SU.jornadaPendiente(todos); } catch (e) { console.error(e); }
 	S._oroCargando = false;
-	if (S.screen === "menu") { S._oroLeido = true; render(); }
+	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
 
 const calcular = (torneos) => PD.calcularPremios(torneos, serieDeClave);
@@ -141,24 +141,40 @@ function verCeremonia() {
 	const t = S.premios?.tandas.at(-1);
 	if (!t) return;
 	const premio = (titulo, k, grande) => { const c = porClave(k); return { titulo, grande, retrato: c?.retrato, serie: serieDeClave(k), nombre: c?.grupo || c?.name || k }; };
+	// de menor a mayor valor: el Poder Dorado cierra la entrega
 	animarCeremonia([
-		...t.series.map((x) => premio(`Mejor de ${x.serie}`, x.clave)),
-		...(t.part ? [premio("🎟️ Más participaciones", t.part, true)] : []),
-		...(t.vict ? [premio("⚔️ Más victorias", t.vict, true)] : []),
-		...(t.poder ? [premio("🏅 PODER DORADO", t.poder, true)] : []),
-		...(t.copa ? [premio("👑 " + PD.CORONA, t.copa, true)] : []),
+		...t.series.map((x) => premio(`Mejor de ${x.serie} · +${RK.PESOS.pser}`, x.clave)),
+		...(t.part ? [premio(`🎟️ Más participaciones · +${RK.PESOS.maxp}`, t.part, true)] : []),
+		...(t.vict ? [premio(`⚔️ Más victorias · +${RK.PESOS.maxv}`, t.vict, true)] : []),
+		...(t.poder ? [premio(`🏅 PODER DORADO · +${RK.PESOS.poder}`, t.poder, true)] : []),
 	], t.n);
 }
 
-// Tarjetas del menú: primero los empates; después la ceremonia y, si falta jugarla, la Copa de Leyendas.
 const empatesPendientes = () => (S.premios?.pendientes || []).filter((p) => p.premio !== "copa");
-function menuPremios(enCurso) {
-	const [empate] = empatesPendientes(), descarta = enCurso ? " (descarta el torneo en curso)" : "";
-	if (empate) return `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-poder"><b>🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}</b><span>${empate.empatados.length} empatados: mata-mata${descarta}</span></button>`;
-	const copa = S.premios?.pendientes[0];
-	return (S.premios?.tandas.length ? `<button class="mo-card oro listo" data-act="cer-ver" data-testid="menu-premios"><b>🏅 ENTREGA DE PREMIOS</b><span>Ver la ceremonia de los últimos 10 torneos</span></button>` : "")
-		+ (S.premios?.classics.length ? `<button class="mo-card oro listo" data-act="tr-classic" data-testid="menu-classic"><b>⚔️ ${CA.NOMBRE_CLASSIC}</b><span>8 clásicos al azar, eliminación directa${descarta}</span></button>` : "")
-		+ (copa ? `<button class="mo-card oro listo" data-act="tr-poder" data-testid="menu-copa"><b>👑 ${PD.COPA}</b><span>${copa.empatados.length} premiados pelean por ${PD.CORONA}${descarta}</span></button>` : "");
+// No se juega un torneo arriba de otro: mientras haya uno sin terminar (o sin sumar sus puntos) no se abre otro.
+const ocupado = () => !!S.t && (S.t.fase !== "fin" || !S.t.enviado);
+const nombreCampeon = (k) => porClave(k)?.grupo || porClave(k)?.name || "El campeón";
+const tarjeta = (act, testid, titulo, texto, listo) => `<button class="mo-card oro ${listo ? "listo" : ""}" data-act="${act}" data-testid="${testid}" ${listo ? "" : "disabled"}><b>${titulo}</b><span>${texto}</span></button>`;
+
+// Pantalla "Nuevo torneo": están todos y cada uno se habilita solo cuando le toca.
+function vNuevo() {
+	if (S._screenDrawn !== "nuevo" || S.oro === null) cargarOro();
+	const libre = !ocupado(), P = S.premios, s = S.super;
+	const n = (S.oro || []).length, faltanCiclo = P ? PD.TORNEOS_POR_PREMIO - P.jugados : null;
+	const empate = (P?.pendientes || []).find((x) => x.premio !== "copa"), copa = (P?.pendientes || []).find((x) => x.premio === "copa");
+	const enTorneos = faltanCiclo === null ? "…" : `Faltan ${faltanCiclo} torneo${faltanCiclo > 1 ? "s" : ""}`;
+	return `<section class="mo-menu" data-testid="nuevo">
+	<div class="mo-hero"><h1>NUEVO<br><span>TORNEO</span></h1><p class="mo-dim">${libre ? "Cada torneo se habilita cuando se puede jugar." : "Hay un torneo en curso: terminalo o cancelalo para abrir otro."}</p></div>
+	<div class="mo-cards">
+	${tarjeta("tr-new", "menu-normal", "⚔️ TORNEO NORMAL", "16 al azar: grupos y eliminación hasta la final", libre)}
+	${tarjeta("tr-oro", "menu-oro", "🏆 SHONEN DE ORO", n >= CA.TAMANO ? "Juegan los 16 campeones" : `Se habilita con 16 campeones distintos · ${S.oro ? n : "…"} de ${CA.TAMANO}`, libre && n >= CA.TAMANO)}
+	${tarjeta("tr-arcade", "menu-arcade-dorado", `🕹️ ${AR.NOMBRE_ARCADE}`, S.arcade ? `${esc(nombreCampeon(S.arcade.protagonista.clave))} contra los 6 campeones anteriores` : "Se habilita cuando sale un campeón de un torneo normal", libre && !!S.arcade)}
+	${tarjeta("tr-classic", "menu-classic", `⚔️ ${CA.NOMBRE_CLASSIC}`, P?.classics.length ? "8 clásicos al azar, eliminación directa" : `Uno cada 10 torneos · ${enTorneos}`, libre && !!P?.classics.length)}
+	${tarjeta("tr-poder", "menu-copa", "👑 CORONA SHONEN", copa && !empate ? `${copa.empatados.length} mejores de su serie juegan la ${PD.COPA}` : empate ? "Primero hay que definir el empate de los premios" : `${PD.COPA} · ${enTorneos}`, libre && !!copa && !empate)}
+	${s ? tarjeta("tr-super", "menu-super", `🌟 ${SU.NOMBRE_SUPER}`, `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}${s.habilitada ? "" : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}`, libre && s.habilitada) : ""}
+	${empate ? tarjeta("tr-poder", "menu-poder", `🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}`, `${empate.empatados.length} empatados: mata-mata`, libre) : ""}
+	</div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
 
 async function nuevoPoder() {
@@ -191,13 +207,6 @@ async function nuevaJornada() {
 	S.screen = "torneo";
 	render();
 }
-const menuSuper = (enCurso) => {
-	const s = S.super;
-	if (!s) return "";
-	const etapa = `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}`;
-	return `<button class="mo-card oro ${s.habilitada ? "listo" : ""}" data-act="tr-super" data-testid="menu-super" ${s.habilitada ? "" : "disabled"}><b>🌟 ${SU.NOMBRE_SUPER}</b><span>${etapa}${s.habilitada ? (enCurso ? " · descarta el torneo en curso" : "") : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}</span></button>`;
-};
-
 async function nuevoClassic() {
 	await cargarOro();
 	const n = S.premios?.classics[0];
@@ -438,7 +447,7 @@ async function cargarRanking() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	preloadSiguiente();
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
+	const v = { loading: vLoading, profile: vProfile, menu: vMenu, nuevo: vNuevo, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
@@ -489,18 +498,15 @@ function vProfile() {
 }
 
 function vMenu() {
-	const t = S.t, enCurso = t && t.fase !== "fin";
+	const t = S.t, enCurso = t && t.fase !== "fin", sinSumar = t && t.fase === "fin" && !t.enviado;
 	if (S._screenDrawn !== "menu" || S.oro === null) cargarOro();
-	const n = (S.oro || []).length, listo = n >= CA.TAMANO;
 	return `<section class="mo-menu">
 	<div class="mo-hero"><h1>TORNEOS<br><span>SIMULADOS</span></h1><p class="mo-dim">16 personajes al azar pelean solos. Cada combate suma al ranking global.</p></div>
 	<div class="mo-cards">
-	${S.arcade ? `<button class="mo-card oro listo" data-act="tr-arcade" data-testid="menu-arcade-dorado"><b>🕹️ ${AR.NOMBRE_ARCADE}</b><span>${esc(porClave(S.arcade.protagonista.clave)?.grupo || porClave(S.arcade.protagonista.clave)?.name || "El campeón")} contra los 6 campeones anteriores${enCurso ? " · descarta el torneo en curso" : ""}</span></button>` : ""}
 	${enCurso ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-continuar"><b>CONTINUAR TORNEO</b><span>${CA.combatesRestantes(t)} combates por jugar</span></button>${btnCancelar("menu-cancelar")}` : ""}
-	<button class="mo-card" data-act="tr-new" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>${enCurso ? "Descarta el torneo en curso y sortea uno nuevo" : "Sorteo al azar: grupos y eliminación hasta la final"}</span></button>
-	<button class="mo-card oro ${listo ? "listo" : ""}" data-act="tr-oro" data-testid="menu-oro" ${listo ? "" : "disabled"}><b>🏆 SHONEN DE ORO</b><span>${listo ? "¡Listo! Juegan los 16 campeones" : `Se habilita con 16 campeones distintos · ${S.oro ? n : "…"} de ${CA.TAMANO}`}</span></button>
-	${menuSuper(enCurso)}
-	${menuPremios(enCurso)}
+	${sinSumar ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-sumar"><b>SUMAR PUNTOS</b><span>El último torneo todavía no entró al ranking</span></button>${btnCancelar("menu-cancelar")}` : ""}
+	<button class="mo-card" data-go="nuevo" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>Normal, Shonen de Oro, Arcade, Classic, Corona y Súper Torneo</span></button>
+	${S.premios?.tandas.length ? `<button class="mo-card oro listo" data-act="cer-ver" data-testid="menu-premios"><b>🏅 ENTREGA DE PREMIOS</b><span>Ver la ceremonia de los últimos 10 torneos</span></button>` : ""}
 	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
@@ -617,7 +623,7 @@ function vTorneo() {
 	${pc ? vProximo(t, pc) : ""}
 	<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${S.tab === k ? "on" : ""}" data-act="tab" data-id="${k}" data-testid="tab-${k}">${n}</button>`).join("")}</div>
 	${cuerpo}
-	<div class="mo-inline">${t.fase === "fin" && t.tipo === "normal" && t.enviado ? `<button class="mo-btn primary" data-act="tr-arcade" data-testid="tr-arcade">🕹️ Jugar Arcade Dorado</button>` : ""}${t.fase === "fin" ? `<button class="mo-btn primary" data-act="tr-new" data-testid="tr-otro">Nuevo torneo</button>` : `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Cancelar torneo</button>`}
+	<div class="mo-inline">${t.fase === "fin" && t.tipo === "normal" && t.enviado ? `<button class="mo-btn primary" data-act="tr-arcade" data-testid="tr-arcade">🕹️ Jugar Arcade Dorado</button>` : ""}${t.fase === "fin" ? `<button class="mo-btn primary" data-go="nuevo" data-testid="tr-otro">Nuevo torneo</button>` : `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Cancelar torneo</button>`}
 	<button class="mo-btn ghost" data-go="menu">Volver al menú${t.fase === "fin" ? "" : " (el torneo se guarda)"}</button></div></section>`;
 }
 
@@ -821,7 +827,7 @@ function vRanking() {
 	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "super" ? (x.id.endsWith(`j${SU.CALENDARIO.length}`) ? `🌟 <b>${esc(x.campeon.nombre)}</b> · campeón del Súper Torneo` : `🌟 Súper Torneo · jornada ${esc(x.id.split("j")[1])}`) : x.tipo === "arcade" ? `🕹️ <b>${esc(x.campeon.nombre)}</b> · ${esc(AR.PUESTOS[x.puesto] || "sin podio")}` : `${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}`}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);
-	const poder = P ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Premios</h3><p>${tanda?.poder ? `Último Poder Dorado: <b>${esc(nombreRk(tanda.poder))}</b> · ` : ""}${empatesPendientes().length ? "Hay un empate por definir (desde el menú)." : P.pendientes.length ? "La Copa de Leyendas está lista para jugarse (desde el menú)." : `La próxima entrega es en ${PD.TORNEOS_POR_PREMIO - P.jugados} torneos.`}</p>${tanda && !empatesPendientes().length ? `<button class="mo-btn small" data-act="cer-ver" data-testid="rk-ceremonia">Ver la entrega</button>` : ""}</div>` : "";
+	const poder = P ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Premios</h3><p>${tanda?.poder ? `Último Poder Dorado: <b>${esc(nombreRk(tanda.poder))}</b> · ` : ""}${empatesPendientes().length ? "Hay un empate por definir (desde Nuevo torneo)." : P.pendientes.length ? "La Copa de Leyendas está lista para jugarse (desde Nuevo torneo)." : `La próxima entrega es en ${PD.TORNEOS_POR_PREMIO - P.jugados} torneos.`}</p>${tanda && !empatesPendientes().length ? `<button class="mo-btn small" data-act="cer-ver" data-testid="rk-ceremonia">Ver la entrega</button>` : ""}</div>` : "";
 	return `<section class="mo-panel mo-rkp" data-testid="ranking"><div class="mo-rk-lado"><h2>🏆 Ranking global</h2>
 	${poder}
 	${series ? podio(series, true) : !porSeries && lista && lista.length ? podio(lista, false) : ""}
@@ -887,7 +893,7 @@ $root.addEventListener("keydown", (e) => {
 });
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
-	if (go) { S.error = ""; S.msg = ""; S.screen = go.dataset.go; if (S.screen === "menu") borrarTerminado(); if (S.screen !== "torneo") clearTimeout(S.autoTimer); render(); if (S.screen === "torneo") autoSiguiente(); return; }
+	if (go) { S.error = ""; S.msg = ""; S.screen = go.dataset.go; if (S.screen === "menu" || S.screen === "nuevo") borrarTerminado(); if (S.screen !== "torneo") clearTimeout(S.autoTimer); render(); if (S.screen === "torneo") autoSiguiente(); return; }
 	const b = e.target.closest("[data-act], [data-av]");
 	if (!b || b.disabled) return;
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
@@ -920,6 +926,8 @@ $root.addEventListener("click", (e) => {
 			clearTimeout(S.autoTimer); try { localStorage.removeItem(KEY_PELEA); } catch { /* */ } S.t = null; guardarTorneo(null); S.msg = ""; S.screen = "menu"; render(); },
 		"tr-subir": () => subirRanking(),
 	};
+	const abre = ["tr-new", "tr-oro", "tr-arcade", "tr-classic", "tr-poder", "tr-super"].includes(b.dataset.act);
+	if (abre && ocupado()) { S.error = "Hay un torneo en curso: terminalo o cancelalo primero."; render(); return; }
 	if (acts[b.dataset.act]) acts[b.dataset.act]();
 });
 $root.addEventListener("keydown", (e) => {

@@ -86,4 +86,4 @@ A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada s
 
 ## Menú
 
-TORNEO (nuevo / continuar), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.
+TORNEO (continuar, y la pantalla "Nuevo torneo" con todos: cada uno habilitado solo cuando toca y nunca con otro en curso), ENTREGA DE PREMIOS, PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.
