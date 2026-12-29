@@ -97,6 +97,7 @@ async function init() {
 		try { S.profile = (await get(ref(db, `users/${user.uid}`))).val(); } catch (e) { S.error = humanError(e); }
 		if (!S.profile) { S.screen = "profile"; render(); return; }
 		S.t = CA.revisarDesempates(ponerAlDia(cargarTorneo()));
+		borrarTerminado();
 		if (S.t) S.tab = pestana();
 		S.screen = "menu";
 		aplicarResultadoMotor(); // si volvemos de un combate visto en el motor, registra el resultado
@@ -118,6 +119,8 @@ async function saveProfile(name, avatar) {
 
 // ---------- torneo: estado guardado en este navegador ----------
 const cargarTorneo = () => { try { const t = JSON.parse(localStorage.getItem(KEY_TORNEO)); return t && t.v === 2 ? t : null; } catch { return null; } };
+const borrarTerminado = () => { if (S.t && S.t.fase === "fin" && S.t.enviado) { S.t = null; guardarTorneo(null); } };
+const btnCancelar = (testid) => `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="${testid}">Cancelar torneo</button>`;
 const guardarTorneo = (t) => { try { if (t) localStorage.setItem(KEY_TORNEO, JSON.stringify(t)); else localStorage.removeItem(KEY_TORNEO); } catch { /* sin almacenamiento */ } };
 
 // Campeones que esperan el Shonen de Oro (se vuelve a leer cada vez que se entra al menú).
@@ -458,7 +461,7 @@ function vMenu() {
 	return `<section class="mo-menu">
 	<div class="mo-hero"><h1>TORNEOS<br><span>SIMULADOS</span></h1><p class="mo-dim">16 personajes al azar pelean solos. Cada combate suma al ranking global.</p></div>
 	<div class="mo-cards">
-	${enCurso ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-continuar"><b>CONTINUAR TORNEO</b><span>${CA.combatesRestantes(t)} combates por jugar</span></button>` : ""}
+	${enCurso ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-continuar"><b>CONTINUAR TORNEO</b><span>${CA.combatesRestantes(t)} combates por jugar</span></button>${btnCancelar("menu-cancelar")}` : ""}
 	<button class="mo-card" data-act="tr-new" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>${enCurso ? "Descarta el torneo en curso y sortea uno nuevo" : "Sorteo al azar: grupos y eliminación hasta la final"}</span></button>
 	<button class="mo-card oro ${listo ? "listo" : ""}" data-act="tr-oro" data-testid="menu-oro" ${listo ? "" : "disabled"}><b>🏆 SHONEN DE ORO</b><span>${listo ? "¡Listo! Juegan los 16 campeones" : `Se habilita con 16 campeones distintos · ${S.oro ? n : "…"} de ${CA.TAMANO}`}</span></button>
 	${menuPremios(enCurso)}
@@ -578,7 +581,7 @@ function vTorneo() {
 	${pc ? vProximo(t, pc) : ""}
 	<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${S.tab === k ? "on" : ""}" data-act="tab" data-id="${k}" data-testid="tab-${k}">${n}</button>`).join("")}</div>
 	${cuerpo}
-	<div class="mo-inline">${t.fase === "fin" ? `<button class="mo-btn primary" data-act="tr-new" data-testid="tr-otro">Nuevo torneo</button>` : `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Abandonar torneo</button>`}
+	<div class="mo-inline">${t.fase === "fin" ? `<button class="mo-btn primary" data-act="tr-new" data-testid="tr-otro">Nuevo torneo</button>` : `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="tr-abandon">Cancelar torneo</button>`}
 	<button class="mo-btn ghost" data-go="menu">Volver al menú${t.fase === "fin" ? "" : " (el torneo se guarda)"}</button></div></section>`;
 }
 
@@ -839,7 +842,7 @@ $root.addEventListener("keydown", (e) => {
 });
 $root.addEventListener("click", (e) => {
 	const go = e.target.closest("[data-go]");
-	if (go) { S.error = ""; S.msg = ""; S.screen = go.dataset.go; if (S.screen !== "torneo") clearTimeout(S.autoTimer); render(); if (S.screen === "torneo") autoSiguiente(); return; }
+	if (go) { S.error = ""; S.msg = ""; S.screen = go.dataset.go; if (S.screen === "menu") borrarTerminado(); if (S.screen !== "torneo") clearTimeout(S.autoTimer); render(); if (S.screen === "torneo") autoSiguiente(); return; }
 	const b = e.target.closest("[data-act], [data-av]");
 	if (!b || b.disabled) return;
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
@@ -865,7 +868,9 @@ $root.addEventListener("click", (e) => {
 		"tr-sim-todo": () => { simularTodo(); render(); },
 		"tr-auto": () => { S.t.auto = true; S.t.rapido = false; guardarTorneo(S.t); verCombate(); },
 		"tr-auto-stop": () => { pararAuto(); render(); },
-		"tr-abandon": () => { clearTimeout(S.autoTimer); S.t = null; guardarTorneo(null); S.msg = ""; S.screen = "menu"; render(); },
+		"tr-abandon": () => {
+			if (!b.dataset.seguro) { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Tocá otra vez para borrarlo"; pararAuto(); return; }
+			clearTimeout(S.autoTimer); try { localStorage.removeItem(KEY_PELEA); } catch { /* */ } S.t = null; guardarTorneo(null); S.msg = ""; S.screen = "menu"; render(); },
 		"tr-subir": () => subirRanking(),
 	};
 	if (acts[b.dataset.act]) acts[b.dataset.act]();

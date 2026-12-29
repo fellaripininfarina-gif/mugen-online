@@ -28,6 +28,13 @@ try {
 	await page.locator('[data-act="pj-ver"]').first().click();
 	await page.getByTestId("char-card").waitFor();
 	await page.getByTestId("back-top").click();
+	// cancelar torneo: se borra y no queda "continuar"
+	await page.getByTestId("menu-torneo").click();
+	await page.locator('.mo-inline [data-go="menu"]').click();
+	await page.getByTestId("menu-cancelar").click();
+	await page.getByTestId("menu-cancelar").click();
+	await page.getByTestId("menu-torneo").waitFor();
+	assert.equal(await page.getByTestId("menu-continuar").count(), 0, "cancelado: no debería poder continuarse");
 	await page.getByTestId("menu-torneo").click();
 	// el sorteo muestra los participantes de a uno; se puede saltar
 	await page.getByTestId("sorteo").waitFor();
