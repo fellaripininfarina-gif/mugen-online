@@ -2096,11 +2096,31 @@ type FightScreenWinIcon struct {
 	bg0         AnimLayout
 	top         AnimLayout
 	icon        [WT_NumTypes]AnimLayout
+	grade       [len(winGrades)]AnimLayout // Calificación de la victoria (E a Z)
+	grades      []int
 	wins        []WinType
 	numWins     int
 	added       *Animation
-	addedP      *Animation
-	addedC      *Animation
+}
+
+// Calificaciones de una victoria, de la peor a la mejor, según la vida con que termina el ganador.
+var winGrades = [...]string{"e", "d", "c", "b", "a", "s", "z"}
+
+// winGrade: Z sin recibir daño; S 80%+, A 65%+, B 50%+, C 35%+, D 20%+, E menos.
+func winGrade(life, lifeMax int32) int {
+	if lifeMax <= 0 {
+		return 0
+	}
+	if life >= lifeMax {
+		return 6
+	}
+	pct := int64(life) * 100 / int64(lifeMax)
+	for i, min := range [...]int64{80, 65, 50, 35, 20} {
+		if pct >= min {
+			return 5 - i
+		}
+	}
+	return 0
 }
 
 func newFightScreenWinIcon() *FightScreenWinIcon {
@@ -2126,24 +2146,16 @@ func readFightScreenWinIcon(pre string, is IniSection, sff *Sff, at AnimationTab
 	wi.icon[WT_Teammate] = ReadAnimLayout(pre+"teammate.", is, sff, at, 0)
 	wi.icon[WT_Perfect] = ReadAnimLayout(pre+"perfect.", is, sff, at, 0)
 	wi.icon[WT_Clutch] = ReadAnimLayout(pre+"clutch.", is, sff, at, 0)
+	for i, g := range winGrades {
+		wi.grade[i] = ReadAnimLayout(pre+"grade"+g+".", is, sff, at, 0)
+	}
 	return wi
 }
 
-func (wi *FightScreenWinIcon) add(wt WinType) {
+func (wi *FightScreenWinIcon) add(wt WinType, grade int) {
 	wi.wins = append(wi.wins, wt)
-	if wt >= WT_PNormal && wt < WT_CNormal {
-		wi.addedP = &Animation{}
-		wi.addedP = wi.icon[WT_Perfect].anim
-		wi.addedP.Reset()
-		wt -= WT_PNormal
-	} else if wt >= WT_CNormal {
-		wi.addedC = &Animation{}
-		wi.addedC = wi.icon[WT_Clutch].anim
-		wi.addedC.Reset()
-		wt -= WT_CNormal
-	}
-	wi.added = &Animation{}
-	wi.added = wi.icon[wt].anim
+	wi.grades = append(wi.grades, grade)
+	wi.added = wi.grade[grade].anim
 	wi.added.Reset()
 }
 
@@ -2152,19 +2164,17 @@ func (wi *FightScreenWinIcon) step(numwin int32) {
 	wi.top.Action()
 	if int(numwin) < len(wi.wins) {
 		wi.wins = wi.wins[:numwin]
+		wi.grades = wi.grades[:numwin]
 		wi.reset()
 	}
 	for i := range wi.icon {
 		wi.icon[i].Action()
 	}
+	for i := range wi.grade {
+		wi.grade[i].Action()
+	}
 	if wi.added != nil {
 		wi.added.Action()
-	}
-	if wi.addedP != nil {
-		wi.addedP.Action()
-	}
-	if wi.addedC != nil {
-		wi.addedC.Action()
 	}
 }
 
@@ -2174,12 +2184,15 @@ func (wi *FightScreenWinIcon) reset() {
 	for i := range wi.icon {
 		wi.icon[i].Reset()
 	}
+	for i := range wi.grade {
+		wi.grade[i].Reset()
+	}
 	wi.numWins = len(wi.wins)
-	wi.added, wi.addedP, wi.addedC = nil, nil, nil
+	wi.added = nil
 }
 
 func (wi *FightScreenWinIcon) clear() {
-	wi.wins = nil
+	wi.wins, wi.grades = nil, nil
 }
 
 func (wi *FightScreenWinIcon) draw(layerno int16, f map[int]*Fnt, side int) {
@@ -2205,50 +2218,16 @@ func (wi *FightScreenWinIcon) draw(layerno int16, f map[int]*Fnt, side int) {
 				getFont(f, wi.counter.font[0]), wi.counter.font[1], wi.counter.font[2], wi.counter.palfx, wi.counter.frgba)
 		}
 	} else {
-		// Use the specific win type icons
-		i := 0
-		for ; i < wi.numWins; i++ {
-			wt, pf, cl := wi.wins[i], false, false
-			if wt >= WT_PNormal && wt < WT_CNormal {
-				wt -= WT_PNormal
-				pf = true
-			} else if wt >= WT_CNormal {
-				wt -= WT_CNormal
-				cl = true
-			}
-			wi.icon[wt].Draw(float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
+		// Letra de calificación de cada victoria
+		for i := 0; i < wi.numWins && i < len(wi.grades); i++ {
+			wi.grade[wi.grades[i]].Draw(float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
 				float32(wi.pos[1]+wi.iconoffset[1]*int32(i)), layerno, sys.fightScreen.scale)
-			if pf {
-				wi.icon[WT_Perfect].Draw(float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
-					float32(wi.pos[1]+wi.iconoffset[1]*int32(i)), layerno, sys.fightScreen.scale)
-			}
-			if cl {
-				wi.icon[WT_Clutch].Draw(float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
-					float32(wi.pos[1]+wi.iconoffset[1]*int32(i)), layerno, sys.fightScreen.scale)
-			}
 		}
-		if wi.added != nil {
-			wt, pf, cl := wi.wins[i], false, false
-			if wi.addedP != nil {
-				wt -= WT_PNormal
-				pf = true
-			} else if wi.addedC != nil {
-				wt -= WT_CNormal
-				cl = true
-			}
-			wi.icon[wt].lay.DrawAnim(&wi.icon[wt].lay.window,
+		if wi.added != nil && wi.numWins < len(wi.grades) {
+			i, lay := wi.numWins, &wi.grade[wi.grades[wi.numWins]].lay
+			lay.DrawAnim(&lay.window,
 				float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
 				float32(wi.pos[1]+wi.iconoffset[1]*int32(i)), sys.fightScreen.scale, 1, 1, layerno, wi.added, nil)
-			if pf {
-				wi.icon[WT_Perfect].lay.DrawAnim(&wi.icon[WT_Perfect].lay.window,
-					float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
-					float32(wi.pos[1]+wi.iconoffset[1]*int32(i)), sys.fightScreen.scale, 1, 1, layerno, wi.addedP, nil)
-			}
-			if cl {
-				wi.icon[WT_Clutch].lay.DrawAnim(&wi.icon[WT_Clutch].lay.window,
-					float32(wi.pos[0]+wi.iconoffset[0]*int32(i))+sys.fightScreen.offsetX,
-					float32(wi.pos[1]+wi.iconoffset[1]*int32(i)), sys.fightScreen.scale, 1, 1, layerno, wi.addedC, nil)
-			}
 		}
 	}
 

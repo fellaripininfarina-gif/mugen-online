@@ -3222,7 +3222,7 @@ func (s *System) stepRoundState() {
 			if winner[0] || winner[1] {
 				for i, win := range winner {
 					if win {
-						s.fightScreen.winIcons[i].add(s.winType[i])
+						s.fightScreen.winIcons[i].add(s.winType[i], winGrade(s.chars[i][0].life, s.chars[i][0].lifeMax))
 						if s.matchOver() {
 							// In a draw game both players go back to 0 wins
 							if winner[0] == winner[1] {
