@@ -78,6 +78,8 @@ for c in chars:
             c["formas"] = formas
     else:
         c.update(tier=None, vida=data_value(folder, "life", 1000), ataque=data_value(folder, "attack", 100), defensa=data_value(folder, "defence", 100))
+    if cid in (tiers.get("z") or []):
+        c["z"] = True  # etiqueta Z: solo se ve, no cambia estadísticas
     if (tiers.get("grupos") or {}).get(cid):
         c["grupo"] = tiers["grupos"][cid]  # mismo personaje, varias versiones: una tarjeta en el selector
         if (tiers.get("claves") or {}).get(c["grupo"]):
@@ -118,7 +120,7 @@ for i, c in enumerate(chars):
 orden = {c["id"]: i for i, c in enumerate(chars)}
 # Dentro de cada serie, del más débil al más fuerte (tier 5 → S); los que no tienen tier van al final.
 fuerza = {str(t): i for i, t in enumerate(reversed(tiers["orden"]))}
-chars.sort(key=lambda c: (primero[c.get("serie") or ("\0" + c["id"])], fuerza.get(str(c.get("tier")), 99), orden[c["id"]]))
+chars.sort(key=lambda c: (primero[c.get("serie") or ("\0" + c["id"])], len(tiers["orden"]) if c.get("z") else fuerza.get(str(c.get("tier")), 99), orden[c["id"]]))
 out = {"chars": chars, "stages": stages, "stageInfo": stage_info, "tierOrden": tiers["orden"]}
 dest = root / "web/roster.json"
 dest.write_text(json.dumps(out, ensure_ascii=False, indent=1))

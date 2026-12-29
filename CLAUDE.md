@@ -32,7 +32,7 @@ Si un personaje nuevo es otra versión de uno que ya está (por ejemplo un segun
 
 Vida 1000 para todos. Ataque y defensa: tier 5 = 100, y +5 por cada tier hacia arriba (S = 125).
 
-**Tier Z (multicolor):** es solo un identificador, con las mismas estadísticas que S. Lo cataloga solo el usuario, personaje por personaje, cuando él lo dice (`"personajes"` de tiers.json). Nunca se llega subiendo: transformaciones, localía y clásicos tienen tope en S. En el ranking, además, los 10 primeros puestos muestran Z. Localía: sube un tier y suma +10 de ataque y defensa. El daño base de los golpes se sigue emparejando (abajo): la diferencia la marca el tier.
+**Tier Z (multicolor):** es solo una etiqueta: NO cambia el tier ni las estadísticas del personaje (cada uno conserva las de su tier; pedido del usuario). Lo cataloga solo el usuario, personaje por personaje: se agrega la carpeta (minúsculas) a la lista `"z"` de tiers.json, sin tocar `"personajes"`. En el ranking, además, los 10 primeros puestos muestran Z. Localía: sube un tier y suma +10 de ataque y defensa. El daño base de los golpes se sigue emparejando (abajo): la diferencia la marca el tier.
 
 ## Daño parejo por tier (siempre que entra un personaje con tier)
 

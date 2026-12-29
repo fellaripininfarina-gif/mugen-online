@@ -84,7 +84,7 @@ const ponerAlDia = (t) => {
 	for (const p of (t && t.part) || []) {
 		let c = charDe(p.id);
 		if (!c && p.clave && (c = porClave(p.clave))) Object.assign(p, { id: c.id, nombre: c.name }); // se sacó esa versión: pelea otra del mismo personaje
-		if (c) Object.assign(p, { tier: c.tier ?? null, vida: c.vida, ataque: c.ataque, defensa: c.defensa });
+		if (c) Object.assign(p, { tier: c.tier ?? null, z: !!c.z, vida: c.vida, ataque: c.ataque, defensa: c.defensa });
 	}
 	return t;
 };
@@ -322,7 +322,7 @@ function verCombate(rapido = false) {
 	$root.innerHTML = "";
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
-	window.__mugenPeleadores = { 1: { nombre: a.nombre, serie: a.serie }, 2: { nombre: b.nombre, serie: b.serie } };
+	window.__mugenPeleadores = { 1: { nombre: a.nombre, serie: a.serie, z: a.z }, 2: { nombre: b.nombre, serie: b.serie, z: b.z } };
 	const campo = (S.roster.stageInfo || {})[stage];
 	window.__mugenCampo = campo ? { nombre: campo.name, serie: campo.serie || null } : null;
 	window.__mugenStartEngine(argv);
@@ -541,7 +541,8 @@ function vMenu() {
 	</div></section>`;
 }
 
-const tierBadge = (c, small) => !c || !c.tier ? "" : `<span class="mo-tier t-${esc(c.tier)} ${small ? "sm" : ""}">${c.tier === "S" || c.tier === "Z" ? c.tier : "T" + esc(c.tier)}</span>`;
+const letraTier = (c) => (c.z ? "Z" : c.tier); // Z: etiqueta del usuario, las estadísticas son las de su tier
+const tierBadge = (c, small) => !c || !c.tier ? "" : `<span class="mo-tier t-${esc(letraTier(c))} ${small ? "sm" : ""}">${c.z || c.tier === "S" ? letraTier(c) : "T" + esc(c.tier)}</span>`;
 const foto = (p) => (p && p.retrato ? `<img src="${esc(p.retrato)}" alt="" loading="lazy">` : "");
 const marcador = (m) => (m.gan === null || m.gan === undefined ? "" : ` <em>${m.wa}-${m.wb}</em>`);
 
@@ -583,7 +584,7 @@ function charCard(c) {
 	return `<aside class="mo-charcard" data-testid="char-card">
 	<div class="mo-cc-img">${c.retrato ? `<img src="${esc(c.retrato)}" alt="${esc(c.name)}">` : ""}</div>
 	<div class="mo-cc-body"><h3>${esc(c.name)}</h3>
-	<div class="mo-cc-tier">${tierBadge(c)} <span>${c.tier ? "Tier " + esc(c.tier) : "Tier pendiente de configuración"}</span></div>
+	<div class="mo-cc-tier">${tierBadge(c)} <span>${c.tier ? "Tier " + esc(letraTier(c)) : "Tier pendiente de configuración"}</span></div>
 	<dl><dt>Vida</dt><dd data-testid="stat-vida"><b>${c.vida}</b><span class="mo-statbar">${bar(c.vida, 1500)}</span></dd>
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>

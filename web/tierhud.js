@@ -53,11 +53,11 @@
 				box.appendChild(el);
 				chips.set(p.p, el);
 			}
+			const quien = (window.__mugenPeleadores || {})[p.p];
 			const prev = el.dataset.tier;
 			el.dataset.tier = p.tier;
-			el.className = el.className.replace(/\bt-\S+/g, "").trim() + " t-" + p.tier;
-			const quien = (window.__mugenPeleadores || {})[p.p];
-			el.innerHTML = `<div><b>${p.tier === "S" || p.tier === "Z" ? p.tier : "T" + p.tier}</b><span>${p.vida}</span><span>ATQ ${p.ataque}</span><span>DEF ${p.defensa}</span>${p.forma > 0 ? `<i>F${p.forma}</i>` : ""}${p.local ? `<i class="home" title="Localía: +30 de ataque y defensa">LOCAL</i>` : ""}</div>${quien ? `<small>${esc(quien.nombre)}${quien.serie ? " · " + esc(quien.serie) : ""}</small>` : ""}`;
+			el.className = el.className.replace(/\bt-\S+/g, "").trim() + " t-" + (quien?.z ? "Z" : p.tier);
+			el.innerHTML = `<div><b>${quien?.z ? "Z" : p.tier === "S" ? "S" : "T" + p.tier}</b><span>${p.vida}</span><span>ATQ ${p.ataque}</span><span>DEF ${p.defensa}</span>${p.forma > 0 ? `<i>F${p.forma}</i>` : ""}${p.local ? `<i class="home" title="Localía: +30 de ataque y defensa">LOCAL</i>` : ""}</div>${quien ? `<small>${esc(quien.nombre)}${quien.serie ? " · " + esc(quien.serie) : ""}</small>` : ""}`;
 			if (prev && prev !== p.tier) {
 				el.classList.remove("up", "down");
 				void el.offsetWidth; // reiniciar la animación
@@ -66,7 +66,7 @@
 		}
 		for (const [k, el] of chips) if (!seen.has(k)) { el.remove(); chips.delete(k); }
 	};
-	const ORDER = ["Z", "S", "1", "2", "3", "4", "5"];
+	const ORDER = ["S", "1", "2", "3", "4", "5"];
 	const order = (t) => ORDER.indexOf(t);
 	window.__mugenTierHUDState = () => last;
 })();

@@ -18,7 +18,7 @@ export const VOCES = { ...dbz, ...narutoOp, ...bleach, ...jojo, ...mha, ...resto
 const COMUN = "Así que tú eres {r}.|Ya te gané una vez.|La última me la ganaste tú.|Vamos iguales.|Esto lo tengo.|No va a ser fácil.|Otra vez nos vemos, {r}.";
 // El id del juego lleva mayúsculas ("Guy", "GokuUI"); las claves de voces/formas.js van en minúsculas.
 const carpeta = (id) => String(id || "").split("/")[0].replace(/\.zip$/i, "").toLowerCase();
-const ORDEN = ["Z", "S", "1", "2", "3", "4", "5"];
+const ORDEN = ["S", "1", "2", "3", "4", "5"];
 
 export function mezcla(s) {
 	let h = 2166136261;
@@ -57,8 +57,7 @@ export function dialogo(a, b, h = { v: 0, d: 0 }, semilla = 0) {
 		const situacion = (q) => { const dif = (h.v - h.d) * (q === 0 ? 1 : -1); return dif > 0 ? 1 : dif < 0 ? 2 : 3; };
 		di(x, situacion(x)); di(y, situacion(y));
 	}
-	const pareja = (t) => ORDEN.indexOf(t === "Z" ? "S" : t); // Z es solo un distintivo: vale como S
-	const na = pareja(a.tier), nb = pareja(b.tier);
+	const na = ORDEN.indexOf(a.tier), nb = ORDEN.indexOf(b.tier);
 	// según el tier: el más alto habla como favorito, el más bajo como el que llega de punto; con el mismo tier, los dos parejos
 	if (na >= 0 && nb >= 0 && na !== nb) { const fav = na < nb ? 0 : 1; di(fav, 4); di(1 - fav, 5); }
 	else if (na >= 0 && nb >= 0) { parejo(x); parejo(y); }
