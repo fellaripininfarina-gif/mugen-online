@@ -221,3 +221,11 @@ test("Súper Torneo: id por jornada, más de 16 y sus campos solo los suma él",
   await assertFails(update(ref(db("u1")), sube("otro5678", { tipo: "super", size: 72 }, {})));
   await assertSucceeds(update(ref(db("u1")), sube("super1j1", { tipo: "super", size: 72, total: 180, sig: [{ clave: "pj0", id: "Pj0" }] }, { supc: 1, spd: 3 })));
 });
+
+test("Liga Regional: id propio, hasta 7 peleas y sus campos solo los suma ella", async () => {
+  const sube = (tid, extra, f) => { const up = subida("u1", tid, { goku: fila(f), vegeta: fila() }); Object.assign(up[`torneos/${tid}`], extra); return up; };
+  const pelea = { r: 0, a: 0, b: 1, ka: "goku", kb: "vegeta", wa: 2, wb: 1 };
+  await assertFails(update(ref(db("u1")), sube("torneore1", {}, { regc: 1 })));
+  await assertFails(update(ref(db("u1")), sube("otro9999", { tipo: "regional", size: 8 }, {})));
+  await assertSucceeds(update(ref(db("u1")), sube("regional1oro", { tipo: "regional", size: 8, total: 90, pel: [pelea], eq: [{ s: "Dragon Ball", c: ["goku"] }], lid: [{ s: "Dragon Ball", clave: "goku" }] }, { regc: 1, regv: 7, pj: 7, v: 7, d: 0, rg: 14, rp: 2, pts: 28 })));
+});

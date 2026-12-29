@@ -80,10 +80,14 @@ El campeón de cada torneo normal (desde el 28/12) pelea contra los 6 campeones 
 
 100 personajes al azar, eliminación directa en 7 jornadas (36 combates y 28 libres en la primera). Las jornadas se habilitan tras el torneo normal 1, 3, 4, 6, 7, 9 y 10 de cada edición (contando desde el 28/12). Campeón +22; en este torneo ganar +3, perder 2-1 +2 y 2-0 +1 (no resta). `torneos/super<edición>j<jornada>` (tipo super, con `sig` = los que pasan), lógica en `web/lobby/super.js`; no cuenta como participación ni para los 10.
 
+## Liga Regional y Regional Dorado
+
+8 regiones de 6 series al azar (se sortean en la fecha 1 de cada edición), 5 personajes por serie (o los que tenga). Ida y vuelta: 10 fechas, una cada 2 torneos normales (desde el 29/12); en cada fecha 24 combates. Liga y ranking: ganar 3, perder 2-1 2, 2-0 1. Empate en el 1.º puesto al final: desempate (no suma). La serie campeona de cada región suma +11 en el ranking de series (se calcula desde `torneos/`, no se guarda) y su mejor personaje va al Regional Dorado: 8 todos contra todos, +4 / +2 / +1 y campeón +22 (`regv`, `regc`). `torneos/regional<edición>f<1..10>` y `regional<edición>oro` (tipo regional, con `eq`, `pel`, `lid`), lógica en `web/lobby/regional.js`; no cuenta como participación ni para los 10.
+
 ## Etiquetas de series
 
 A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada serie con 4+ participaciones: con aura, pecho frío, hueso duro, de paseo o ninguna. Desde el segundo corte se juzga solo el tramo desde el anterior y se muestra si limpió la imagen, mejoró, empeoró o sigue igual. Se guardan una vez en `etiquetas/t<corte>` y no suman nada.
 
 ## Menú
 
-TORNEO (continuar, y la pantalla "Nuevo torneo" con todos: cada uno habilitado solo cuando toca y nunca con otro en curso), ENTREGA DE PREMIOS, PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.
+TORNEO (continuar, y la pantalla "Nuevo torneo" con todos: cada uno habilitado solo cuando toca y nunca con otro en curso), ENTREGA DE PREMIOS (siempre visible; apagada hasta que toque), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.

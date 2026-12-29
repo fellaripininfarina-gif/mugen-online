@@ -45,10 +45,10 @@
           ".validate": "newData.isString() && newData.val().length <= 20"
         },
         "size": {
-          ".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"
+          ".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 96) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"
         },
         "total": {
-          ".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400))"
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || ((newData.parent().child('tipo').val() === 'super' || newData.parent().child('tipo').val() === 'regional') && newData.val() <= 400))"
         },
         "campeon": {
           ".validate": "newData.hasChildren(['clave', 'nombre'])",
@@ -93,6 +93,65 @@
             }
           }
         },
+        "eq": {
+          "$i": {
+            "s": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "c": {
+              "$j": {
+                ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,40}$/)"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "pel": {
+          "$i": {
+            "r": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 47"
+            },
+            "a": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 47"
+            },
+            "b": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 47"
+            },
+            "wa": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"
+            },
+            "wb": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"
+            },
+            "ka": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,40}$/)"
+            },
+            "kb": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,40}$/)"
+            },
+            "des": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "lid": {
+          "$i": {
+            "s": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "clave": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,40}$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "res": {
           "$k": {
             ".validate": "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 200000 && newData.parent().parent().child('part').child($k).val() === true"
@@ -109,7 +168,7 @@
           }
         },
         "tipo": {
-          ".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/))"
+          ".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/)) || (newData.val() === 'regional' && $tid.matches(/^regional[0-9]+(f([1-9]|10)|oro)$/))"
         },
         "part": {
           "$k": {
@@ -135,27 +194,27 @@
         },
         "pts": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 48 : 48) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 48 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 28 : 48)) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
         },
         "pj": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 6 : 6) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 6 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 7 : 6)) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
         },
         "v": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 6 : 6) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 6 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 7 : 6)) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
         },
         "d": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 6 : 6) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 6 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 7 : 6)) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
         },
         "rg": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 12 : 12) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 12 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 14 : 12)) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
         },
         "rp": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 12 : 12) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 12 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 14 : 12)) && newData.parent().child('ult').val() !== data.parent().child('ult').val()"
         },
         "fin": {
           ".write": "auth != null && newData.exists()",
@@ -207,11 +266,19 @@
         },
         "spd": {
           ".write": "auth != null && newData.exists()",
-          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 0 : 3) && newData.parent().child('ult').val() !== data.parent().child('ult').val() && (newData.val() === (data.exists() ? data.val() : 0) || newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'super')"
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 0 : (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 21 : 3)) && newData.parent().child('ult').val() !== data.parent().child('ult').val() && (newData.val() === (data.exists() ? data.val() : 0) || newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'super' || newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional')"
         },
         "supc": {
           ".write": "auth != null && newData.exists()",
           ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 0 : 1) && newData.parent().child('ult').val() !== data.parent().child('ult').val() && (newData.val() === (data.exists() ? data.val() : 0) || newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'super')"
+        },
+        "regv": {
+          ".write": "auth != null && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 0 : 7) && newData.parent().child('ult').val() !== data.parent().child('ult').val() && (newData.val() === (data.exists() ? data.val() : 0) || newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional')"
+        },
+        "regc": {
+          ".write": "auth != null && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + (newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro' ? 0 : 1) && newData.parent().child('ult').val() !== data.parent().child('ult').val() && (newData.val() === (data.exists() ? data.val() : 0) || newData.parent().parent().parent().child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional')"
         },
         "$other": {
           ".validate": false

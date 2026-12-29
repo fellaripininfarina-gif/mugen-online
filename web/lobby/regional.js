@@ -1,0 +1,95 @@
+// SHONEN RIVALS — LIGA REGIONAL y REGIONAL DORADO. Módulo puro.
+// 8 regiones de 6 animes al azar (5 personajes por anime, o los que tenga). Ida y vuelta: 10 fechas, una cada
+// 2 torneos normales; en cada fecha cada anime pelea una vez contra otro de su región (un personaje al azar de cada uno).
+// Liga: ganar 3, perder 2-1 2, perder 2-0 1. El anime campeón de cada región suma +11 en el ranking de series y su
+// mejor luchador juega el Regional Dorado (8, todos contra todos: +4 / +2 / +1 y el campeón +22).
+// Cada fecha se guarda en torneos/regional<edición>f<fecha> (`pel` = resultados; la 1.ª trae `eq`, los equipos;
+// la 10.ª trae `lid`, los campeones) y el Dorado en torneos/regional<edición>oro.
+export const NOMBRE_REGIONAL = "LIGA REGIONAL", NOMBRE_DORADO = "REGIONAL DORADO";
+export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón"];
+export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 2;
+export const DESDE = Date.parse("2026-12-29T01:00:00-03:00"); // cuentan los torneos normales desde acá
+
+const lista = (x) => Object.values(x || {});
+const azar = (arr, rng) => {
+	const a = arr.slice();
+	for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+	return a;
+};
+
+// Los 48 equipos: [{ s: serie, c: [claves] }]; la región i son los lugares 6i a 6i+5.
+export function sortearEquipos(chars, clave, rng = Math.random) {
+	const series = new Map();
+	for (const c of chars) if (c.serie) { if (!series.has(c.serie)) series.set(c.serie, new Set()); series.get(c.serie).add(clave(c)); }
+	const total = REGIONES.length * POR_REGION;
+	if (series.size < total) throw new Error("No hay suficientes animes para la Liga Regional");
+	return azar([...series], rng).slice(0, total).map(([s, ks]) => ({ s, c: azar([...ks], rng).slice(0, PLANTEL) }));
+}
+
+// Cruces de una fecha (1 a 10) entre los 6 de una región: posiciones 0..5. La vuelta invierte la ida.
+export function cruzarFecha(fecha) {
+	const j = (fecha - 1) % 5, rueda = [1, 2, 3, 4, 5];
+	const orden = [0, ...rueda.slice(j), ...rueda.slice(0, j)];
+	const pares = [[orden[0], orden[5]], [orden[1], orden[4]], [orden[2], orden[3]]];
+	return fecha > 5 ? pares.map(([a, b]) => [b, a]) : pares;
+}
+
+// Lo que hizo cada lado en una pelea: [puntos de liga A, puntos B].
+const puntos = (wa, wb) => (wa > wb ? [3, wb ? 2 : 1] : [wa ? 2 : 1, 3]);
+const lados = (m) => {
+	const [pa, pb] = puntos(m.wa, m.wb);
+	return [[m.a, m.ka, m.wa, m.wb, pa], [m.b, m.kb, m.wb, m.wa, pb]];
+};
+
+// Tabla de una región a partir de todas las peleas jugadas. Entre empatados en puntos manda el desempate.
+export function tablaRegion(eq, pel, r) {
+	const filas = eq.slice(r * POR_REGION, (r + 1) * POR_REGION).map((e, j) => ({ t: r * POR_REGION + j, serie: e.s, pj: 0, g: 0, p: 0, rg: 0, rp: 0, pts: 0, des: 0, ddif: 0 }));
+	const de = (t) => filas[t - r * POR_REGION];
+	for (const m of pel) {
+		if (m.r !== r) continue;
+		for (const [t, , w, l, p] of lados(m)) {
+			const f = de(t);
+			if (m.des) { f.des += p; f.ddif += w - l; continue; }
+			f.pj++; f.pts += p; f.rg += w; f.rp += l;
+			if (w > l) f.g++; else f.p++;
+		}
+	}
+	return filas.sort((x, y) => y.pts - x.pts || y.des - x.des || y.ddif - x.ddif || (y.rg - y.rp) - (x.rg - x.rp) || y.rg - x.rg || x.t - y.t);
+}
+
+// El mejor luchador de un equipo en la liga: puntos, victorias y diferencia de rounds.
+export function mejorDe(pel, t) {
+	const st = new Map();
+	for (const m of pel) {
+		if (m.des) continue;
+		for (const [ti, k, w, l, p] of lados(m)) {
+			if (ti !== t) continue;
+			const s = st.get(k) || { p: 0, v: 0, dif: 0 };
+			s.p += p; s.v += w > l ? 1 : 0; s.dif += w - l;
+			st.set(k, s);
+		}
+	}
+	return [...st].sort((a, b) => b[1].p - a[1].p || b[1].v - a[1].v || b[1].dif - a[1].dif || a[0].localeCompare(b[0]))[0]?.[0] || null;
+}
+
+// Lo próximo del Regional: { edicion, fecha (1..10, u "oro"), habilitada, faltan, eq, pel, lid }.
+export function estadoRegional(torneos) {
+	const jugados = Object.values(torneos || {}).filter((t) => t?.tipo === "normal" && t.fecha >= DESDE).length;
+	let edicion = 1;
+	while (torneos?.[`regional${edicion}oro`]) edicion++;
+	let fecha = 1;
+	while (fecha <= FECHAS && torneos?.[`regional${edicion}f${fecha}`]) fecha++;
+	const hechas = Array.from({ length: fecha - 1 }, (_, i) => torneos[`regional${edicion}f${i + 1}`]);
+	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c) })) : null;
+	const pel = hechas.flatMap((t) => lista(t.pel));
+	if (fecha > FECHAS) return { edicion, fecha: "oro", habilitada: true, faltan: 0, eq, pel, lid: lista(hechas.at(-1).lid) };
+	const faltan = Math.max(0, (edicion - 1) * FECHAS * CADA + fecha * CADA - jugados);
+	return { edicion, fecha, habilitada: faltan === 0, faltan, eq, pel, lid: null };
+}
+
+// Ligas ganadas por cada serie (suman +11 en el ranking de series): { serie: cantidad }.
+export function ligasGanadas(torneos) {
+	const out = {};
+	for (const t of Object.values(torneos || {})) if (t?.tipo === "regional") for (const x of lista(t.lid)) out[x.s] = (out[x.s] || 0) + 1;
+	return out;
+}

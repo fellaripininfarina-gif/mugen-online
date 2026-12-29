@@ -28,8 +28,10 @@ ME = "auth.uid"
 TOPES = {"pts": (48, 48), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (12, 12), "fin": (1, 1),
          "cam": (1, 0), "sub": (1, 0), "camo": (0, 1), "subo": (0, 1), "tor": (1, 1),
          "cua": (1, 1), "semi": (1, 1),
-         "arv": (6, 0), "arc1": (1, 0), "arc2": (1, 0), "arc3": (1, 0), "spd": (3, 0), "supc": (1, 0)}  # (normal, oro)
-NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc")  # no existen en las filas viejas
+         "arv": (6, 0), "arc1": (1, 0), "arc2": (1, 0), "arc3": (1, 0), "spd": (3, 0), "supc": (1, 0), "regv": (7, 0), "regc": (1, 0)}  # (normal, oro)
+NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc")  # no existen en las filas viejas
+# En el Regional Dorado se pelea 7 veces (más que en un torneo)
+TOPES_REGIONAL = {"pts": 28, "pj": 7, "v": 7, "d": 7, "rg": 14, "rp": 14, "spd": 21}
 CLAVE = "/^[a-z0-9-]{1,40}$/"
 
 
@@ -46,15 +48,21 @@ def ranking_rules():
     es_arcade = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'arcade'"
     es_super = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'super'"
     es_oro = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro'"
+    es_regional = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional'"
     for c, (normal, oro) in TOPES.items():
         prev = "(data.exists() ? data.val() : 0)"
+        tope = f"({es_regional} ? {TOPES_REGIONAL[c]} : {normal})" if c in TOPES_REGIONAL else str(normal)
         campos[c] = {
             ".write": f"{AUTH} && newData.exists()",  # los campos no se pueden borrar
-            ".validate": f"newData.isNumber() && newData.val() >= {prev} && newData.val() <= {prev} + ({es_oro} ? {oro} : {normal}) && {cambia_ult}",
+            ".validate": f"newData.isNumber() && newData.val() >= {prev} && newData.val() <= {prev} + ({es_oro} ? {oro} : {tope}) && {cambia_ult}",
         }
         if c.startswith("arc") or c == "arv":  # solo los da un Arcade Dorado
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_arcade})"
-        if c.startswith("sup") or c == "spd":  # solo los da el Súper Torneo
+        if c == "spd":  # lo dan el Súper Torneo y la Liga Regional
+            campos[c][".validate"] += f" && (newData.val() === {prev} || {es_super} || {es_regional})"
+        if c.startswith("reg"):  # solo los da el Regional Dorado
+            campos[c][".validate"] += f" && (newData.val() === {prev} || {es_regional})"
+        if c.startswith("sup"):  # solo los da el Súper Torneo
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_super})"
     return {
         ".read": AUTH,
@@ -94,8 +102,8 @@ def torneos_rules():
             "fecha": {".validate": "newData.isNumber() && newData.val() <= now"},
             "por": {".validate": f"newData.isString() && newData.val() === {ME}"},
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
-            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
-            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400))"},
+            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 96) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
+            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || ((newData.parent().child('tipo').val() === 'super' || newData.parent().child('tipo').val() === 'regional') && newData.val() <= 400))"},
             "campeon": {
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
                 "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
@@ -116,6 +124,20 @@ def torneos_rules():
                 "id": {".validate": "newData.isString() && newData.val().length <= 80"},
                 "$other": {".validate": False},
             }},
+            # Liga Regional: equipos (fecha 1), resultados de la fecha y campeones de región (fecha 10)
+            "eq": {"$i": {"s": {".validate": "newData.isString() && newData.val().length <= 60"},
+                          "c": {"$j": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"}},
+                          "$other": {".validate": False}}},
+            "pel": {"$i": {
+                **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 47"} for k in ("r", "a", "b")},
+                **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"} for k in ("wa", "wb")},
+                **{k: {".validate": f"newData.isString() && newData.val().matches({CLAVE})"} for k in ("ka", "kb")},
+                "des": {".validate": "newData.isBoolean()"},
+                "$other": {".validate": False},
+            }},
+            "lid": {"$i": {"s": {".validate": "newData.isString() && newData.val().length <= 60"},
+                           "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
+                           "$other": {".validate": False}}},
             # cuánto rindió cada participante (para el Poder Dorado)
             "res": {"$k": {".validate": (
                 "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 200000 && "
@@ -123,7 +145,7 @@ def torneos_rules():
             )}},
             "vic": {"$k": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6"}},
             "ver": {"$k": {".validate": "newData.isString() && newData.val().length <= 80"}},
-            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/))"},
+            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/)) || (newData.val() === 'regional' && $tid.matches(/^regional[0-9]+(f([1-9]|10)|oro)$/))"},
             "part": {
                 # en el Shonen de Oro solo participan campeones pendientes
                 "$k": {".validate": (

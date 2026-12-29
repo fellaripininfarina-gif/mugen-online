@@ -4,9 +4,9 @@
 // La clave sale del campo `grupo` de roster.json (que viene de "grupos" en content/data/tiers.json)
 // o, si no tiene grupo, de su propio id.
 
-export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc"];
+export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc"];
 // solo se escriben cuando suman algo (los da un torneo especial)
-export const OPCIONALES = ["arv", "arc1", "arc2", "arc3", "spd", "supc"];
+export const OPCIONALES = ["arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc"];
 
 // Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
 import { esClasico } from "./clasicos.js";
@@ -21,6 +21,8 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 //   · campeón del Torneo Classic +4 extra (16 en total) y subcampeón +2 extra (8 en total)
 //   · Arcade Dorado: campeón +14, segundo +8, tercero +6; y cada pelea ganada en el Arcade vale +4 (3 + 1)
 //   · Súper Torneo Shonen: campeón +22; ganar +3, perder 2-1 +2, perder 2-0 +1 (ahí perder no resta)
+//   · Liga Regional: ganar +3, perder 2-1 +2, perder 2-0 +1; la serie campeona de cada región +11 (solo en series)
+//   · Regional Dorado: ganar +4, perder 2-1 +2, perder 2-0 +1; campeón +22
 //   · La Corona Shonen   +20   (campeón de la Copa de Leyendas)
 //   · Poder Dorado       +18   (cada 10 torneos; premios en poder.js)
 //   · Más victorias      +10
@@ -32,10 +34,10 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, supc: 22 };
+export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, supc: 22, regv: 1, regc: 22, lreg: 11 };
 
 export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser", "camc", "subc"];
-export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + OPCIONALES.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
+export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + (s.lreg || 0) * PESOS.lreg + OPCIONALES.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
 
 export function ordenar(filas) {
 	return filas.slice().sort((a, b) =>
@@ -81,7 +83,7 @@ export function armarRanking(datos, premios = {}, clasicos = {}) {
 
 // Ranking por SERIE: suma las filas de los personajes de cada serie y ordena con el mismo índice.
 // `lista` = filas de armarRanking; `chars` = catálogo (roster.json), de donde sale la serie de cada personaje.
-export function armarRankingSeries(lista, chars) {
+export function armarRankingSeries(lista, chars, ligas = {}) {
 	const serieDe = new Map();
 	for (const c of chars) if (c.serie && !serieDe.has(clave(c))) serieDe.set(clave(c), c.serie);
 	const series = new Map();
@@ -95,5 +97,6 @@ export function armarRankingSeries(lista, chars) {
 		for (const c of PREMIOS) s[c] += f[c] || 0;
 		for (const c of CAMPOS) s[c] += f[c] || 0;
 	}
+	for (const s of series.values()) s.lreg = ligas[s.nombre] || 0; // ligas regionales ganadas
 	return ordenar([...series.values()]).map((s, i) => ({ ...s, pos: i + 1, indice: indice(s) }));
 }
