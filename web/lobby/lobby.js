@@ -131,7 +131,7 @@ async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); } catch (e) { console.error(e); }
+	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }

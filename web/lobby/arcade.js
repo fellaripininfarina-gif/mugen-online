@@ -8,16 +8,16 @@ export const PUESTOS = { 1: "Campeón del Arcade Dorado", 2: "Subcampeón del Ar
 export const puesto = (ganadas) => (ganadas >= 6 ? 1 : ganadas >= 4 ? 2 : ganadas >= 2 ? 3 : 0);
 
 // El Arcade más viejo sin jugar: { base, protagonista: {clave,id}, rivales: [{clave,id}] } o null.
-export function arcadePendiente(torneos) {
+export function arcadePendiente(torneos, existe = () => true) {
 	const normales = Object.entries(torneos || {}).filter(([, t]) => t?.tipo === "normal" && t.campeon?.clave)
 		.sort((a, b) => a[1].fecha - b[1].fecha || a[0].localeCompare(b[0]));
 	for (let i = 0; i < normales.length; i++) {
 		const [base, t] = normales[i];
-		if (t.fecha < DESDE || torneos["arc" + base]) continue;
+		if (t.fecha < DESDE || torneos["arc" + base] || !existe(t.campeon)) continue;
 		const rivales = new Map();
 		for (let j = i - 1; j >= 0 && rivales.size < RIVALES; j--) {
 			const c = normales[j][1].campeon;
-			if (c.clave !== t.campeon.clave && !rivales.has(c.clave)) rivales.set(c.clave, c.id || null);
+			if (c.clave !== t.campeon.clave && !rivales.has(c.clave) && existe(c)) rivales.set(c.clave, c.id || null); // un personaje quitado del juego no puede pelear
 		}
 		if (rivales.size < RIVALES) continue;
 		return { base, protagonista: { clave: t.campeon.clave, id: t.campeon.id || null }, rivales: [...rivales].map(([clave, id]) => ({ clave, id })) };

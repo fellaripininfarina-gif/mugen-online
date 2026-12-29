@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { arcadePendiente, DESDE } from "../../web/lobby/arcade.js";
-import { crearArcade, proximoCombate, registrarCombate, deltasRanking } from "../../web/lobby/campeonato.js";
+import { crearArcade, buscarCampeon, proximoCombate, registrarCombate, deltasRanking } from "../../web/lobby/campeonato.js";
 import { indice } from "../../web/lobby/ranking.js";
 
 const chars = Array.from({ length: 8 }, (_, i) => ({ id: "c" + i, name: "C" + i, tier: "3", vida: 1000, ataque: 100, defensa: 100 }));
@@ -20,6 +20,15 @@ test("el Arcade lo juega el último campeón contra los 6 anteriores distintos, 
 	assert.equal(p.base, "nuevo");
 	assert.deepEqual(p.rivales.map((x) => x.clave), ["c6", "c5", "c4", "c3", "c2", "c1"]);
 	assert.equal(arcadePendiente({ ...torneos, arcnuevo: { tipo: "arcade" } }), null);
+});
+
+test("un campeón quitado del juego se saltea y uno renombrado se encuentra por su id", () => {
+	const todos = arcadePendiente(torneos);
+	const fuera = todos.rivales[0].clave;
+	const p = arcadePendiente(torneos, (c) => c.clave !== fuera);
+	assert.ok(!p || (p.rivales.length === 6 && p.rivales.every((r) => r.clave !== fuera)));
+	const x = buscarCampeon([{ id: "Gotenks", grupo: "Gotenks", clave: "otra" }], { clave: "gotenks-viejo", id: "gotenks" });
+	assert.equal(x.id, "Gotenks");
 });
 
 test("puestos y puntos del Arcade: perder lo termina", () => {

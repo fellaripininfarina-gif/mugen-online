@@ -136,9 +136,16 @@ export function crearPoder({ chars, bloque, empatados, premio = "poder", nombre 
 	return { v: 2, id: premio + bloque, tipo: "poder", nombre, bloque, size, creado: Date.now(), part: elegidos.map((c) => ({ ...datos(c), sorteo: rng() })), grupos: [], partidos: [], llave, fase: "llave", campeon: null, sub: null, auto: false, enviado: false };
 }
 
+// El personaje de un campeón viejo. Si su fila cambió (p. ej. pasó a un grupo de versiones) se busca por su id.
+export function buscarCampeon(chars, x) {
+	const id = String(x?.id || "").toLowerCase();
+	return chars.find((c) => c.id === x.id && clave(c) === x.clave) || chars.find((c) => clave(c) === x.clave)
+		|| chars.find((c) => String(c.id).toLowerCase() === (id || String(x.clave).toLowerCase())) || null;
+}
+
 // Arcade Dorado: el campeón (participante 0) contra los rivales, de a uno y en orden al azar.
 export function crearArcade({ chars, base, protagonista, rivales, rng = Math.random }) {
-	const buscar = (x) => chars.find((c) => c.id === x.id && clave(c) === x.clave) || chars.find((c) => clave(c) === x.clave);
+	const buscar = (x) => buscarCampeon(chars, x);
 	const elegidos = [buscar(protagonista), ...mezclar(rivales, rng).map(buscar)];
 	if (elegidos.some((c) => !c) || elegidos.length !== RIVALES + 1) throw new Error("No están todos los campeones para el Arcade Dorado");
 	const llave = Array.from({ length: RIVALES }, (_, i) => [{ a: 0, b: i + 1, wa: null, wb: null, gan: null }]);
