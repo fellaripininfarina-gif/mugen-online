@@ -72,11 +72,11 @@ test("plantel fijo: como mucho una vez por vuelta y dos en total", () => {
 	const eq = RG.sortearEquipos(chars, RK.clave);
 	for (const e of eq) {
 		const fechas = Array.from({ length: RG.FECHAS }, (_, i) => RG.turno(e.c, i + 1));
-		if (e.c.length < 6) continue;
+		if (e.c.length < 5) continue;
 		assert.equal(new Set(fechas.slice(0, 5)).size, 5);
 		assert.equal(new Set(fechas.slice(5)).size, 5);
-		assert.equal(new Set(fechas).size, 6);
-		for (const k of e.c) assert.ok(fechas.filter((x) => x === k).length <= 2);
+		assert.equal(new Set(fechas).size, 5);
+		for (const k of e.c) assert.equal(fechas.filter((x) => x === k).length, 2);
 	}
 });
 

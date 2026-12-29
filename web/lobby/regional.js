@@ -1,6 +1,6 @@
 // SHONEN RIVALS — LIGA REGIONAL y REGIONAL DORADO. Módulo puro.
 // 18 regiones de 6 animes, que quedan SIEMPRE en su región; en cada edición se sortean solo los personajes
-// (6 por anime, o los que tenga) y quedan fijos; pelean por turno: como mucho uno por vuelta cada uno. Una edición ya empezada sigue con las regiones con las que arrancó. Ida y vuelta: 10 fechas, una por
+// (5 por anime, o los que tenga) y quedan fijos; pelean por turno: una vez por vuelta cada uno. Una edición ya empezada sigue con las regiones con las que arrancó. Ida y vuelta: 10 fechas, una por
 // torneo normal; en cada fecha cada anime pelea una vez contra otro de su región (un personaje al azar de cada uno).
 // Liga: ganar 3, perder 2-1 2, perder 2-0 1. El anime campeón de cada región suma +11 en el ranking de series y su
 // mejor luchador juega el Regional Dorado (el reducido: 18 a eliminación directa, +4 / +2 / +1 y el campeón +22).
@@ -10,7 +10,7 @@ export const NOMBRE_REGIONAL = "LIGA REGIONAL", NOMBRE_DORADO = "REGIONAL DORADO
 export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón", "Región del Trueno", "Región del Hielo", "Región del Desierto", "Región del Mar", "Región del Volcán", "Región del Bosque", "Región de la Luna", "Región del Sol", "Región del Tigre", "Región del Titán"];
 // Ícono y color de cada región, en el mismo orden.
 export const ESTILOS = [["❄️", "#7cc4ff"], ["🌴", "#3ddc84"], ["🌅", "#ff9d4d"], ["🌵", "#e0b36a"], ["☁️", "#a9d8ff"], ["🌀", "#9d6bff"], ["🔥", "#ff5c4d"], ["🐉", "#2fd1b0"], ["⚡", "#ffd93d"], ["🧊", "#8ef0ff"], ["🏜️", "#d99a4e"], ["🌊", "#3d8bff"], ["🌋", "#ff6a2b"], ["🌲", "#6fbf4a"], ["🌙", "#c9b8ff"], ["☀️", "#ffc233"], ["🐯", "#ff8a1f"], ["🗿", "#ff6fae"]];
-export const POR_REGION = 6, PLANTEL = 6, FECHAS = 10, CADA = 1;
+export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 1;
 export const DESDE = Date.parse("2026-12-29T01:00:00-03:00"); // cuentan los torneos normales desde acá
 
 const lista = (x) => Object.values(x || {});
