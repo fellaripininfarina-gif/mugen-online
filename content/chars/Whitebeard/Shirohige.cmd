@@ -722,6 +722,7 @@ trigger1 = ctrl
 [State -1, Run Back]
 type = ChangeState
 value = 105
+triggerall = ailevel = 0
 triggerall = numhelper(8561) = 0
 trigger1 = command = "BB"
 trigger1 = statetype = S
@@ -839,6 +840,7 @@ value = 620
 [State -1, Power Charge]
 type = ChangeState
 Triggerall = power < powermax
+triggerall = ailevel = 0
 triggerall = command = "s"
 value = ifelse(random>=500,2500,500)
 trigger1 = statetype = S
