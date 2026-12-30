@@ -1,5 +1,6 @@
 // SHONEN RIVALS — interfaz del juego: torneos simulados (IA contra IA) y ranking global de personajes.
 // Los combates los pelea el motor solo (se pueden ver) o se simulan rápido; nadie controla a un personaje.
+import { noticias } from "./noticias.js";
 import * as AR from "./arcade.js";
 import * as SU from "./super.js";
 import * as RG from "./regional.js";
@@ -482,6 +483,19 @@ function vGalardones(t) {
 	return `<div data-testid="liga-galardones">${vBeast(t, g)}
 		<div class="mo-panel"><h3>📅 Personaje del mes</h3>${g.meses.slice().reverse().map((m) => premiado(t, `Mes ${m.m} · fechas ${m.desde} a ${m.hasta}${m.cerrado ? "" : " (va puntero)"}`, m.mejor, marcaDe(m.mejor))).join("") || `<p class="mo-dim">Todavía no terminó ninguna fecha.</p>`}</div>
 		<div class="mo-panel"><h3>⭐ Personaje de la fecha</h3>${g.fechas.slice().reverse().map((f) => premiado(t, `Fecha ${f.f}`, f.mejor, marcaDe(f.mejor))).join("") || `<p class="mo-dim">Todavía no terminó ninguna fecha.</p>`}</div></div>`;
+}
+// Las noticias de la última fecha jugada (se ven entre fecha y fecha).
+function vNoticias(t) {
+	const peleas = t.mk ? t.previas || [] : [...t.previas, ...CA.peleasLiga(t)];
+	const tiers = new Map((t.mk?.eq || t.eq).flatMap((e) => e.c.map((j) => [j.k, j.t])));
+	const lista = noticias(peleas, {
+		nombre: (k) => porClave(k)?.name || k,
+		club: (i) => LG.CLUBES[(t.eq || t.mk.eq)[i].n][0],
+		tier: (k) => tiers.get(k),
+		puntero: (p) => (p.length ? LG.tabla(p)[0]?.e : null),
+	});
+	if (!lista.length) return "";
+	return `<div class="mo-panel" data-testid="liga-noticias"><h3>📰 Noticias de la fecha ${Math.max(...peleas.map((x) => x.f))}</h3>${lista.map((n) => `<div class="mo-row"><span>${n.icono} ${esc(n.texto)}</span></div>`).join("")}</div>`;
 }
 function vFecha(t) {
 	const juegos = [...new Set(t.partidos.map((p) => p.g))];
@@ -995,7 +1009,7 @@ function vTorneo() {
 	const tabs = t.tipo === "mundial" ? [["cruces", "PARTIDOS"], ["tablas", "TABLAS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : t.tipo === "liga" ? [["mercado", "MERCADO"], ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ["galardones", "PREMIOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
 	if (S.tab === "miclub") S.tab = t.mk ? "mercado" : "fecha";
-	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : S.tab === "galardones" ? vGalardones(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
+	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : S.tab === "galardones" ? vGalardones(t) : vNoticias(t) + vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
 	<div class="mo-bar"><i style="width:${Math.round((100 * jugados) / (total || 1))}%"></i></div>
 	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} ${porPartido ? "partidos" : "combates"} · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : t.tipo === "liga" ? LG.nombreFecha(t.jornada).toLowerCase() : t.tipo === "mundial" ? MU.nombreJornada(t.jornada).toLowerCase() : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
@@ -1108,7 +1122,7 @@ function vFinal(t) {
 		return `<div data-testid="tr-final">${estado}${campeones}${vRegional(t)}</div>`;
 	}
 	if (t.tipo === "mundial") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinMundial(t))}</h2>${CA.campeonMundial(t) ? `<p>Suma <b>+${RK.PESOS.mundial}</b> en el ranking de series.</p>` : ""}</div>${estado}${vCruces(t)}${vZonasMundial(t)}</div>`;
-	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vUltimoPremio(t)}${vPremios(t)}${vFecha(t)}${vZonas(t)}</div>`;
+	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vNoticias(t)}${vUltimoPremio(t)}${vPremios(t)}${vFecha(t)}${vZonas(t)}</div>`;
 	if (t.tipo === "super") {
 		if (t.sig.length === 1) return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🌟 CAMPEÓN DEL ${esc(t.nombre)}</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Suma <b>+${RK.PESOS.supc}</b> al ranking.</p></div>${estado}</div>`;
 		const nombre = (x) => (S.roster.chars.find((c) => c.id === x.id) || porClave(x.clave))?.name || x.clave;
@@ -1492,7 +1506,7 @@ function vDuo() {
 	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
 	const barra = `<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${tab === k ? "on" : ""}" data-act="duo-tab" data-id="${k}" data-testid="duo-tab-${k}">${n}</button>`).join("")}</div>`;
 	const cuerpo = tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
-		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vDuoPartido(s, rol, mio);
+		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vDuoPartido(s, rol, mio) + (s.fase !== "pelea" ? vNoticias(t) : "");
 	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${salir}`);
 }
 const infoDuo = (j, st) => { const x = st.get(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
