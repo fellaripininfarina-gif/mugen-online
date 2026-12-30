@@ -298,12 +298,100 @@ test("el precio propio se fija, se borra y es del club que lo puso", () => {
 test("se puede pedir a préstamo a un club del juego", () => {
 	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
 	const club = (n, din, ks) => ({ n, din, idolos: [], c: ks.map(jug) });
-	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, eq: [club(0, 16, ["x", "y", "z", "w", "v", "u"]), club(1, 0, ["a", "b", "c", "d", "e", "f"])] };
+	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, eq: [club(0, 16, ["x", "y", "z", "w", "v", "u"]), club(2, 0, ["a", "b", "c", "d", "e", "f"])] };
 	mk.neg[LG.clavePase(0, "a")] = { yo: 0, k: "a", id: "a", o: 1, d: 1, estado: "investigando", intentos: 0, precio: 100 };
 	assert.equal(LG.informe(mk, mk.neg["0:a"] || mk.neg[LG.clavePase(0, "a")]).prestamo, 15);
 	assert.ok(LG.pedirPrestamo(mk, 0, "a", 15).ok);
 	assert.equal(mk.eq[0].din, 1);
-	assert.deepEqual(mk.eq[0].c.find((j) => j.k === "a").prest, { de: 1, opc: 130 });
+	assert.deepEqual(mk.eq[0].c.find((j) => j.k === "a").prest, { de: 2, opc: 130 });
+});
+
+test("el que llegó en este mercado no se transfiere", () => {
+	const mk = { dia: 3, mov: [{ d: 1, tipo: "compra", res: "ok", k: "a" }, { d: 1, tipo: "compra", res: "no", k: "b" }] };
+	assert.ok(LG.recienLlegado(mk, "a") && !LG.recienLlegado(mk, "b"));
+});
+
+test("una operación se puede cancelar y recién otro día se vuelve a investigar", () => {
+	const mk = { dia: 2, neg: { "0:a": { yo: 0, k: "a", estado: "contrato", d: 1 } }, eq: [], mov: [] };
+	assert.ok(LG.cancelar(mk, 0, "a").ok);
+	assert.match(LG.investigar(mk, [], 0, "a").texto, /cancelaste hoy/);
+	assert.ok(!LG.cancelar(mk, 0, "a").ok);
+});
+
+test("acuerdo de palabra: al abrir el mercado queda para firmar y nadie más lo toma", () => {
+	const libre = { k: "x", id: "X", p: 10, sal: 3, t: "3" };
+	const mk = { dia: 1, edicion: 1, eq: [{ n: 4, c: [], din: 100 }, { n: 7, c: [], din: 100 }], mov: [], tocados: [], reservados: { x: 4 } };
+	assert.ok(LG.abrirPalabra(mk, [libre], 0, "x", { sueldo: 2, rol: "titular", anios: 2 }));
+	assert.match(LG.investigar(mk, [libre], 1, "x").texto, /palabra/);
+	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 2, rol: "titular", anios: 2 }).ok);
+	assert.equal(mk.eq[0].c[0].k, "x");
+});
+
+test("comprar por porcentaje: sale menos, el vendedor se queda una parte y la cobra al revender", () => {
+	assert.equal(LG.precioParte(100, 0), 100);
+	assert.equal(LG.precioParte(100, 50), 60);
+	const j = { k: "x", id: "X", p: 100, t: "3" };
+	const otros = [1, 2, 3, 4, 5, 6].map((i) => ({ k: "j" + i, id: "J", p: 5, t: "3" }));
+	const mk = { dia: 3, edicion: 1, eq: [{ n: 0, c: [], din: 500 }, { n: 1, c: [j, ...otros], din: 0 }], mov: [], tocados: [], triunfos: {}, neg: {} };
+	mk.neg[LG.clavePase(0, "x")] = { yo: 0, k: "x", id: "X", o: 1, d: 1, estado: "contrato", acordado: 60, pct: 50, intentos: 0 };
+	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 15, rol: "titular", anios: 1 }).ok);
+	assert.deepEqual(mk.eq[0].c[0].pct, { n: 1, v: 50 });
+	assert.equal(mk.eq[1].din, 60);
+});
+
+test("un ídolo en mal momento deja de ser intransferible", () => {
+	const jugadores = (n) => Array.from({ length: 6 }, (_, i) => ({ k: `c${n}p${i}`, id: `c${n}p${i}`, t: "3", p: 50 - i, sal: 1, r: 0, s: "" }));
+	const previo = Array.from({ length: 20 }, (_, i) => ({ n: i, din: 100, c: jugadores(i) }));
+	const abrir = (bajos) => LG.abrirMercado({ chars: [], clave: (c) => c.id, previo, bajos, rng: () => 0.5 });
+	const antes = abrir([]).eq[0].idolos, despues = abrir([antes[0]]).eq[0].idolos;
+	assert.ok(antes.length >= 2);
+	assert.deepEqual(despues, antes.slice(1));
+});
+
+test("segunda división: 40 clubes, cobro por partido, ascensos y descensos", () => {
+	const muchos = Array.from({ length: 503 }, (_, i) => ({ id: `b${i}`, name: `B${i}`, tier: ["S", "1", "2", "3", "4", "5"][i % 6], serie: `S${i % 30}`, vida: 1000, ataque: 100, defensa: 100 }));
+	const clave = (c) => c.name;
+	const mk = LG.abrirMercado({ chars: muchos, clave, rng: () => 0.5 });
+	assert.equal(mk.eq.length, 40);
+	assert.ok(mk.eq.slice(20).every((e) => e.c.length === LG.PLANTEL_B && e.c.every((j) => !["S", "1"].includes(j.t))));
+	assert.equal(new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k))).size, 20 * 15 + 20 * 8);
+	assert.ok(Math.max(...mk.eq.slice(20).map((e) => e.din)) < Math.max(...mk.eq.slice(0, 20).map((e) => e.din)));
+	assert.equal(LG.cruces(1, 40).length, 20);
+	const eq = mk.eq.map((e) => ({ ...e }));
+	const peleas = [{ f: 38, g: 0, ea: 0, eb: 1, wa: 2, wb: 0, pm: 1 }, { f: 38, g: 10, ea: 20, eb: 21, wa: 2, wb: 1, pm: 1 }, { f: 37, g: 1, ea: 2, eb: 3, wa: 2, wb: 0 }];
+	LG.cobrarPartidos(eq, peleas, 1);
+	assert.deepEqual([eq[0].gan, eq[1].gan, eq[20].gan, eq[21].gan, eq[2].gan], [15, 5, 8, 3, undefined]);
+	const sube = LG.ascensos(mk.eq, peleas);
+	const nueva = LG.abrirMercado({ chars: muchos, clave, previo: mk.eq, sube, edicion: 2, rng: () => 0.5 });
+	const primera = new Set(nueva.eq.slice(0, 20).map((e) => e.n));
+	assert.equal(nueva.eq.length, 40);
+	assert.ok(sube.suben.every((n) => primera.has(n)) && sube.bajan.every((n) => !primera.has(n)));
+	// una liga vieja, sin B, la estrena en la temporada nueva
+	const vieja = LG.abrirMercado({ chars: muchos, clave, previo: mk.eq.slice(0, 20), edicion: 2, rng: () => 0.5 });
+	assert.equal(vieja.eq.length, 40);
+});
+
+test("tope de salarios: Z cobra 11 a 20, el resto hasta 15, y el que se pasa vende", () => {
+	assert.equal(LG.salarioDe({ sal: 40 }), 15);
+	assert.equal(LG.salarioDe({ sal: 3, z: 1 }), 11);
+	assert.equal(LG.salarioDe({ sal: 40, z: 1 }), 20);
+	const c = Array.from({ length: 10 }, (_, i) => ({ k: `j${i}`, id: `j${i}`, t: "S", p: 300 - i, sal: 15 }));
+	const mk = { eq: [{ n: 0, din: 0, c: [...c] }, { n: 1, din: 0, c: [...c] }], mov: [], dia: 1 };
+	LG.venderExcedentes(mk, [1]);
+	assert.equal(mk.eq[0].c.length, 5); // no baja de los 5
+	assert.equal(mk.eq[1].c.length, 10); // el de una persona no vende solo
+	assert.ok(mk.eq[0].din > 0 && mk.mov.every((m) => m.tipo === "tope"));
+	assert.ok(!LG.enNorma({ eq: [{ din: 999, c }], mov: [] }, { tipo: "libre", e: 0, o: null, k: "x", m: 1, j: { k: "x", sal: 5 } }));
+});
+
+});
+
+test("al clásico no se le presta", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const club = (n, ks) => ({ n, din: 99, idolos: [], c: ks.map(jug) });
+	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, eq: [club(0, ["x", "y", "z", "w", "v", "u"]), club(1, ["a", "b", "c", "d", "e", "f"])] };
+	const n = (mk.neg[LG.clavePase(0, "a")] = { yo: 0, k: "a", id: "a", o: 1, d: 1, estado: "investigando", intentos: 0, precio: 250 });
+	assert.equal(LG.informe(mk, n).prestamo, null);
 });
 
 test("el que llegó en este mercado no se transfiere", () => {

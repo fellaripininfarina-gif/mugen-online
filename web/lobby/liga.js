@@ -42,6 +42,9 @@ export const CLUBES = [
 const CLASICOS_B = [[27, 28], [29, 30], [32, 33], [26, 37]];
 export const clasicoDe = (n) => (n < 18 ? n ^ 1 : CLASICOS_B.find((c) => c.includes(n))?.find((x) => x !== n) ?? null);
 export const esClasicoClub = (a, b) => clasicoDe(a) === b;
+// Al clásico casi no se le vende (pedido del usuario): los clubes del juego ni escuchan 9 de cada 10 veces, piden 2,5
+// veces lo que pedirían a otro y no le prestan.
+export const RECARGO_CLASICO = 2.5, CIERRA_CLASICO = 0.9;
 
 export const PRESIDENTES = ["Gonzalo Belloso", "Ignacio Boero", "Matías Mariotto", "Nicolás Russo", "Juan Román Riquelme", "Stefano Di Carlo", "José Alonso", "Luis Spahn",
 	"Cristian Malaspina", "Gastón Arcieri", "Luciano Nakis", "Diego Milito", "Andrés Fassi", "Luis Fabián Artime", "Marcelo Culotta", "Abel Poza", "Juan Sebastián Verón", "Carlos Anacleto", "Nelson Pugliese", "Martín Suárez"];
@@ -492,8 +495,12 @@ export function proponer(mk, libres, rng = Math.random) {
 			const titular = o.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(x.j) < TITULARES;
 			const apego = (titular ? 1.2 : 0.75) + (x.j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[x.j.k] || 0) * 0.07);
 			const rival = esClasicoClub(e.n, o.n);
-			const techo = x.j.cola ? Math.max(1, Math.round(x.j.p * parte * TOPE_COLA)) : Infinity;
-			const minimo = Math.min(techo, Math.max(1, Math.round(x.j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1))));
+			if (rival && !mk.mios?.includes(x.o) && (tipo !== "compra" || rng() < CIERRA_CLASICO)) {
+				mk.mov.push({ ...op, m: 0, res: "no", charla: [{ q: i, t: `¿Cuánto por ${nombre(x.j.k)}?` }, { q: x.o, t: "¿Al clásico? No le vendemos a nadie de enfrente." }] });
+				continue;
+			}
+			const techo = x.j.cola && !rival ? Math.max(1, Math.round(x.j.p * parte * TOPE_COLA)) : Infinity;
+			const minimo = Math.min(techo, Math.max(1, Math.round(x.j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? RECARGO_CLASICO : 1))));
 			const maximo = Math.min(techo, Math.max(1, Math.round(Math.min(tope, vale(x.j) * parte * (1 + rng() * 0.3)))));
 			if (mk.mios?.includes(x.o)) {
 				// quieren a uno de una persona: llega la oferta y decide ella
@@ -618,8 +625,8 @@ export function ofertar(mk, libres, yo, { k, tipo, monto, opcion, queda }) {
 	const titular = o.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
 	const apego = (titular ? 1.2 : 0.75) + (j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[k] || 0) * 0.07);
 	const rival = esClasicoClub(e.n, o.n);
-	const techo = j.cola ? Math.max(1, Math.round(j.p * parte * TOPE_COLA)) : Infinity;
-	const minimo = Math.min(techo, Math.max(1, Math.round(j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1))));
+	const techo = j.cola && !rival ? Math.max(1, Math.round(j.p * parte * TOPE_COLA)) : Infinity;
+	const minimo = Math.min(techo, Math.max(1, Math.round(j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? RECARGO_CLASICO : 1))));
 	const charla = [{ q: yo, t: `Ofrecemos ${m} 🪙.` }];
 	if (m < minimo) {
 		const pide = Math.round(minimo * 1.05);
@@ -884,7 +891,7 @@ function valorSecreto(mk, o, j, yo) {
 	const e = mk.eq[o], titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
 	const apego = (titular ? 1.2 : 0.75) + (j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[j.k] || 0) * 0.07) + (azarFijo(mk.edicion + e.n + j.k) - 0.5) * 0.3;
 	const rival = esClasicoClub(mk.eq[yo].n, e.n);
-	const v = j.p * (1 + (perfilDe(e).pide - 1) * 0.5) * apego * (rival ? 1.6 : 1);
+	const v = j.p * (1 + (perfilDe(e).pide - 1) * 0.5) * apego * (rival ? RECARGO_CLASICO : 1);
 	return Math.max(1, Math.round(j.cola ? Math.min(v, j.p * TOPE_COLA) : v));
 }
 // ---- acuerdos de palabra (antes del mercado) ----
@@ -954,7 +961,7 @@ export function informe(mk, n) {
 		...(transferible && !idolo ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
 	// por un ídolo no ponen precio: se ofrece a ciegas
 	const pide = transferible && !idolo && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
-	const prestamo = pide != null ? Math.max(1, Math.round(n.precio * PARTE_PRESTAMO)) : null;
+	const prestamo = pide != null && !esClasicoClub(mk.eq[n.yo].n, e.n) ? Math.max(1, Math.round(n.precio * PARTE_PRESTAMO)) : null;
 	const opcion = prestamo != null ? Math.max(1, Math.round(n.precio * OPCION_PRESTAMO)) : null;
 	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide, prestamo, opcion };
 }
