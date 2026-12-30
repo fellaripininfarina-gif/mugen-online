@@ -325,3 +325,15 @@ test("acuerdo de palabra: al abrir el mercado queda para firmar y nadie más lo 
 	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 2, rol: "titular", anios: 2 }).ok);
 	assert.equal(mk.eq[0].c[0].k, "x");
 });
+
+test("comprar por porcentaje: sale menos, el vendedor se queda una parte y la cobra al revender", () => {
+	assert.equal(LG.precioParte(100, 0), 100);
+	assert.equal(LG.precioParte(100, 50), 60);
+	const j = { k: "x", id: "X", p: 100, t: "3" };
+	const otros = [1, 2, 3, 4, 5, 6].map((i) => ({ k: "j" + i, id: "J", p: 5, t: "3" }));
+	const mk = { dia: 3, edicion: 1, eq: [{ n: 0, c: [], din: 500 }, { n: 1, c: [j, ...otros], din: 0 }], mov: [], tocados: [], triunfos: {}, neg: {} };
+	mk.neg[LG.clavePase(0, "x")] = { yo: 0, k: "x", id: "X", o: 1, d: 1, estado: "contrato", acordado: 60, pct: 50, intentos: 0 };
+	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 999, rol: "titular", anios: 1 }).ok);
+	assert.deepEqual(mk.eq[0].c[0].pct, { n: 1, v: 50 });
+	assert.equal(mk.eq[1].din, 60);
+});

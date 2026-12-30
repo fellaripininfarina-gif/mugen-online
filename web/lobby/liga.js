@@ -481,7 +481,7 @@ export function pedirMas(mk, monto) {
 }
 const hacer = (mk, op) => { const antes = mk.pend; mk.pend = op; const ok = resolver(mk, true); mk.pend = antes; return ok; };
 // Tu oferta por un jugador (`tipo`: "compra", "prestamo" o "libre"). Devuelve { ok, texto }.
-export function ofertar(mk, libres, yo, { k, tipo, monto, opcion }) {
+export function ofertar(mk, libres, yo, { k, tipo, monto, opcion, queda }) {
 	const e = mk.eq[yo], i = mk.eq.findIndex((c) => c.c.some((j) => j.k === k));
 	const no = (texto) => ({ ok: false, texto });
 	if (mk.pend?.k === k) return no("Primero respondé la operación que está esperando.");
@@ -503,7 +503,8 @@ export function ofertar(mk, libres, yo, { k, tipo, monto, opcion }) {
 		const m2 = Math.floor(+monto || 0);
 		if (m2 < 1 || m2 > e.din) return no(`Poné un monto entre 1 y ${e.din}.`);
 		const opc = tipo === "prestamo" ? Math.max(0, Math.floor(+opcion || 0)) : 0;
-		(mk.ofertas ||= []).push({ d, tipo, e: yo, o: i, k, id: j.id, m: m2, ...(opc ? { opc } : {}), charla: [{ q: yo, t: `Ofrecemos ${m2} 🪙.` }] });
+		const pct = tipo === "compra" ? quedaValida(queda) : 0;
+		(mk.ofertas ||= []).push({ d, tipo, e: yo, o: i, k, id: j.id, m: m2, ...(opc ? { opc } : {}), ...(pct ? { pct } : {}), charla: [{ q: yo, t: pct ? `Ofrecemos ${m2} 🪙 por el ${100 - pct}% del pase.` : `Ofrecemos ${m2} 🪙.` }] });
 		return { ok: true, texto: "Oferta enviada: decide el otro presidente." };
 	}
 	if (esIdolo(o, k)) return no("Es intransferible: no lo venden.");
@@ -850,7 +851,11 @@ export function pedirPrestamo(mk, yo, k, monto) {
 }
 // Lo que hace falta para que suelten a un ídolo: entre 2 y 3 veces lo que pedirían por él (secreto).
 export const precioIdolo = (mk, n) => Math.round(n.precio * (2 + azarFijo(mk.edicion + "idolo" + n.k)));
-export function ofrecerPase(mk, yo, k, monto) {
+// Comprar por porcentaje: `queda` es la parte que se guarda el vendedor (la cobra en la próxima venta).
+export const QUEDA = [0, 10, 20, 30, 40, 50];
+export const quedaValida = (q) => (QUEDA.includes(+q) ? +q : 0);
+export const precioParte = (total, queda) => Math.max(1, Math.round(total * (1 - (quedaValida(queda) / 100) * 0.8)));
+export function ofrecerPase(mk, yo, k, monto, queda = 0) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
 	if (!n || n.estado !== "investigando" || n.o == null) return no("No hay negociación abierta.");
 	const inf = informe(mk, n);
@@ -858,8 +863,8 @@ export function ofrecerPase(mk, yo, k, monto) {
 	const m = Math.floor(+monto || 0);
 	if (m < 1) return no("Poné cuánto ofrecés.");
 	if (m > mk.eq[yo].din) return no(`No tenés esa plata: hay ${mk.eq[yo].din} en caja.`);
-	const vale = inf.idolo ? precioIdolo(mk, n) : n.precio;
-	if (m >= vale) { n.estado = "contrato"; n.acordado = m; return { ok: true, texto: inf.idolo ? `¡Los convenciste! Lo sueltan por ${m} 🪙. Ahora arreglá el contrato con el jugador.` : `El club acepta ${m} 🪙. Ahora arreglá el contrato con el jugador.` }; }
+	const vale = precioParte(inf.idolo ? precioIdolo(mk, n) : n.precio, queda);
+	if (m >= vale) { n.estado = "contrato"; n.acordado = m; n.pct = quedaValida(queda); return { ok: true, texto: inf.idolo ? `¡Los convenciste! Lo sueltan por ${m} 🪙. Ahora arreglá el contrato con el jugador.` : `El club acepta ${m} 🪙. Ahora arreglá el contrato con el jugador.` }; }
 	n.intentos++;
 	if (inf.idolo) {
 		if (n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se cansaron: no lo venden. La negociación se cayó." }; }
@@ -894,11 +899,23 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 		return { ok: true, texto: noSuplente ? "El jugador: «No voy a un club a ser suplente»." : `El jugador: «Por eso quiero ${pide} 🪙 de contrato».` };
 	}
 	const tipo = o ? "compra" : "libre";
-	if (o) { o.c.splice(o.c.indexOf(j), 1); o.din += n.acordado; if (o.idolos) o.idolos = o.idolos.filter((x) => x !== k); delete j.pct; }
+	const queda = o ? n.pct || 0 : 0;
+	let firmado = j;
+	if (o) {
+		o.c.splice(o.c.indexOf(j), 1);
+		// si un club anterior se había quedado con un porcentaje, lo cobra ahora
+		const antes = j.pct && j.pct.n !== o.n ? mk.eq.find((x) => x.n === j.pct.n) : null;
+		const parte = antes ? Math.round(n.acordado * j.pct.v / 100) : 0;
+		if (antes) antes.din += parte;
+		o.din += n.acordado - parte;
+		if (o.idolos) o.idolos = o.idolos.filter((x) => x !== k);
+		firmado = { ...j };
+		if (queda) firmado.pct = { n: o.n, v: queda }; else delete firmado.pct;
+	}
 	e.din -= n.acordado;
-	e.c.push({ ...j, sal: s, rol, hasta: mk.edicion + a - 1, desde: mk.edicion });
+	e.c.push({ ...firmado, sal: s, rol, hasta: mk.edicion + a - 1, desde: mk.edicion });
 	n.estado = "hecho";
-	mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: n.acordado, res: "ok", ...(j.b ? { bomba: j.b } : {}), charla: [{ q: yo, t: `Firmó por ${a} temporada${a > 1 ? "s" : ""} como ${ROLES_CONTRATO[rol][0].toLowerCase()}: ${s} 🪙 de contrato.` }] });
+	mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: n.acordado, res: "ok", ...(queda ? { pct: queda } : {}), ...(j.b ? { bomba: j.b } : {}), charla: [{ q: yo, t: `Firmó por ${a} temporada${a > 1 ? "s" : ""} como ${ROLES_CONTRATO[rol][0].toLowerCase()}: ${s} 🪙 de contrato.` }] });
 	if (!mk.tocados.includes(k)) mk.tocados.push(k);
 	return { ok: true, texto: `¡Fichado! Se paga ${n.acordado} 🪙.` };
 }

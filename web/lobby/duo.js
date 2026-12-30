@@ -142,7 +142,7 @@ const JUGADAS = {
 		if (!s.t.mk.pend) { CA.proponerLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
 		return r;
 	},
-	precio: (s, yo, { k, monto }) => LG.ofrecerPase(s.t.mk, yo, k, monto),
+	precio: (s, yo, { k, monto, queda }) => LG.ofrecerPase(s.t.mk, yo, k, monto, queda),
 	prestamo: (s, yo, { k, monto }) => LG.pedirPrestamo(s.t.mk, yo, k, monto),
 	cancelar: (s, yo, { k }) => LG.cancelar(s.t.mk, yo, k),
 	retirar: (s, yo, { n }) => LG.retirarOferta(s.t.mk, yo, n),
