@@ -191,17 +191,18 @@ test("acuerdos de palabra: se contacta fuera del mercado y entran al abrirlo", (
 test("sueldos atrasados: se deben hasta 3; con 4 no entrena hasta que entra plata", () => {
 	const jug = (k, sal) => ({ k, id: k, t: "3", p: sal * 20, sal, r: 0, s: "" });
 	const e = { n: 0, din: 0, c: [jug("a", 10), jug("b", 5), jug("c", 4), jug("d", 3), jug("f", 2), jug("g", 1)] };
-	assert.ok(LG.deudas(e, 21).every((x) => x.n === 3));
-	assert.deepEqual(LG.impagos(e, 21), []);
-	assert.equal(LG.impagos(e, 31).length, 6);
+	assert.ok(LG.deudas(e, 13).every((x) => x.n === 3));
+	assert.deepEqual(LG.impagos(e, 13), []);
+	assert.equal(LG.impagos(e, 17).length, 6);
 	e.din = 90; // alcanza para casi todo: la falta queda en los más caros
-	assert.deepEqual(LG.impagos(e, 31).map((j) => j.k), []);
+	assert.deepEqual(LG.impagos(e, 17).map((j) => j.k), []);
 	e.din = 62;
-	assert.deepEqual(LG.impagos(e, 31).map((j) => j.k), ["a"]);
-	const estado = () => CA.estadoFecha({ previas: [], jornada: 31, edicion: 1, eq: [e], humanos: [0] });
+	assert.deepEqual(LG.impagos(e, 17).map((j) => j.k), ["a"]);
+	const estado = () => CA.estadoFecha({ previas: [], jornada: 17, edicion: 1, eq: [e], humanos: [0] });
 	assert.ok(estado().get("a").impago && !estado().get("g"));
 	e.din = 100;
 	assert.ok(!estado().get("a"));
+	assert.deepEqual([4, 5, 8, 9].map(LG.pagosHechos), [0, 1, 1, 2]);
 });
 
 test("con la mayoría se sigue sin el que falta; con dos no", () => {

@@ -6,7 +6,7 @@
 // La fecha n se guarda en torneos/liga<edición>f<n>: `lp` = peleas (JSON); la 1.ª y la 20.ª además `mer` = equipos y mercado
 // (JSON). Hay mercado antes de empezar y al terminar la primera vuelta (el del final es el de la temporada siguiente).
 export const NOMBRE_LIGA = "LIGA SHONEN", MONEDA = "ShonenCoin";
-export const CUPO = 15, MINIMO = 5, CADA_SUELDO = 10;
+export const CUPO = 15, MINIMO = 5, CADA_SUELDO = 4;
 export const EQUIPOS = 20, PLANTEL = 15, TITULARES = 5, FECHAS_IDA = 19, FECHAS = 38, DIAS = 7;
 // Mercados (pedido del usuario): al empezar, uno corto de 7 días tras 10 fechas y el de la mitad (fecha 20).
 export const FECHA_MERCADO_CORTO = 11;
@@ -74,7 +74,7 @@ export function factorPuesto(pos, total) {
 export const TOPE_COLA = 1.1; // por uno del último cuarto del ranking no se paga más que esto sobre su precio
 // Cuanto más tier S le toca de entrada, menos plata tiene.
 export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
-// Contrato: lo que gana cada jugador y se le paga cada 4 fechas (fechas 1, 5, 9 y 13).
+// Contrato: lo que gana cada jugador y se cobra cada 4 fechas jugadas (CADA_SUELDO).
 export const sueldo = (p) => Math.max(1, Math.round(p / 20));
 // Pedido del usuario: un tier Z cobra entre 11 y 20; los demás (S incluidos) hasta 15; y cada club puede pagar hasta 60
 // en sueldos: el que se pasa tiene que vender.
@@ -90,7 +90,8 @@ export const masaSalarial = (e) => e.c.reduce((n, j) => n + salarioDe(j), 0);
 // Rescindir un contrato cuesta dos sueldos (pedido del usuario: que se pague, y algo más que uno).
 export const SUELDOS_RESCISION = 2;
 export const rescision = (j) => SUELDOS_RESCISION * salarioDe(j);
-export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
+// el sueldo se cobra después de jugadas 4 fechas (pedido del usuario): al llegar a la 5, la 9, la 13…
+export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO);
 // `gan` = lo cobrado por partidos desde el último mercado.
 export const saldo = (e, fecha) => e.din + (e.gan || 0) - pagosHechos(fecha) * masaSalarial(e);
 // Suma a cada club lo que cobró por los partidos jugados desde la fecha `desde` (15 el que gana y 5 el que pierde en
@@ -114,6 +115,7 @@ export function ascensos(eq, peleas) {
 export const MAX_ADEUDADOS = 3;
 // [{ j, n }]: a quién se le debe y cuántos sueldos.
 export function deudas(e, fecha) {
+	if (!pagosHechos(fecha)) return []; // todavía no venció ningún sueldo
 	let falta = -saldo(e, fecha);
 	const pagos = pagosHechos(fecha), sal = (j) => j.sal ?? sueldo(j.p), n = new Map();
 	const orden = e.c.slice().sort((a, b) => sal(b) - sal(a) || a.k.localeCompare(b.k));

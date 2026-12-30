@@ -143,6 +143,7 @@ test("al muy flojo le pueden rescindir el contrato, sin bajar de 5", () => {
 	while (mk.cola[0]?.tipo !== "rescision") { mk.pend = mk.cola.shift(); LG.resolver(mk, false); }
 	mk.pend = mk.cola.shift();
 	const antes = mk.eq[mk.pend.e].c.length, club = mk.pend.e;
+	mk.eq[club].din = 100; // con sueldos cada 4 fechas y sin cobrar partidos, puede no quedarle para la rescisión
 	assert.ok(LG.resolver(mk, true));
 	assert.equal(mk.eq[club].c.length, antes - 1);
 });
