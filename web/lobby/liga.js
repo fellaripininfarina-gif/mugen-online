@@ -523,21 +523,22 @@ export function estadoJugadores(peleas, hasta) {
 	for (let f = 1; f <= hasta; f++) {
 		const jugo = new Map();
 		for (const x of peleas) if (x.f === f) { jugo.set(x.ka, [x.wa > x.wb, x.la]); jugo.set(x.kb, [x.wb > x.wa, x.lb]); }
-		for (const k of jugo.keys()) if (!out.has(k)) out.set(k, { c: 0, pj: 0, pg: 0, mal: false, vuelve: 0, g: 0 });
+		for (const k of jugo.keys()) if (!out.has(k)) out.set(k, { c: 0, pj: 0, pg: 0, mal: false, bien: false, vuelve: 0, g: 0 });
 		for (const [k, s] of out) {
 			if (!jugo.has(k)) { s.c = Math.max(0, s.c - 1); continue; } // cada fecha de descanso saca un partido de encima
 			const [gano, les] = jugo.get(k);
 			s.c++; s.pj++; s.pg += gano ? 1 : 0;
 			if (les && f + fechasFuera(les) > s.vuelve) { s.vuelve = f + fechasFuera(les); s.g = les; }
 			if (s.pj >= MIN_PELEAS_FORMA && (s.pj - s.pg) * 3 >= s.pj * 2) s.mal = true;
+			if (s.pj >= MIN_PELEAS_FORMA && s.pg * 5 >= s.pj * 4) s.bien = true; // gana 4 de cada 5: sube un tier (pedido del usuario)
 		}
 	}
 	for (const s of out.values()) { s.fuera = Math.max(0, s.vuelve - hasta); s.muyMal = s.pj >= MIN_PELEAS_FORMA && (s.pj - s.pg) * 5 >= s.pj * 4; }
 	return out;
 }
 // Cuántos tiers abajo pelea (sin contar lo que no puede bajar más).
-export const penaDe = (s) => (s?.c || 0) + (s?.mal ? 1 : 0);
-export const tierCon = (tier, pena) => { const n = TIER_ORDEN.indexOf(tier); return n < 0 ? tier : TIER_ORDEN[Math.min(TIER_ORDEN.length - 1, n + pena)]; };
+export const penaDe = (s) => (s?.c || 0) + (s?.mal ? 1 : 0) - (s?.bien ? 1 : 0); // negativa = sube
+export const tierCon = (tier, pena) => { const n = TIER_ORDEN.indexOf(tier); return n < 0 ? tier : TIER_ORDEN[Math.max(0, Math.min(TIER_ORDEN.length - 1, n + pena))]; };
 const nivel = (j, s) => Math.max(0, TIER_ORDEN.indexOf(tierCon(j.t, penaDe(s))));
 
 // Qué partidos pesan: clásico, pelea directa en la tabla o, al final, los de la punta.
@@ -574,6 +575,15 @@ export function alineaciones(fecha, ea, eb, eq, peleas, st = estadoJugadores(pel
 const leer = (x, def) => { try { return JSON.parse(x) ?? def; } catch { return def; } };
 
 // Lo próximo de la Liga: { edicion, fecha, eq, mov, peleas }. Se juega cuando el usuario quiere (pedido suyo).
+// Los que están en alza en la Liga (la temporada en curso; si la nueva no arrancó, la última): suben un tier también
+// en la Liga Regional.
+export function enAlza(torneos) {
+	let e = 0;
+	while (torneos?.[`liga${e + 1}f1`]) e++;
+	if (!e) return [];
+	const peleas = Array.from({ length: FECHAS }, (_, i) => leer(torneos[`liga${e}f${i + 1}`]?.lp, [])).flat();
+	return [...estadoJugadores(peleas, FECHAS)].filter(([, s]) => s.bien).map(([k]) => k);
+}
 export function estadoLiga(torneos) {
 	const todos = torneos || {};
 	let edicion = 1;

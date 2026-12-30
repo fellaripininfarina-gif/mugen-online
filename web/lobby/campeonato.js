@@ -49,9 +49,10 @@ const datos = (c) => ({
 
 // Liga Shonen: baja `pena` tiers (cansancio, mal rendimiento, infiltrado); cada tier son 5 de ataque y defensa.
 export function cansar(d, pena) {
-	const n = LG.TIER_ORDEN.indexOf(d.tier), baja = n < 0 ? 0 : Math.min(pena, LG.TIER_ORDEN.length - 1 - n);
+	// `pena` negativa = sube de tier (en alza en la Liga Shonen)
+	const n = LG.TIER_ORDEN.indexOf(d.tier), baja = n < 0 ? 0 : Math.max(-n, Math.min(pena, LG.TIER_ORDEN.length - 1 - n));
 	if (!baja) return d;
-	return Object.assign(d, { pena: baja, tier: LG.TIER_ORDEN[n + baja], z: false, ataque: d.ataque - 5 * baja, defensa: d.defensa - 5 * baja });
+	return Object.assign(d, { pena: baja, tier: LG.TIER_ORDEN[n + baja], z: baja < 0 && d.z, ataque: d.ataque - 5 * baja, defensa: d.defensa - 5 * baja });
 }
 
 // Puntos de ranking de un combate: [puntosA, puntosB] según los rounds ganados por cada lado.
@@ -217,7 +218,8 @@ export function versionRegional(chars, k, ver, edicion) {
 	const vs = chars.filter((c) => clave(c) === k);
 	return vs.find((c) => c.id === ver?.[k]) || vs[[...`${edicion}${k}`].reduce((h, x) => (h * 31 + x.charCodeAt(0)) >>> 0, 7) % (vs.length || 1)];
 }
-export function crearRegional({ chars, estado, rng = Math.random }) {
+export function crearRegional({ chars, estado, alza = [], rng = Math.random }) {
+	const suben = new Set(alza);
 	const { edicion, fecha } = estado, oro = fecha === "oro", mitad = oro ? 0 : estado.mitad || 1;
 	const part = [], lugar = new Map();
 	// un personaje entra una sola vez, con su tarjeta de la edición
@@ -225,7 +227,7 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 		if (lugar.has(k)) return lugar.get(k);
 		let c = versionRegional(chars, k, ver, edicion);
 		if (!c) { const otros = chars.filter((x) => x.serie === serie); c = otros[Math.floor(rng() * otros.length)]; } // se sacó ese personaje: entra otro de su anime
-		const i = part.push({ ...datos(c), sorteo: rng() }) - 1;
+		const i = part.push({ ...cansar(datos(c), suben.has(k) ? -1 : 0), sorteo: rng() }) - 1;
 		lugar.set(k, i);
 		return i;
 	};

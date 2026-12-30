@@ -233,3 +233,15 @@ test("los premios de la liga pesan en el ranking", async () => {
 	assert.deepEqual(LG.premiosRanking(torneos), { a: { lfecha: 4, lmes: 1 } });
 	assert.equal(RK.indice(LG.premiosRanking(torneos).a), 4 * 2 + 6);
 });
+
+test("el que va muy bien sube un tier en la Liga y en el Regional", () => {
+	const peleas = [1, 2, 3, 4, 5].map((f) => ({ f, ka: "p3", kb: "p4", wa: 2, wb: 0 }));
+	assert.equal(LG.penaDe({ ...LG.estadoJugadores(peleas, 5).get("p3"), c: 0 }), -1);
+	assert.equal(LG.tierCon("3", -1), "2");
+	assert.equal(LG.tierCon("S", -1), "S");
+	const torneos = Object.fromEntries(peleas.map((x) => [`liga1f${x.f}`, { lp: JSON.stringify([x]) }]));
+	assert.deepEqual(LG.enAlza(torneos), ["p3"]);
+	const d = CA.cansar({ tier: "3", ataque: 110, defensa: 110, z: true }, -1);
+	assert.deepEqual([d.tier, d.ataque, d.z, d.pena], ["2", 115, true, -1]);
+	assert.equal(CA.cansar({ tier: "S", ataque: 125, defensa: 125 }, -1).ataque, 125);
+});

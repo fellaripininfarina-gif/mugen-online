@@ -135,7 +135,7 @@ async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
+	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.alza = LG.enAlza(todos); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -233,7 +233,7 @@ async function nuevaJornada() {
 async function nuevoRegional() {
 	await cargarOro();
 	if (!S.regional?.habilitada) fail("Todavía no toca fecha de la Liga Regional.");
-	S.t = CA.crearRegional({ chars: S.roster.chars, estado: S.regional });
+	S.t = CA.crearRegional({ chars: S.roster.chars, estado: S.regional, alza: S.alza });
 	S.tab = S.t.jornada === "oro" ? "llave" : "tablas"; S.auto = 0; S.msg = "";
 	guardarTorneo(S.t);
 	S.screen = "torneo";
@@ -324,7 +324,7 @@ function vMiClub(t) {
 	const st = LG.estadoJugadores(peleas, t.fase === "fin" ? t.jornada : t.jornada - 1);
 	const info = (j) => {
 		const s = st.get(j.k), pena = LG.penaDe(s);
-		return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${vNota(j.n)}</small><br><small>${s?.fuera ? `🚑 afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} encima${s.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}${s?.mal ? " · 📉 mal momento" : ""}</small></span>`;
+		return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${vNota(j.n)}</small><br><small>${s?.fuera ? `🚑 afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} encima${s.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}</small></span>`;
 	};
 	const cabeza = `<h3>${c.icono} ${esc(c.nombre)}: tu club</h3><p class="mo-dim">Vos y ${esc(c.presi)} deciden. Caja: ${coin(t.mk ? e.din : LG.saldo(e, t.jornada))}</p>`;
 	if (t.mk) return `<div class="mo-panel mo-equipo" data-testid="mi-club" style="--reg:${c.color}">${cabeza}${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${info(j)}<button class="mo-btn ghost" data-act="mi-libre" data-id="${esc(j.k)}">Liberar</button></div>`).join("")}</div>
@@ -458,7 +458,7 @@ function vEquipos(t) {
 			const k = j.k, s = st.get(k), pena = LG.penaDe(s);
 			const salud = s?.fuera ? `🚑 lesionado (grado ${s.g}): afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}` : "💪 descansado";
 			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
-			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
+			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
 		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
@@ -951,7 +951,7 @@ function vPlanteles(t) {
 	const n = RG.POR_REGION;
 	t.eq.forEach((e) => { e.cap ||= capitanDe(e.s, e.c, S.roster.chars, RK.clave); });
 	return `<div class="mo-grupos" data-testid="regiones">${RG.regionesDe(t.eq).map((reg, r) => `<div class="mo-panel" style="--reg:${RG.ESTILOS[r][1]}"><h3><i>${RG.ESTILOS[r][0]}</i> ${r + 1}.ª · ${esc(reg)}</h3>
-		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = CA.versionRegional(S.roster.chars, k, t.ver, t.edicion); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${e.cap === k ? "Ⓒ " : ""}${esc(c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
+		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = CA.versionRegional(S.roster.chars, k, t.ver, t.edicion); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${e.cap === k ? "Ⓒ " : ""}${S.alza?.includes(k) ? "📈 " : ""}${esc(c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
 }
 
 // Tablas de la Liga Regional (por anime) o la llave del Regional Dorado.
