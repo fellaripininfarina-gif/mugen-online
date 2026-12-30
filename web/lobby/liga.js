@@ -38,6 +38,14 @@ export const PRESIDENTES = ["Gonzalo Belloso", "Ignacio Boero", "Matías Mariott
 const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
 export const precio = (tier, indice = 0, pos = 0) => (BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
+// La nota de sus rounds ganados: promedio de 0 (puro E) a 6 (puro Z); null con menos de 5 rounds.
+export const LETRAS = ["E", "D", "C", "B", "A", "S", "Z"], MIN_ROUNDS_NOTA = 5, VALOR_NOTA = 15;
+export function notaDe(grados) {
+	const total = (grados || []).reduce((s, n) => s + (n || 0), 0);
+	return total < MIN_ROUNDS_NOTA ? null : Math.round((grados.reduce((s, n, i) => s + (n || 0) * i, 0) / total) * 10) / 10;
+}
+// Cuánto suma (o resta) al precio: mucho Z lo encarece, mucho E lo abarata (hasta ±45).
+export const plusNota = (nota) => (nota == null ? 0 : Math.round((nota - 3) * VALOR_NOTA));
 // Cuanto más tier S le toca de entrada, menos plata tiene.
 export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
 // Contrato: lo que gana cada jugador y se le paga cada 4 fechas (fechas 1, 5, 9 y 13).
@@ -89,13 +97,13 @@ export function bombas(torneos, premios = null) {
 }
 
 // ---- planteles y mercado ----
-// `stats` = { clave: { indice, pos } }. Jugador: { k, id, t, p, sal, r, s, pct?: { n, v }, prest?: { de, opc } }.
+// `stats` = { clave: { indice, pos, grados } } (grados = rounds ganados con E, D, C, B, A, S, Z). Jugador: { k, id, t, p, sal, r, s, pct?: { n, v }, prest?: { de, opc } }.
 export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = {}) {
 	const porClave = new Map();
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
 	return new Map([...porClave].map(([k, vs]) => {
-		const c = uno(vs, rng), st = stats[k] || {}, b = estrellas[k], p = Math.round(precio(c.tier, st.indice, st.pos) * (b ? 1 + PLUS_BOMBA : 1));
-		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: sueldo(p), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(b ? { b } : {}) }];
+		const c = uno(vs, rng), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos) + plusNota(nota)) * (b ? 1 + PLUS_BOMBA : 1)));
+		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: sueldo(p), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(b ? { b } : {}) }];
 	}));
 }
 const perfilDe = (e) => PERFILES[CLUBES[e.n][3]];
@@ -135,7 +143,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		eq = (mitad ? previo : azar(previo, rng)).map((e) => ({
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
-			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, t: f.t, s: f.s } : {}) }; }),
+			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, t: f.t, s: f.s } : {}) }; }),
 			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
 		}));
 		if (!mitad) for (const e of eq) { e.din += presupuesto(e.c.filter((j) => j.t === "S" && !j.prest).length) + e.pre; e.ini = e.din; }
@@ -202,7 +210,8 @@ export function proponer(mk, libres, rng = Math.random) {
 	if (mk.pend) return mk.pend;
 	if (mk.cola.length) return (mk.pend = mk.cola.shift());
 	const eq = mk.eq, ocupados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
-	const gusto = (e, j) => gustoBase(e, j) + (j.b ? 700 : 0);
+	// los clubes miran también cómo gana: muchas Z atraen, muchas E espantan
+	const gusto = (e, j) => gustoBase(e, j) + (j.b ? 700 : 0) + (j.n == null ? 0 : (j.n - 3) * 150);
 	const gustoBase = (e, j) => {
 		const tipo = CLUBES[e.n][3];
 		if (tipo === "galactico") return fuerza(j) + j.p * 3;

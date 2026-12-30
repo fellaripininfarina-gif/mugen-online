@@ -307,7 +307,7 @@ async function nuevaLiga() {
 	if (!S.liga) fail("No se pudo leer la Liga Shonen. Probá de nuevo.");
 	// el precio sale del rendimiento y el puesto en el ranking de hoy
 	await cargarRanking();
-	const stats = Object.fromEntries((S.ranking || []).map((f, i) => [f.clave, { indice: RK.indice(f), pos: i + 1 }]));
+	const stats = Object.fromEntries((S.ranking || []).map((f, i) => [f.clave, { indice: RK.indice(f), pos: i + 1, grados: RK.GRADOS.map((g) => f[g] || 0) }]));
 	S.t = CA.crearLiga({ chars: S.roster.chars, estado: S.liga, stats });
 	S.tab = S.t.mk ? "mercado" : "tablas"; S.auto = 0; S.msg = "";
 	guardarTorneo(S.t);
@@ -333,6 +333,7 @@ function detalle(t, m) {
 	if (m.baja) l.push(`Para hacer lugar libera a ${nombre(m.baja, m.bajaId)}`);
 	return l.map((x) => `<p>${x}</p>`).join("");
 }
+const vNota = (n) => (n == null ? "" : ` · gana con nota ${LG.LETRAS[Math.round(n)]}`);
 const vBomba = (b) => b?.length ? `<p class="mo-bomba" data-testid="bomba">💣 ¡BOMBA DEL MERCADO! <small>${b.map(esc).join(" · ")}</small></p>` : "";
 // La charla entre presidentes, mensaje por mensaje.
 const vCharla = (t, m, animar) => m.charla ? `<div class="mo-charla">${m.charla.map((x, i) => `<div class="mo-globo ${x.q === m.e ? "izq" : "der"}" ${animar ? `style="animation-delay:${i * 0.45}s"` : ""}><small>${esc(club(t, x.q).presi)} · ${esc(club(t, x.q).nombre)}</small>${esc(x.t)}</div>`).join("")}</div>` : "";
@@ -342,7 +343,7 @@ function vPedido(t) {
 	const pedido = m.tipo === "rescision" ? "quiero rescindirle el contrato" : m.tipo === "ejercer" ? "quiero usar la opción de compra" : m.tipo === "prestamo" ? "quiero pedirlo prestado" : "quiero ficharlo";
 	return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>👔 <b>${esc(c.presi)}</b>, presidente de ${chip(t, m.e)}:</p><p>«Jefe, ${pedido}. ¿Me autoriza?»</p>
-	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
+	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)}${vNota(j.n)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
 	${detalle(t, m)}
 	<ul class="mo-normas">${reglas.map((x) => `<li class="${x.ok ? "" : "mal"}">${x.ok ? "✅" : "❌"} ${esc(x.texto)}</li>`).join("")}</ul>
 	${ok ? "" : `<p class="mo-mal">No está en norma: solo se puede rechazar.</p>`}
@@ -385,7 +386,7 @@ function vEquipos(t) {
 			const k = j.k, s = st.get(k), pena = LG.penaDe(s);
 			const salud = s?.fuera ? `🚑 lesionado (grado ${s.g}): afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}` : "💪 descansado";
 			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
-			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
+			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
 		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
