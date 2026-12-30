@@ -1449,7 +1449,9 @@ async function crearDuo() {
 }
 async function unirseDuo(club = null) {
 	// el invitado pasa a tener su propio ranking, que arranca de cero
-	if (!S.profile.mundo) {
+	// quien ya armó torneos sigue con sus datos: entrar a la liga de un amigo no se los esconde
+	const conHistoria = !S.profile.mundo && Object.values((await get(ref(db, "torneos"))).val() || {}).some((x) => x?.por === S.uid);
+	if (!S.profile.mundo && !conHistoria) {
 		await update(ref(db, `users/${S.uid}`), { mundo: true });
 		S.profile = { ...S.profile, mundo: true };
 		S.t = null; guardarTorneo(null); S.ranking = S.oro = S.premios = S.arcade = S.super = S.regional = S.mundial = S.liga = null; S.historial = null;
