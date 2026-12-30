@@ -304,3 +304,8 @@ test("se puede pedir a préstamo a un club del juego", () => {
 	assert.equal(mk.eq[0].din, 1);
 	assert.equal(mk.eq[0].c.find((j) => j.k === "a").prest.de, 1);
 });
+
+test("el que llegó en este mercado no se transfiere", () => {
+	const mk = { dia: 3, mov: [{ d: 1, tipo: "compra", res: "ok", k: "a" }, { d: 1, tipo: "compra", res: "no", k: "b" }] };
+	assert.ok(LG.recienLlegado(mk, "a") && !LG.recienLlegado(mk, "b"));
+});

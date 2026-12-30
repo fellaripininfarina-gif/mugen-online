@@ -1555,7 +1555,7 @@ function vDuoMercado(s, rol, mio) {
 	if (sub === "negs") cuerpo = negs.map((n) => vNegociacion(t, n)).join("") || `<p class="mo-dim">No tenés negocios abiertos. Tocá 🔎 Investigar en un jugador para empezar uno.</p>`;
 	else if (sub === "plantel") {
 		const st = LG.estadoJugadores([...t.previas], t.jornada - 1);
-		cuerpo = `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}">${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<button class="mo-btn ${S.rescindir === j.k ? "primary" : "ghost"}" data-act="duo-liberar" data-id="${esc(j.k)}" data-testid="duo-liberar">${S.rescindir === j.k ? "¿Seguro? Pagar" : "Rescindir"} ${LG.rescision(j)} 🪙</button>${j.prest ? "" : vPrecioPropio(mk, mio, j)}</div>`).join("")}</div>`;
+		cuerpo = `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}">${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<button class="mo-btn ${S.rescindir === j.k ? "primary" : "ghost"}" data-act="duo-liberar" data-id="${esc(j.k)}" data-testid="duo-liberar">${S.rescindir === j.k ? "¿Seguro? Pagar" : "Rescindir"} ${LG.rescision(j)} 🪙</button>${LG.recienLlegado(mk, j.k) ? `<small class="mo-dim">🔒 Llegó en este mercado: no se transfiere hasta el próximo.</small>` : j.prest ? "" : vPrecioPropio(mk, mio, j)}</div>`).join("")}</div>`;
 	} else {
 		const filtro = S.mcTier || "", orden = S.mcOrden || "caros";
 		cuerpo = `<div class="mo-mc-filtros"><input class="mo-input" data-buscar="mc" placeholder="Buscar personaje o serie" value="${esc(S.mcQ || "")}">
@@ -1582,6 +1582,7 @@ function vListaDuo(t, mio) {
 	const orden = { caros: (a, b) => b.j.p - a.j.p, baratos: (a, b) => a.j.p - b.j.p, nombre: (a, b) => nombre(a).localeCompare(nombre(b), "es") }[S.mcOrden || "caros"];
 	const lista = todos.filter((x) => pasaTier(x.j, S.mcTier) && (!libre || !S.mcAlcanza || x.j.p <= caja) && (!q || llano(`${nombre(x)} ${x.j.s} ${x.o == null ? "" : club(t, x.o).nombre}`).includes(q))).sort(orden);
 	const boton = ({ j, o }) => {
+		if (o != null && LG.recienLlegado(mk, j.k)) return `<button class="mo-btn" disabled>🔒 Recién llegado</button>`;
 		if (o != null && mk.mios.includes(o)) return `<div class="mo-mc-oferta"><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu oferta" ${campo("of" + j.k, LG.precioFijado(mk, o, j.k) || j.p)}><button class="mo-btn" data-act="duo-ofertar" data-id="${esc(j.k)}">Comprar</button><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Oferta por el préstamo" ${campo("op" + j.k, Math.max(1, Math.round(j.p * LG.PARTE_PRESTAMO)))}><button class="mo-btn" data-act="duo-ofertar-prestamo" data-id="${esc(j.k)}" data-testid="duo-ofertar-prestamo">🔁 Préstamo</button></div>`;
 		const n = mk.neg?.[LG.clavePase(mio, j.k)];
 		if (n && n.estado !== "hecho" && n.estado !== "roto") return `<button class="mo-btn primary" data-act="duo-mc-sub" data-id="negs">🤝 En negocios</button>`;

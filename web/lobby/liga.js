@@ -249,6 +249,9 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 }
 
 // Las normas que el dueño chequea antes de autorizar.
+// El que llegó en este mercado no se vuelve a transferir hasta el próximo (pedido del usuario).
+export const recienLlegado = (mk, k) => !!mk.mov?.some((m) => m.k === k && m.res === "ok" && ["libre", "compra", "prestamo"].includes(m.tipo));
+const RECIEN = "Llegó en este mercado: no se puede transferir hasta el próximo.";
 export function normas(mk, op) {
 	const e = mk.eq[op.e], o = op.o == null ? null : mk.eq[op.o], out = [];
 	const sale = op.tipo === "rescision" ? op.k : op.baja, finiquito = sale ? rescision(e.c.find((x) => x.k === sale)) : 0;
@@ -257,6 +260,7 @@ export function normas(mk, op) {
 	if (op.tipo !== "ejercer") out.push({ ok: e.c.length < CUPO || !!op.baja, texto: e.c.length < CUPO ? `Hay cupo: tiene ${e.c.length} de ${CUPO}` : op.baja ? `Plantel completo: libera a uno para hacer lugar` : `Plantel completo (${CUPO}) y no libera a nadie` });
 	if (o && (op.tipo === "compra" || op.tipo === "prestamo")) out.push({ ok: o.c.length - 1 >= MINIMO, texto: `El que vende queda con ${o.c.length - 1} (mínimo ${MINIMO})` });
 	const j = (op.tipo === "ejercer" ? e : o)?.c.find((x) => x.k === op.k);
+	if ((op.tipo === "compra" || op.tipo === "prestamo") && recienLlegado(mk, op.k)) out.push({ ok: false, texto: RECIEN });
 	if (op.tipo === "compra" || op.tipo === "prestamo") out.push({ ok: !j?.prest, texto: j?.prest ? "El jugador está a préstamo: no lo pueden negociar" : "El jugador es del club que lo ofrece" });
 	return out;
 }
@@ -371,7 +375,7 @@ export function proponer(mk, libres, rng = Math.random) {
 			const conOpcion = tipo === "prestamo" && forma < 0.8;
 			const pct = tipo === "compra" && rng() < 0.45 ? uno([10, 20, 30, 40, 50], rng) : 0;
 			const parte = tipo === "compra" ? 1 - (pct / 100) * 0.8 : 0.15;
-			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest).map((j) => ({ j, o: oi }))));
+			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest && !recienLlegado(mk, j.k)).map((j) => ({ j, o: oi }))));
 			const x = elegir(otros, (x) => Math.round(x.j.p * parte));
 			if (!x) continue;
 			if (mk.mios) mk.mov.push({ d, tipo: "consulta", e: i, o: x.o, k: x.j.k, id: x.j.id, m: 0, res: "info", ...(x.j.b ? { bomba: x.j.b } : {}) });
@@ -490,6 +494,7 @@ export function ofertar(mk, libres, yo, { k, tipo, monto }) {
 		return { ok: true, texto: `Fichado por ${j.p} 🪙.` };
 	}
 	const o = mk.eq[i], j = o.c.find((x) => x.k === k);
+	if (recienLlegado(mk, k)) return no(RECIEN);
 	if (mk.mios?.includes(i)) {
 		if (j.prest) return no("Está a préstamo en ese club.");
 		const m2 = Math.floor(+monto || 0);
@@ -774,10 +779,10 @@ export function informe(mk, n) {
 	if (!j) return { dias, listo: false, fuera: true, lineas: ["Ya no está en ese club."] };
 	if (dias < 1) return { dias, listo: false, lineas: [] };
 	const titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
-	const transferible = !j.prest && e.c.length > MINIMO, idolo = esIdolo(e, n.k);
+	const nuevo = recienLlegado(mk, n.k), transferible = !j.prest && !nuevo && e.c.length > MINIMO, idolo = esIdolo(e, n.k);
 	const rel = n.precio / Math.max(1, j.p);
 	const lineas = [idolo ? "El club lo adora: es ídolo." : titular ? "Le tienen mucho aprecio: es titular." : "Es uno más del plantel.",
-		!transferible ? "No es transferible." : idolo ? "No lo quieren vender: solo una cifra muy elevada podría convencerlos." : "Es transferible.",
+		!transferible ? (nuevo ? RECIEN : "No es transferible.") : idolo ? "No lo quieren vender: solo una cifra muy elevada podría convencerlos." : "Es transferible.",
 		...(transferible && !idolo ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
 	// por un ídolo no ponen precio: se ofrece a ciegas
 	const pide = transferible && !idolo && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
@@ -837,6 +842,7 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 	const e = mk.eq[yo], o = n.o == null ? null : mk.eq[n.o], a = Math.floor(+anios || 0), s = Math.floor(+paga || 0);
 	if (!ROLES_CONTRATO[rol] || a < 1 || a > 3 || s < 1) return no("Completá sueldo, lugar en el plantel y temporadas.");
 	const j = o ? o.c.find((x) => x.k === k) : n.ficha;
+	if (o && recienLlegado(mk, k)) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: RECIEN }; }
 	if (!j || (o && o.c.length <= MINIMO) || (!o && duenioDe(mk, k) >= 0)) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Llegaste tarde: ya no está disponible." }; }
 	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
 	if (e.din < n.acordado) return no(`No alcanza: el pase es ${n.acordado} y tenés ${e.din}.`);
