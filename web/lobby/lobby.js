@@ -171,7 +171,6 @@ function otrosPendientes() {
 		S.super?.habilitada && SU.NOMBRE_SUPER,
 		S.regional?.habilitada && S.regional.fecha !== "mundial" && RG.NOMBRE_REGIONAL,
 		S.mundial?.habilitada && MU.NOMBRE_MUNDIAL,
-		S.liga?.habilitada && LG.NOMBRE_LIGA,
 	].filter(Boolean);
 }
 const nombreCampeon = (k) => porClave(k)?.grupo || porClave(k)?.name || "El campeón";
@@ -195,7 +194,7 @@ function vNuevo() {
 	${s ? tarjeta("tr-super", "menu-super", `🌟 ${SU.NOMBRE_SUPER}`, `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}${s.habilitada ? "" : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}`, libre && s.habilitada) : ""}
 	${g && g.fecha !== "mundial" ? tarjeta("tr-regional", "menu-regional", `🗺️ ${RG.NOMBRE_REGIONAL}`, `Clasificación al Mundial · edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? `: ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length} regiones, ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length * 3} combates` : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
 	${S.mundial ? tarjeta("tr-mundial", "menu-mundial", `🌍 ${MU.NOMBRE_MUNDIAL}`, `${MU.nombreJornada(S.mundial.jornada).toLowerCase()} · ${MU.PARTIDOS_POR_JORNADA[S.mundial.jornada - 1]} partidos${S.mundial.habilitada ? "" : ` · faltan ${S.mundial.faltan} torneo${S.mundial.faltan > 1 ? "s" : ""}`}`, libre && S.mundial.habilitada) : ""}
-	${S.liga ? tarjeta("tr-liga", "menu-liga", `🏆 ${LG.NOMBRE_LIGA}`, `Edición ${S.liga.edicion} · ${LG.FECHAS_MERCADO.includes(S.liga.fecha) ? `mercado de pases y fecha ${S.liga.fecha}` : LG.nombreFecha(S.liga.fecha).toLowerCase()}${S.liga.habilitada ? "" : " · falta 1 torneo normal"}`, libre && S.liga.habilitada) : ""}
+	${S.liga ? tarjeta("tr-liga", "menu-liga", `🏆 ${LG.NOMBRE_LIGA}`, `Edición ${S.liga.edicion} · ${LG.FECHAS_MERCADO.includes(S.liga.fecha) ? `mercado de pases y fecha ${S.liga.fecha}` : LG.nombreFecha(S.liga.fecha).toLowerCase()}`, libre) : ""}
 	${empate ? tarjeta("tr-poder", "menu-poder", `🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}`, `${empate.empatados.length} empatados: mata-mata`, libre) : ""}
 	</div>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
@@ -305,11 +304,10 @@ function vZonasMundial(t) {
 // ---------- Liga Shonen ----------
 async function nuevaLiga() {
 	await cargarOro();
-	if (!S.liga?.habilitada) fail("Todavía no toca fecha de la Liga Shonen: jugá un torneo normal.");
+	if (!S.liga) fail("No se pudo leer la Liga Shonen. Probá de nuevo.");
 	// el precio sale del rendimiento y el puesto en el ranking de hoy
 	await cargarRanking();
 	const stats = Object.fromEntries((S.ranking || []).map((f, i) => [f.clave, { indice: RK.indice(f), pos: i + 1 }]));
-	S.t = CA.crearLiga({ chars: S.roster.chars, estado: S.liga, stats });
 	S.t = CA.crearLiga({ chars: S.roster.chars, estado: S.liga, stats });
 	S.tab = S.t.mk ? "mercado" : "tablas"; S.auto = 0; S.msg = "";
 	guardarTorneo(S.t);

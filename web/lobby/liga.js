@@ -417,7 +417,7 @@ export function alineaciones(fecha, ea, eb, eq, peleas, st = estadoJugadores(pel
 
 const leer = (x, def) => { try { return JSON.parse(x) ?? def; } catch { return def; } };
 
-// Lo próximo de la Liga: { edicion, fecha, habilitada, eq, mov, peleas }. Una fecha por cada torneo normal.
+// Lo próximo de la Liga: { edicion, fecha, eq, mov, peleas }. Se juega cuando el usuario quiere (pedido suyo).
 export function estadoLiga(torneos) {
 	const todos = torneos || {};
 	let edicion = 1;
@@ -444,7 +444,5 @@ export function estadoLiga(torneos) {
 		for (const x of jugadas) { const k = x.wa > x.wb ? x.ka : x.kb; triunfos[k] = (triunfos[k] || 0) + 1; }
 		flojos = [...estadoJugadores(jugadas, FECHAS_IDA)].filter(([, s]) => s.muyMal).map(([k]) => k);
 	}
-	const ultima = hechas.at(-1) || (edicion > 1 ? todos[`liga${edicion - 1}f${FECHAS}`] : null);
-	const habilitada = !ultima || Object.values(todos).some((t) => t?.tipo === "normal" && t.fecha > ultima.fecha);
-	return { edicion, fecha, habilitada, premios, previo, triunfos, flojos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
+	return { edicion, fecha, premios, previo, triunfos, flojos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
 }

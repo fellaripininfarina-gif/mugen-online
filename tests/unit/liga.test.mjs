@@ -64,7 +64,6 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 	for (let f = 1; f <= LG.FECHAS; f++) {
 		const estado = LG.estadoLiga(torneos);
 		assert.equal(estado.fecha, f);
-		assert.ok(estado.habilitada);
 		const t = CA.crearLiga({ chars, estado, rng });
 		if (f === 20) {
 			// mercado de mitad de temporada: se abre de nuevo, sin cambiar el orden de la tabla ni regalar plata
@@ -82,7 +81,6 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 		assert.ok(JSON.stringify({ eq: t.eq, mov: t.mov }).length < 100000);
 		assert.ok(JSON.stringify(CA.peleasLiga(t)).length < 30000);
 		torneos[t.id] = { tipo: "liga", fecha: f * 10, lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(f) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
-		assert.equal(LG.estadoLiga(torneos).habilitada, false);
 		torneos[`n${f}`] = { tipo: "normal", fecha: f * 10 + 1 };
 	}
 	const sig = LG.estadoLiga(torneos);
