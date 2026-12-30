@@ -1026,20 +1026,29 @@ export function informe(mk, n) {
 	const ciego = idolo && transferible && dias >= 2 && !esClasicoClub(mk.eq[n.yo].n, e.n);
 	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide, prestamo, opcion, ciego };
 }
+export const minimaOpcion = (mk, k, sugerida) => Math.round(sugerida * (0.8 + 0.15 * azarFijo(k + "|opc|" + mk.edicion)));
 // Lo que hace falta para que presten a un ídolo: entre 2 y 3 préstamos comunes (secreto).
 export const prestamoIdolo = (mk, n) => Math.max(1, Math.round(n.precio * PARTE_PRESTAMO * (2 + azarFijo(mk.edicion + "presta" + n.k))));
 export const PARTE_PRESTAMO = 0.15, OPCION_PRESTAMO = 1.3; // la opción de compra: 1,3 veces lo que vale para el club
 // Pedir a préstamo por una temporada a un club del juego: no hay contrato que arreglar, sigue con el suyo.
-export function pedirPrestamo(mk, yo, k, monto) {
+export function pedirPrestamo(mk, yo, k, monto, opcion) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
 	if (!n || n.estado !== "investigando" || n.o == null) return no("No hay negociación abierta.");
 	const inf = informe(mk, n);
 	if (inf.prestamo == null && !inf.ciego) return no("No lo prestan.");
-	const pide = inf.ciego ? prestamoIdolo(mk, n) : inf.prestamo, opc = inf.ciego ? Math.round(n.precio * 3) : inf.opcion;
+	const pide = inf.ciego ? prestamoIdolo(mk, n) : inf.prestamo, sugerida = inf.ciego ? Math.round(n.precio * 3) : inf.opcion;
+	const opc = opcion == null || opcion === "" ? sugerida : Math.floor(+opcion || 0);
 	const e = mk.eq[yo], m = Math.floor(+monto || 0);
 	if (m < 1) return no("Poné cuánto ofrecés.");
 	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): rescindí o vendé a uno primero.`);
 	if (m > e.din) return no(`No tenés esa plata: hay ${e.din} en caja.`);
+	if (opc < 1) return no("Poné la opción de compra.");
+	// la opción de compra la propone la persona pero tiene que ser razonable (pedido del usuario): mínimo secreto
+	if (m >= pide && opc < minimaOpcion(mk, n.k, sugerida)) {
+		n.intentos++;
+		if (n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Con esa opción de compra no: la negociación se cayó." }; }
+		return { ok: true, texto: `La opción de compra de ${opc} 🪙 es muy baja: proponé más.` };
+	}
 	if (m < pide) {
 		n.intentos++;
 		if ((!inf.ciego && m < pide * 0.6) || n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se ofendieron: la negociación se cayó." }; }

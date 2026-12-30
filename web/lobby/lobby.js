@@ -1663,6 +1663,7 @@ function vNegociacion(t, n, est) {
 	const datos = [...(est.c === "espera" && inf.dias < 1 ? [] : inf.lineas), ...(c?.formas?.length ? [transforma(c)] : [])];
 	if (n.palabra) datos.unshift(`🤝 Te dio su palabra: ${n.palabra.sueldo} 🪙 de contrato`);
 	const oferta = (id, valor, accion, texto, clase = "primary", testid = accion) => `<div class="mo-neg-ofe"><input class="mo-input" type="number" inputmode="numeric" aria-label="Tu oferta" placeholder="Tu oferta" ${campo(id + n.k, valor)}><button class="mo-btn ${clase}" data-act="${accion}" data-id="${esc(n.k)}" data-testid="${testid}">${texto}</button></div>`;
+	const opcionCompra = (sugerida) => `<label class="mo-dim">Opción de compra que ofrecés (para quedártelo al terminar)<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-opcion" ${campo("oc" + n.k, sugerida)}></label>`;
 	let paso = "";
 	if (est.txt.startsWith("✍️")) {
 		const rolSel = S.pase?.["rol" + n.k] ?? n.palabra?.rol ?? "rotacion", anios = S.pase?.["an" + n.k] ?? String(n.palabra?.anios ?? 2);
@@ -1673,9 +1674,9 @@ function vNegociacion(t, n, est) {
 		${e.c.length >= LG.CUPO ? `<p class="mo-mal" data-testid="duo-traba">⚠️ Tenés el plantel completo (${e.c.length}/${LG.CUPO}). Para firmarlo primero rescindí o vendé a uno.</p><button class="mo-btn" data-act="duo-mc-sub" data-id="plantel">👕 Ir a mi plantel</button>` : ""}
 		${n.o != null && e.din < n.acordado ? `<p class="mo-mal">⚠️ No te alcanza para el pase: sale ${n.acordado} 🪙 y tenés ${e.din}.</p>` : ""}
 		<button class="mo-btn primary mo-neg-ancho" data-act="duo-contrato" data-id="${esc(n.k)}" data-testid="duo-contrato" ${e.c.length >= LG.CUPO || (n.o != null && e.din < n.acordado) ? "disabled" : ""}>✍️ Ofrecer contrato</button>`;
-	} else if (est.c === "toca" && inf.idolo) paso = `<p>⭐ Es ídolo: no ponen precio</p>${selParte(n.k)}${oferta("pr", "", "duo-precio", "Ofrecer")}${inf.ciego ? `<div class="mo-neg-bloque"><p>🔁 O pedilo a préstamo por una temporada</p>${oferta("pt", "", "duo-prestamo", "Pedir préstamo", "")}<small class="mo-dim">Con opción de compra de ${Math.round(n.precio * 3)} 🪙 al terminar.</small></div>` : ""}`;
+	} else if (est.c === "toca" && inf.idolo) paso = `<p>⭐ Es ídolo: no ponen precio</p>${selParte(n.k)}${oferta("pr", "", "duo-precio", "Ofrecer")}${inf.ciego ? `<div class="mo-neg-bloque"><p>🔁 O pedilo a préstamo por una temporada</p>${opcionCompra(Math.round(n.precio * 3))}${oferta("pt", "", "duo-prestamo", "Pedir préstamo", "")}</div>` : ""}`;
 	else if (est.c === "toca") paso = `<div class="mo-neg-bloque"><p>Comprarlo: piden ${coin(inf.pide)}</p>${selParte(n.k, inf.pide)}${oferta("pr", inf.pide, "duo-precio", "Comprar")}</div>
-		${inf.prestamo == null ? "" : `<div class="mo-neg-bloque"><p>🔁 Préstamo por una temporada: piden ${coin(inf.prestamo)}</p>${oferta("pt", inf.prestamo, "duo-prestamo", "Pedir préstamo", "")}<small class="mo-dim">Después te lo podés quedar pagando ${coin(inf.opcion)}.</small></div>`}`;
+		${inf.prestamo == null ? "" : `<div class="mo-neg-bloque"><p>🔁 Préstamo por una temporada: piden ${coin(inf.prestamo)}</p>${opcionCompra(inf.opcion)}${oferta("pt", inf.prestamo, "duo-prestamo", "Pedir préstamo", "")}</div>`}`;
 	const cerrar = n.estado === "roto" ? "" : `<button class="mo-neg-x" data-act="duo-cancelar" data-id="${esc(n.k)}" data-testid="duo-cancelar">✖ Cancelar operación</button>`;
 	return `<div class="mo-panel mo-neg ${est.c}" data-testid="duo-neg"><div class="mo-neg-cab">${foto(c)}<span class="mo-neg-quien"><b>${esc(c?.name || n.k)}</b> ${ficha ? tierJug(ficha, c) : ""}<small>${de}</small></span><span class="mo-neg-estado">${est.txt}</span></div>
 	${datos.length ? `<ul class="mo-neg-datos">${datos.map((l) => `<li>${l.startsWith("<small") ? l : esc(l)}</li>`).join("")}</ul>` : ""}${paso}${cerrar}</div>`;
@@ -1889,7 +1890,7 @@ const accionesDuo = (id) => ({
 	"duo-ofertar": () => { const monto = valorPase("of" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "compra", monto, queda }, `ofertar ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
 	"duo-cancelar": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "cancelar", { k: id }, `cancelar lo de ${nombreDe(s, id)}`, S.roster.chars)),
 	"duo-retirar": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (o) jugadaDuo((s, rol) => DUO.jugada(s, rol, "retirar", { n: +id, k: "oferta" + id }, `cancelar la oferta por ${nombreDe(s, o.k)}`, S.roster.chars)); },
-	"duo-prestamo": () => { const monto = valorPase("pt" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "prestamo", { k: id, monto }, `pedir a préstamo a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
+	"duo-prestamo": () => { const monto = valorPase("pt" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "prestamo", { k: id, monto, opcion }, `pedir a préstamo a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
 	"duo-ofertar-prestamo": () => { const monto = valorPase("op" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "prestamo", monto, opcion }, `pedir prestado a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
 	"duo-en-venta": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "enVenta", { k: id }, `cambiar si ${nombreDe(s, id)} está en venta`, S.roster.chars)),
 	"duo-mi-precio": () => { const monto = valorPase("pp" + id); delete S.pase?.["pp" + id]; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precioPropio", { k: id, monto }, `ponerle precio ${monto || "del juego"} a ${nombreDe(s, id)}`, S.roster.chars)); },

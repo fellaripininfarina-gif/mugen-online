@@ -442,3 +442,15 @@ test("a un ídolo se le puede pedir el préstamo, a ciegas y más caro", () => {
 	assert.ok(LG.pedirPrestamo(mk, 0, "r0", pide).ok);
 	assert.ok(mk.eq[0].c.some((j) => j.k === "r0" && j.prest));
 });
+
+test("la opción de compra la propone la persona: muy baja no, razonable sí", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const club = (n, pre) => ({ n, din: 900, idolos: [], c: Array.from({ length: 8 }, (_, i) => jug(pre + i)) });
+	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, triunfos: {}, eq: [club(0, "m"), club(5, "r")] };
+	const n = (mk.neg[LG.clavePase(0, "r7")] = { yo: 0, k: "r7", id: "r7", o: 1, d: 1, estado: "investigando", intentos: 0, precio: 100 });
+	const inf = LG.informe(mk, n), min = LG.minimaOpcion(mk, "r7", inf.opcion);
+	LG.pedirPrestamo(mk, 0, "r7", inf.prestamo, min - 1);
+	assert.equal(n.estado, "investigando");
+	assert.ok(LG.pedirPrestamo(mk, 0, "r7", inf.prestamo, min).ok);
+	assert.equal(mk.eq[0].c.find((j) => j.k === "r7").prest.opc, min);
+});
