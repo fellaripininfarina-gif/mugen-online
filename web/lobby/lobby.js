@@ -1588,6 +1588,12 @@ async function borrarLiga(code) {
 	respaldar();
 	render();
 }
+// Con la mayoría lista, seguir sin los que faltan (la IA juega por ellos). Pide un segundo toque.
+function vSeguirSin(s, rol) {
+	const faltan = DUO.faltantes(s, rol);
+	if (!faltan.length) return "";
+	return `<button class="mo-btn ${S.seguirSin ? "primary" : "ghost"}" data-act="duo-seguir-sin" data-testid="duo-seguir-sin">${S.seguirSin ? "¿Seguro? " : "🤖 "}Seguir sin ${esc(DUO.nombres(s, faltan))}</button>`;
+}
 function vMisLigas() {
 	const lista = misLigas();
 	if (!lista.length) return "";
@@ -1607,7 +1613,7 @@ function vDuo() {
 	const traba = DUO.traba(s), dia = s.t?.mk?.dia || 1;
 	const dias = s.t?.mk?.dias || LG.DIAS;
 	const texto = s.fase === "sala" ? "JUGAR" : s.fase === "previa" ? "▶ JUGAR LA FECHA" : s.fase === "fecha" ? "SIGUIENTE FECHA" : s.fase === "pelea" ? "⚔️ Hay peleas por jugar" : dia < dias ? `⏭ Siguiente día (${dia + 1})` : "🔒 Cerrar el mercado";
-	const boton = `<div class="mo-panel mo-duo-barra">${quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${traba || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(DUO.nombres(s, faltan)) : texto}</button></div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan todos.</p>`}</div>`;
+	const boton = `<div class="mo-panel mo-duo-barra">${quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${!DUO.puedeApretar(s, rol, S.roster.chars) || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(DUO.nombres(s, faltan)) : texto}</button>${vSeguirSin(s, rol)}</div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan todos.</p>`}</div>`;
 	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
 	if (s.fase === "sala") {
 		const invitar = juntos.length >= DUO.ROLES.length ? "" : `<div class="mo-panel"><h3>Invitá amigos (${juntos.length} de ${DUO.ROLES.length})</h3><p class="mo-dim">Mandales este link. Apretá JUGAR recién cuando estén todos.</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button>${vInvitarAmigos(s)}</div>`;
@@ -1823,6 +1829,11 @@ const accionesDuo = (id) => ({
 	"duo-copiar": () => { const l = linkDuo(); (navigator.share ? navigator.share({ title: "Shonen Rivals", url: l }) : navigator.clipboard.writeText(l)).then(() => toast("Link listo")).catch(() => {}); },
 	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),
 	"duo-listo": () => jugadaDuo((s, rol) => { DUO.listo(s, rol, S.roster.chars); }),
+	"duo-seguir-sin": () => {
+		if (!S.seguirSin) { S.seguirSin = true; return render(); }
+		S.seguirSin = false;
+		jugadaDuo((s, rol) => DUO.seguirSin(s, rol, S.roster.chars));
+	},
 	"duo-tab": () => { S.duoTab = id; render(); },
 	"duo-apodo": () => { const texto = S.pase?.["ap" + id]; if (texto === undefined) return; delete S.pase["ap" + id]; jugadaDuo((s, rol) => DUO.apodar(s, rol, id, texto)); },
 	"duo-contactar": () => { S.acSel = S.acSel === id ? null : id; render(); },

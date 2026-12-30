@@ -203,3 +203,28 @@ test("sueldos atrasados: se deben hasta 3; con 4 no entrena hasta que entra plat
 	e.din = 100;
 	assert.ok(!estado().get("a"));
 });
+
+test("con la mayoría se sigue sin el que falta; con dos no", () => {
+	const rng = semilla(5), s = DUO.crearSala({ codigo: "abc999", uid: "u1", nombre: "Yo" });
+	DUO.unirse(s, "u2", "Amigo"); DUO.unirse(s, "u3", "Tercero");
+	["h", "g", "p3"].forEach((r, i) => DUO.elegirClub(s, r, i));
+	for (const r of ["h", "g", "p3"]) DUO.listo(s, r, chars, rng);
+	assert.equal(s.fase, "mercado");
+	let fechas = 0;
+	for (let n = 0; n < 60 && fechas < 2; n++) {
+		for (const r of ["h", "g"]) {
+			while (s.t.mk?.pend && s.t.mk.pend.para === DUO.indiceClub(s, r)) DUO.jugada(s, r, "responder", { si: false }, "", chars, rng);
+		}
+		if (s.fase === "pelea") { assert.ok(DUO.faltantes(s, "h").length === 0 || !DUO.faltantes(s, "h").includes("h")); for (const g of DUO.pendientes(s)) if (s.t.partidos.some((p) => p.g === g && [p.ea, p.eb].some((e) => e === DUO.indiceClub(s, "h") || e === DUO.indiceClub(s, "g")))) DUO.resultado(s, g, [], [], chars, rng); }
+		if (s.fase === "pelea") { const c = JSON.parse(JSON.stringify(s)); c.res = {}; c.pelea = { [s.t.partidos.find((p) => [p.ea, p.eb].includes(DUO.indiceClub(s, "p3"))).g]: true }; Object.assign(s, c); }
+		if (s.fase === "fecha") fechas++;
+		if (s.fase !== "pelea") { DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng); if (s.listo.h && s.listo.g) assert.deepEqual(DUO.faltantes(s, "h"), ["p3"]); }
+		const r = DUO.seguirSin(s, "h", chars, rng);
+		if (!r.ok) assert.equal(r.texto, "Todavía no está la mayoría.");
+	}
+	assert.ok(fechas >= 1, "no avanzó ninguna fecha");
+	const dos = DUO.crearSala({ codigo: "abc998", uid: "u1", nombre: "Yo" });
+	DUO.unirse(dos, "u2", "Amigo");
+	dos.fase = "fecha"; dos.listo = { h: true };
+	assert.deepEqual(DUO.faltantes(dos, "h"), []);
+});

@@ -123,18 +123,63 @@ export function traba(s) {
 	if (s.fase === "mercado" && s.t.mk.ofertas?.length) return `Falta que ${s.jug[rolDelIndice(s, s.t.mk.ofertas[0].para ?? s.t.mk.ofertas[0].o)]?.nombre} conteste una oferta.`;
 	return "";
 }
-// Aprieto el botón. Cuando apretaron todos, se avanza un paso.
-export function listo(s, rol, chars, rng = Math.random) {
-	if (traba(s)) return false;
-	if (s.listo[rol]) { delete s.listo[rol]; return false; }
-	s.listo[rol] = true;
-	if (enSala(s).some((r) => !s.listo[r])) return false;
+// Lo que traba por culpa de quienes no están: la IA lo resuelve. No vende ni compra nada por ellos (se rechaza lo que
+// esté esperando su respuesta); sí los baja del tope de salarios al cerrar el mercado, si no no se podría cerrar.
+function atender(s, sin, chars, rng) {
+	if (s.fase !== "mercado" || !sin.length) return;
+	const mk = s.t.mk, ausente = (i) => { const c = enSala(s).filter((r) => indiceClub(s, r) === i); return c.length > 0 && c.every((r) => sin.includes(r)); };
+	for (let n = s.prop.length - 1; n >= 0; n--) {
+		const p = s.prop[n];
+		if (sin.includes(p.por)) s.prop.splice(n, 1);
+		else if (socios(s, p.por).filter((r) => !p.si.includes(r)).every((r) => sin.includes(r))) { s.prop.splice(n, 1); JUGADAS[p.nombre](s, indiceClub(s, p.por), p.datos, chars, rng); }
+	}
+	for (let n = 0; mk.pend && ausente(mk.pend.para) && n < 100; n++) { CA.resolverLiga(s.t, false, chars, rng); correrSolos(s, chars, rng); }
+	for (let n = (mk.ofertas?.length || 0) - 1; n >= 0; n--) { const i = mk.ofertas[n].para ?? mk.ofertas[n].o; if (ausente(i)) LG.contestarOferta(mk, i, n, false); }
+	if ((mk.dia || 1) >= mk.dias) LG.venderExcedentes(mk, clubes(s).filter((n) => !ausente(mk.eq.findIndex((e) => e.n === n))));
+}
+function avanzar(s, chars, rng) {
 	s.listo = {};
 	if (s.fase === "sala" || s.fase === "fecha") nuevaFecha(s, chars, rng);
 	else if (s.fase === "previa") jugar(s, chars, rng);
 	else if ((s.t.mk.dia || 1) < s.t.mk.dias) { CA.pasarDiaLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
 	else { CA.cerrarLiga(s.t, chars, rng); s.fase = "previa"; ponerCinco(s, chars, rng); }
+}
+// Se puede apretar "listo" si nada traba, o si lo que traba depende solo de otros que todavía no apretaron.
+export function puedeApretar(s, rol, chars, rng = () => 0.5) {
+	if (!traba(s)) return true;
+	if (s.fase !== "mercado" || enSala(s).length < 3) return false;
+	const c = JSON.parse(JSON.stringify(s));
+	atender(c, enSala(s).filter((r) => r !== rol && !s.listo[r]), chars, rng);
+	return !traba(c);
+}
+// Aprieto el botón. Cuando apretaron todos, se avanza un paso.
+export function listo(s, rol, chars, rng = Math.random) {
+	if (s.listo[rol]) { delete s.listo[rol]; return false; }
+	if (!puedeApretar(s, rol, chars)) return false;
+	s.listo[rol] = true;
+	if (enSala(s).some((r) => !s.listo[r]) || traba(s)) return false;
+	avanzar(s, chars, rng);
 	return true;
+}
+// Pedido del usuario: con la mayoría (3 o más en la liga) se puede seguir sin los que faltan y la IA juega por ellos.
+export function faltantes(s, rol) {
+	const todos = enSala(s);
+	if (todos.length < 3 || s.fase === "sala") return [];
+	const conPartido = (r) => pendientes(s).some((g) => s.t.partidos.some((p) => p.g === g && [p.ea, p.eb].includes(indiceClub(s, r))));
+	const faltan = todos.filter((r) => (s.fase === "pelea" ? conPartido(r) : !s.listo[r]));
+	return !faltan.includes(rol) && faltan.length && (todos.length - faltan.length) * 2 > todos.length ? faltan : [];
+}
+export function seguirSin(s, rol, chars, rng = Math.random) {
+	const faltan = faltantes(s, rol);
+	if (!faltan.length) return { ok: false, texto: "Todavía no está la mayoría." };
+	const quienes = nombres(s, faltan);
+	if (s.fase === "pelea") cerrarFecha(s, chars, rng); // sus partidos se simulan
+	else {
+		atender(s, faltan, chars, rng);
+		if (traba(s)) { s.listo = {}; return { ok: true, texto: traba(s) }; }
+		avanzar(s, chars, rng);
+	}
+	return { ok: true, texto: `La IA jugó por ${quienes}.` };
 }
 const sinListo = (s) => { s.listo = {}; };
 // ---- mercado ----
