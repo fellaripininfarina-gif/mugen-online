@@ -289,6 +289,24 @@ def salas_rules():
     }
 
 
+def codigos_rules():
+    # Código para que te agreguen: se toma una sola vez y apunta a quien lo tomó.
+    return {"$code": {".read": AUTH, ".write": f"{AUTH} && !data.exists() && newData.val() === {ME}", ".validate": "$code.matches(/^[a-z0-9]{6}$/) && newData.isString()"}}
+
+
+def amigos_rules():
+    # Cada lista la lee su dueño; una entrada la escriben o borran los dos que aparecen en ella.
+    return {"$uid": {".read": f"{AUTH} && $uid === {ME}", "$otro": {".write": f"{AUTH} && ($uid === {ME} || $otro === {ME})", ".validate": "newData.isString() && newData.val().length <= 40"}}}
+
+
+def invitaciones_rules():
+    return {"$uid": {".read": f"{AUTH} && $uid === {ME}", "$code": {
+        ".write": f"{AUTH} && ($uid === {ME} ? !newData.exists() : newData.child('de').val() === {ME})",
+        ".validate": "$code.matches(/^[a-z0-9]{6}$/) && newData.hasChildren(['de', 'nombre'])",
+        "de": {".validate": f"newData.val() === {ME}"}, "nombre": {".validate": "newData.isString() && newData.val().length <= 40"},
+        "$other": {".validate": False}}}}
+
+
 def rules():
     propio = {"torneos": torneos_rules(), "ranking": ranking_rules(), "oro": oro_rules(), "clasicos": clasicos_rules(), "etiquetas": etiquetas_rules()}
     return {
@@ -303,6 +321,7 @@ def rules():
                     "name": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"},
                     "avatar": {".validate": "newData.isString() && newData.val().length <= 16"},
                     "mundo": {".validate": "newData.isBoolean()"},
+                    "codigo": {".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{6}$/)"},
                     "createdAt": {".validate": "newData.isNumber() && newData.val() <= now"},
                     # campos de versiones anteriores del juego (código de amigo, progreso de la historia): se conservan tal cual
                     "friendCode": {".validate": "newData.isString()"},
@@ -317,6 +336,9 @@ def rules():
             "etiquetas": etiquetas_rules(),
             "mundos": {"$uid": del_invitado(propio)},
             "salas": salas_rules(),
+            "codigos": codigos_rules(),
+            "amigos": amigos_rules(),
+            "invitaciones": invitaciones_rules(),
         }
     }
 

@@ -113,6 +113,7 @@ async function init() {
 		if (S.t) S.tab = pestana();
 		S.screen = "menu";
 		entrarPorLink();
+		seguirAmigos();
 		aplicarResultadoMotor(); // si volvemos de un combate visto en el motor, registra el resultado
 		render();
 		autoSiguiente();
@@ -751,7 +752,7 @@ async function cargarRanking() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	preloadSiguiente();
-	const v = { duo: vDuo, loading: vLoading, profile: vProfile, menu: vMenu, nuevo: vNuevo, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
+	const v = { duo: vDuo, amigos: vAmigos, loading: vLoading, profile: vProfile, menu: vMenu, nuevo: vNuevo, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
@@ -811,6 +812,8 @@ function vMenu() {
 	${sinSumar ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-sumar"><b>SUMAR PUNTOS</b><span>El último torneo todavía no entró al ranking</span></button>${btnCancelar("menu-cancelar")}` : ""}
 	<button class="mo-card" data-go="nuevo" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>Normal, Oro, Arcade, Classic, Corona, Súper y Regional</span></button>
 	${tarjeta("cer-ver", "menu-premios", "🏅 ENTREGA DE PREMIOS", S.premios?.tandas.length ? "Ver la ceremonia de los últimos 10 torneos" : S.premios ? `Faltan ${PD.TORNEOS_POR_PREMIO - S.premios.jugados} torneos normales` : "Cada 10 torneos", !!S.premios?.tandas.length)}
+	${vInvitaciones()}
+	<button class="mo-card" data-go="amigos" data-testid="menu-amigos"><b>🤝 AMIGOS</b><span>${S.amigos && Object.keys(S.amigos).length ? `${Object.keys(S.amigos).length} en tu lista` : "Agregalos para invitarlos a tu liga"}</span></button>
 	<button class="mo-card" data-go="duo" data-testid="menu-duo"><b>👥 LIGA CON AMIGOS</b><span>${S.salaCode ? "Seguir la liga con amigos" : "De 2 a 6 jugadores en la misma Liga Shonen"}</span></button>
 	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
@@ -1336,6 +1339,65 @@ async function anotarPeleaDuo() {
 	if (!m.res?.duelos?.length) { borrar(); S.msg = "La pelea no terminó: no se contó."; return render(); }
 	if (await jugadaDuo((x) => DUO.resultado(x, m.g, m.res.duelos, m.argv, S.roster.chars))) borrar();
 }
+// ---------- amigos: lista propia, para invitarlos a la liga ----------
+function seguirAmigos() {
+	if (S.amigosOff) return;
+	const redibujar = () => { if (["menu", "amigos", "duo"].includes(S.screen)) render(); };
+	const a = onValue(ref(db, `amigos/${S.uid}`), (x) => { S.amigos = x.val() || {}; redibujar(); }, () => {});
+	const b = onValue(ref(db, `invitaciones/${S.uid}`), (x) => { S.invitaciones = x.val() || {}; redibujar(); }, () => {});
+	S.amigosOff = () => { a?.(); b?.(); };
+}
+// El código con el que te agregan: se pide una sola vez y queda en tu perfil.
+async function miCodigo() {
+	if (S.profile.codigo || S.pidiendoCodigo) return;
+	S.pidiendoCodigo = true;
+	try {
+		for (let n = 0; n < 5 && !S.profile.codigo; n++) {
+			const c = DUO.nuevoCodigo();
+			if ((await get(ref(db, `codigos/${c}`))).exists()) continue;
+			await set(ref(db, `codigos/${c}`), S.uid);
+			await update(ref(db, `users/${S.uid}`), { codigo: c });
+			S.profile = { ...S.profile, codigo: c };
+		}
+	} catch (e) { console.error(e); S.msg = humanError(e); }
+	S.pidiendoCodigo = false; render();
+}
+async function agregarAmigo() {
+	const c = (S.pase?.amigo || "").trim().toLowerCase();
+	if (!/^[a-z0-9]{6}$/.test(c)) fail("El código tiene 6 letras o números.");
+	const uid = (await get(ref(db, `codigos/${c}`))).val();
+	if (!uid) fail("No hay nadie con ese código.");
+	if (uid === S.uid) fail("Ese es tu propio código.");
+	const nombre = (await get(ref(db, `users/${uid}`))).val()?.name || "Amigo";
+	// queda en las dos listas
+	await update(ref(db), { [`amigos/${S.uid}/${uid}`]: nombre, [`amigos/${uid}/${S.uid}`]: S.profile.name });
+	S.pase = { ...S.pase, amigo: "" };
+	S.msg = `${nombre} ya está en tu lista.`;
+	render();
+}
+function vAmigos() {
+	miCodigo();
+	const lista = Object.entries(S.amigos || {}).map(([uid, n]) => `<div class="mo-row" data-testid="amigo"><span><b>${esc(n)}</b></span><button class="mo-btn ghost" data-act="amigo-quitar" data-id="${esc(uid)}">Quitar</button></div>`).join("");
+	return `<section class="mo-lobby mo-cuadro"><h2>🤝 Amigos</h2>${S.msg ? `<div class="mo-wip ok">${esc(S.msg)}</div>` : ""}
+	<div class="mo-panel"><h3>Tu código</h3><p><b data-testid="mi-codigo">${esc(S.profile.codigo || "…")}</b></p><p class="mo-dim">Pasáselo a tu amigo para que te agregue.</p></div>
+	<div class="mo-panel"><h3>Agregar un amigo</h3><input class="mo-input" maxlength="6" autocapitalize="none" autocomplete="off" placeholder="Código de tu amigo" data-testid="amigo-codigo" ${campo("amigo")}><button class="mo-btn primary" data-act="amigo-agregar" data-testid="amigo-agregar">Agregar</button></div>
+	<div class="mo-panel"><h3>Tu lista</h3>${lista || `<p class="mo-dim">Todavía no agregaste a nadie.</p>`}</div>
+	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
+}
+function vInvitarAmigos(s) {
+	const adentro = new Set(DUO.enSala(s).map((r) => s.jug[r].uid));
+	const fuera = Object.entries(S.amigos || {}).filter(([uid]) => !adentro.has(uid));
+	return fuera.map(([uid, n]) => `<div class="mo-row"><span><b>${esc(n)}</b></span><button class="mo-btn primary" data-act="amigo-invitar" data-id="${esc(uid)}" data-testid="amigo-invitar">${S.invitados?.[uid + S.salaCode] ? "✔ Invitado" : "Invitar"}</button></div>`).join("") || (adentro.size > 1 ? "" : `<p class="mo-dim">Agregá amigos en el menú AMIGOS para invitarlos desde acá.</p>`);
+}
+const vInvitaciones = () => Object.entries(S.invitaciones || {}).filter(([code]) => code !== S.salaCode).map(([code, x]) => `<div class="mo-card hot" data-testid="invitacion"><b>📩 ${esc(x.nombre)} te invita a su liga</b><span class="mo-inline"><button class="mo-btn primary" data-act="inv-entrar" data-id="${esc(code)}" data-testid="inv-entrar">Entrar</button><button class="mo-btn ghost" data-act="inv-no" data-id="${esc(code)}">No, gracias</button></span></div>`).join("");
+const accionesAmigos = (id) => ({
+	"amigo-agregar": () => guard(agregarAmigo),
+	"amigo-quitar": () => guard(async () => { await update(ref(db), { [`amigos/${S.uid}/${id}`]: null, [`amigos/${id}/${S.uid}`]: null }); render(); }),
+	"amigo-invitar": () => guard(async () => { await set(ref(db, `invitaciones/${id}/${S.salaCode}`), { de: S.uid, nombre: S.profile.name }); (S.invitados ||= {})[id + S.salaCode] = true; render(); }),
+	"inv-entrar": () => guard(async () => { guardarSala(id); seguirSala(); S.screen = "duo"; await set(ref(db, `invitaciones/${S.uid}/${id}`), null); render(); }),
+	"inv-no": () => guard(async () => { await set(ref(db, `invitaciones/${S.uid}/${id}`), null); render(); }),
+});
+
 function vDuo() {
 	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
 	const caja = (x) => `<section class="mo-lobby mo-cuadro" data-testid="duo"><h2>👥 Liga con amigos</h2>${x}${atras}</section>`;
@@ -1352,7 +1414,7 @@ function vDuo() {
 	const boton = `<div class="mo-panel">${quien}<div class="mo-inline"><button class="mo-btn primary big" data-act="duo-listo" data-testid="duo-listo" ${traba || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(DUO.nombres(s, faltan)) : texto}</button></div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan todos.</p>`}</div>`;
 	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
 	if (s.fase === "sala") {
-		const invitar = juntos.length >= DUO.ROLES.length ? "" : `<div class="mo-panel"><h3>Invitá amigos (${juntos.length} de ${DUO.ROLES.length})</h3><p class="mo-dim">Mandales este link. Apretá JUGAR recién cuando estén todos.</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button></div>`;
+		const invitar = juntos.length >= DUO.ROLES.length ? "" : `<div class="mo-panel"><h3>Invitá amigos (${juntos.length} de ${DUO.ROLES.length})</h3><p class="mo-dim">Mandales este link. Apretá JUGAR recién cuando estén todos.</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button>${vInvitarAmigos(s)}</div>`;
 		const clubes = `<div class="mo-panel"><h3>Elegí tu club</h3><p class="mo-dim">En un club entran como mucho 2: los dos lo manejan juntos y cada movimiento lo autoriza el otro. Los demás van en clubes distintos y compiten.</p>${LG.CLUBES.map(([n, icono], i) => { const ahi = juntos.filter((r) => el(r).club === i); return `<button class="mo-row mo-elegir ${el(rol).club === i ? "on" : ""}" data-act="duo-club" data-id="${i}" data-testid="duo-club" ${ahi.length >= DUO.MAX_POR_CLUB && !ahi.includes(rol) ? "disabled" : ""}>${icono} ${esc(n)}<b>${esc(DUO.nombres(s, ahi))}</b></button>`; }).join("")}</div>`;
 		return caja(msg + boton + invitar + clubes + salir);
 	}
@@ -1434,6 +1496,7 @@ function vDuoPartido(s, rol, mio) {
 const nombreDe = (s, k) => (k ? jugadorLiga(k, s.t.mk.eq.flatMap((e) => e.c).find((j) => j.k === k)?.id)?.name || k : "");
 const valorPase = (id) => document.querySelector(`[data-pase="${CSS.escape(id)}"]`)?.value;
 const accionesDuo = (id) => ({
+	...accionesAmigos(id),
 	"duo-crear": () => guard(crearDuo),
 	"duo-unirse": () => guard(unirseDuo),
 	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; guardarSala(null); render(); },
@@ -1490,7 +1553,7 @@ $root.addEventListener("click", (e) => {
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
 	const id = b.dataset.id;
 	const acts = {
-		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; if (!S.salaOff) entrarPorLink(); }); },
+		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; if (!S.salaOff) entrarPorLink(); seguirAmigos(); }); },
 		"tr-new": () => guard(async () => {
 			clearTimeout(S.autoTimer); S.msg = "";
 			await cargarOro();

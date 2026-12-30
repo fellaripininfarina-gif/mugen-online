@@ -260,3 +260,14 @@ test("el invitado tiene su propio ranking y solo él lo escribe", async () => {
   await assertSucceeds(update(ref(db("u2")), enMundo(up)));
   await assertSucceeds(update(ref(db("u1")), subida("u1", "duoabc123e1f1", { goku: fila(), vegeta: fila() }, { tipo: "duo", size: 2, total: 4 })));
 });
+
+test("amigos: código de una sola vez, lista de a dos e invitaciones", async () => {
+  await assertSucceeds(set(ref(db("u1"), "codigos/abc234"), "u1"));
+  await assertFails(set(ref(db("u2"), "codigos/abc234"), "u2"));
+  await assertFails(set(ref(db("u2"), "codigos/zzz999"), "u1"));
+  await assertSucceeds(update(ref(db("u2")), { "amigos/u2/u1": "Uno", "amigos/u1/u2": "Dos" }));
+  await assertFails(set(ref(db("u3"), "amigos/u1/u2"), "Intruso"));
+  await assertSucceeds(set(ref(db("u1"), "invitaciones/u2/abc123"), { de: "u1", nombre: "Uno" }));
+  await assertFails(set(ref(db("u3"), "invitaciones/u2/abc123"), { de: "u1", nombre: "Uno" }));
+  await assertSucceeds(set(ref(db("u2"), "invitaciones/u2/abc123"), null));
+});
