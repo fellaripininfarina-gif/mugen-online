@@ -18,10 +18,10 @@ const clubes = (s) => [...new Set(enSala(s).map((r) => s.jug[r].club))];
 export const nombres = (s, roles) => roles.map((r) => s.jug[r].nombre).join(", ");
 export const rolDe = (s, uid) => ROLES.find((r) => s?.jug?.[r]?.uid === uid) || null;
 
-// El club de cada persona sale sorteado al entrar (pedido del usuario), de Primera o de la B. Para jugar juntos, uno
+// El club de cada persona sale sorteado al entrar y siempre es de Primera (pedido del usuario). Para jugar juntos, uno
 // puede pasarse al club del otro.
 function sortearClub(jug, rng) {
-	const tomados = new Set(Object.values(jug).map((j) => j.club)), libres = LG.CLUBES.map((_, n) => n).filter((n) => !tomados.has(n));
+	const tomados = new Set(Object.values(jug).map((j) => j.club)), libres = LG.CLUBES.map((_, n) => n).filter((n) => LG.divisionDe(n) === 0 && !tomados.has(n));
 	return libres[Math.floor(rng() * libres.length)];
 }
 export function crearSala({ codigo, uid, nombre, stats = {}, rng = Math.random }) {

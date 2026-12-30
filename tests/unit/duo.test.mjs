@@ -228,3 +228,11 @@ test("con la mayoría se sigue sin el que falta; con dos no", () => {
 	dos.fase = "fecha"; dos.listo = { h: true };
 	assert.deepEqual(DUO.faltantes(dos, "h"), []);
 });
+
+test("el club sorteado es siempre de Primera", () => {
+	for (let n = 1; n <= 40; n++) {
+		const rng = semilla(n), s = DUO.crearSala({ codigo: "abc997", uid: "u1", nombre: "Yo", rng });
+		for (let i = 2; i <= 6; i++) DUO.unirse(s, `u${i}`, `J${i}`, rng);
+		assert.ok(Object.values(s.jug).every((j) => j.club < 20));
+	}
+});
