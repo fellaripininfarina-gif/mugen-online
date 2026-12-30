@@ -101,7 +101,7 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 };
 
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
-export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, rng = Math.random }) {
+export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, edicion = 1, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng);
 	let eq;
 	const cola = [];
@@ -126,7 +126,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	for (const e of eq) encariñar(e, triunfos);
 	const turnos = [];
 	for (let d = 1; d <= DIAS; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < perfilDe(eq[i]).ganas) turnos.push([d, i]);
-	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {} };
+	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion };
 }
 
 // Las normas que el dueño chequea antes de autorizar.
@@ -240,18 +240,19 @@ export function resolver(mk, aprobar) {
 	if (!mk.tocados.includes(op.k)) mk.tocados.push(op.k);
 	if (op.tipo === "ejercer") {
 		const j = e.c.find((x) => x.k === op.k);
-		if (ok) { e.din -= op.m; o.din += op.m; delete j.prest; } else volver(eq, e, j);
+		if (ok) { e.din -= op.m; o.din += op.m; delete j.prest; j.desde = mk.edicion; } else volver(eq, e, j);
 		return ok;
 	}
 	if (!ok) return false;
 	if (op.baja) e.c.splice(e.c.findIndex((x) => x.k === op.baja), 1);
 	e.din -= op.m;
-	if (op.tipo === "libre") e.c.push({ ...ficha });
+	if (op.tipo === "libre") e.c.push({ ...ficha, desde: mk.edicion });
 	else {
 		const j = o.c.splice(o.c.findIndex((x) => x.k === op.k), 1)[0];
 		let cobra = op.m;
 		mk.ventas[op.o] = (mk.ventas[op.o] || 0) + 1;
 		if (op.tipo === "compra") {
+			j.desde = mk.edicion;
 			// si un club anterior se había quedado con un porcentaje, lo cobra ahora
 			const antes = j.pct && j.pct.n !== o.n ? eq[porNumero(eq, j.pct.n)] : null;
 			if (antes) { const parte = Math.round(op.m * j.pct.v / 100); antes.din += parte; cobra -= parte; }
@@ -262,6 +263,11 @@ export function resolver(mk, aprobar) {
 	}
 	return true;
 }
+// El capitán: el más longevo del club; a igual antigüedad, el ídolo; después el más regular (más peleas ganadas).
+export function capitan(e, triunfos = {}) {
+	return e.c.filter((j) => !j.prest).sort((a, b) => (a.desde || 1) - (b.desde || 1) || esIdolo(e, b.k) - esIdolo(e, a.k) || (triunfos[b.k] || 0) - (triunfos[a.k] || 0) || fuerza(b) - fuerza(a))[0]?.k || null;
+}
+export const ponerCapitanes = (eq, triunfos) => { for (const e of eq) e.cap = capitan(e, triunfos); };
 export const ordenarPlanteles = (eq) => { for (const e of eq) e.c.sort((a, b) => fuerza(b) - fuerza(a)); };
 
 // ---- calendario ----
@@ -277,9 +283,12 @@ export function partidosJugados(peleas) {
 	const m = new Map();
 	for (const x of peleas) {
 		const k = `${x.f}:${x.g}`;
-		if (!m.has(k)) m.set(k, { f: x.f, g: x.g, a: x.ea, b: x.eb, wa: 0, wb: 0, ra: 0, rb: 0 });
+		if (!m.has(k)) m.set(k, { f: x.f, g: x.g, a: x.ea, b: x.eb, wa: 0, wb: 0, ra: 0, rb: 0, ca: 0, cb: 0 });
 		const p = m.get(k);
 		p.wa += x.wa > x.wb ? 1 : 0; p.wb += x.wb > x.wa ? 1 : 0; p.ra += x.wa; p.rb += x.wb;
+		// el capitán: ganar suma un punto extra en la tabla; perder en empate, también uno
+		if (x.cp & 1 && (x.wa > x.wb || x.em)) p.ca++;
+		if (x.cp & 2 && (x.wb > x.wa || x.em)) p.cb++;
 	}
 	return [...m.values()];
 }
@@ -289,10 +298,11 @@ export function tablaZona(peleas, z) {
 	const filas = Array.from({ length: EQUIPOS_POR_ZONA }, (_, i) => ({ e: z * EQUIPOS_POR_ZONA + i, pj: 0, g: 0, p: 0, gf: 0, gc: 0, rf: 0, rc: 0, pts: 0 }));
 	for (const m of partidosJugados(peleas)) {
 		if (m.f > FECHAS_ZONA || Math.floor(m.a / EQUIPOS_POR_ZONA) !== z) continue;
-		for (const [e, w, l, rw, rl] of [[m.a, m.wa, m.wb, m.ra, m.rb], [m.b, m.wb, m.wa, m.rb, m.ra]]) {
+		for (const [e, w, l, rw, rl, cap] of [[m.a, m.wa, m.wb, m.ra, m.rb, m.ca], [m.b, m.wb, m.wa, m.rb, m.ra, m.cb]]) {
 			const f = filas[e - z * EQUIPOS_POR_ZONA];
 			f.pj++; f.gf += w; f.gc += l; f.rf += rw; f.rc += rl;
 			if (w > l) { f.g++; f.pts += 3; } else f.p++;
+			if (cap) f.pts += 1;
 		}
 	}
 	return filas.sort((x, y) => y.pts - x.pts || (y.gf - y.gc) - (x.gf - x.gc) || (y.rf - y.rc) - (x.rf - x.rc) || y.rf - x.rf || x.e - y.e);
@@ -312,6 +322,8 @@ export function cruces(fecha, peleas) {
 // Los 5 titulares de un equipo: los mejores de entrada; el que pierde dos peleas seguidas va al banco.
 export function titulares(equipo, i, peleas) {
 	const orden = equipo.c.map((j) => j.k);
+	// el capitán siempre es titular
+	if (equipo.cap && orden.indexOf(equipo.cap) >= TITULARES) { orden.splice(orden.indexOf(equipo.cap), 1); orden.splice(TITULARES - 1, 0, equipo.cap); }
 	const tit = orden.slice(0, TITULARES), banco = orden.slice(TITULARES), racha = {};
 	for (const x of peleas.slice().sort((a, b) => a.f - b.f)) {
 		const lado = x.ea === i ? "a" : x.eb === i ? "b" : null;
@@ -319,7 +331,7 @@ export function titulares(equipo, i, peleas) {
 		const k = x["k" + lado], perdio = lado === "a" ? x.wb > x.wa : x.wa > x.wb;
 		racha[k] = perdio ? (racha[k] || 0) + 1 : 0;
 		const p = tit.indexOf(k);
-		if (p >= 0 && racha[k] >= 2 && banco.length) { racha[k] = 0; tit[p] = banco.shift(); banco.push(k); }
+		if (p >= 0 && racha[k] >= 2 && banco.length && k !== equipo.cap) { racha[k] = 0; tit[p] = banco.shift(); banco.push(k); }
 	}
 	return { tit, banco };
 }

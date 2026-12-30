@@ -28,12 +28,12 @@ ME = "auth.uid"
 TOPES = {"pts": (48, 48), "pj": (6, 6), "v": (6, 6), "d": (6, 6), "rg": (12, 12), "rp": (12, 12), "fin": (1, 1),
          "cam": (1, 0), "sub": (1, 0), "camo": (0, 1), "subo": (0, 1), "tor": (1, 1),
          "cua": (1, 1), "semi": (1, 1),
-         "arv": (6, 0), "arc1": (1, 0), "arc2": (1, 0), "arc3": (1, 0), "spd": (3, 0), "supc": (1, 0), "regv": (7, 0), "regc": (1, 0),
+         "arv": (6, 0), "arc1": (1, 0), "arc2": (1, 0), "arc3": (1, 0), "spd": (3, 0), "supc": (1, 0), "regv": (7, 0), "regc": (1, 0), "capv": (6, 0),
          **{g: (12, 12) for g in ("ge", "gd", "gc", "gb", "ga", "gs", "gz")}}  # rounds ganados con cada nota  # (normal, oro)
-NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc",
+NUEVOS = ("camo", "subo", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc", "capv",
           "ge", "gd", "gc", "gb", "ga", "gs", "gz")  # no existen en las filas viejas
 # En el Regional Dorado (18) se pelea 17 veces (más que en un torneo)
-TOPES_REGIONAL = {"pts": 72, "pj": 18, "v": 18, "d": 18, "rg": 36, "rp": 36, "spd": 54, "regv": 18,
+TOPES_REGIONAL = {"pts": 72, "pj": 18, "v": 18, "d": 18, "rg": 36, "rp": 36, "spd": 54, "regv": 18, "capv": 18,
                    **{g: 36 for g in ("ge", "gd", "gc", "gb", "ga", "gs", "gz")}}
 CLAVE = "/^[a-z0-9-]{1,40}$/"
 
@@ -65,6 +65,8 @@ def ranking_rules():
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_arcade})"
         if c == "spd":  # lo dan el Súper Torneo y la Liga Regional
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_super} || {es_regional} || {es_liga} || {es_mundial})"
+        if c == "capv":  # victorias de capitán: Liga Regional y Liga Shonen
+            campos[c][".validate"] += f" && (newData.val() === {prev} || {es_regional} || {es_liga})"
         if c.startswith("reg"):  # solo los da el Regional Dorado
             campos[c][".validate"] += f" && (newData.val() === {prev} || {es_regional})"
         if c.startswith("sup"):  # solo los da el Súper Torneo
@@ -132,12 +134,15 @@ def torneos_rules():
             # Liga Regional: equipos (fecha 1), resultados de la fecha y campeones de región (fecha 10)
             "eq": {"$i": {"s": {".validate": "newData.isString() && newData.val().length <= 60"},
                           "c": {"$j": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"}},
+                          "cap": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
                           "$other": {".validate": False}}},
             "pel": {"$i": {
                 **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 119"} for k in ("r", "a", "b")},
                 **{k: {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"} for k in ("wa", "wb")},
                 **{k: {".validate": f"newData.isString() && newData.val().matches({CLAVE})"} for k in ("ka", "kb")},
+                "cp": {".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3"},
                 "des": {".validate": "newData.isBoolean()"},
+                "em": {".validate": "newData.isBoolean()"},
                 "$other": {".validate": False},
             }},
             "lid": {"$i": {"s": {".validate": "newData.isString() && newData.val().length <= 60"},

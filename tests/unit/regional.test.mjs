@@ -38,7 +38,7 @@ test("una liga completa: 10 fechas, campeones y pasa al Mundial", () => {
 		assert.equal(t.partidos.filter((p) => !p.des).length, 54);
 		for (const x of Object.values(d)) {
 			assert.ok(x.pj <= 1 && x.tor === 0 && x.cam === 0);
-			assert.equal(RK.indice(x), x.v ? 3 : x.d ? (x.rg ? 2 : 1) : 0);
+			assert.equal(RK.indice(x), x.capv ? 4 : x.v ? 3 : x.d ? (x.rg ? 2 : 1) - (x.spd < 2 ? (x.rg ? 2 : 1) : 0) : 0);
 		}
 	}
 	const ligas = RG.ligasGanadas(torneos);

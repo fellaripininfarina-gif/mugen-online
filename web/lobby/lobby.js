@@ -4,6 +4,7 @@ import * as AR from "./arcade.js";
 import * as SU from "./super.js";
 import * as RG from "./regional.js";
 import * as LG from "./liga.js";
+import { capitanDe } from "./capitanes.js";
 import * as MU from "./mundial.js";
 import { agrupar } from "./grupos.js";
 import { firebaseConfig, SDK } from "./firebase-config.js";
@@ -383,7 +384,7 @@ function vEquipos(t) {
 		const c = club(t, i), { tit, banco } = LG.titulares(e, i, peleas);
 		const fila = (k, rol) => {
 			const j = e.c.find((x) => x.k === k);
-			const nota = `${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
+			const nota = `${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
 			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${rol} · T${esc(j.t)}${nota}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
@@ -867,8 +868,9 @@ function vGrupos(t) {
 // Planteles de la Liga: los peleadores designados de cada anime y a quién le toca en esta fecha.
 function vPlanteles(t) {
 	const n = RG.POR_REGION;
+	t.eq.forEach((e) => { e.cap ||= capitanDe(e.s, e.c, S.roster.chars, RK.clave); });
 	return `<div class="mo-grupos" data-testid="regiones">${RG.regionesDe(t.eq).map((reg, r) => `<div class="mo-panel" style="--reg:${RG.ESTILOS[r][1]}"><h3><i>${RG.ESTILOS[r][0]}</i> ${r + 1}.ª · ${esc(reg)}</h3>
-		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = CA.versionRegional(S.roster.chars, k, t.ver, t.edicion); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${esc(c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
+		${t.eq.slice(r * n, (r + 1) * n).map((e) => { const toca = RG.turno(e.c, t.jornada); return `<div class="mo-plantel"><b>${esc(e.s)}</b><div>${e.c.map((k) => { const c = CA.versionRegional(S.roster.chars, k, t.ver, t.edicion); return c ? `<span class="${k === toca ? "toca" : ""}">${foto(c)}<small>${e.cap === k ? "Ⓒ " : ""}${esc(c.name)}</small></span>` : ""; }).join("")}</div></div>`; }).join("")}</div>`).join("")}</div>`;
 }
 
 // Tablas de la Liga Regional (por anime) o la llave del Regional Dorado.

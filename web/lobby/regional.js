@@ -6,6 +6,7 @@
 // mejor luchador juega el Regional Dorado (el reducido: 18 a eliminación directa, +4 / +2 / +1 y el campeón +22).
 // Cada fecha se guarda en torneos/regional<edición>f<fecha> (`pel` = resultados; la 1.ª trae `eq`, los equipos;
 // la 10.ª trae `lid`, los campeones) y el Dorado en torneos/regional<edición>oro.
+import { capitanDe } from "./capitanes.js";
 export const NOMBRE_REGIONAL = "LIGA REGIONAL", NOMBRE_DORADO = "REGIONAL DORADO";
 export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Región Oeste", "Región del Cielo", "Región del Abismo", "Región Fénix", "Región Dragón", "Región del Trueno", "Región del Hielo", "Región del Desierto", "Región del Mar", "Región del Volcán", "Región del Bosque", "Región de la Luna", "Región del Sol", "Región del Tigre", "Región del Titán"];
 // Ícono y color de cada región, en el mismo orden.
@@ -34,7 +35,11 @@ export function sortearEquipos(chars, clave, rng = Math.random, base = null) {
 	if (!total) throw new Error("No hay suficientes animes para la Liga Regional");
 	const fijos = lista(base).map((e) => e.s), libres = azar([...series.keys()].filter((s) => !fijos.includes(s)), rng);
 	return Array.from({ length: total }, (_, i) => (series.has(fijos[i]) ? fijos[i] : libres.pop()))
-		.map((s) => ({ s, c: azar([...series.get(s)], rng).slice(0, PLANTEL) }));
+		.map((s) => {
+			// el capitán (protagonista o co-protagonista) siempre está en el plantel
+			const todos = [...series.get(s)], cap = capitanDe(s, todos, chars, clave);
+			return { s, cap, c: azar([cap, ...azar(todos.filter((k) => k !== cap), rng).slice(0, PLANTEL - 1)], rng) };
+		});
 }
 
 // El campeón de cada región en la última Liga terminada: { serie: número de región (1…) }. Con la Liga sin terminar no hay.
@@ -58,10 +63,15 @@ export function cruzarFecha(fecha) {
 	return fecha > 5 ? pares.map(([a, b]) => [b, a]) : pares;
 }
 
-// Lo que hizo cada lado en una pelea: [puntos de liga A, puntos B].
+// Lo que hizo cada lado en una pelea: [puntos de liga A, puntos B]. El capitán vale doble filo: si gana, su anime
+// suma 4; si pierde no suma nada, salvo que haya sido empate (desempatado por vida), que suma 1.
+export const PUNTOS_CAPITAN = 4;
 const puntos = (wa, wb) => (wa > wb ? [3, wb ? 2 : 1] : [wa ? 2 : 1, 3]);
+// (`cp` de la pelea: 1 = el de `a` era capitán, 2 = el de `b`; las jugadas antes de los capitanes no la tienen)
 const lados = (m) => {
-	const [pa, pb] = puntos(m.wa, m.wb);
+	let [pa, pb] = puntos(m.wa, m.wb);
+	if (m.cp & 1) pa = m.wa > m.wb ? PUNTOS_CAPITAN : m.em ? 1 : 0;
+	if (m.cp & 2) pb = m.wb > m.wa ? PUNTOS_CAPITAN : m.em ? 1 : 0;
 	return [[m.a, m.ka, m.wa, m.wb, pa], [m.b, m.kb, m.wb, m.wa, pb]];
 };
 
@@ -105,7 +115,7 @@ export function estadoRegional(torneos) {
 	let fecha = 1;
 	while (fecha <= FECHAS && torneos?.[`regional${edicion}f${fecha}`]) fecha++;
 	const hechas = Array.from({ length: fecha - 1 }, (_, i) => torneos[`regional${edicion}f${i + 1}`]);
-	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c) })) : null;
+	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c), ...(e.cap ? { cap: e.cap } : {}) })) : null;
 	const pel = hechas.flatMap((t) => lista(t.pel)), ver = hechas[0]?.ver || null;
 	const ciclo = FECHAS + JORNADAS_MUNDIAL;
 	// el Mundial necesita las 18 regiones; una edición vieja con menos termina con el Dorado

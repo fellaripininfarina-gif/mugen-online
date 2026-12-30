@@ -4,11 +4,11 @@
 // La clave sale del campo `grupo` de roster.json (que viene de "grupos" en content/data/tiers.json)
 // o, si no tiene grupo, de su propio id.
 
-export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc", "ge", "gd", "gc", "gb", "ga", "gs", "gz"];
+export const CAMPOS = ["pts", "pj", "v", "d", "rg", "rp", "fin", "cam", "sub", "camo", "subo", "tor", "cua", "semi", "arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc", "capv", "ge", "gd", "gc", "gb", "ga", "gs", "gz"];
 // rounds ganados con cada nota, de la peor (E) a la mejor (Z); no pesan en el índice
 export const GRADOS = ["ge", "gd", "gc", "gb", "ga", "gs", "gz"];
 // solo se escriben cuando suman algo (los da un torneo especial)
-export const OPCIONALES = ["arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc"];
+export const OPCIONALES = ["arv", "arc1", "arc2", "arc3", "spd", "supc", "regv", "regc", "capv"];
 
 // Clave de la fila del ranking (minúsculas, solo a-z 0-9 y guiones; es también la clave en Firebase).
 import { esClasico } from "./clasicos.js";
@@ -24,6 +24,7 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 //   · Arcade Dorado: campeón +14, segundo +8, tercero +6; y cada pelea ganada en el Arcade vale +4 (3 + 1)
 //   · Súper Torneo Shonen: campeón +22; ganar +3, perder 2-1 +2, perder 2-0 +1 (ahí perder no resta)
 //   · Liga Regional: ganar +3, perder 2-1 +2, perder 2-0 +1; la serie campeona de cada región +11 (solo en series)
+//   · capitán: su victoria en la Regional o en la Liga Shonen vale +4 (3 + 1)
 //   · Regional Dorado: ganar +4, perder 2-1 +2, perder 2-0 +1; campeón +22
 //   · La Corona Shonen   +20   (campeón de la Copa de Leyendas)
 //   · Poder Dorado       +18   (cada 10 torneos; premios en poder.js)
@@ -36,7 +37,7 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, supc: 22, regv: 1, regc: 22, lreg: 11, mundial: 22 };
+export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, capv: 1, supc: 22, regv: 1, regc: 22, lreg: 11, mundial: 22 };
 
 export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser", "camc", "subc"];
 export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + (s.lreg || 0) * PESOS.lreg + (s.mun || 0) * PESOS.mundial + OPCIONALES.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
