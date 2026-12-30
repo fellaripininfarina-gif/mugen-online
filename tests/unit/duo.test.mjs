@@ -238,3 +238,16 @@ test("el club sorteado es siempre de Primera", () => {
 		assert.ok(Object.values(s.jug).every((j) => j.club < 20));
 	}
 });
+
+test("con la liga empezada se puede entrar eligiendo un club de Primera", () => {
+	const { s, rng, dia } = mercado("abc555", 11);
+	assert.ok(!DUO.unirse(s, "u9", "Nuevo", rng), "sin elegir club no entra");
+	const n = DUO.clubesParaEntrar(s).find((c) => !Object.values(s.jug).some((j) => j.club === c));
+	assert.ok(DUO.unirse(s, "u9", "Nuevo", rng, n));
+	const i = DUO.indiceClub(s, DUO.rolDe(s, "u9"));
+	assert.ok(s.t.mk.mios.includes(i) && s.t.humanos.includes(n));
+	for (const r of DUO.enSala(s)) while (s.t.mk?.pend && s.t.mk.pend.para === DUO.indiceClub(s, r)) DUO.jugada(s, r, "responder", { si: false }, "", chars, rng);
+	const antes = s.t.mk.dia;
+	dia();
+	assert.ok(s.t.mk.dia >= antes);
+});

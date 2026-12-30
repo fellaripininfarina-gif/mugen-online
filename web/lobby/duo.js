@@ -28,14 +28,33 @@ export function crearSala({ codigo, uid, nombre, stats = {}, rng = Math.random }
 	const club = sortearClub({}, rng);
 	return { v: 1, codigo, jug: { h: { uid, nombre, club, sorteado: club } }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, prop: [], stats, aviso: "" };
 }
-export function unirse(s, uid, nombre, rng = Math.random) {
+// Con la liga ya empezada también se puede entrar (pedido del usuario): ahí el que llega elige un club de Primera.
+export function clubesParaEntrar(s) {
+	const eq = s.t?.mk?.eq || s.t?.eq;
+	const primera = eq ? eq.filter((_, i) => LG.divisionDe(i) === 0).map((e) => e.n) : LG.CLUBES.map((_, n) => n).filter((n) => LG.divisionDe(n) === 0);
+	return primera.filter((n) => enSala(s).filter((r) => s.jug[r].club === n).length < MAX_POR_CLUB);
+}
+export function unirse(s, uid, nombre, rng = Math.random, elegido = null) {
 	if (rolDe(s, uid)) return true;
 	const libre = ROLES.find((r) => !s.jug[r]);
-	if (!libre || s.fase !== "sala") return false;
-	const club = sortearClub(s.jug, rng);
+	if (!libre) return false;
+	const empezada = s.fase !== "sala";
+	if (empezada && !clubesParaEntrar(s).includes(elegido)) return false;
+	const club = empezada ? elegido : sortearClub(s.jug, rng);
 	s.jug[libre] = { uid, nombre, club, sorteado: club };
 	s.listo = {};
+	if (empezada) tomarClub(s, club);
 	return true;
+}
+// El club deja de manejarlo la IA: pasa a la lista de clubes de personas y se cancela lo que se le estaba negociando.
+function tomarClub(s, n) {
+	const t = s.t;
+	if (!t) return;
+	if (t.humanos && !t.humanos.includes(n)) t.humanos.push(n);
+	const mk = t.mk, i = mk?.eq.findIndex((e) => e.n === n);
+	if (!mk || i < 0) return;
+	if (mk.mios && !mk.mios.includes(i)) mk.mios.push(i);
+	for (const x of Object.values(mk.neg || {})) if (x.o === i && !["hecho", "cancelado"].includes(x.estado)) { x.estado = "cancelado"; x.d = mk.dia || 1; }
 }
 export function elegirClub(s, rol, n) {
 	if (s.fase !== "sala" || !LG.CLUBES[n]) return false;

@@ -1447,14 +1447,14 @@ async function crearDuo() {
 	await set(salaRef(codigo), { h: S.uid, estado: JSON.stringify(s) });
 	guardarSala(codigo); seguirSala();
 }
-async function unirseDuo() {
+async function unirseDuo(club = null) {
 	// el invitado pasa a tener su propio ranking, que arranca de cero
 	if (!S.profile.mundo) {
 		await update(ref(db, `users/${S.uid}`), { mundo: true });
 		S.profile = { ...S.profile, mundo: true };
 		S.t = null; guardarTorneo(null); S.ranking = S.oro = S.premios = S.arcade = S.super = S.regional = S.mundial = S.liga = null; S.historial = null;
 	}
-	await jugadaDuo((s) => { DUO.unirse(s, S.uid, S.profile.name); });
+	await jugadaDuo((s) => (DUO.unirse(s, S.uid, S.profile.name, Math.random, club) ? { ok: true, texto: "" } : { ok: false, texto: "Ese club ya no tiene lugar: elegí otro." }));
 }
 const linkDuo = () => `${location.origin}${location.pathname}?liga=${S.salaCode}`;
 // Cada uno anota la fecha jugada en SU ranking (la liga de a dos suma en los dos).
@@ -1599,6 +1599,13 @@ function vMisLigas() {
 	if (!lista.length) return "";
 	return `<div class="mo-panel" data-testid="duo-mis-ligas"><h3>📂 Tus ligas</h3>${lista.map((x) => `<div class="mo-inline mo-liga-fila"><button class="mo-row mo-elegir" data-act="duo-abrir" data-id="${esc(x.c)}" data-testid="duo-abrir">${esc(x.txt || "Liga " + x.c)}<b>Entrar</b></button><button class="mo-btn small ${S.borrarLiga === x.c ? "primary" : "ghost"}" data-act="duo-borrar" data-id="${esc(x.c)}" data-testid="duo-borrar">${S.borrarLiga === x.c ? "¿Seguro? Borrar" : "🗑️"}</button></div>`).join("")}</div>`;
 }
+const vPanelInvitar = (s, juntos, ayuda) => `<div class="mo-panel"><h3>Invitá amigos (${juntos.length} de ${DUO.ROLES.length})</h3><p class="mo-dim">${esc(ayuda)}</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button>${vInvitarAmigos(s)}</div>`;
+// Me invitaron a una liga que ya está en juego: elijo en qué club de Primera entro.
+function vEntrarEmpezada(s) {
+	const libres = DUO.clubesParaEntrar(s);
+	const de = (n) => DUO.enSala(s).filter((r) => s.jug[r].club === n);
+	return `<div class="mo-panel" data-testid="duo-entrar"><p><b>${esc(s.jug.h.nombre)}</b> te invita a su Liga Shonen, que ya empezó. Elegí tu club.</p><p class="mo-dim">Vas a tener tu propio ranking, que arranca de cero. En un club entran como mucho 2.</p>${libres.map((n) => `<button class="mo-row mo-elegir" data-act="duo-unirse" data-id="${n}" data-testid="duo-entrar-club">${escudo(n)} ${esc(LG.CLUBES[n][0])}${de(n).length ? ` <small class="mo-dim">con ${esc(DUO.nombres(s, de(n)))}</small>` : ""}<b>Elegir</b></button>`).join("")}</div>`;
+}
 function vDuo() {
 	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
 	const caja = (x) => `<section class="mo-lobby mo-cuadro" data-testid="duo"><h2>👥 Liga con amigos</h2>${x}${atras}</section>`;
@@ -1607,7 +1614,8 @@ function vDuo() {
 	const otra = `<button class="mo-btn" data-act="duo-lista" data-testid="duo-lista">📂 Mis ligas · crear otra</button>`;
 	if (!s) return caja(`<div class="mo-panel"><p>${esc(S.salaErr || "Conectando…")}</p>${S.salaErr ? salir : ""}</div>`);
 	const rol = DUO.rolDe(s, S.uid);
-	if (!rol) return caja(s.fase !== "sala" || DUO.enSala(s).length >= DUO.ROLES.length ? `<div class="mo-panel"><p>Esa liga ya empezó o está completa.</p>${salir}</div>` : `<div class="mo-panel"><p><b>${esc(s.jug.h.nombre)}</b> te invita a su Liga Shonen.</p><p class="mo-dim">Vas a tener tu propio ranking, que arranca de cero. Las fechas de esta liga suman en el de todos.</p><button class="mo-btn primary big" data-act="duo-unirse" data-testid="duo-unirse">Entrar a la liga</button></div>`);
+	if (!rol && s.fase !== "sala" && DUO.enSala(s).length < DUO.ROLES.length) return caja(vEntrarEmpezada(s) + salir);
+	if (!rol) return caja(s.fase !== "sala" || DUO.enSala(s).length >= DUO.ROLES.length ? `<div class="mo-panel"><p>Esa liga está completa.</p>${salir}</div>` : `<div class="mo-panel"><p><b>${esc(s.jug.h.nombre)}</b> te invita a su Liga Shonen.</p><p class="mo-dim">Vas a tener tu propio ranking, que arranca de cero. Las fechas de esta liga suman en el de todos.</p><button class="mo-btn primary big" data-act="duo-unirse" data-testid="duo-unirse">Entrar a la liga</button></div>`);
 	const el = (r) => s.jug[r], juntos = DUO.enSala(s), faltan = juntos.filter((r) => !s.listo[r]);
 	const quien = `<div class="mo-duo-quien">${juntos.map((r) => `<span><b>${esc(el(r).nombre)}</b> ${el(r).club == null ? "sin club" : `${escudo(el(r).club)} ${esc(LG.CLUBES[el(r).club][0])}`} <b data-testid="duo-listo-${r}">${s.listo[r] ? "✔" : ""}</b></span>`).join("")}</div>`;
 	const traba = DUO.traba(s), dia = s.t?.mk?.dia || 1;
@@ -1616,7 +1624,7 @@ function vDuo() {
 	const boton = `<div class="mo-panel mo-duo-barra">${quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${!DUO.puedeApretar(s, rol, S.roster.chars) || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(DUO.nombres(s, faltan)) : texto}</button>${vSeguirSin(s, rol)}</div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan todos.</p>`}</div>`;
 	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
 	if (s.fase === "sala") {
-		const invitar = juntos.length >= DUO.ROLES.length ? "" : `<div class="mo-panel"><h3>Invitá amigos (${juntos.length} de ${DUO.ROLES.length})</h3><p class="mo-dim">Mandales este link. Apretá JUGAR recién cuando estén todos.</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button>${vInvitarAmigos(s)}</div>`;
+		const invitar = juntos.length >= DUO.ROLES.length ? "" : vPanelInvitar(s, juntos, "Mandales este link. Apretá JUGAR recién cuando estén todos.");
 		// el club sale sorteado; lo único que se elige es jugar en el de un amigo
 		const nom = (n) => `${escudo(n)} ${esc(LG.CLUBES[n][0])} <small class="mo-dim">(${n < 20 ? "Primera" : "Segunda"})</small>`;
 		const otros = [...new Set(juntos.filter((r) => r !== rol).map((r) => el(r).club))].filter((n) => n !== el(rol).club && n !== el(rol).sorteado);
@@ -1625,9 +1633,9 @@ function vDuo() {
 		return caja(msg + boton + invitar + clubes + otra + salir);
 	}
 	const t = s.t, mio = DUO.indiceClub(s, rol), tab = S.duoTab || "partido";
-	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ["etq", "🏷️ ETIQUETAS"], ...(s.fase !== "mercado" ? [["ac", "🤝 ACUERDOS"]] : []), ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
+	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ["etq", "🏷️ ETIQUETAS"], ...(juntos.length < DUO.ROLES.length ? [["invitar", "➕ INVITAR"]] : []), ...(s.fase !== "mercado" ? [["ac", "🤝 ACUERDOS"]] : []), ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
 	const barra = `<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${tab === k ? "on" : ""}" data-act="duo-tab" data-id="${k}" data-testid="duo-tab-${k}">${n}</button>`).join("")}</div>`;
-	const cuerpo = tab === "ac" && s.fase !== "mercado" ? vAcuerdos(s, t, mio) : tab === "etq" ? vEtiquetas(t, mio) : tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t, mio) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
+	const cuerpo = tab === "invitar" && juntos.length < DUO.ROLES.length ? vPanelInvitar(s, juntos, "Puede entrar con la liga empezada: elige un club de Primera.") : tab === "ac" && s.fase !== "mercado" ? vAcuerdos(s, t, mio) : tab === "etq" ? vEtiquetas(t, mio) : tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t, mio) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
 		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vImpagos(t, mio) + vDuoPartido(s, rol, mio) + (s.fase !== "pelea" ? vNoticias(t) : "");
 	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${otra}${salir}`);
 }
@@ -1855,7 +1863,7 @@ const valorPase = (id) => document.querySelector(`[data-pase="${CSS.escape(id)}"
 const accionesDuo = (id) => ({
 	...accionesAmigos(id),
 	"duo-crear": () => guard(crearDuo),
-	"duo-unirse": () => guard(unirseDuo),
+	"duo-unirse": () => guard(() => unirseDuo(id == null || id === "" ? null : +id)),
 	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; olvidarLiga(S.salaCode); guardarSala(null); render(); },
 	"duo-lista": () => { S.salaOff?.(); S.salaOff = null; S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(null); render(); },
 	"duo-borrar": () => {
