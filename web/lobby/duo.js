@@ -140,6 +140,7 @@ const JUGADAS = {
 		return r;
 	},
 	precio: (s, yo, { k, monto }) => LG.ofrecerPase(s.t.mk, yo, k, monto),
+	prestamo: (s, yo, { k, monto }) => LG.pedirPrestamo(s.t.mk, yo, k, monto),
 	contrato: (s, yo, { k, ...c }) => LG.contratar(s.t.mk, yo, k, c),
 	liberar: (s, yo, { k }) => LG.liberar(s.t.mk, yo, k),
 	precioPropio: (s, yo, { k, monto }) => LG.fijarPrecio(s.t.mk, yo, k, monto),

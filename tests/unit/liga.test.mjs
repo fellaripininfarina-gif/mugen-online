@@ -293,3 +293,14 @@ test("el precio propio se fija, se borra y es del club que lo puso", () => {
 	LG.fijarPrecio(mk, 0, "a", "");
 	assert.equal(LG.precioFijado(mk, 0, "a"), 0);
 });
+
+test("se puede pedir a préstamo a un club del juego", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const club = (n, din, ks) => ({ n, din, idolos: [], c: ks.map(jug) });
+	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, eq: [club(0, 16, ["x", "y", "z", "w", "v", "u"]), club(1, 0, ["a", "b", "c", "d", "e", "f"])] };
+	mk.neg[LG.clavePase(0, "a")] = { yo: 0, k: "a", id: "a", o: 1, d: 1, estado: "investigando", intentos: 0, precio: 100 };
+	assert.equal(LG.informe(mk, mk.neg["0:a"] || mk.neg[LG.clavePase(0, "a")]).prestamo, 15);
+	assert.ok(LG.pedirPrestamo(mk, 0, "a", 15).ok);
+	assert.equal(mk.eq[0].din, 1);
+	assert.equal(mk.eq[0].c.find((j) => j.k === "a").prest.de, 1);
+});

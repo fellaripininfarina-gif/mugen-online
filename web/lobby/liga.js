@@ -781,7 +781,29 @@ export function informe(mk, n) {
 		...(transferible && !idolo ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
 	// por un ídolo no ponen precio: se ofrece a ciegas
 	const pide = transferible && !idolo && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
-	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide };
+	const prestamo = pide != null ? Math.max(1, Math.round(n.precio * PARTE_PRESTAMO)) : null;
+	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide, prestamo };
+}
+export const PARTE_PRESTAMO = 0.15;
+// Pedir a préstamo por una temporada a un club del juego: no hay contrato que arreglar, sigue con el suyo.
+export function pedirPrestamo(mk, yo, k, monto) {
+	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
+	if (!n || n.estado !== "investigando" || n.o == null) return no("No hay negociación abierta.");
+	const inf = informe(mk, n);
+	if (inf.prestamo == null) return no("No lo prestan.");
+	const e = mk.eq[yo], m = Math.floor(+monto || 0);
+	if (m < 1) return no("Poné cuánto ofrecés.");
+	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): rescindí o vendé a uno primero.`);
+	if (m > e.din) return no(`No tenés esa plata: hay ${e.din} en caja.`);
+	if (m < inf.prestamo) {
+		n.intentos++;
+		if (m < inf.prestamo * 0.6 || n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se ofendieron: la negociación se cayó." }; }
+		return { ok: true, texto: `Es poco: por el préstamo piden ${inf.prestamo} 🪙.` };
+	}
+	const op = { d: mk.dia || 1, tipo: "prestamo", e: yo, o: n.o, k, id: n.id, m, charla: [{ q: yo, t: `¿Nos lo prestan por ${m} 🪙?` }, { q: n.o, t: "Trato hecho: vuelve al terminar la temporada." }] };
+	if (!hacer(mk, op)) return no(`No se puede: ${normas(mk, op).find((x) => !x.ok)?.texto || "no está en norma"}.`);
+	n.estado = "hecho";
+	return { ok: true, texto: `¡Llega a préstamo! Se pagan ${m} 🪙.` };
 }
 // Lo que hace falta para que suelten a un ídolo: entre 2 y 3 veces lo que pedirían por él (secreto).
 export const precioIdolo = (mk, n) => Math.round(n.precio * (2 + azarFijo(mk.edicion + "idolo" + n.k)));
