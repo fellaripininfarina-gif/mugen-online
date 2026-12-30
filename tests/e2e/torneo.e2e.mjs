@@ -95,7 +95,7 @@ try {
 	await page.getByTestId("liga-equipos").waitFor();
 	await page.getByTestId("tr-sim-todo").click();
 	await page.getByTestId("tr-final").waitFor({ timeout: 30000 });
-	assert.match(await page.getByTestId("tr-progreso").innerText(), /50 de 50 combates/);
+	assert.match(await page.getByTestId("tr-progreso").innerText(), /10 de 10 partidos/);
 	await page.screenshot({ path: "shots/liga.png", fullPage: true });
 	assert.deepEqual(errors, [], "sin errores de página");
 	console.log("OK torneo + ranking");
