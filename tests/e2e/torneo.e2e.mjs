@@ -84,13 +84,15 @@ try {
 	await page.getByTestId("menu-liga").click();
 	await page.getByTestId("liga-mercado").waitFor({ timeout: 30000 });
 	// el dueño rechaza o autoriza cada pedido hasta que se cierra el mercado
-	for (let i = 0; i < 400 && (await page.getByTestId("liga-pedido").count()); i++) {
+	for (let i = 0; i < 400; i++) {
 		const si = page.getByTestId("mer-si");
-		await (i % 3 && (await si.isEnabled()) ? si : page.getByTestId("mer-no")).click();
+		if (await page.getByTestId("liga-pedido").count()) await (i % 3 && (await si.isEnabled()) ? si : page.getByTestId("mer-no")).click();
+		else if (await page.getByTestId("mer-dia").count()) await page.getByTestId("mer-dia").click();
+		else break;
 	}
-	// el mercado lo cierra el usuario (Rosario Central es su club)
+	// el mercado lo cierra el usuario, el último día
 	if (await page.getByTestId("mer-cerrar").count()) await page.getByTestId("mer-cerrar").click();
-	await page.getByTestId("mi-club").waitFor();
+	await page.getByTestId("liga-fecha").waitFor();
 	await page.getByTestId("tab-equipos").click();
 	await page.getByTestId("liga-equipos").waitFor();
 	await page.getByTestId("tr-sim-todo").click();

@@ -184,7 +184,6 @@ export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = 
 const perfilDe = (e) => PERFILES[CLUBES[e.n][3]];
 const porNumero = (eq, n) => eq.findIndex((e) => e.n === n);
 // Los ídolos: el club se encariñó y no los vende, no los presta ni los libera.
-export const MI_CLUB = 0; // Rosario Central: el club del usuario (es socio de Belloso), él decide todo
 export const MAX_IDOLOS = 3, VENTAS_POR_CLUB = 2;
 export const esIdolo = (e, k) => !!e.idolos?.includes(k);
 function encariñar(e, triunfos) {
@@ -205,7 +204,7 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 };
 
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
-export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, mio = null, rng = Math.random }) {
+export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng, estrellas);
 	let eq;
 	const cola = [];
@@ -229,7 +228,6 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		}
 	}
 	for (const e of eq) encariñar(e, triunfos);
-	if (mio != null) eq[porNumero(eq, mio)].idolos = []; // en tu club decidís vos quién se va
 	// los que rindieron muy mal: el club puede rescindirles el contrato (lo autoriza el dueño)
 	eq.forEach((e, i) => {
 		let n = 0;
@@ -241,7 +239,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	});
 	const turnos = [];
 	for (let d = 1; d <= DIAS; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < perfilDe(eq[i]).ganas) turnos.push([d, i]);
-	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(mitad ? { mitad } : {}), ...(mio != null ? { mio: porNumero(eq, mio) } : {}) };
+	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(mitad ? { mitad } : {}) };
 }
 
 // Las normas que el dueño chequea antes de autorizar.
@@ -282,39 +280,79 @@ export function negociar({ e, o, nombre, precio: valor, minimo, maximo, rng }) {
 	return { trato, monto: oferta, charla };
 }
 
-// La próxima operación para autorizar (queda en mk.pend); null = se cerró el mercado.
-export function proponer(mk, libres, rng = Math.random) {
-	if (mk.pend) return mk.pend;
-	if (mk.cola.length) return (mk.pend = mk.cola.shift());
-	const eq = mk.eq, ocupados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
-	// los clubes miran también cómo gana: muchas Z atraen, muchas E espantan
-	const gusto = (e, j) => gustoBase(e, j) + (j.b ? 700 : 0) + (j.n == null ? 0 : (j.n - 3) * 50);
-	const gustoBase = (e, j) => {
-		const tipo = CLUBES[e.n][3];
+// La tienda del mercado (pedido del usuario): cada día aparecen 30 libres al azar, sin repetir mientras alcancen;
+// los libres solo se pueden fichar el día que están.
+export const TIENDA = 30;
+export function tiendaDe(mk, libres, rng = Math.random) {
+	mk.dia ||= mk.mov.at(-1)?.d || 1;
+	if (!mk.tienda) {
+		const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k))), pozo = azar(libres.map((j) => j.k).filter((k) => !con.has(k)), rng);
+		mk.tienda = Array.from({ length: DIAS }, (_, d) => Array.from({ length: Math.min(TIENDA, pozo.length) }, (_, i) => pozo[(d * TIENDA + i) % pozo.length]));
+	}
+	return mk.tienda;
+}
+// Jugando a mano (`porDias`) los días pasan con el botón, así se ve la tienda de cada uno.
+export function pasarDia(mk) { if (!mk.pend && (mk.dia || 1) < DIAS) mk.dia = (mk.dia || 1) + 1; }
+
+// Cómo mira jugadores cada club. Es el mismo criterio con el que contesta en la tienda y con el que después compra.
+const azarFijo = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+function mirada(e) {
+	const tipo = CLUBES[e.n][3];
+	const base = (j) => {
 		if (tipo === "galactico") return fuerza(j) + j.p * 3;
 		if (tipo === "cantera") return fuerza(j) + j.r * 8 - j.p * 4;
 		if (tipo === "analista") return j.r * 10 + fuerza(j) / 2;
-		if (tipo === "apostador") return fuerza(j) / 2 + rng() * 900;
+		if (tipo === "apostador") return fuerza(j) / 2 + azarFijo(e.n + j.k) * 900;
 		if (tipo === "hincha") return fuerza(j) + 400 * e.c.filter((x) => x !== j && x.s && x.s === j.s).length;
 		return fuerza(j);
 	};
+	// también cómo gana: muchas Z atraen, muchas E espantan
+	const gusto = (j) => base(j) + (j.b ? 700 : 0) + (j.n == null ? 0 : (j.n - 3) * 50);
+	const flojo = peor(e);
+	// un jugador le sirve si es mejor que su quinto titular
+	const quinto = e.c.map(gusto).sort((a, b) => b - a)[TITULARES - 1] ?? 0;
+	const piso = !flojo ? Infinity : e.c.length < 12 ? -Infinity : Math.max(gusto(flojo), tipo === "apostador" ? 0 : quinto);
+	const tope = Math.floor(Math.max(0, e.din - masaSalarial(e)) * (0.4 + 0.6 * perfilDe(e).gasto));
+	// hasta dónde le conviene pagar por él: más cuanto a más del plantel supera (y según lo gastador que es el presidente)
+	const notas = e.c.map(gusto);
+	const vale = (j) => {
+		const g = gusto(j);
+		if (!(g > piso)) return 0;
+		const supera = notas.filter((x) => g > x).length / Math.max(1, notas.length);
+		return Math.max(1, Math.round(j.p * (0.6 + 0.9 * supera + 0.3 * (perfilDe(e).gasto - 0.5))));
+	};
+	return { gusto, flojo, piso, tope, vale };
+}
+const motivo = (e, j) => e.c.length < 12 ? "Nos falta gente en el plantel." : CLUBES[e.n][3] === "hincha" && e.c.some((x) => x.s === j.s) ? `Ya tenemos gente de ${j.s}: con él cierra el grupo.` : CLUBES[e.n][3] === "cantera" && j.p <= 70 ? "Es barato y rinde: justo lo nuestro." : "Mejora a nuestros titulares, nos sirve.";
+// Lo que contesta cada presidente por un libre de la tienda: [{ i, si, texto }].
+export function opiniones(mk, j) {
+	return mk.eq.map((e, i) => {
+		const m = mirada(e);
+		const vale = m.vale(j), hasta = Math.min(vale, m.tope);
+		if (!vale) return { i, si: false, hasta: 0, texto: "No mejora lo que ya tenemos." };
+		if (j.p > vale) return { i, si: false, hasta, texto: `Para nosotros no vale más de ${vale} 🪙.` };
+		if (j.p > m.tope) return { i, si: false, hasta, texto: `Nos gusta, pero solo podemos gastar ${m.tope} 🪙.` };
+		return { i, si: true, hasta, texto: `${motivo(e, j)} Pagamos hasta ${hasta} 🪙.` };
+	});
+}
+
+// La próxima operación para autorizar (queda en mk.pend); null = no queda nada para hoy.
+export function proponer(mk, libres, rng = Math.random) {
+	const tienda = tiendaDe(mk, libres, rng);
+	if (mk.pend) return mk.pend;
+	if (mk.cola.length) return (mk.pend = mk.cola.shift());
+	const eq = mk.eq, ocupados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
 	const nombre = mk.nombres || ((k) => k);
-	while (mk.turnos.length) {
+	while (mk.turnos.length && (!mk.porDias || mk.turnos[0][0] <= mk.dia)) {
 		const [d, i] = mk.turnos.shift(), e = eq[i], P = perfilDe(e);
-		if (i === mk.mio) continue; // tu club no sale a comprar solo
-		const flojo = peor(e);
+		const { gusto, flojo, piso, tope: alcanza, vale } = mirada(e);
 		if (!flojo) continue;
 		const baja = e.c.length >= CUPO ? { baja: flojo.k, bajaId: flojo.id } : {};
-		// un jugador le sirve si es mejor que su quinto titular
-		const quinto = e.c.map((x) => gusto(e, x)).sort((a, b) => b - a)[TITULARES - 1] ?? 0;
-		const piso = e.c.length < 12 ? -Infinity : Math.max(gusto(e, flojo), CLUBES[e.n][3] === "apostador" ? 0 : quinto);
 		// de vez en cuando un presidente se manda una fuera de norma: el dueño tiene que frenarla
 		const trampa = rng() < 0.07;
-		const caja = Math.max(0, e.din - masaSalarial(e));
-		const tope = trampa ? Infinity : Math.floor(caja * (0.4 + 0.6 * P.gasto));
+		const tope = trampa ? Infinity : alcanza;
 		const elegir = (lista, costo) => azar(lista, rng).slice(0, 40).filter((x) => !mk.tocados.includes((x.j || x).k) && (trampa || costo(x) <= tope))
-			.map((x) => [gusto(e, x.j || x), x]).filter(([g]) => g > piso).sort((a, b) => b[0] - a[0])[0]?.[1];
-		const motivo = (j) => CLUBES[e.n][3] === "hincha" && e.c.some((x) => x.s === j.s) ? `Ya tenemos gente de ${j.s}: con él cierra el grupo.` : CLUBES[e.n][3] === "cantera" && j.p <= 70 ? "Es barato y rinde: justo lo nuestro." : "Mejora a nuestros titulares, nos sirve.";
+			.map((x) => [gusto(x.j || x), x]).filter(([g]) => g > piso).sort((a, b) => b[0] - a[0])[0]?.[1];
 		if (rng() < P.roba + 0.25) {
 			// va a buscar a un jugador de otro club: compra, préstamo o préstamo con opción
 			const forma = rng();
@@ -325,9 +363,9 @@ export function proponer(mk, libres, rng = Math.random) {
 			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest).map((j) => ({ j, o: oi }))));
 			const x = elegir(otros, (x) => Math.round(x.j.p * parte));
 			if (!x) continue;
-			const o = eq[x.o], op = { d, tipo, e: i, o: x.o, k: x.j.k, id: x.j.id, ...(x.j.b ? { bomba: x.j.b } : {}), por: motivo(x.j), ...baja, ...(pct ? { pct } : {}) };
+			const o = eq[x.o], op = { d, tipo, e: i, o: x.o, k: x.j.k, id: x.j.id, ...(x.j.b ? { bomba: x.j.b } : {}), por: motivo(e, x.j), ...baja, ...(pct ? { pct } : {}) };
 			mk.tocados.push(x.j.k);
-			if (x.o !== mk.mio && esIdolo(o, x.j.k)) {
+			if (esIdolo(o, x.j.k)) {
 				mk.mov.push({ ...op, m: 0, res: "no", charla: [{ q: i, t: `¿Cuánto por ${nombre(x.j.k)}?` }, { q: x.o, t: uno(["Ni lo sueñes: es intransferible.", "Ese no se vende. Es el alma del club.", "Ni por todo el oro del mundo."], rng) }] });
 				continue;
 			}
@@ -337,21 +375,17 @@ export function proponer(mk, libres, rng = Math.random) {
 			const rival = esClasicoClub(e.n, o.n);
 			const techo = x.j.cola ? Math.max(1, Math.round(x.j.p * parte * TOPE_COLA)) : Infinity;
 			const minimo = Math.min(techo, Math.max(1, Math.round(x.j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1))));
-			const maximo = Math.min(techo, Math.max(1, Math.round(Math.min(tope, x.j.p * parte * (1.15 + P.gasto * 0.8 + rng() * 0.5)))));
-			if (x.o === mk.mio) {
-				// quieren a uno tuyo: llega la oferta y decidís vos
-				const oferta = Math.max(1, Math.min(maximo, Math.round(x.j.p * parte * (0.85 + rng() * 0.3))));
-				return (mk.pend = { ...op, tuyo: "vende", m: oferta, max: Math.max(oferta, maximo), charla: [{ q: i, t: `Nos interesa ${nombre(x.j.k)}. Ofrecemos ${oferta} 🪙.` }], ...(conOpcion ? { opc: Math.round(x.j.p * (x.j.cola ? TOPE_COLA : 1.3)) } : {}) });
-			}
-			const n = negociar({ e: i, o: x.o, nombre: nombre(x.j.k), precio: x.j.p * parte, minimo, maximo: trampa ? Math.max(maximo, minimo, e.din + 20) : maximo, rng });
+			const maximo = Math.min(techo, Math.max(1, Math.round(Math.min(tope, vale(x.j) * parte * (1 + rng() * 0.3)))));
+			const n = negociar({ e: i, o: x.o, nombre: nombre(x.j.k), precio: x.j.p * parte, minimo, maximo: trampa && !x.j.cola ? Math.max(maximo, minimo, e.din + 20) : maximo, rng });
 			if (rival) n.charla.splice(1, 0, { q: x.o, t: "¿Al clásico? Te va a salir bastante más caro." });
 			Object.assign(op, { m: n.monto, charla: n.charla, ...(conOpcion ? { opc: Math.round(x.j.p * (x.j.cola ? TOPE_COLA : perfilDe(o).pide * apego)) } : {}) });
 			if (!n.trato) { mk.mov.push({ ...op, res: "no" }); continue; }
 			return (mk.pend = op);
 		}
-		const x = elegir(libres.filter((j) => !ocupados.has(j.k)), (j) => j.p);
+		const hoy = new Set(tienda[d - 1]);
+		const x = elegir(libres.filter((j) => hoy.has(j.k) && !ocupados.has(j.k) && (trampa || j.p <= vale(j))), (j) => j.p);
 		if (!x) continue;
-		return (mk.pend = { ...(x.b ? { bomba: x.b } : {}), d, tipo: "libre", e: i, o: null, k: x.k, id: x.id, m: x.p, j: x, por: motivo(x), ...baja });
+		return (mk.pend = { ...(x.b ? { bomba: x.b } : {}), d, tipo: "libre", e: i, o: null, k: x.k, id: x.id, m: x.p, j: x, por: motivo(e, x), ...baja });
 	}
 	return null;
 }
@@ -390,75 +424,6 @@ export function resolver(mk, aprobar) {
 		e.c.push(j);
 	}
 	return true;
-}
-// ---- tu club ----
-// Pedir por uno tuyo el número que quieras (`monto`; sin número, un 20 % más). Si les da, lo aceptan; si es apenas
-// más de lo que pueden, contestan con su tope (una sola vez); si no, se cae. Devuelve { ok, texto }.
-export function pedirMas(mk, monto) {
-	const op = mk.pend;
-	if (op?.tuyo !== "vende") return { ok: false, texto: "" };
-	const pide = monto == null ? Math.max(op.m + 1, Math.round(op.m * 1.2)) : Math.round(Number(monto));
-	if (!(pide > op.m)) return { ok: false, texto: `Poné un número mayor que la oferta (${op.m}).` };
-	op.charla.push({ q: op.o, t: `Por menos de ${pide} 🪙 no sale.` });
-	if (pide <= op.max) { op.m = pide; op.charla.push({ q: op.e, t: `Está bien: ${pide} 🪙.` }); return { ok: true, texto: `Aceptan pagar ${pide} 🪙. Confirmá la venta.` }; }
-	if (!op.tope && op.max > op.m && pide <= op.max * 1.25) {
-		op.m = op.max; op.tope = true;
-		op.charla.push({ q: op.e, t: `Hasta ${op.max} 🪙 llegamos, ni uno más.` });
-		return { ok: true, texto: `Suben a ${op.max} 🪙: es lo máximo.` };
-	}
-	op.charla.push({ q: op.e, t: "Así no llegamos. Lo dejamos acá." });
-	const { max, tuyo, tope, ...limpia } = op;
-	mk.mov.push({ ...limpia, res: "no" });
-	mk.tocados.push(op.k);
-	mk.pend = null;
-	return { ok: false, texto: "Era demasiado: se bajaron." };
-}
-const hacer = (mk, op) => { const antes = mk.pend; mk.pend = op; const ok = resolver(mk, true); mk.pend = antes; return ok; };
-// Tu oferta por un jugador (`tipo`: "compra", "prestamo" o "libre"). Devuelve { ok, texto }.
-export function ofertar(mk, libres, { k, tipo, monto }) {
-	const e = mk.eq[mk.mio], i = mk.eq.findIndex((c) => c.c.some((j) => j.k === k));
-	const no = (texto) => ({ ok: false, texto });
-	if (mk.pend?.k === k) return no("Primero respondé la operación que está esperando.");
-	if (i === mk.mio) return no("Ya es de tu club.");
-	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
-	const d = mk.mov.at(-1)?.d || 1;
-	if (i < 0) {
-		const j = libres.find((x) => x.k === k);
-		if (!j) return no("No está disponible.");
-		if (j.p > e.din) return no(`No alcanza: pide ${j.p} y tenés ${e.din}.`);
-		hacer(mk, { d, tipo: "libre", e: mk.mio, o: null, k, id: j.id, m: j.p, j });
-		return { ok: true, texto: `Fichado por ${j.p} 🪙.` };
-	}
-	const o = mk.eq[i], j = o.c.find((x) => x.k === k);
-	if (esIdolo(o, k)) return no("Es intransferible: no lo venden.");
-	if (j.prest) return no("Está a préstamo en ese club.");
-	if (o.c.length <= MINIMO) return no("Ese club se quedaría sin los 5: no lo suelta.");
-	const m = Math.floor(+monto || 0);
-	if (m < 1) return no("Poné cuánto ofrecés.");
-	if (m > e.din) return no(`No tenés esa plata: hay ${e.din} en caja.`);
-	const parte = tipo === "prestamo" ? 0.15 : 1;
-	const titular = o.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
-	const apego = (titular ? 1.2 : 0.75) + (j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[k] || 0) * 0.07);
-	const rival = esClasicoClub(e.n, o.n);
-	const techo = j.cola ? Math.max(1, Math.round(j.p * parte * TOPE_COLA)) : Infinity;
-	const minimo = Math.min(techo, Math.max(1, Math.round(j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1))));
-	const charla = [{ q: mk.mio, t: `Ofrecemos ${m} 🪙.` }];
-	if (m < minimo) {
-		const pide = Math.round(minimo * 1.05);
-		charla.push({ q: i, t: `Es poco. Queremos ${pide} 🪙.` });
-		mk.mov.push({ d, tipo, e: mk.mio, o: i, k, id: j.id, m, res: "no", charla });
-		return no(`No aceptan: piden ${pide} 🪙.`);
-	}
-	charla.push({ q: i, t: `Trato hecho por ${m} 🪙.` });
-	const ok = hacer(mk, { d, tipo, e: mk.mio, o: i, k, id: j.id, m, charla });
-	return ok ? { ok: true, texto: `Hecho por ${m} 🪙.` } : no("No está en norma.");
-}
-export function liberar(mk, k) {
-	const j = mk.eq[mk.mio].c.find((x) => x.k === k);
-	if (!j || mk.pend?.k === k) return { ok: false, texto: "Primero respondé la operación que está esperando." };
-	if (j.prest) return { ok: false, texto: "Está a préstamo: no lo podés liberar." };
-	const d = mk.mov.at(-1)?.d || 1;
-	return hacer(mk, { d, tipo: "rescision", e: mk.mio, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: "Quedó libre." } : { ok: false, texto: `No podés quedarte con menos de ${MINIMO}.` };
 }
 
 // El capitán: el más longevo del club; a igual antigüedad, el ídolo; después el más regular (más peleas ganadas).

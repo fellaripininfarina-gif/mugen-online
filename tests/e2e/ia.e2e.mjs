@@ -105,7 +105,11 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1&libre=1`, async (
 		await t("menu-torneo").click();
 		await t("menu-liga").click();
 		await t("liga-mercado").waitFor({ timeout: 60000 });
-		for (let i = 0; i < 400 && (await t("liga-pedido").count()); i++) await ((await t("mer-si").isEnabled()) ? t("mer-si") : t("mer-no")).click();
+		for (let i = 0; i < 400; i++) {
+			if (await t("liga-pedido").count()) await ((await t("mer-si").isEnabled()) ? t("mer-si") : t("mer-no")).click();
+			else if (await t("mer-dia").count()) await t("mer-dia").click();
+			else break;
+		}
 		if (await t("mer-cerrar").count()) await t("mer-cerrar").click();
 		await t("tab-fecha").click();
 		await t("tr-sim").click();

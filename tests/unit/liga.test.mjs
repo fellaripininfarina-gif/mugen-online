@@ -168,40 +168,6 @@ test("el último del ranking vale menos y no se puede vender caro", () => {
 	}
 });
 
-test("mi club: no compra solo, decido las ventas, fichar y liberar, y elijo los 5", () => {
-	const rng = semilla(9), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), mio: LG.MI_CLUB, rng });
-	const mk = t.mk, yo = () => mk.eq[mk.mio];
-	assert.equal(yo().n, 0);
-	let ventas = 0, n = 0;
-	while (mk.pend) {
-		if (mk.pend.tuyo === "vende") { ventas++; CA.pedirMasLiga(t, chars, rng); if (!mk.pend || mk.pend.tuyo !== "vende") continue; }
-		else assert.notEqual(mk.pend.e, mk.mio);
-		CA.resolverLiga(t, false, chars, rng);
-		assert.ok(++n < 400);
-	}
-	assert.ok(t.mk, "no se cierra solo");
-	assert.equal(yo().c.length, LG.CUPO);
-	const libres = CA.libresLiga(t, chars), ocupados = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k)));
-	const libre = libres.filter((j) => !ocupados.has(j.k)).sort((a, b) => a.p - b.p)[0];
-	assert.equal(LG.ofertar(mk, libres, { k: libre.k, tipo: "libre" }).ok, false); // plantel lleno
-	assert.ok(LG.liberar(mk, yo().c.at(-1).k).ok);
-	yo().din += 1000;
-	assert.ok(LG.ofertar(mk, libres, { k: libre.k, tipo: "libre" }).ok);
-	assert.ok(yo().c.some((j) => j.k === libre.k));
-	assert.ok(LG.liberar(mk, yo().c[0].k).ok);
-	const ajeno = mk.eq.find((e, i) => i !== mk.mio).c.filter((j) => !mk.eq.some((e) => e.idolos.includes(j.k)))[0];
-	assert.equal(LG.ofertar(mk, libres, { k: ajeno.k, tipo: "compra", monto: 1 }).ok, false);
-	assert.ok(LG.ofertar(mk, libres, { k: ajeno.k, tipo: "compra", monto: 900 }).ok);
-	CA.cerrarLiga(t, chars, rng);
-	assert.ok(!t.mk && t.partidos.length === 50);
-	const i = t.eq.findIndex((e) => e.n === 0), cinco = t.eq[i].c.slice(-5).map((j) => j.k);
-	CA.elegirMios(t, cinco, chars, rng);
-	assert.deepEqual(t.partidos.filter((p) => p.ea === i || p.eb === i).map((p) => t.part[p.ea === i ? p.a : p.b].clave), cinco);
-	assert.throws(() => CA.elegirMios(t, cinco.slice(1), chars, rng));
-	CA.simularProximo(t, rng);
-	assert.throws(() => CA.elegirMios(t, cinco, chars, rng));
-});
-
 test("tier Z vale 250 de base; descanso de a un partido y el cuarto seguido lesiona", () => {
 	assert.equal(LG.precio("1", 0, 0, true), 250);
 	const pelea = (f) => ({ f, ka: "x", kb: "y", wa: 2, wb: 0 });
@@ -246,19 +212,36 @@ test("el que va muy bien sube un tier en la Liga y en el Regional", () => {
 	assert.equal(CA.cansar({ tier: "S", ataque: 125, defensa: 125 }, -1).ataque, 125);
 });
 
-test("pedir por uno tuyo: el número que quieras, con tope y sin abusar", () => {
-	const op = () => ({ tuyo: "vende", tipo: "compra", e: 1, o: 0, k: "x", m: 100, max: 150, charla: [], d: 1 });
-	const mk = { pend: op(), mov: [], tocados: [] };
-	assert.equal(LG.pedirMas(mk, 90).ok, false);
-	assert.equal(mk.pend.m, 100);
-	assert.equal(LG.pedirMas(mk, 140).ok, true);
-	assert.equal(mk.pend.m, 140);
-	mk.pend = op();
-	LG.pedirMas(mk, 170);
-	assert.equal(mk.pend.m, 150); // contestan con su tope
-	LG.pedirMas(mk, 170);
-	assert.equal(mk.pend, null);
-	mk.pend = op();
-	LG.pedirMas(mk, 999);
-	assert.equal(mk.pend, null);
+test("tienda del mercado: 30 libres por día, sin repetir, y los clubes solo fichan lo que está hoy y les conviene", () => {
+	const rng = semilla(5), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), porDias: true, rng });
+	const libres = CA.libresLiga(t, chars), tienda = LG.tiendaDe(t.mk, libres);
+	assert.equal(tienda.length, LG.DIAS);
+	const con = new Set(t.mk.eq.flatMap((e) => e.c.map((j) => j.k)));
+	const pozo = libres.filter((j) => !con.has(j.k)).length;
+	for (const dia of tienda) assert.equal(new Set(dia).size, Math.min(LG.TIENDA, pozo));
+	assert.equal(new Set(tienda.flat()).size, Math.min(pozo, LG.TIENDA * LG.DIAS));
+	const op = LG.opiniones(t.mk, libres.find((j) => tienda[0].includes(j.k)));
+	assert.equal(op.length, t.mk.eq.length);
+	assert.ok(op.every((o) => typeof o.si === "boolean" && o.texto));
+	for (const j of libres.filter((x) => tienda[0].includes(x.k))) for (const o of LG.opiniones(t.mk, j)) if (o.si) assert.ok(o.hasta >= j.p && o.hasta <= t.mk.eq[o.i].din);
+	for (let d = 1; d <= LG.DIAS; d++) {
+		assert.equal(t.mk.dia, d);
+		for (let n = 0; t.mk.pend; n++) {
+			const m = t.mk.pend;
+			if (m.tipo === "libre") assert.ok(tienda[d - 1].includes(m.k));
+			CA.resolverLiga(t, true, chars, rng);
+			assert.ok(n < 100);
+		}
+		assert.ok(t.mk, "no se cierra solo");
+		if (d < LG.DIAS) CA.pasarDiaLiga(t, chars, rng);
+	}
+	assert.equal(t.mk.turnos.length, 0);
+	CA.cerrarLiga(t, chars, rng);
+	assert.ok(!t.mk && t.partidos.length === 50);
+});
+
+test("una liga guardada con club propio pasa a ser solo de presidente", () => {
+	const t = { tipo: "liga", mio: 0, mia: ["a"], mk: { mio: 3, pend: { tuyo: "vende" } } };
+	CA.sinClubPropio(t);
+	assert.deepEqual(t, { tipo: "liga", mk: { porDias: true, pend: null } });
 });
