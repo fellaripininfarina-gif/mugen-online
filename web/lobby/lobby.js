@@ -1656,23 +1656,38 @@ function vMovimientos(t) {
 	const una = (m) => m.tipo === "consulta" ? `<div class="mo-panel mo-mov">${vBomba(m.bomba)}<p>🔎 ${chip(t, m.e)} preguntó por <b>${nombreJ(m.k, m.id)}</b>${m.o == null ? " (libre)" : ` de ${chip(t, m.o)}`}</p></div>` : vMovimiento(t, m).replace("Rechazado por vos", "No se hizo");
 	return `<div data-testid="duo-movimientos">${mov.map((m, i) => `${i === 0 || mov[i - 1].d !== m.d ? `<h4 class="mo-dia">DÍA ${m.d}</h4>` : ""}${una(m)}`).join("") || `<p class="mo-dim">Todavía no hubo movimientos.</p>`}</div>`;
 }
+// Los 5 contra 5 en dos tiras, sin bajar: foto, orden y tier. `toca`: tocar uno propio lo saca.
+function tira(lista, toca) {
+	return `<div class="mo-vs">${Array.from({ length: LG.TITULARES }, (_, n) => { const x = lista[n]; if (!x) return `<span class="mo-slot vacio"><i>${n + 1}</i><b>❓</b></span>`; const c = jugadorLiga(x.k, x.id), dentro = `<i>${x.marca || n + 1}</i>${foto(c)}<small>${esc(apodoDe(x.k) || c?.name || x.k)}</small>${x.badge}`; return toca ? `<button class="mo-slot" data-act="duo-sel" data-id="${esc(x.k)}">${dentro}</button>` : `<span class="mo-slot">${dentro}</span>`; }).join("")}</div>`;
+}
+// Una tarjeta chica del plantel para armar los 5.
+function cartaDuo(j, st, n) {
+	const x = st.get(j.k), c = jugadorLiga(j.k, j.id), et = etiquetaDe(j.k);
+	const estado = x?.fuera ? `🚑 ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c}${x.c >= LG.MAX_SEGUIDOS ? " ⚠️ se lesiona" : ""}` : "💪";
+	return `<button class="mo-carta ${n >= 0 ? "on" : ""}" data-act="duo-sel" data-id="${esc(j.k)}" data-testid="duo-sel">${n >= 0 ? `<i>${n + 1}</i>` : ""}${foto(c)}<b>${esc(apodoDe(j.k) || c?.name || j.k)}</b><span>${tierJug(j, c, LG.penaDe(x))}</span><small>${estado}${x?.pj ? ` · ${x.pg}/${x.pj}` : ""}${c?.formas?.length ? " · 🔄" : ""}</small>${et ? `<span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}</button>`;
+}
 function vDuoPartido(s, rol, mio) {
 	const t = s.t, { filas, lado } = mioYRival(t, mio), el = lado === "a" ? "b" : "a";
 	if (!filas.length) return "";
 	const rival = lado === "a" ? filas[0].eb : filas[0].ea, jugado = s.fase === "fecha";
 	const botones = (g) => `<div class="mo-inline"><button class="mo-btn" data-act="duo-pelea" data-id="${g}:0" data-testid="duo-ver">👀 Ver combate</button><button class="mo-btn primary" data-act="duo-pelea" data-id="${g}:1" data-testid="duo-sim">⚡ Simular combate</button></div>`;
-	const cruces = filas.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(apodoDe(t.part[p[lado]].clave) || t.part[p[lado]].nombre)}</b> ${tierBadge(t.part[p[lado]], true)} · ${jugado ? `${esc(t.part[p[el]].nombre)} ${tierBadge(t.part[p[el]], true)} ${p.gan === p[lado] ? "✅" : "❌"}` : "❓"}</span></div>`).join("");
-	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${cruces}${s.res?.[filas[0].g] ? botones(filas[0].g) : ""}</div>${vUltimoPremio(t)}`;
+	const de = (p, l, marca) => { const x = t.part[p[l]]; return { k: x.clave, id: x.id, marca, badge: tierBadge(x, true) }; };
+	const mios = filas.map((p) => de(p, lado, jugado ? (p.gan === p[lado] ? "✅" : "❌") : ""));
+	const suyos = jugado ? filas.map((p) => de(p, el, p.gan === p[el] ? "✅" : "❌")) : [];
+	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${tira(mios)}<p class="mo-contra">contra</p>${tira(suyos)}${s.res?.[filas[0].g] ? botones(filas[0].g) : ""}</div>${vUltimoPremio(t)}`;
 	if (s.fase === "pelea") {
 		const mia = filas[0].g, falta = DUO.pendientes(s);
 		// cada uno juega solo el suyo (pedido del usuario): de los ajenos se avisa a quién se espera
 		const esperan = DUO.enSala(s).filter((r) => falta.some((g) => g !== mia && t.partidos.some((p) => p.g === g && [p.ea, p.eb].includes(DUO.indiceClub(s, r))))).map((r) => esc(s.jug[r].nombre));
 		const otras = esperan.length ? `<div class="mo-panel"><p class="mo-dim" data-testid="duo-esperan">⏳ Falta que juegue su partido: <b>${esperan.join(", ")}</b></p></div>` : "";
-		return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${falta.includes(mia) ? "" : `<p class="mo-dim">Tu partido ya está anotado; podés ver la pelea igual.</p>`}${botones(mia)}</div>${otras}`;
+		return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${botones(mia)}${tira(mios)}<p class="mo-contra">contra</p>${tira([])}${falta.includes(mia) ? "" : `<p class="mo-dim">Tu partido ya está anotado; podés ver la pelea igual.</p>`}</div>${otras}`;
 	}
 	const st = LG.estadoJugadores(t.previas, t.jornada - 1), e = t.eq[mio], sel = S.sel || filas.map((p) => t.part[p[lado]].clave);
-	const elegir = `<p class="mo-dim">Tocá para sacar o poner. El número es el orden de entrada. Los del rival no se ven hasta jugar.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="duo-sel" data-id="${esc(j.k)}" data-testid="duo-sel">${cara(j.k, j.id)}${infoDuo(j, st)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-cinco" data-testid="duo-cinco" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
-	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${elegir}</div>`;
+	const elegidos = sel.map((k) => e.c.find((j) => j.k === k)).filter(Boolean).map((j) => ({ k: j.k, id: j.id, badge: tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(st.get(j.k))) }));
+	// primero los sanos y los de más tier
+	const orden = (j) => (st.get(j.k)?.fuera ? 100 : 0) + (j.t === "S" ? 0 : +j.t) + LG.penaDe(st.get(j.k));
+	const plantel = [...e.c].sort((a, b) => orden(a) - orden(b)).map((j) => cartaDuo(j, st, sel.indexOf(j.k))).join("");
+	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${tira(elegidos, true)}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-cinco" data-testid="duo-cinco" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div><p class="mo-dim">Tocá un personaje para ponerlo o sacarlo. El número es el orden de entrada.</p><div class="mo-plantel">${plantel}</div></div>`;
 }
 const nombreDe = (s, k) => (k ? jugadorLiga(k, s.t.mk.eq.flatMap((e) => e.c).find((j) => j.k === k)?.id)?.name || k : "");
 const valorPase = (id) => document.querySelector(`[data-pase="${CSS.escape(id)}"]`)?.value;
