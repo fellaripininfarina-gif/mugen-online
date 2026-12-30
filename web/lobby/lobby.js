@@ -1612,8 +1612,10 @@ function vDuoPartido(s, rol, mio) {
 	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${cruces}${s.res?.[filas[0].g] ? botones(filas[0].g) : ""}</div>${vUltimoPremio(t)}`;
 	if (s.fase === "pelea") {
 		const mia = filas[0].g, falta = DUO.pendientes(s);
-		const otras = falta.filter((g) => g !== mia).map((g) => { const p = t.partidos.find((x) => x.g === g); return `<div class="mo-panel"><h3>${chip(t, p.ea)} vs ${chip(t, p.eb)}</h3><p class="mo-dim">Si ellos no están, la podés correr vos.</p>${botones(g)}</div>`; }).join("");
-		return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${falta.includes(mia) ? "" : `<p class="mo-dim">Ya está anotado el resultado; podés ver la pelea igual.</p>`}${botones(mia)}</div>${otras}`;
+		// cada uno juega solo el suyo (pedido del usuario): de los ajenos se avisa a quién se espera
+		const esperan = DUO.enSala(s).filter((r) => falta.some((g) => g !== mia && t.partidos.some((p) => p.g === g && [p.ea, p.eb].includes(DUO.indiceClub(s, r))))).map((r) => esc(s.jug[r].nombre));
+		const otras = esperan.length ? `<div class="mo-panel"><p class="mo-dim" data-testid="duo-esperan">⏳ Falta que juegue su partido: <b>${esperan.join(", ")}</b></p></div>` : "";
+		return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${falta.includes(mia) ? "" : `<p class="mo-dim">Tu partido ya está anotado; podés ver la pelea igual.</p>`}${botones(mia)}</div>${otras}`;
 	}
 	const st = LG.estadoJugadores(t.previas, t.jornada - 1), e = t.eq[mio], sel = S.sel || filas.map((p) => t.part[p[lado]].clave);
 	const elegir = `<p class="mo-dim">Tocá para sacar o poner. El número es el orden de entrada. Los del rival no se ven hasta jugar.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="duo-sel" data-id="${esc(j.k)}" data-testid="duo-sel">${cara(j.k, j.id)}${infoDuo(j, st)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-cinco" data-testid="duo-cinco" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
