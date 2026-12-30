@@ -153,3 +153,16 @@ test("la nota de los rounds ganados pesa en el precio", () => {
 	const una = (grados) => LG.fichas(chars.slice(0, 1), clave, { [clave(chars[0])]: { grados } }).get(clave(chars[0])).p;
 	assert.equal(una([0, 0, 0, 0, 0, 0, 6]) - una([6, 0, 0, 0, 0, 0, 0]), 42);
 });
+
+test("el último del ranking vale menos y no se puede vender caro", () => {
+	const stats = Object.fromEntries(chars.map((c, i) => [clave(c), { pos: i + 1, indice: 0 }]));
+	const f = LG.fichas(chars, clave, stats);
+	const ultimo = f.get(clave(chars[258])), sin = LG.fichas(chars, clave).get(clave(chars[258]));
+	assert.ok(ultimo.cola && ultimo.p <= sin.p / 2 + 1);
+	for (let s = 1; s <= 4; s++) {
+		const rng = semilla(s), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats, rng });
+		const precios = LG.fichas(chars, clave, stats);
+		cerrar(t, rng);
+		for (const m of t.mov) if (m.res === "ok" && m.tipo === "compra" && precios.get(m.k)?.cola) assert.ok(m.m <= precios.get(m.k).p * LG.TOPE_COLA + 1, `${m.k} ${m.m}`);
+	}
+});
