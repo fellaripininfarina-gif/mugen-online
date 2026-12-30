@@ -1244,6 +1244,61 @@ const cabeceraTabla = (quien, extra) => `<tr><th>Puesto</th><th>${quien}</th>${[
 const dato = (clase, n) => `<td class="mo-c-${clase}${n ? "" : " cero"}">${n ? `<span>${n}</span>` : "—"}</td>`;
 const celdas = (x, peleadores) => `<td class="mo-c-pts"><b>${x.pts}</b></td>${dato("part", x.tor)}${dato("v", x.v)}${dato("d", x.d)}<td class="mo-c-pct">${barraV(x)}</td>${dato("fin", x.fin)}${dato("cam", x.cam)}${dato("sub", x.sub)}${dato("oro", x.camo)}${dato("subo", x.subo)}${dato("poder", x.poder)}${peleadores === undefined ? "" : dato("tor", peleadores)}`;
 
+// Quién juega cada copa y cómo se gana (pedido del usuario), en el ranking global.
+const COPAS = [
+ [
+  "⚔️ Torneo normal",
+  "16 personajes distintos al azar.",
+  "4 grupos de 4, todos contra todos; pasan 2 por grupo a cuartos, semifinal y final.",
+  "Ganando la final. El campeón duplica sus puntos y el subcampeón suma la mitad de los suyos."],
+ [
+  "🏆 Shonen de Oro",
+  "Los 16 campeones distintos más antiguos de torneos normales.",
+  "Mismo formato que el torneo normal.",
+  "Se habilita al juntar 16 campeones distintos. Vale el doble en el ranking."],
+ [
+  "🕹️ Arcade Dorado",
+  "El campeón de un torneo normal contra los 6 campeones anteriores.",
+  "Uno atrás de otro, del más viejo al más nuevo; si pierde, se termina.",
+  "6 ganadas: campeón. 4: subcampeón. 2: tercero."],
+ [
+  "🗡️ Torneo Classic",
+  "8 clásicos al azar (16 personajes).",
+  "Eliminación directa: los octavos son los clásicos.",
+  "Uno cada 10 torneos. Lo gana el que queda en pie."],
+ [
+  "🌟 Súper Torneo Shonen",
+  "100 personajes al azar.",
+  "Eliminación directa en 7 jornadas, que se abren después de los torneos 1, 3, 4, 6, 7, 9 y 10. En la primera, algunos pasan libres.",
+  "El último que queda."],
+ [
+  "🏅 Premios cada 10 torneos",
+  "Los que participaron en esos 10 torneos.",
+  "Poder Dorado (el que mejor rindió), Más victorias, Más participaciones y el mejor de cada serie. Los empates de los tres primeros se pelean.",
+  "Por lo hecho en los 10 torneos."],
+ [
+  "👑 Copa de Leyendas · La Corona Shonen",
+  "Los ganadores del premio de serie (hasta 64).",
+  "Eliminación directa, después de la entrega.",
+  "El campeón se lleva La Corona Shonen."],
+ [
+  "🗺️ Liga Regional",
+  "18 regiones de 6 series, con 5 peleadores por serie.",
+  "Ida y vuelta, 10 fechas, contra las otras series de su región. Cada serie pelea con sus personajes por turno.",
+  "La serie que termina primera es campeona de su región."],
+ [
+  "🌍 Mundial de Animes",
+  "48 series: las 2 primeras de cada región y 12 que salen de un repechaje entre los 18 terceros.",
+  "12 grupos; pasan 2 y los 8 mejores terceros, y sigue eliminación directa hasta la final. 9 jornadas, una por torneo normal.",
+  "La serie que gana la final es campeona del mundo."],
+ [
+  "⚽ Liga Shonen",
+  "20 clubes, cada uno con su plantel.",
+  "Todos contra todos ida y vuelta (38 fechas). Cada partido es una pelea de 5 contra 5 en cadena.",
+  "El primero de la tabla. Al terminar se entrega THE BEAST, el premio al mejor de la temporada."]
+];
+const vCopas = () => `<details class="mo-como" data-testid="rk-copas"><summary>¿Quién juega y cómo se ganan las copas?</summary>${COPAS.map(([n, quien, como, gana]) => `<p class="mo-dim"><b>${n}</b><br><b>Juegan:</b> ${quien}<br><b>Formato:</b> ${como}<br><b>Se gana:</b> ${gana}</p>`).join("")}</details>`;
+
 function vRanking() {
 	cargarRanking();
 	const lista = S.ranking;
@@ -1262,6 +1317,7 @@ function vRanking() {
 	return `<section class="mo-panel mo-rkp" data-testid="ranking"><div class="mo-rk-lado"><h2>🏆 Ranking global</h2>
 	${poder}
 	${series ? podio(series, true) : !porSeries && lista && lista.length ? podio(lista, false) : ""}
+	${vCopas()}
 	<details class="mo-como"><summary>¿Cómo se ordena el ranking?</summary>
 	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>título Classic +${RK.PESOS.cam + RK.PESOS.camc}</b>, <b>final Classic perdida +${RK.PESOS.sub + RK.PESOS.subc}</b>, <b>Súper Torneo +${RK.PESOS.supc}</b> (ahí ganar +3, perder 2-1 +2 y 2-0 +1), <b>Regional Dorado +${RK.PESOS.regc}</b> (ahí ganar +${RK.PESOS.v + RK.PESOS.regv}), <b>THE BEAST +${RK.PESOS.beast}</b> (Liga Shonen: más rounds +${RK.PESOS.lrounds}, más partidos +${RK.PESOS.lpart}, personaje del mes +${RK.PESOS.lmes} y de la fecha +${RK.PESOS.lfecha}), <b>Liga Regional</b> ganar +3, perder 2-1 +2 y 2-0 +1 (y +${RK.PESOS.lreg} a la serie campeona de cada región), <b>Arcade Dorado +${RK.PESOS.arc1} / +${RK.PESOS.arc2} / +${RK.PESOS.arc3}</b>, <b>victoria en el Arcade +${RK.PESOS.v + RK.PESOS.arv}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>clásico ganado +${RK.PESOS.clv} extra</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
 	${porSeries ? "" : `<p class="mo-dim">Tier por puesto: <b>S</b> 1-30 · <b>A</b> 31-70 · <b>B</b> 71-120 · <b>C</b> 121-180 · <b>D</b> 181-250 · <b>E</b> del 251 en adelante.</p>`}
