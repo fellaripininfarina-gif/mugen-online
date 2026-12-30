@@ -56,6 +56,10 @@ type tierFormDef struct {
 type tierCharDef struct {
 	Tier   string        `json:"tier"`
 	Formas []tierFormDef `json:"formas"`
+	// Revive: al morir vuelve una vez con esa parte de la vida máxima (0.5 = la mitad) y pone la
+	// variable ReviveVar en 1, que es la que enciende su transformación.
+	Revive    float64 `json:"revive"`
+	ReviveVar int32   `json:"reviveVar"`
 }
 
 type tierConfig struct {
@@ -91,6 +95,7 @@ type tierState struct {
 	level   int    // forma actual (0 = base)
 	curada  int    // forma más alta por la que ya se curó en esta ronda
 	forms   []tierForm
+	revivio  int32 // ronda en la que ya revivió (0 = todavía no)
 	topeSube int // cuánto pueden subir las formas (menos que todas si llega rebajado: cansado)
 	orig    tierStats // valores del archivo MUGEN original
 	origSet bool
@@ -207,6 +212,34 @@ func tierTope(d *tierCharDef, tier string) int {
 		return 100
 	}
 	return max(0, tierIndex(d.Tier)-tierIndex("S"))
+}
+
+// tierRevive: si a `c` le toca revivir en vez de caer. Una vez por ronda; en equipos por turnos, una vez
+// por pelea (el que gana sigue en la ronda siguiente con la vida que le quedó).
+func tierRevive(c *Char) bool {
+	if c.helperIndex != 0 || c.teamside == -1 {
+		return false
+	}
+	cfg := loadTiers()
+	if cfg.err != nil {
+		return false
+	}
+	d, ok := cfg.chars[charTierID(c.gi().def)]
+	if !ok || d.Revive <= 0 {
+		return false
+	}
+	ts := &c.gi().tierSt
+	if ts.revivio == sys.round || (ts.revivio != 0 && sys.tmode[c.playerNo&1] == TM_Turns) {
+		return false
+	}
+	ts.revivio = sys.round
+	ts.curada = len(ts.forms) // revive con esa vida justa: la transformación no cura además
+	c.life = Clamp(int32(float64(c.lifeMax)*d.Revive), 1, c.lifeMax)
+	if d.ReviveVar > 0 {
+		c.varSet(d.ReviveVar, 1)
+	}
+	LogMessage("Revive: P%d (%s) con %d de vida", c.playerNo+1, charTierID(c.gi().def), c.life)
+	return true
 }
 
 // tierDefFor devuelve tier base y formas del jugador (tier "" = pendiente).

@@ -12041,7 +12041,7 @@ func (c *Char) actionFinish() {
 	c.zScale = sys.updateZScale(c.pos[2], c.localscl)
 	// KO behavior
 	if !c.hitPause() && !c.pauseBool {
-		if c.alive() && c.life <= 0 && !sys.gsf(GSF_globalnoko) && !c.asf(ASF_noko) && (!c.ghv.guarded || !c.asf(ASF_noguardko)) {
+		if c.alive() && c.life <= 0 && !sys.gsf(GSF_globalnoko) && !c.asf(ASF_noko) && (!c.ghv.guarded || !c.asf(ASF_noguardko)) && !tierRevive(c) {
 			// KO sound
 			if !sys.gsf(GSF_nokosnd) {
 				params := newPlaySndParams()
