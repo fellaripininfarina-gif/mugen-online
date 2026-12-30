@@ -436,25 +436,50 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 	return t;
 }
 
-// Liga Shonen: una fecha. `estado` = LG.estadoLiga(); en la fecha 1 se arman los equipos y corre el mercado.
+// Liga Shonen: una fecha. `estado` = LG.estadoLiga(); en la fecha 1 primero hay mercado y los partidos se arman al cerrarlo.
 export function crearLiga({ chars, estado, stats = {}, rng = Math.random }) {
 	const { edicion, fecha } = estado;
-	const nueva = !estado.eq, mer = nueva ? LG.armarMercado(chars, clave, stats, rng, estado.premios) : { eq: estado.eq, mov: estado.mov };
-	const part = [], lugar = new Map();
-	const anotar = (j, serie) => {
+	const nueva = !estado.eq;
+	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas };
+	if (nueva) {
+		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, rng });
+		t.stats = stats;
+		proponerLiga(t, chars, rng);
+		if (!t.mk.pend) cerrarMercado(t, chars, rng);
+	} else armarLiga(t, chars, rng);
+	return t;
+}
+export function proponerLiga(t, chars, rng = Math.random) {
+	const nombres = new Map(chars.map((c) => [clave(c), c.grupo || c.name]));
+	t.mk.nombres = (k) => nombres.get(k) || k;
+	return LG.proponer(t.mk, [...LG.fichas(chars, clave, t.stats, rng).values()], rng);
+}
+// El dueño autoriza o rechaza la operación pendiente; si no queda ninguna, se cierra el mercado.
+export function resolverLiga(t, aprobar, chars, rng = Math.random) {
+	LG.resolver(t.mk, aprobar);
+	if (!proponerLiga(t, chars, rng)) cerrarMercado(t, chars, rng);
+}
+function cerrarMercado(t, chars, rng) {
+	LG.ordenarPlanteles(t.mk.eq);
+	t.eq = t.mk.eq; t.mov = t.mk.mov;
+	delete t.mk; delete t.stats;
+	armarLiga(t, chars, rng);
+}
+function armarLiga(t, chars, rng) {
+	const lugar = new Map();
+	const anotar = (j) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);
 		let c = chars.find((x) => x.id === j.id && clave(x) === j.k) || chars.find((x) => clave(x) === j.k);
-		if (!c) { const otros = chars.filter((x) => !lugar.has(clave(x)) && x.serie === serie); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
-		const i = part.push({ ...datos(c), sorteo: rng() }) - 1;
+		if (!c) { const otros = chars.filter((x) => !lugar.has(clave(x)) && x.serie === j.s); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
+		const i = t.part.push({ ...datos(c), sorteo: rng() }) - 1;
 		lugar.set(j.k, i);
 		return i;
 	};
-	const partidos = [];
-	LG.cruces(fecha, estado.peleas).forEach(([ea, eb], g) => {
-		const [ta, tb] = [ea, eb].map((e) => LG.titulares(mer.eq[e], e, estado.peleas).tit.map((k) => mer.eq[e].c.find((j) => j.k === k)));
-		for (let n = 0; n < LG.TITULARES; n++) partidos.push({ g, j: n, ea, eb, a: anotar(ta[n], ta[n].s), b: anotar(tb[n], tb[n].s), wa: null, wb: null, gan: null });
+	LG.cruces(t.jornada, t.previas).forEach(([ea, eb], g) => {
+		const [ta, tb] = [ea, eb].map((e) => LG.titulares(t.eq[e], e, t.previas).tit.map((k) => t.eq[e].c.find((j) => j.k === k)));
+		for (let n = 0; n < LG.TITULARES; n++) t.partidos.push({ g, j: n, ea, eb, a: anotar(ta[n]), b: anotar(tb[n]), wa: null, wb: null, gan: null });
 	});
-	return { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: mer.eq, mov: mer.mov, visto: nueva ? 0 : mer.mov.length, previas: estado.peleas };
+	t.size = t.part.length;
 }
 // Las peleas de esta fecha (lo que se guarda en `lp`), y con las anteriores para las tablas.
 export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb }));

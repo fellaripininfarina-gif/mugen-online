@@ -83,7 +83,11 @@ try {
 	await page.getByTestId("menu-torneo").click();
 	await page.getByTestId("menu-liga").click();
 	await page.getByTestId("liga-mercado").waitFor({ timeout: 30000 });
-	await page.getByTestId("mer-fin").click();
+	// el dueño rechaza o autoriza cada pedido hasta que se cierra el mercado
+	for (let i = 0; i < 400 && (await page.getByTestId("liga-pedido").count()); i++) {
+		const si = page.getByTestId("mer-si");
+		await (i % 3 && (await si.isEnabled()) ? si : page.getByTestId("mer-no")).click();
+	}
 	await page.getByTestId("tab-equipos").click();
 	await page.getByTestId("liga-equipos").waitFor();
 	await page.getByTestId("tr-sim-todo").click();

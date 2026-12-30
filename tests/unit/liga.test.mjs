@@ -7,17 +7,43 @@ import { clave } from "../../web/lobby/ranking.js";
 const semilla = (n) => () => (n = (n * 48271) % 2147483647) / 2147483647;
 const chars = Array.from({ length: 260 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, tier: ["S", "1", "2", "3", "4", "5"][i % 6], serie: `S${i % 30}`, vida: 1000, ataque: 100, defensa: 100 }));
 
-test("mercado: 20 equipos de 10 sin repetidos, sin plata negativa y con movimientos en orden", () => {
-	for (let s = 1; s <= 20; s++) {
-		const { eq, mov } = LG.armarMercado(chars, clave, {}, semilla(s));
-		assert.equal(eq.length, 20);
-		const todos = eq.flatMap((e) => e.c.map((j) => j.k));
-		assert.equal(todos.length, 200);
-		assert.equal(new Set(todos).size, 200);
-		assert.ok(eq.every((e) => e.din >= 0 && e.ini >= 100));
-		assert.ok(mov.length > 20, `pocos movimientos: ${mov.length}`);
-		assert.ok(mov.every((m, i) => !i || m.d >= mov[i - 1].d));
+const cerrar = (t, rng, decide = () => true) => { let n = 0; while (t.mk) { CA.resolverLiga(t, decide(), chars, rng); assert.ok(++n < 400); } return n; };
+
+test("mercado: se autoriza de a uno, sin romper cupos ni plata, y lo rechazado no se hace", () => {
+	const tipos = new Set();
+	for (let s = 1; s <= 15; s++) {
+		const rng = semilla(s), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), rng });
+		assert.equal(t.partidos.length, 0);
+		cerrar(t, rng);
+		const todos = t.eq.flatMap((e) => e.c.map((j) => j.k));
+		assert.equal(new Set(todos).size, todos.length);
+		assert.ok(t.eq.every((e) => e.din >= 0 && e.c.length <= 10 && e.c.length >= 8), "cupos y plata");
+		for (const m of t.mov) if (m.res === "ok") tipos.add(m.tipo + (m.pct ? "%" : "") + (m.opc ? "+opc" : ""));
+		assert.equal(t.partidos.length, 50);
 	}
+	for (const x of ["libre", "compra", "compra%", "prestamo", "prestamo+opc"]) assert.ok(tipos.has(x), "falta " + x);
+});
+
+test("los ídolos no se venden, se negocia con charla y a veces se cae", () => {
+	let caidas = 0, intransferibles = 0;
+	for (let s = 1; s <= 10; s++) {
+		const rng = semilla(s), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), rng });
+		const idolos = t.mk.eq.flatMap((e) => e.idolos.map((k) => [e.n, k]));
+		assert.ok(t.mk.eq.every((e) => e.idolos.length >= 2));
+		cerrar(t, rng);
+		for (const [n, k] of idolos) assert.ok(t.eq.find((e) => e.n === n).c.some((j) => j.k === k), "se fue un ídolo");
+		for (const m of t.mov) if (m.res === "no") { caidas++; if (m.m === 0) intransferibles++; }
+		assert.ok(t.mov.some((m) => m.res === "ok" && m.charla?.length > 3));
+		assert.ok(JSON.stringify({ eq: t.eq, mov: t.mov }).length < 100000, "no entra en el registro");
+	}
+	assert.ok(caidas > 20 && intransferibles > 0, `${caidas} ${intransferibles}`);
+});
+
+test("si el dueño rechaza todo, los planteles no cambian", () => {
+	const rng = semilla(3), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), rng });
+	const antes = JSON.stringify(t.mk.eq.map((e) => [e.din, e.c.map((j) => j.k).sort()]));
+	cerrar(t, rng, () => false);
+	assert.equal(JSON.stringify(t.eq.map((e) => [e.din, e.c.map((j) => j.k).sort()])), antes);
 });
 
 test("más tier S, menos presupuesto", () => assert.ok(LG.presupuesto(0) > LG.presupuesto(1) && LG.presupuesto(1) > LG.presupuesto(3)));
@@ -40,6 +66,7 @@ test("una temporada completa: 13 fechas y queda un campeón", () => {
 		assert.equal(estado.fecha, f);
 		assert.ok(estado.habilitada);
 		const t = CA.crearLiga({ chars, estado, rng });
+		cerrar(t, rng);
 		assert.equal(t.partidos.length, (f <= 9 ? 10 : [8, 4, 2, 1][f - 10]) * 5);
 		CA.simularTodo(t, rng);
 		assert.equal(t.fase, "fin");
@@ -57,5 +84,11 @@ test("una temporada completa: 13 fechas y queda un campeón", () => {
 	const montos = Object.values(sig.premios).sort((a, b) => b - a);
 	assert.deepEqual(montos, [300, 200, 120, 120, 80, 80, 80, 80, 50, 50, 50, 50, 50, 50, 50, 50]);
 	const t2 = CA.crearLiga({ chars, estado: sig, rng });
-	for (const e of t2.eq) assert.equal(e.pre, sig.premios[e.n] || 0);
+	for (const e of t2.mk.eq) assert.equal(e.pre, sig.premios[e.n] || 0);
+	// la temporada siguiente conserva los planteles
+	const fin = sig.previo.flatMap((e) => e.c.map((j) => j.k));
+	const ahora = new Set(t2.mk.eq.flatMap((e) => e.c.map((j) => j.k)));
+	assert.ok(fin.filter((k) => ahora.has(k)).length > fin.length * 0.95);
+	cerrar(t2, rng);
+	assert.equal(t2.partidos.length, 50);
 });
