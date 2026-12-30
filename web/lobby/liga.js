@@ -59,6 +59,8 @@ export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
 // Contrato: lo que gana cada jugador y se le paga cada 4 fechas (fechas 1, 5, 9 y 13).
 export const sueldo = (p) => Math.max(1, Math.round(p / 20));
 export const masaSalarial = (e) => e.c.reduce((n, j) => n + (j.sal ?? sueldo(j.p)), 0);
+// Rescindir un contrato cuesta un sueldo (pedido del usuario).
+export const rescision = (j) => j?.sal ?? sueldo(j?.p || 0);
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
 export const saldo = (e, fecha) => e.din - pagosHechos(fecha) * masaSalarial(e);
 
@@ -248,8 +250,9 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 // Las normas que el dueño chequea antes de autorizar.
 export function normas(mk, op) {
 	const e = mk.eq[op.e], o = op.o == null ? null : mk.eq[op.o], out = [];
-	if (op.tipo === "rescision") return [{ ok: e.c.length - 1 >= MINIMO, texto: `Queda con ${e.c.length - 1} (mínimo ${MINIMO})` }];
-	out.push({ ok: e.din >= op.m, texto: `Tiene la plata: ${e.din} en caja, paga ${op.m}` });
+	const sale = op.tipo === "rescision" ? op.k : op.baja, finiquito = sale ? rescision(e.c.find((x) => x.k === sale)) : 0;
+	if (op.tipo === "rescision") return [{ ok: e.c.length - 1 >= MINIMO, texto: `Queda con ${e.c.length - 1} (mínimo ${MINIMO})` }, { ok: e.din >= finiquito, texto: `Paga la rescisión: ${finiquito} (${e.din} en caja)` }];
+	out.push({ ok: e.din >= op.m + finiquito, texto: `Tiene la plata: ${e.din} en caja, paga ${op.m}${finiquito ? ` y ${finiquito} de rescisión` : ""}` });
 	if (op.tipo !== "ejercer") out.push({ ok: e.c.length < CUPO || !!op.baja, texto: e.c.length < CUPO ? `Hay cupo: tiene ${e.c.length} de ${CUPO}` : op.baja ? `Plantel completo: libera a uno para hacer lugar` : `Plantel completo (${CUPO}) y no libera a nadie` });
 	if (o && (op.tipo === "compra" || op.tipo === "prestamo")) out.push({ ok: o.c.length - 1 >= MINIMO, texto: `El que vende queda con ${o.c.length - 1} (mínimo ${MINIMO})` });
 	const j = (op.tipo === "ejercer" ? e : o)?.c.find((x) => x.k === op.k);
@@ -419,8 +422,9 @@ export function resolver(mk, aprobar) {
 		return ok;
 	}
 	if (!ok) return false;
-	if (op.tipo === "rescision") { e.c.splice(e.c.findIndex((x) => x.k === op.k), 1); return true; }
-	if (op.baja) e.c.splice(e.c.findIndex((x) => x.k === op.baja), 1);
+	const echar = (k) => { const i = e.c.findIndex((x) => x.k === k); if (i >= 0) e.din -= rescision(e.c.splice(i, 1)[0]); };
+	if (op.tipo === "rescision") { echar(op.k); return true; }
+	if (op.baja) echar(op.baja);
 	e.din -= op.m;
 	if (op.tipo === "libre") e.c.push({ ...ficha, desde: mk.edicion });
 	else {
@@ -513,7 +517,10 @@ export function liberar(mk, yo, k) {
 	if (!j || mk.pend?.k === k) return { ok: false, texto: "Primero respondé la operación que está esperando." };
 	if (j.prest) return { ok: false, texto: "Está a préstamo: no lo podés liberar." };
 	const d = mk.mov.at(-1)?.d || 1;
-	return hacer(mk, { d, tipo: "rescision", e: yo, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: "Quedó libre." } : { ok: false, texto: `No podés quedarte con menos de ${MINIMO}.` };
+	const paga = rescision(j);
+	if (mk.eq[yo].c.length - 1 < MINIMO) return { ok: false, texto: `No podés quedarte con menos de ${MINIMO}.` };
+	if (mk.eq[yo].din < paga) return { ok: false, texto: `Para rescindir hay que pagar ${paga} y hay ${mk.eq[yo].din} en caja.` };
+	return hacer(mk, { d, tipo: "rescision", e: yo, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: `Contrato rescindido: se pagaron ${paga} 🪙.` } : { ok: false, texto: "No está en norma." };
 }
 // Contestar la oferta que mandó la otra persona.
 export function contestarOferta(mk, yo, n, si) {

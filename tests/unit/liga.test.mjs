@@ -245,3 +245,12 @@ test("una liga guardada con club propio pasa a ser solo de presidente", () => {
 	CA.sinClubPropio(t);
 	assert.deepEqual(t, { tipo: "liga", mk: { porDias: true, pend: null } });
 });
+
+test("rescindir un contrato cuesta un sueldo y sin plata no se puede", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 7, t: "1" });
+	const mk = { eq: [{ n: 0, din: 10, c: ["a", "b", "c", "d", "e", "f", "g"].map(jug) }], mov: [], tocados: [], ventas: {} };
+	assert.ok(LG.liberar(mk, 0, "a").ok);
+	assert.equal(mk.eq[0].din, 3);
+	assert.match(LG.liberar(mk, 0, "b").texto, /pagar 7/);
+	assert.equal(mk.eq[0].c.length, 6);
+});
