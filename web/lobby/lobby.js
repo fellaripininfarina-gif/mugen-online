@@ -43,6 +43,7 @@ const rref = (p) => (p || S.profile?.mundo ? ref(db, ruta(p)) : ref(db));
 const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙", "💀", "🛡️", "🎯", "🌪️"];
 const KEY_TORNEO = "mugen-torneo-sim";
 const KEY_PELEA = "mugen-torneo-sim-pelea";
+const KEY_PELEA_DUO = "mugen-liga-duo-pelea";
 const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; la vida es igual para todos; cada tier suma 5 de ataque y defensa, y jugar de local sube un tier y suma +10
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
 const ESPERA_RAPIDA = 3; // lo mismo al simular: da tiempo a leer el resultado o parar
@@ -555,16 +556,23 @@ function verCombate(rapido = false) {
 	if (uno && a.pena) argv.push("-tier1", a.tier);
 	if (uno && b.pena) argv.push("-tier2", b.tier);
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
-	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
+	argv.push(...argvVelocidad(rapido));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
 	const marca = { id: t.id, tipo: pc.tipo, i: pc.i ?? null, r: pc.r ?? null, m: pc.m ?? null, res: null, tab: S.tab };
-	try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
-	const enPelea = uno ? [a, b] : [...pc.equipos.a, ...pc.equipos.b].map((i) => t.part[i]);
+	lanzarMotor(t, pc, argv, rapido, KEY_PELEA, marca);
+}
+const argvVelocidad = (rapido) => (rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]);
+
+// Arranca el motor. Al terminar deja el resultado en `marca` (guardada en `key`) y recarga la página.
+function lanzarMotor(t, pc, argv, rapido, key, marca) {
+	const uno = !pc.equipos, stage = argv[argv.indexOf("-s") + 1];
+	try { localStorage.setItem(key, JSON.stringify(marca)); } catch { /* */ }
+	const enPelea = uno ? [t.part[pc.a], t.part[pc.b]] : [...pc.equipos.a, ...pc.equipos.b].map((i) => t.part[i]);
 	if (window.__mugenPreload) window.__mugenPreload({ chars: enPelea.map((p) => p.id), stage });
 	window.__mugenOnEngineExit = () => {
 		const r = window.__mugenMatchResult;
 		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2, gr: [r.grades1 || [], r.grades2 || []], duelos: uno ? null : Array.from(r.duels || [], (d) => ({ m1: d.m1, m2: d.m2, g1: !!d.g1, g2: !!d.g2, v1: d.v1, v2: d.v2 })) } : null;
-		try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
+		try { localStorage.setItem(key, JSON.stringify(marca)); } catch { /* */ }
 		location.reload();
 	};
 	clearTimeout(S.autoTimer);
@@ -572,7 +580,7 @@ function verCombate(rapido = false) {
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
 	const ficha = (p) => ({ nombre: p.nombre, serie: p.serie, z: p.z });
-	window.__mugenPeleadores = uno ? { 1: ficha(a), 2: ficha(b) } : { 1: pc.equipos.a.map((i) => ficha(t.part[i])), 2: pc.equipos.b.map((i) => ficha(t.part[i])) };
+	window.__mugenPeleadores = uno ? { 1: ficha(enPelea[0]), 2: ficha(enPelea[1]) } : { 1: pc.equipos.a.map((i) => ficha(t.part[i])), 2: pc.equipos.b.map((i) => ficha(t.part[i])) };
 	const campo = (S.roster.stageInfo || {})[stage];
 	window.__mugenCampo = campo ? { nombre: campo.name, serie: campo.serie || null } : null;
 	window.__mugenStartEngine(argv);
@@ -1220,6 +1228,7 @@ function seguirSala() {
 		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
 		else { try { S.sala = JSON.parse(v.estado); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; } }
 		if (S.screen === "duo") render();
+		anotarPeleaDuo();
 		sumarDuo();
 	}, (e) => { S.salaErr = humanError(e); if (S.screen === "duo") render(); });
 }
@@ -1227,6 +1236,7 @@ function seguirSala() {
 function entrarPorLink() {
 	const invita = new URLSearchParams(location.search).get("liga");
 	if (invita && /^[a-z0-9]{6}$/.test(invita)) { guardarSala(invita); S.screen = "duo"; }
+	if (leerPeleaDuo()) S.screen = "duo"; // volvemos de ver una pelea de la liga con amigos
 	seguirSala();
 }
 // Cambia la sala sin pisar lo que hizo el otro: la transacción vuelve a aplicar la jugada sobre lo último.
@@ -1244,6 +1254,7 @@ async function jugadaDuo(hacer) {
 		S.msg = r?.texto || "";
 	} catch (e) { console.error(e); S.msg = humanError(e); }
 	S.busyDuo = false; render();
+	return !!r;
 }
 async function crearDuo() {
 	await cargarOro();
@@ -1291,10 +1302,39 @@ async function sumarDuo() {
 	} catch (e) { console.error(e); S.sumandoDuo = null; S.msg = "No se pudieron sumar los puntos: " + humanError(e); render(); }
 }
 const mioYRival = (t, i) => { const filas = t.partidos.filter((p) => p.ea === i || p.eb === i); return { filas, lado: filas[0]?.ea === i ? "a" : "b" }; };
-function verPartidoDuo() {
-	const s = S.sala, t = s.t, { filas } = mioYRival(t, DUO.indiceClub(s, DUO.rolDe(s, S.uid)));
-	const pasos = (f) => [[f.gan === f.a ? 0.3 : 0, f.gan === f.b ? 0.3 : 0]];
-	animarEquipos(filas.map((f, n) => ({ a: t.part[f.a], b: t.part[f.b], m1: n, m2: n, g1: f.gan === f.a, g2: f.gan === f.b, v1: pasos(f)[0][0], v2: pasos(f)[0][1], pasos: pasos(f) })), "Tu partido", () => {});
+// La pelea de un partido en el motor: igual que en los otros modos, "ver" (normal) o "simular" (máxima, sin sonido).
+// Si el partido todavía no tiene resultado, la que termine primero lo anota; si ya lo tiene, es la repetición.
+function peleaDuo(g, rapido) {
+	const s = S.sala, t = s.t, hecho = s.res?.[g];
+	const pc = hecho ? repeticion(t, hecho.argv) : DUO.combateDe(t, g);
+	if (!pc) return;
+	const argv = hecho ? hecho.argv : [...argvEquipos(t, pc), "-s", escenarioDe(t, pc), "-time", String(TIEMPO_ROUND), "-seed", String(s.semilla + g)];
+	if (SIN_MOTOR) {
+		window.__mugenTorneoArgv = [...argv, ...argvVelocidad(rapido)];
+		if (!hecho) { const duelos = CA.simularEquipos(t, pc); jugadaDuo((x) => DUO.resultado(x, g, duelos, argv, S.roster.chars)); }
+		return;
+	}
+	lanzarMotor(t, pc, [...argv, ...argvVelocidad(rapido)], rapido, KEY_PELEA_DUO, { code: s.codigo, g, argv, semilla: s.semilla, grabar: !hecho, res: null });
+}
+// Los dos equipos de una pelea ya jugada, sacados de sus argumentos (-p1 -p3… y -p2 -p4…).
+function repeticion(t, argv) {
+	const equipos = { a: [], b: [] };
+	for (let n = 1; argv.includes(`-p${n}`); n++) {
+		const id = argv[argv.indexOf(`-p${n}`) + 1], i = t.part.findIndex((p) => p.id === id);
+		if (i < 0) return null;
+		equipos[n % 2 ? "a" : "b"].push(i);
+	}
+	return { equipos };
+}
+// Al volver de la pelea (la página se recarga): manda el resultado a la sala. Queda guardado hasta que se pueda mandar.
+const leerPeleaDuo = () => { try { return JSON.parse(localStorage.getItem(KEY_PELEA_DUO)); } catch { return null; } };
+async function anotarPeleaDuo() {
+	const m = leerPeleaDuo(), s = S.sala;
+	if (!m || !s || s.codigo !== m.code || S.busyDuo) return;
+	const borrar = () => { try { localStorage.removeItem(KEY_PELEA_DUO); } catch { /* */ } };
+	if (!m.grabar || s.semilla !== m.semilla) return borrar();
+	if (!m.res?.duelos?.length) { borrar(); S.msg = "La pelea no terminó: no se contó."; return render(); }
+	if (await jugadaDuo((x) => DUO.resultado(x, m.g, m.res.duelos, m.argv, S.roster.chars))) borrar();
 }
 function vDuo() {
 	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
@@ -1308,7 +1348,7 @@ function vDuo() {
 	const quien = juntos.map((r) => `<div class="mo-row"><span><b>${esc(el(r).nombre)}</b>${r === rol ? " (vos)" : ""} · ${el(r).club == null ? "sin club" : `${LG.CLUBES[el(r).club][1]} ${esc(LG.CLUBES[el(r).club][0])}`}</span><b data-testid="duo-listo-${r}">${s.listo[r] ? "✔ listo" : ""}</b></div>`).join("");
 	const traba = DUO.traba(s), dia = s.t?.mk?.dia || 1;
 	const dias = s.t?.mk?.dias || LG.DIAS;
-	const texto = s.fase === "sala" ? "JUGAR" : s.fase === "previa" ? "▶ JUGAR LA FECHA" : s.fase === "fecha" ? "SIGUIENTE FECHA" : dia < dias ? `⏭ Siguiente día (${dia + 1})` : "🔒 Cerrar el mercado";
+	const texto = s.fase === "sala" ? "JUGAR" : s.fase === "previa" ? "▶ JUGAR LA FECHA" : s.fase === "fecha" ? "SIGUIENTE FECHA" : s.fase === "pelea" ? "⚔️ Hay peleas por jugar" : dia < dias ? `⏭ Siguiente día (${dia + 1})` : "🔒 Cerrar el mercado";
 	const boton = `<div class="mo-panel">${quien}<div class="mo-inline"><button class="mo-btn primary big" data-act="duo-listo" data-testid="duo-listo" ${traba || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(DUO.nombres(s, faltan)) : texto}</button></div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan todos.</p>`}</div>`;
 	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
 	if (s.fase === "sala") {
@@ -1379,8 +1419,14 @@ function vDuoPartido(s, rol, mio) {
 	const t = s.t, { filas, lado } = mioYRival(t, mio), el = lado === "a" ? "b" : "a";
 	if (!filas.length) return "";
 	const rival = lado === "a" ? filas[0].eb : filas[0].ea, jugado = s.fase === "fecha";
+	const botones = (g) => `<div class="mo-inline"><button class="mo-btn" data-act="duo-pelea" data-id="${g}:0" data-testid="duo-ver">👀 Ver combate</button><button class="mo-btn primary" data-act="duo-pelea" data-id="${g}:1" data-testid="duo-sim">⚡ Simular combate</button></div>`;
 	const cruces = filas.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[lado]].nombre)}</b> ${tierBadge(t.part[p[lado]], true)} · ${jugado ? `${esc(t.part[p[el]].nombre)} ${tierBadge(t.part[p[el]], true)} ${p.gan === p[lado] ? "✅" : "❌"}` : "❓"}</span></div>`).join("");
-	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${cruces}<button class="mo-btn" data-act="duo-ver" data-testid="duo-ver">👀 Ver mi partido</button></div>${vUltimoPremio(t)}`;
+	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${cruces}${s.res?.[filas[0].g] ? botones(filas[0].g) : ""}</div>${vUltimoPremio(t)}`;
+	if (s.fase === "pelea") {
+		const mia = filas[0].g, falta = DUO.pendientes(s);
+		const otras = falta.filter((g) => g !== mia).map((g) => { const p = t.partidos.find((x) => x.g === g); return `<div class="mo-panel"><h3>${chip(t, p.ea)} vs ${chip(t, p.eb)}</h3><p class="mo-dim">Si ellos no están, la podés correr vos.</p>${botones(g)}</div>`; }).join("");
+		return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${falta.includes(mia) ? "" : `<p class="mo-dim">Ya está anotado el resultado; podés ver la pelea igual.</p>`}${botones(mia)}</div>${otras}`;
+	}
 	const st = LG.estadoJugadores(t.previas, t.jornada - 1), e = t.eq[mio], sel = S.sel || filas.map((p) => t.part[p[lado]].clave);
 	const elegir = `<p class="mo-dim">Tocá para sacar o poner. El número es el orden de entrada. Los del rival no se ven hasta jugar.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="duo-sel" data-id="${esc(j.k)}" data-testid="duo-sel">${cara(j.k, j.id)}${infoDuo(j, st)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-cinco" data-testid="duo-cinco" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
 	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${elegir}</div>`;
@@ -1409,7 +1455,7 @@ const accionesDuo = (id) => ({
 		S.sel = sel; render();
 	},
 	"duo-cinco": () => { const s = S.sala, { filas, lado } = mioYRival(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid))), sel = S.sel || filas.map((p) => s.t.part[p[lado]].clave); S.sel = null; jugadaDuo((x, rol) => DUO.cinco(x, rol, sel, S.roster.chars)); },
-	"duo-ver": () => verPartidoDuo(),
+	"duo-pelea": () => { const [g, rapido] = id.split(":").map(Number); peleaDuo(g, !!rapido); },
 	// los botones del pedido del mercado son los mismos que jugando solo
 	...(S.screen === "duo" ? {
 		"mer-si": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "responder", { k: s.t.mk.pend?.k, si: true }, `${s.t.mk.pend?.tuyo === "vende" ? "vender" : "autorizar lo de"} ${nombreDe(s, s.t.mk.pend?.k)}`, S.roster.chars)),

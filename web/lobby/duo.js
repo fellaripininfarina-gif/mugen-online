@@ -59,9 +59,41 @@ function nuevaFecha(s, chars, rng) {
 	else { s.fase = "previa"; ponerCinco(s, chars, rng); }
 }
 export const claveFecha = (t) => `liga${t.edicion}f${t.jornada}`;
+// La fecha se pelea en el motor (pedido del usuario: la pelea se ve siempre, a velocidad normal o a máxima y sin
+// sonido). Primero se juegan los partidos donde hay alguna persona; el resto se simula al cerrar la fecha. Todos usan
+// la misma semilla, así la pelea es la misma en cada celular; vale el primer resultado que llega.
 function jugar(s, chars, rng) {
 	const t = s.t;
-	for (let n = 0; CA.proximoCombate(t) && n < 500; n++) CA.simularProximo(t, rng);
+	s.semilla = 1 + Math.floor(rng() * 2e9);
+	s.res = {};
+	s.pelea = {};
+	for (const r of enSala(s)) {
+		const mia = t.partidos.find((p) => p.ea === indiceClub(s, r) || p.eb === indiceClub(s, r));
+		if (mia) s.pelea[mia.g] = true;
+	}
+	s.fase = "pelea";
+	if (!Object.keys(s.pelea).length) cerrarFecha(s, chars, rng);
+}
+// El combate del grupo `g` tal como lo pide el motor.
+export function combateDe(t, g) {
+	const i = t.partidos.findIndex((p) => p.g === g), equipos = i < 0 ? null : CA.equiposDe(t, i);
+	return equipos ? { tipo: "grupos", i, a: t.partidos[i].a, b: t.partidos[i].b, equipos } : null;
+}
+export const pendientes = (s) => (s.fase === "pelea" ? Object.keys(s.pelea).map(Number).filter((g) => !s.res?.[g]) : []);
+export function resultado(s, g, duelos, argv, chars, rng = Math.random) {
+	if (s.fase !== "pelea" || !pendientes(s).includes(g)) return { ok: false, texto: "" }; // ya lo anotó otro
+	const limpios = (duelos || []).map(({ m1, m2, g1, g2, v1, v2 }) => ({ m1, m2, g1, g2, v1, v2 }));
+	try { CA.registrarEquipos(JSON.parse(JSON.stringify(s.t)), combateDe(s.t, g), limpios); } catch { return { ok: false, texto: "La pelea no terminó: no se contó." }; }
+	s.res = { ...s.res, [g]: { duelos: limpios, argv } };
+	if (!pendientes(s).length) cerrarFecha(s, chars, rng);
+	return { ok: true, texto: "Resultado anotado." };
+}
+function cerrarFecha(s, chars, rng) {
+	const t = s.t;
+	for (let n = 0, pc; (pc = CA.proximoCombate(t)) && n < 500; n++) {
+		const r = s.res[t.partidos[pc.i].g];
+		if (r) CA.registrarEquipos(t, pc, r.duelos); else CA.simularProximo(t, rng);
+	}
 	s.hist[claveFecha(t)] = { tipo: "liga", lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
 	s.fase = "fecha";
 }
@@ -69,6 +101,7 @@ function jugar(s, chars, rng) {
 export function traba(s) {
 	if (enSala(s).length < 2) return "Falta que entre al menos un amigo.";
 	if (enSala(s).some((r) => s.jug[r].club == null)) return "Todos tienen que elegir club.";
+	if (s.fase === "pelea") return `Falta jugar: ${pendientes(s).map((g) => { const p = s.t.partidos.find((x) => x.g === g); return `${LG.CLUBES[s.t.eq[p.ea].n][0]} vs ${LG.CLUBES[s.t.eq[p.eb].n][0]}`; }).join(", ")}.`;
 	const p = s.t?.mk?.pend;
 	if (s.fase === "mercado" && s.prop?.length) return "Falta autorizar un movimiento del club.";
 	if (s.fase === "mercado" && p) return `Falta que ${nombres(s, enSala(s).filter((r) => indiceClub(s, r) === p.para)) || "alguien"} conteste un pedido.`;

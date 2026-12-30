@@ -3775,6 +3775,11 @@ func (s *System) runMatch() (reload bool) {
 		}()
 	}
 
+	// MUGEN-ONLINE: -seed (liga con amigos): la misma pelea en el celular de cada uno
+	if v, ok := s.cmdFlags["-seed"]; ok && s.round == 1 {
+		Srand(Atoi(v))
+	}
+
 	// Setup characters
 	s.SetupCharRoundStart()
 

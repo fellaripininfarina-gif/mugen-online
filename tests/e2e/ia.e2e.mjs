@@ -124,9 +124,28 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1&libre=1`, async (
 	await page.close();
 }
 
+// Liga con amigos: la misma pelea con la misma semilla tiene que dar el mismo resultado en dos celulares.
+async function conSemilla(a, b) {
+	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	const argv = ["-p1", a, "-p1.ai", "8", "-p2", b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "30", "-seed", "12345", "-speedtest", "8", "-nosound"];
+	try {
+		await page.goto(`${BASE}/?perf=1&nosubir=1&libre=1`);
+		await page.getByTestId("profile-name").waitFor({ timeout: 60000 });
+		// el resultado se guarda antes de que la página haga otra cosa
+		await page.evaluate((argv) => { window.__mugenOnEngineExit = () => { const r = window.__mugenMatchResult; window.__fin = JSON.stringify(r ? [r.winner, r.wins1, r.wins2, r.life1, r.life2] : null); }; window.__mugenStartEngine(argv); }, argv);
+		await page.waitForFunction(() => window.__fin, null, { timeout: 900000, polling: 1000 });
+		return await page.evaluate(() => window.__fin);
+	} finally { await page.close(); }
+}
+
 const def = readFileSync(new URL("../../content/data/select.def", import.meta.url), "utf8");
 const seccion = def.split(/^\s*\[Characters\]\s*$/im)[1].split(/^\s*\[/m)[0];
 const chars = seccion.split(/\r?\n/).map((l) => l.split(";")[0].split(",")[0].trim()).filter((c) => c && !/^(randomselect|blank|empty)$/i.test(c));
+try {
+	const x = await conSemilla(chars[0], chars[1]), y = await conSemilla(chars[0], chars[1]);
+	if (x !== y || x === "null") throw new Error(`no coinciden: ${x} y ${y}`);
+	console.log(`OK misma semilla, mismo resultado: ${x}`);
+} catch (e) { fails.push("misma semilla"); console.error(`FALLA misma semilla: ${e.message}`); }
 const ultimos = chars.slice(-NUEVOS);
 for (let i = 0; i < ultimos.length; i += 2) {
 	const a = ultimos[i], b = ultimos[i + 1] || ultimos[0];

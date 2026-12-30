@@ -38,7 +38,20 @@ test("liga de a dos: sala, clubes, mercado por días, los 5 y la fecha cuando ap
 	const i = DUO.indiceClub(s, "g");
 	assert.deepEqual(s.t.partidos.filter((p) => p.ea === i || p.eb === i).map((p) => s.t.part[p.ea === i ? p.a : p.b].clave), cinco);
 	DUO.listo(s, "h", chars, rng); s = ida(s); DUO.listo(s, "g", chars, rng);
+	// primero se pelean los partidos de las personas; la fecha se cierra cuando están todos
+	assert.equal(s.fase, "pelea");
+	assert.match(DUO.traba(s), /Falta jugar/);
+	assert.ok(s.semilla > 0);
+	const [primero, segundo] = DUO.pendientes(s);
+	assert.ok(!DUO.resultado(s, primero, [], [], chars, rng).ok, "una pelea sin terminar no cuenta");
+	const duelos = CA.simularEquipos(s.t, DUO.combateDe(s.t, primero), rng);
+	assert.ok(DUO.resultado(s, primero, duelos, ["-p1"], chars, rng).ok);
+	assert.ok(!DUO.resultado(s, primero, duelos, ["-p1"], chars, rng).ok, "vale el primero que llega");
+	if (segundo !== undefined) DUO.resultado(s = ida(s), segundo, CA.simularEquipos(s.t, DUO.combateDe(s.t, segundo), rng), [], chars, rng);
 	assert.equal(s.fase, "fecha");
+	const peleas = s.t.partidos.filter((p) => p.g === primero);
+	assert.equal(peleas.length, duelos.length);
+	assert.deepEqual(peleas.map((p) => p.wa), duelos.map((d) => (d.g1 ? 1 : 0)));
 	assert.equal(s.t.fase, "fin");
 	assert.ok(s.hist.liga1f1.lp && s.hist.liga1f1.mer);
 	DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng);
