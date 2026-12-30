@@ -368,9 +368,6 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(dias !== DIAS ? { dias } : {}), ...(mitad ? { mitad } : {}), ...(mios ? { mios: mios.map((n) => porNumero(eq, n)) } : {}) };
 }
 
-// Qué versión de cada personaje está libre en este mercado (pedido del usuario: que se puedan ver todos): una al azar por
-// mercado, la misma en todos los celulares. Antes salía siempre la primera.
-export const versionLibre = (t) => (k) => azarFijo(k + "|ver|" + (t.mk?.semilla ?? t.mk?.tienda?.[0]?.join() ?? t.edicion));
 // Las normas que el dueño chequea antes de autorizar.
 // El que llegó en este mercado no se vuelve a transferir hasta el próximo (pedido del usuario).
 export const recienLlegado = (mk, k) => !!mk.mov?.some((m) => m.k === k && m.res === "ok" && ["libre", "compra", "prestamo"].includes(m.tipo));
