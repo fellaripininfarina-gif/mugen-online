@@ -18,6 +18,7 @@ import * as ET from "./etiquetas.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate, animarEquipos } from "./combate.js";
 import * as DUO from "./duo.js";
+import { parchar } from "./parche.js";
 import { animarCeremonia } from "./ceremonia.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
@@ -815,8 +816,12 @@ function render() {
 	const focus = document.activeElement && document.activeElement.id;
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
-	if (S._screenDrawn !== S.screen) { for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
-	$root.innerHTML = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
+	const misma = S._screenDrawn === S.screen;
+	if (!misma) { for (const k in vals) delete vals[k]; S._screenDrawn = S.screen; }
+	const html = `<div class="mo-bg"></div>${topbar()}<main class="mo-main" data-screen="${S.screen}">${conVolverArriba(v())}</main>${S.error ? `<div class="mo-error" data-testid="error">${esc(S.error)}</div>` : ""}${S.toast ? `<div class="mo-toast" data-testid="toast">${esc(S.toast.msg)}</div>` : ""}`;
+	// las pantallas que cambian solas (cuando el otro hace algo) se actualizan en el lugar
+	if (misma && ["duo", "amigos", "menu"].includes(S.screen)) { const nuevo = document.createElement("div"); nuevo.innerHTML = html; parchar($root, nuevo); }
+	else $root.innerHTML = html;
 	if (S.screen === "ranking" && S.rkQ) ubicar();
 	for (const [k, val] of Object.entries(vals)) { const el = document.getElementById(k); if (el) el.value = val; }
 	if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
