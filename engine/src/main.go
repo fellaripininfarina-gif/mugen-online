@@ -131,6 +131,9 @@ func realMain() {
 		cfg.Video.RenderMode = "OpenGL ES 3.2"
 	}
 	sys.cfg = *cfg
+	// MUGEN-ONLINE: nadie puede usar los atajos de depuración (Espacio cura, F1 mata, F4 reinicia, Ctrl+1 toma el
+	// control...). Se fuerza acá para que no lo cambie un config guardado. AllowDebugMode queda: lo usa la velocidad.
+	sys.cfg.Debug.AllowDebugKeys = false
 	// MUGEN-ONLINE: misiones de Historia con un amigo (-coophist 1): cada jugador tiene su propia barra de poder
 	// y, si uno cae, el otro sigue peleando (el equipo pierde solo cuando caen los dos).
 	if sys.cmdFlags["-coophist"] == "1" {
