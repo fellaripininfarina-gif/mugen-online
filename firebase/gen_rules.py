@@ -307,6 +307,14 @@ def invitaciones_rules():
         "$other": {".validate": False}}}}
 
 
+def respaldo_rules():
+    # Copia de lo que antes vivía solo en el navegador (torneo en curso y liga con amigos): solo su dueño.
+    dueno = f"{AUTH} && $uid === {ME}"
+    return {"$uid": {".read": dueno, ".write": dueno, "t": {".validate": "newData.isNumber()"},
+                     "torneo": {".validate": "newData.isString() && newData.val().length <= 4000000"},
+                     "sala": {".validate": "newData.isString() && newData.val().length <= 12"}, "$other": {".validate": False}}}
+
+
 def rules():
     propio = {"torneos": torneos_rules(), "ranking": ranking_rules(), "oro": oro_rules(), "clasicos": clasicos_rules(), "etiquetas": etiquetas_rules()}
     return {
@@ -337,6 +345,7 @@ def rules():
             "mundos": {"$uid": del_invitado(propio)},
             "salas": salas_rules(),
             "codigos": codigos_rules(),
+            "respaldo": respaldo_rules(),
             "amigos": amigos_rules(),
             "invitaciones": invitaciones_rules(),
         }

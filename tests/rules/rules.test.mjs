@@ -271,3 +271,9 @@ test("amigos: código de una sola vez, lista de a dos e invitaciones", async () 
   await assertFails(set(ref(db("u3"), "invitaciones/u2/abc123"), { de: "u1", nombre: "Uno" }));
   await assertSucceeds(set(ref(db("u2"), "invitaciones/u2/abc123"), null));
 });
+
+test("respaldo: solo su dueño lo lee y lo escribe", async () => {
+  await assertSucceeds(set(ref(db("u1"), "respaldo/u1"), { t: 1, torneo: "{}", sala: "abc123" }));
+  await assertFails(set(ref(db("u2"), "respaldo/u1"), { t: 2 }));
+  await assertFails(get(ref(db("u2"), "respaldo/u1")));
+});

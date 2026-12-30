@@ -25,7 +25,7 @@ const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-auth.js`),
 	import(`${SDK}/firebase-database.js`),
 ]);
-const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, browserPopupRedirectResolver, setPersistence, browserLocalPersistence, inMemoryPersistence } = A;
+const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, browserPopupRedirectResolver, setPersistence, browserLocalPersistence, inMemoryPersistence, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential } = A;
 const { getDatabase, ref, get, set, update, query, orderByChild, limitToLast, serverTimestamp, increment, runTransaction, onValue } = D;
 
 const app = initializeApp(firebaseConfig);
@@ -108,6 +108,7 @@ async function init() {
 		S.uid = user.uid;
 		try { S.profile = (await get(ref(db, `users/${user.uid}`))).val(); } catch (e) { S.error = humanError(e); }
 		if (!S.profile) { S.screen = "profile"; render(); return; }
+		await restaurar();
 		S.t = CA.revisarDesempates(ponerAlDia(CA.sinClubPropio(cargarTorneo())));
 		borrarTerminado();
 		if (S.t) S.tab = pestana();
@@ -119,6 +120,61 @@ async function init() {
 		autoSiguiente();
 		if (S.t && S.t.fase === "fin" && !S.t.enviado) subirRanking(); // si la página se recargó antes de sumar los puntos
 	});
+}
+
+// ---------- cuenta: guardarla con Google (pedido del usuario: no perder ningún dato) ----------
+// Sin Google la cuenta vive solo en este navegador. Vincularla NO cambia la cuenta: conserva nombre, ranking y amigos.
+const conGoogle = () => auth.currentUser?.providerData?.find((p) => p.providerId === "google.com") || null;
+// El torneo en curso y la liga con amigos vivían solo en el navegador: ahora además se copian en la cuenta.
+const KEY_RESPALDO = "mugen-respaldo-t";
+let respaldoTimer;
+function respaldar() {
+	if (!S.uid || SIN_SUBIR || TEMP_SESSION) return;
+	const t = Date.now();
+	try { localStorage.setItem(KEY_RESPALDO, String(t)); } catch { return; }
+	clearTimeout(respaldoTimer);
+	respaldoTimer = setTimeout(() => {
+		set(ref(db, `respaldo/${S.uid}`), { t, torneo: localStorage.getItem(KEY_TORNEO), sala: localStorage.getItem(KEY_SALA) }).catch((e) => console.error(e));
+	}, 1500);
+}
+// Al entrar: si la copia de la cuenta es más nueva que lo de este navegador (otro celu), se usa la copia.
+async function restaurar() {
+	if (SIN_SUBIR || TEMP_SESSION) return;
+	try {
+		const r = (await get(ref(db, `respaldo/${S.uid}`))).val(), local = +localStorage.getItem(KEY_RESPALDO) || 0;
+		if (!r || r.t <= local) return respaldar();
+		for (const [k, v] of [[KEY_TORNEO, r.torneo], [KEY_SALA, r.sala]]) if (v) localStorage.setItem(k, v); else localStorage.removeItem(k);
+		localStorage.setItem(KEY_RESPALDO, String(r.t));
+	} catch (e) { console.error(e); }
+}
+const errorGoogle = (e) => (/popup-closed|cancelled-popup/.test(e.code || "") ? "" : /popup-blocked|disallowed|web-storage|operation-not-supported/.test(`${e.code} ${e.message}`) ? "No se pudo abrir Google. Abrí el juego directamente en Chrome o Safari." : humanError(e));
+// La ventana de Google tiene que abrirse en el mismo toque: nada de esperas antes.
+async function guardarCuenta() {
+	S.cuentaMsg = "";
+	try {
+		await linkWithPopup(auth.currentUser, new GoogleAuthProvider());
+		respaldar();
+		S.cuentaMsg = "✔ Cuenta guardada. Ya la podés recuperar en cualquier celu.";
+	} catch (e) {
+		console.error(e);
+		if (e.code === "auth/credential-already-in-use") S.otraCuenta = GoogleAuthProvider.credentialFromError(e);
+		else S.cuentaMsg = errorGoogle(e);
+	}
+	render();
+}
+// Entrar a una cuenta ya guardada (celu nuevo): lo local es de la cuenta anterior, así que se trae el de la otra.
+async function entrarConGoogle(credencial) {
+	try {
+		if (credencial) await signInWithCredential(auth, credencial); else await signInWithPopup(auth, new GoogleAuthProvider());
+		for (const k of [KEY_TORNEO, KEY_SALA, KEY_RESPALDO, KEY_PELEA, KEY_PELEA_DUO]) localStorage.removeItem(k);
+		location.reload();
+	} catch (e) { console.error(e); S.cuentaMsg = errorGoogle(e); render(); }
+}
+function vCuenta() {
+	const g = conGoogle(), msg = S.cuentaMsg ? `<div class="mo-wip ok" data-testid="cuenta-msg">${esc(S.cuentaMsg)}</div>` : "";
+	if (g) return `${msg}<p class="mo-dim">✔ Guardada con Google (${esc(g.email || "")}).</p>`;
+	if (S.otraCuenta) return `${msg}<p>Ese Google ya tiene otra cuenta del juego.</p><p class="mo-dim">Si entrás a esa, este celu deja la cuenta actual y no vas a poder volver a ella. Para guardar la actual, elegí otro Google.</p><button class="mo-btn" data-act="cuenta-otra">Entrar a esa cuenta</button><button class="mo-btn primary" data-act="cuenta-guardar">Elegir otro Google</button>`;
+	return `${msg}<p class="mo-dim">Hoy tu cuenta vive solo en este navegador. Guardala y no perdés nada aunque cambies de celu.</p><button class="mo-btn primary" data-act="cuenta-guardar" data-testid="cuenta-guardar">🔒 Guardar con Google</button>`;
 }
 
 // ---------- perfil ----------
@@ -135,7 +191,7 @@ async function saveProfile(name, avatar) {
 const cargarTorneo = () => { try { const t = JSON.parse(localStorage.getItem(KEY_TORNEO)); return t && t.v === 2 ? t : null; } catch { return null; } };
 const borrarTerminado = () => { if (S.t && S.t.fase === "fin" && S.t.enviado) { S.t = null; guardarTorneo(null); } };
 const btnCancelar = (testid) => `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="${testid}">Cancelar torneo</button>`;
-const guardarTorneo = (t) => { try { if (t) localStorage.setItem(KEY_TORNEO, JSON.stringify(t)); else localStorage.removeItem(KEY_TORNEO); } catch { /* sin almacenamiento */ } };
+const guardarTorneo = (t) => { try { if (t) localStorage.setItem(KEY_TORNEO, JSON.stringify(t)); else localStorage.removeItem(KEY_TORNEO); } catch { /* sin almacenamiento */ } respaldar(); };
 
 // Campeones que esperan el Shonen de Oro (se vuelve a leer cada vez que se entra al menú).
 async function cargarOro() {
@@ -799,6 +855,7 @@ function vProfile() {
 	<label>Nombre visible<input id="pf-name" maxlength="20" value="${esc(p.name || "")}" data-testid="profile-name" placeholder="Tu nombre"></label>
 	<div class="mo-avatars">${AVATARS.map((a) => `<button class="mo-avpick ${a === (p.avatar || S._av || AVATARS[0]) ? "on" : ""}" data-av="${a}">${a}</button>`).join("")}</div>
 	<button class="mo-btn primary" data-act="save-profile" data-testid="profile-save">${S.profile ? "Guardar" : "Continuar"}</button>
+	${S.profile ? "" : `${S.cuentaMsg ? `<div class="mo-wip ok">${esc(S.cuentaMsg)}</div>` : ""}<button class="mo-btn ghost" data-act="cuenta-entrar" data-testid="cuenta-entrar">Ya guardé mi cuenta: entrar con Google</button>`}
 	${S.profile ? `<button class="mo-btn ghost" data-go="settings">Volver</button>` : ""}</section>`;
 }
 
@@ -808,6 +865,7 @@ function vMenu() {
 	return `<section class="mo-menu">
 	<div class="mo-hero"><h1>TORNEOS<br><span>SIMULADOS</span></h1><p class="mo-dim">16 personajes al azar pelean solos. Cada combate suma al ranking global.</p></div>
 	<div class="mo-cards">
+	${conGoogle() ? "" : `<div class="mo-card hot" data-testid="menu-cuenta"><b>🔒 GUARDAR MI CUENTA</b>${vCuenta()}</div>`}
 	${enCurso ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-continuar"><b>CONTINUAR TORNEO</b><span>${CA.combatesRestantes(t)} combates por jugar</span></button>${btnCancelar("menu-cancelar")}` : ""}
 	${sinSumar ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-sumar"><b>SUMAR PUNTOS</b><span>El último torneo todavía no entró al ranking</span></button>${btnCancelar("menu-cancelar")}` : ""}
 	<button class="mo-card" data-go="nuevo" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>Normal, Oro, Arcade, Classic, Corona, Súper y Regional</span></button>
@@ -1211,6 +1269,8 @@ function vNovedades() {
 function vSettings() {
 	return `<section class="mo-panel narrow"><h2>Configuración</h2>
 	<div class="mo-row"><span>Perfil: <b>${esc(S.profile.avatar)} ${esc(S.profile.name)}</b></span><button class="mo-btn small" data-go="profile">Editar</button></div>
+	<h3>Cuenta</h3>
+	${vCuenta()}
 	<h3>Sonido</h3>
 	${globalThis.__mugenAudio ? globalThis.__mugenAudio.panelHTML() : ""}
 	<p class="mo-dim">Versión: ${esc(S.version)}</p>
@@ -1220,7 +1280,7 @@ function vSettings() {
 // ---------- Liga Shonen de a dos (pedido del usuario) ----------
 const KEY_SALA = "mugen-liga-duo";
 const salaRef = (code) => ref(db, `salas/${code}`);
-function guardarSala(code) { S.salaCode = code; S.sala = null; S.salaErr = ""; try { if (code) localStorage.setItem(KEY_SALA, code); else localStorage.removeItem(KEY_SALA); } catch { /* */ } }
+function guardarSala(code) { S.salaCode = code; S.sala = null; S.salaErr = ""; try { if (code) localStorage.setItem(KEY_SALA, code); else localStorage.removeItem(KEY_SALA); } catch { /* */ } respaldar(); }
 function seguirSala() {
 	if (S.salaCode === undefined) { try { S.salaCode = localStorage.getItem(KEY_SALA) || null; } catch { S.salaCode = null; } }
 	S.salaOff?.(); S.salaOff = null;
@@ -1553,6 +1613,9 @@ $root.addEventListener("click", (e) => {
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
 	const id = b.dataset.id;
 	const acts = {
+		"cuenta-guardar": () => { S.otraCuenta = null; guardarCuenta(); },
+		"cuenta-otra": () => entrarConGoogle(S.otraCuenta),
+		"cuenta-entrar": () => entrarConGoogle(null),
 		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; if (!S.salaOff) entrarPorLink(); seguirAmigos(); }); },
 		"tr-new": () => guard(async () => {
 			clearTimeout(S.autoTimer); S.msg = "";
