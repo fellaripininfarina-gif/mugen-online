@@ -428,3 +428,17 @@ test("lista de en venta: por uno que no está no se negocia; la persona marca lo
 	LG.marcarVenta(mk, 0, "m1");
 	assert.ok(!LG.enVenta(mk, 0, "m1"));
 });
+
+test("a un ídolo se le puede pedir el préstamo, a ciegas y más caro", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const club = (n, pre, idolos = []) => ({ n, din: 900, idolos, c: Array.from({ length: 8 }, (_, i) => jug(pre + i)) });
+	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, triunfos: {}, eq: [club(0, "m"), club(5, "r", ["r0"])] };
+	const n = (mk.neg[LG.clavePase(0, "r0")] = { yo: 0, k: "r0", id: "r0", o: 1, d: 1, estado: "investigando", intentos: 0, precio: 200 });
+	assert.ok(LG.informe(mk, n).ciego);
+	const pide = LG.prestamoIdolo(mk, n);
+	assert.ok(pide >= 60 && pide <= 90);
+	LG.pedirPrestamo(mk, 0, "r0", pide - 1);
+	assert.equal(n.estado, "investigando");
+	assert.ok(LG.pedirPrestamo(mk, 0, "r0", pide).ok);
+	assert.ok(mk.eq[0].c.some((j) => j.k === "r0" && j.prest));
+});
