@@ -18,7 +18,7 @@ test("fechas: ida y vuelta, todos contra todos", () => {
 	assert.ok([...veces.values()].every((n) => n === 1));
 });
 
-test("una liga completa: 10 fechas, campeones, Regional Dorado y edición siguiente", () => {
+test("una liga completa: 10 fechas, campeones y pasa al Mundial", () => {
 	const torneos = {};
 	let n = 0;
 	const normales = (hasta) => { while (n < hasta) torneos["n" + n] = { tipo: "normal", fecha: RG.DESDE + ++n }; };
@@ -43,15 +43,8 @@ test("una liga completa: 10 fechas, campeones, Regional Dorado y edición siguie
 	}
 	const ligas = RG.ligasGanadas(torneos);
 	assert.equal(Object.keys(ligas).length, 18);
-	assert.equal(RG.estadoRegional(torneos).fecha, "oro");
-	const oro = jugar(), d = CA.deltasRanking(oro);
-	assert.equal(oro.part.length, 18);
-	assert.equal(oro.llave.flat().filter((m) => !m.pasa).length, 17);
-	const campeon = d[oro.part[oro.campeon].clave];
-	assert.equal(campeon.regc, 1);
-	assert.equal(RK.indice(campeon), 22 + 4 * campeon.v);
-	const sig = RG.estadoRegional(torneos);
-	assert.deepEqual([sig.edicion, sig.fecha, sig.habilitada], [2, 1, false]);
+	// terminada la Liga se juega el Mundial (ver mundial.test.mjs); el Dorado ya no existe
+	assert.equal(RG.estadoRegional(torneos).fecha, "mundial");
 	// las 18 series campeonas suman 11 en el ranking de series
 	const series = RK.armarRankingSeries(Object.values(chars).map((c) => ({ clave: RK.clave(c), nombre: c.name })), chars, ligas);
 	assert.equal(series.filter((s) => s.indice === 11).length, 18);

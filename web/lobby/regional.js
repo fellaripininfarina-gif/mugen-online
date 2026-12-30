@@ -11,6 +11,7 @@ export const REGIONES = ["Región Norte", "Región Sur", "Región Este", "Regió
 // Ícono y color de cada región, en el mismo orden.
 export const ESTILOS = [["❄️", "#7cc4ff"], ["🌴", "#3ddc84"], ["🌅", "#ff9d4d"], ["🌵", "#e0b36a"], ["☁️", "#a9d8ff"], ["🌀", "#9d6bff"], ["🔥", "#ff5c4d"], ["🐉", "#2fd1b0"], ["⚡", "#ffd93d"], ["🧊", "#8ef0ff"], ["🏜️", "#d99a4e"], ["🌊", "#3d8bff"], ["🌋", "#ff6a2b"], ["🌲", "#6fbf4a"], ["🌙", "#c9b8ff"], ["☀️", "#ffc233"], ["🐯", "#ff8a1f"], ["🗿", "#ff6fae"]];
 export const POR_REGION = 6, PLANTEL = 5, FECHAS = 10, CADA = 1;
+const JORNADAS_MUNDIAL = 9;
 export const DESDE = Date.parse("2026-12-29T01:00:00-03:00"); // cuentan los torneos normales desde acá
 
 const lista = (x) => Object.values(x || {});
@@ -99,17 +100,26 @@ export function mejorDe(pel, t) {
 export function estadoRegional(torneos) {
 	const jugados = Object.values(torneos || {}).filter((t) => t?.tipo === "normal" && t.fecha >= DESDE).length;
 	let edicion = 1;
-	while (torneos?.[`regional${edicion}oro`]) edicion++;
+	// una edición termina cuando se juega la final de su Mundial (antes de eso, con el Dorado)
+	while (torneos?.[`mundial${edicion}j${JORNADAS_MUNDIAL}`] || torneos?.[`regional${edicion}oro`]) edicion++;
 	let fecha = 1;
 	while (fecha <= FECHAS && torneos?.[`regional${edicion}f${fecha}`]) fecha++;
 	const hechas = Array.from({ length: fecha - 1 }, (_, i) => torneos[`regional${edicion}f${i + 1}`]);
 	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c) })) : null;
 	const pel = hechas.flatMap((t) => lista(t.pel)), ver = hechas[0]?.ver || null;
-	if (fecha > FECHAS) return { edicion, fecha: "oro", habilitada: true, faltan: 0, eq, ver, pel, lid: lista(hechas.at(-1).lid) };
+	const ciclo = FECHAS + JORNADAS_MUNDIAL;
+	// el Mundial necesita las 18 regiones; una edición vieja con menos termina con el Dorado
+	if (fecha > FECHAS && eq.length < REGIONES.length * POR_REGION) return { edicion, fecha: "oro", habilitada: true, faltan: 0, eq, ver, pel, lid: lista(hechas.at(-1).lid) };
+	if (fecha > FECHAS) {
+		let j = 0;
+		while (torneos?.[`mundial${edicion}j${j + 1}`]) j++;
+		const faltan = Math.max(0, ((edicion - 1) * ciclo + FECHAS + j + 1) * CADA - jugados);
+		return { edicion, fecha: "mundial", habilitada: faltan === 0, faltan, eq, ver, pel, lid: lista(hechas.at(-1).lid) };
+	}
 	// las regiones son fijas: se heredan de la última edición que las tenga
 	let base = null;
 	for (let e = edicion - 1; e > 0 && !eq; e--) if (torneos[`regional${e}f1`]) { base = lista(torneos[`regional${e}f1`].eq); break; }
-	const faltan = Math.max(0, (edicion - 1) * FECHAS * CADA + fecha * CADA - jugados);
+	const faltan = Math.max(0, ((edicion - 1) * ciclo + fecha) * CADA - jugados);
 	return { edicion, fecha, habilitada: faltan === 0, faltan, eq, ver, base, pel, lid: null };
 }
 

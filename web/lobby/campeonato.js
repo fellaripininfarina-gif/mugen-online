@@ -18,6 +18,7 @@ import { NOMBRE_SUPER, PARTICIPANTES, LLAVE, RONDAS } from "./super.js";
 import { esClasico, CLASICOS } from "./clasicos.js";
 import * as RG from "./regional.js";
 import * as LG from "./liga.js";
+import * as MU from "./mundial.js";
 
 export const NOMBRE = "TORNEO SIMULADO";
 export const NOMBRE_ORO = "SHONEN DE ORO";
@@ -371,6 +372,7 @@ export function proximoCombate(t) {
 		const i = t.partidos.findIndex((p) => p.gan === null);
 		if (i < 0) return null;
 		const p = t.partidos[i];
+		if (t.tipo === "mundial") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${MU.nombreJornada(t.jornada)} · ${p.sa} vs ${p.sb} · PELEA ${p.j + 1}/${MU.PELEAS}` };
 		if (t.tipo === "liga") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${LG.nombreFecha(t.jornada)} · ${LG.CLUBES[t.eq[p.ea].n][0]} vs ${LG.CLUBES[t.eq[p.eb].n][0]} · PELEA ${p.j + 1}/${LG.TITULARES}` };
 		if (t.tipo === "regional") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${t.jornada === "oro" ? RG.NOMBRE_DORADO : `${RG.REGIONES[p.g].toUpperCase()} · FECHA ${t.jornada}`}${p.des ? " · DESEMPATE" : ""}` };
 		return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `GRUPO ${String.fromCharCode(65 + p.g)} · ${p.des ? "DESEMPATE" : "JORNADA " + (p.j + 1)}` };
@@ -387,7 +389,7 @@ export function proximoCombate(t) {
 // Cuántos combates quedan por jugar (los de la llave futura cuentan aunque aún no tengan rivales).
 export function combatesRestantes(t) {
 	const g = t.partidos.filter((p) => p.gan === null).length;
-	if (t.fase === "grupos") return t.tipo === "regional" || t.tipo === "liga" ? g : g + (t.size / 2 - 1);
+	if (t.fase === "grupos") return t.tipo === "regional" || t.tipo === "liga" || t.tipo === "mundial" ? g : g + (t.size / 2 - 1);
 	return t.llave.reduce((s, r) => s + r.filter((m) => m.gan === null && !m.pasa).length, 0);
 }
 
@@ -403,7 +405,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 	if (m.gan !== null) throw new Error("Ese combate ya está jugado");
 	m.wa = a; m.wb = b; m.gan = a > b ? m.a : m.b;
 	if (grados) m.gr = grados;
-	if (t.tipo === "liga") {
+	if (t.tipo === "liga" || t.tipo === "mundial") {
 		if (t.partidos.every((p) => p.gan !== null)) { t.campeon = m.gan; t.sub = m.gan === m.a ? m.b : m.a; t.fase = "fin"; }
 	} else if (esLigaRegional(t)) {
 		if (t.partidos.every((p) => p.gan !== null) && !desempatarRegional(t)) cerrarRegional(t, m);
@@ -483,6 +485,42 @@ function armarLiga(t, chars, rng) {
 }
 // Las peleas de esta fecha (lo que se guarda en `lp`), y con las anteriores para las tablas.
 export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb }));
+
+// Mundial de Animes: una jornada. `estado` = MU.estadoMundial().
+export function crearMundial({ chars, estado, rng = Math.random }) {
+	const { edicion, jornada, eq, ver } = estado, md = { ...estado.md };
+	let nuevo = null;
+	const cl = MU.clasificados(eq, estado.pelRegional);
+	if (jornada === 1) {
+		const t = mezclar(cl.terceros, rng);
+		md.rep = nuevo = Array.from({ length: t.length / 3 }, (_, i) => t.slice(3 * i, 3 * i + 3));
+		nuevo = { rep: md.rep };
+	}
+	if (jornada === 2) { md.gr = MU.sortearGrupos(cl, MU.delRepechaje(md.rep, estado.peleas), rng); nuevo = { gr: md.gr }; }
+	const plantel = new Map(eq.map((e) => [e.s, e.c]));
+	const part = [], lugar = new Map();
+	const anotar = (k, serie) => {
+		if (lugar.has(k)) return lugar.get(k);
+		let c = versionRegional(chars, k, ver, edicion);
+		if (!c) { const otros = chars.filter((x) => x.serie === serie && !lugar.has(clave(x))); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
+		const i = part.push({ ...datos(c), sorteo: rng() }) - 1;
+		lugar.set(k, i);
+		return i;
+	};
+	const partidos = [];
+	MU.cruces(jornada, md, estado.peleas).forEach(([sa, sb], g) => {
+		const a = plantel.get(sa), b = plantel.get(sb);
+		for (let n = 0; n < MU.PELEAS; n++) partidos.push({ g, j: n, sa, sb, a: anotar(a[n % a.length], sa), b: anotar(b[(n + jornada) % b.length], sb), wa: null, wb: null, gan: null });
+	});
+	return { v: 2, id: `mundial${edicion}j${jornada}`, tipo: "mundial", nombre: MU.NOMBRE_MUNDIAL, edicion, jornada, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, md, nuevo, previas: estado.peleas };
+}
+export const peleasMundial = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, a: p.sa, b: p.sb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb }));
+// El anime campeón, cuando terminó la final.
+export function campeonMundial(t) {
+	if (t.jornada !== MU.JORNADAS || t.fase !== "fin") return null;
+	const f = MU.partidosJugados(peleasMundial(t)).find((m) => m.g === 1);
+	return f.wa > f.wb ? f.a : f.b;
+}
 
 // En un clásico los dos juegan de local (suben un tier y suman +10) y el que lleva más puntos en el
 // torneo suma además +5 (empatados: ninguno). Devuelve los dos como van a pelear y quién tiene el +5.
@@ -569,7 +607,7 @@ export function resumenFinal(t) {
 	if (t.fase !== "fin") throw new Error("El torneo no terminó");
 	const st = estadisticas(t);
 	const total = st.reduce((s, x) => s + x.pts, 0);
-	const oro = t.tipo === "oro", arcade = t.tipo === "arcade", poder = t.tipo === "poder" || t.tipo === "super" || t.tipo === "regional" || t.tipo === "liga" || arcade; // suman sus combates, no títulos
+	const oro = t.tipo === "oro", arcade = t.tipo === "arcade", poder = t.tipo === "poder" || t.tipo === "super" || t.tipo === "regional" || t.tipo === "liga" || t.tipo === "mundial" || arcade; // suman sus combates, no títulos
 	// el campeón siempre duplica lo que hizo él (6 victorias = 21 → 42)
 	// el subcampeón suma la mitad de lo que hizo él en ese torneo
 	const premioCampeon = poder ? 0 : st[t.campeon].pts;
@@ -607,10 +645,10 @@ function notas(t, i) {
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
 	const out = {};
-	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: ["poder", "arcade", "super", "regional", "liga"].includes(t.tipo) ? 0 : 1, cua: f.cua, semi: f.semi,
+	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: ["poder", "arcade", "super", "regional", "liga", "mundial"].includes(t.tipo) ? 0 : 1, cua: f.cua, semi: f.semi,
 		arv: t.tipo === "arcade" ? f.v : 0, arc1: 0, arc2: 0, arc3: 0,
 		// en el Súper Torneo perder no resta: 2-1 queda en +2 y 2-0 en +1 (la derrota ya cuenta -1)
-		spd: (t.tipo === "super" || t.tipo === "regional" || t.tipo === "liga") && f.d ? perdidas(t, f.i) : 0, supc: t.tipo === "super" && t.sig?.length === 1 && f.i === t.campeon ? 1 : 0,
+		spd: ["super", "regional", "liga", "mundial"].includes(t.tipo) && f.d ? perdidas(t, f.i) : 0, supc: t.tipo === "super" && t.sig?.length === 1 && f.i === t.campeon ? 1 : 0,
 		regv: t.tipo === "regional" && t.jornada === "oro" ? f.v : 0, regc: t.tipo === "regional" && t.jornada === "oro" && f.i === t.campeon ? 1 : 0,
 		...notas(t, f.i) };
 	if (t.tipo === "arcade" && t.puesto) out[t.part[0].clave]["arc" + t.puesto] = 1;

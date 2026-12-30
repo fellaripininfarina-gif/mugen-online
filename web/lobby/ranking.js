@@ -36,10 +36,10 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, supc: 22, regv: 1, regc: 22, lreg: 11 };
+export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, supc: 22, regv: 1, regc: 22, lreg: 11, mundial: 22 };
 
 export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser", "camc", "subc"];
-export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + (s.lreg || 0) * PESOS.lreg + OPCIONALES.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
+export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + (s.lreg || 0) * PESOS.lreg + (s.mun || 0) * PESOS.mundial + OPCIONALES.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
 
 export function ordenar(filas) {
 	return filas.slice().sort((a, b) =>
@@ -85,7 +85,7 @@ export function armarRanking(datos, premios = {}, clasicos = {}) {
 
 // Ranking por SERIE: suma las filas de los personajes de cada serie y ordena con el mismo índice.
 // `lista` = filas de armarRanking; `chars` = catálogo (roster.json), de donde sale la serie de cada personaje.
-export function armarRankingSeries(lista, chars, ligas = {}) {
+export function armarRankingSeries(lista, chars, ligas = {}, mundiales = {}) {
 	const serieDe = new Map();
 	for (const c of chars) if (c.serie && !serieDe.has(clave(c))) serieDe.set(clave(c), c.serie);
 	const series = new Map();
@@ -99,6 +99,6 @@ export function armarRankingSeries(lista, chars, ligas = {}) {
 		for (const c of PREMIOS) s[c] += f[c] || 0;
 		for (const c of CAMPOS) s[c] += f[c] || 0;
 	}
-	for (const s of series.values()) s.lreg = ligas[s.nombre] || 0; // ligas regionales ganadas
+	for (const s of series.values()) { s.lreg = ligas[s.nombre] || 0; s.mun = mundiales[s.nombre] || 0; } // ligas regionales ganadas
 	return ordenar([...series.values()]).map((s, i) => ({ ...s, pos: i + 1, indice: indice(s) }));
 }

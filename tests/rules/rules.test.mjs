@@ -235,3 +235,9 @@ test("Liga Shonen: id por fecha y guarda mercado y peleas como texto", async () 
   await assertFails(update(ref(db("u1")), sube("otro4444", { tipo: "liga", size: 2 }, {})));
   await assertSucceeds(update(ref(db("u1")), sube("liga1f1", { tipo: "liga", size: 2, total: 4, mer: "{}", lp: "[]" }, {})));
 });
+
+test("Mundial: id por jornada y guarda peleas, sorteo y campeón", async () => {
+  const sube = (tid, extra) => { const up = subida("u1", tid, { goku: fila(), vegeta: fila() }); Object.assign(up[`torneos/${tid}`], extra); return up; };
+  await assertFails(update(ref(db("u1")), sube("mundial1j99", { tipo: "mundial", size: 2 })));
+  await assertSucceeds(update(ref(db("u1")), sube("mundial1j9", { tipo: "mundial", size: 2, total: 4, mj: "[]", md: "{}", camp: "Naruto" })));
+});
