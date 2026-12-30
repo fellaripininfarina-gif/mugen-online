@@ -1324,7 +1324,9 @@ async function jugadaDuo(hacer) {
 		}, { applyLocally: false });
 		S.msg = r?.texto || "";
 	} catch (e) { console.error(e); S.msg = humanError(e); }
-	S.busyDuo = false; render();
+	S.busyDuo = false;
+	// la respuesta se muestra flotando: el cartel de arriba no se ve si estás más abajo
+	if (S.msg) toast(S.msg); else render();
 	return !!r;
 }
 async function crearDuo() {
@@ -1511,7 +1513,9 @@ function vNegociacion(t, n) {
 		<label class="mo-dim">Cuánto cobra<input class="mo-input" type="number" inputmode="numeric" ${campo("su" + n.k, sueldoSugerido(n, mk))}></label>
 		<label class="mo-dim">Lugar en el plantel<select class="mo-input" data-pase="${esc("rol" + n.k)}">${Object.entries(LG.ROLES_CONTRATO).map(([k, [nom]]) => `<option value="${k}" ${k === rolSel ? "selected" : ""}>${nom}</option>`).join("")}</select></label>
 		<label class="mo-dim">Temporadas<select class="mo-input" data-pase="${esc("an" + n.k)}">${[1, 2, 3].map((a) => `<option ${String(a) === String(anios) ? "selected" : ""}>${a}</option>`).join("")}</select></label>
-		<button class="mo-btn primary" data-act="duo-contrato" data-id="${esc(n.k)}" data-testid="duo-contrato">✍️ Ofrecer contrato</button>`;
+		${e.c.length >= LG.CUPO ? `<p class="mo-mal" data-testid="duo-traba">⚠️ Tenés el plantel completo (${e.c.length}/${LG.CUPO}). Para firmarlo primero rescindí o vendé a uno.</p><button class="mo-btn" data-act="duo-mc-sub" data-id="plantel">👕 Ir a mi plantel</button>` : ""}
+		${e.din < n.acordado ? `<p class="mo-mal">⚠️ No te alcanza para el pase: sale ${n.acordado} 🪙 y tenés ${e.din}.</p>` : ""}
+		<button class="mo-btn primary" data-act="duo-contrato" data-id="${esc(n.k)}" data-testid="duo-contrato" ${e.c.length >= LG.CUPO || e.din < n.acordado ? "disabled" : ""}>✍️ Ofrecer contrato</button>`;
 	} else if (inf.idolo && inf.listo) paso = `<p>⭐ No ponen precio (caja: ${coin(e.din)})</p><div class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu oferta" placeholder="Tu oferta" ${campo("pr" + n.k)}><button class="mo-btn primary" data-act="duo-precio" data-id="${esc(n.k)}" data-testid="duo-precio">Ofrecer</button></div>`;
 	else if (inf.pide != null) paso = `<p>Piden ${coin(inf.pide)} (caja: ${coin(e.din)})</p><div class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu oferta" ${campo("pr" + n.k, inf.pide)}><button class="mo-btn primary" data-act="duo-precio" data-id="${esc(n.k)}" data-testid="duo-precio">Ofrecer</button></div>`;
 	else if (inf.transferible === false) paso = "";
