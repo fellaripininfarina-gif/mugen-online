@@ -110,6 +110,8 @@ El que llega en un mercado no se vende ni se presta hasta el siguiente (`recienL
 
 **Rescindir** un contrato cuesta dos sueldos del jugador (`SUELDOS_RESCISION`) (pedido del usuario, `liga.js` `rescision`); vale para todos, también cuando se libera a uno para hacer lugar.
 
+**Varias ligas** (pedido del usuario): se guardan todas en `localStorage` (`mugen-ligas-duo`, hasta 10) y en el respaldo; «Mis ligas · crear otra» no abandona la actual.
+
 **Cuenta** (pedido del usuario: no perder datos): la sesión es anónima; "Guardar con Google" la vincula (`linkWithPopup`, mismo uid). Nunca cambiar de cuenta sin avisar. El torneo en curso y el código de la liga se copian en `respaldo/<uid>`; cualquier dato nuevo del jugador que viva en `localStorage` tiene que sumarse ahí. Google ya está habilitado en Firebase y `mugen-online.pages.dev` autorizado.
 
 **Amigos** (pedido del usuario): menú AMIGOS; cada uno tiene un código (`codigos/`), al agregarlo quedan los dos en `amigos/<uid>`; desde la sala se invita (`invitaciones/`) y al invitado le aparece en su menú.

@@ -136,7 +136,7 @@ function respaldar() {
 	try { localStorage.setItem(KEY_RESPALDO, String(t)); } catch { return; }
 	clearTimeout(respaldoTimer);
 	respaldoTimer = setTimeout(() => {
-		set(ref(db, `respaldo/${S.uid}`), { t, torneo: localStorage.getItem(KEY_TORNEO), sala: localStorage.getItem(KEY_SALA) }).catch((e) => console.error(e));
+		set(ref(db, `respaldo/${S.uid}`), { t, torneo: localStorage.getItem(KEY_TORNEO), sala: localStorage.getItem(KEY_SALA), ligas: localStorage.getItem(KEY_LIGAS) }).catch((e) => console.error(e));
 	}, 1500);
 }
 // Al entrar: si la copia de la cuenta es más nueva que lo de este navegador (otro celu), se usa la copia.
@@ -146,6 +146,7 @@ async function restaurar() {
 		const r = (await get(ref(db, `respaldo/${S.uid}`))).val(), local = +localStorage.getItem(KEY_RESPALDO) || 0;
 		if (!r || r.t <= local) return respaldar();
 		for (const [k, v] of [[KEY_TORNEO, r.torneo], [KEY_SALA, r.sala]]) if (v) localStorage.setItem(k, v); else localStorage.removeItem(k);
+		if (r.ligas) localStorage.setItem(KEY_LIGAS, r.ligas);
 		localStorage.setItem(KEY_RESPALDO, String(r.t));
 	} catch (e) { console.error(e); }
 }
@@ -1311,16 +1312,30 @@ function vSettings() {
 // ---------- Liga Shonen de a dos (pedido del usuario) ----------
 const KEY_SALA = "mugen-liga-duo";
 const salaRef = (code) => ref(db, `salas/${code}`);
-function guardarSala(code) { S.salaCode = code; S.sala = null; S.salaErr = ""; try { if (code) localStorage.setItem(KEY_SALA, code); else localStorage.removeItem(KEY_SALA); } catch { /* */ } respaldar(); }
+// Todas las ligas en las que está (pedido del usuario: empezar otra sin perder la que tiene).
+const KEY_LIGAS = "mugen-ligas-duo";
+const misLigas = () => { try { return JSON.parse(localStorage.getItem(KEY_LIGAS)) || []; } catch { return []; } };
+function anotarLiga(c, txt) {
+	const lista = misLigas(), antes = lista.find((x) => x.c === c);
+	if (antes && (txt == null || antes.txt === txt)) return;
+	if (antes) antes.txt = txt; else lista.unshift({ c, txt: txt || "" });
+	try { localStorage.setItem(KEY_LIGAS, JSON.stringify(lista.slice(0, 10))); } catch { /* */ }
+	respaldar();
+}
+function olvidarLiga(c) { try { localStorage.setItem(KEY_LIGAS, JSON.stringify(misLigas().filter((x) => x.c !== c))); } catch { /* */ } }
+const resumenLiga = (s) => `${DUO.enSala(s).map((r) => `${s.jug[r].nombre}${s.jug[r].club == null ? "" : ` (${LG.CLUBES[s.jug[r].club][0]})`}`).join(", ")}${s.t ? ` · temporada ${s.t.edicion}, fecha ${s.t.jornada}` : " · sin empezar"}`.slice(0, 120);
+function guardarSala(code) { if (code) anotarLiga(code); S.salaCode = code; S.sala = null; S.salaErr = ""; try { if (code) localStorage.setItem(KEY_SALA, code); else localStorage.removeItem(KEY_SALA); } catch { /* */ } respaldar(); }
 function seguirSala() {
 	if (S.salaCode === undefined) { try { S.salaCode = localStorage.getItem(KEY_SALA) || null; } catch { S.salaCode = null; } }
 	S.salaOff?.(); S.salaOff = null;
 	const code = S.salaCode;
 	if (!code) return;
+	anotarLiga(code);
 	S.salaOff = onValue(salaRef(code), (snap) => {
 		const v = snap.val();
 		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
 		else { try { S.sala = JSON.parse(v.estado); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; } }
+		if (S.sala && DUO.rolDe(S.sala, S.uid)) anotarLiga(code, resumenLiga(S.sala));
 		if (S.screen === "duo") render();
 		anotarPeleaDuo();
 		sumarDuo();
@@ -1491,11 +1506,17 @@ const accionesAmigos = (id) => ({
 	"inv-no": () => guard(async () => { await set(ref(db, `invitaciones/${S.uid}/${id}`), null); render(); }),
 });
 
+function vMisLigas() {
+	const lista = misLigas();
+	if (!lista.length) return "";
+	return `<div class="mo-panel" data-testid="duo-mis-ligas"><h3>📂 Tus ligas</h3>${lista.map((x) => `<button class="mo-row mo-elegir" data-act="duo-abrir" data-id="${esc(x.c)}" data-testid="duo-abrir">${esc(x.txt || "Liga " + x.c)}<b>Entrar</b></button>`).join("")}</div>`;
+}
 function vDuo() {
 	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
 	const caja = (x) => `<section class="mo-lobby mo-cuadro" data-testid="duo"><h2>👥 Liga con amigos</h2>${x}${atras}</section>`;
-	if (!S.salaCode) return caja(`<div class="mo-panel"><p>De 2 a 6 jugadores en la misma Liga Shonen: juntos en un club o cada uno con el suyo. Cada paso sale cuando aprietan todos.</p><p class="mo-dim">Las fechas de esta liga suman en el ranking de todos. Lo demás queda separado: cada invitado empieza su ranking de cero.</p><button class="mo-btn primary big" data-act="duo-crear" data-testid="duo-crear">Crear liga e invitar amigos</button></div>`);
+	if (!S.salaCode) return caja(`<div class="mo-panel"><p>De 2 a 6 jugadores en la misma Liga Shonen: juntos en un club o cada uno con el suyo. Cada paso sale cuando aprietan todos.</p><p class="mo-dim">Las fechas de esta liga suman en el ranking de todos. Lo demás queda separado: cada invitado empieza su ranking de cero.</p><button class="mo-btn primary big" data-act="duo-crear" data-testid="duo-crear">Crear liga e invitar amigos</button></div>${vMisLigas()}`);
 	const salir = `<button class="mo-btn ghost" data-act="duo-salir" data-testid="duo-salir">Salir de esta liga</button>`;
+	const otra = `<button class="mo-btn" data-act="duo-lista" data-testid="duo-lista">📂 Mis ligas · crear otra</button>`;
 	if (!s) return caja(`<div class="mo-panel"><p>${esc(S.salaErr || "Conectando…")}</p>${S.salaErr ? salir : ""}</div>`);
 	const rol = DUO.rolDe(s, S.uid);
 	if (!rol) return caja(s.fase !== "sala" || DUO.enSala(s).length >= DUO.ROLES.length ? `<div class="mo-panel"><p>Esa liga ya empezó o está completa.</p>${salir}</div>` : `<div class="mo-panel"><p><b>${esc(s.jug.h.nombre)}</b> te invita a su Liga Shonen.</p><p class="mo-dim">Vas a tener tu propio ranking, que arranca de cero. Las fechas de esta liga suman en el de todos.</p><button class="mo-btn primary big" data-act="duo-unirse" data-testid="duo-unirse">Entrar a la liga</button></div>`);
@@ -1509,14 +1530,14 @@ function vDuo() {
 	if (s.fase === "sala") {
 		const invitar = juntos.length >= DUO.ROLES.length ? "" : `<div class="mo-panel"><h3>Invitá amigos (${juntos.length} de ${DUO.ROLES.length})</h3><p class="mo-dim">Mandales este link. Apretá JUGAR recién cuando estén todos.</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button>${vInvitarAmigos(s)}</div>`;
 		const clubes = `<div class="mo-panel"><h3>Elegí tu club</h3><p class="mo-dim">En un club entran como mucho 2: los dos lo manejan juntos y cada movimiento lo autoriza el otro. Los demás van en clubes distintos y compiten.</p>${LG.CLUBES.map(([n, icono], i) => { const ahi = juntos.filter((r) => el(r).club === i); return `<button class="mo-row mo-elegir ${el(rol).club === i ? "on" : ""}" data-act="duo-club" data-id="${i}" data-testid="duo-club" ${ahi.length >= DUO.MAX_POR_CLUB && !ahi.includes(rol) ? "disabled" : ""}>${icono} ${esc(n)}<b>${esc(DUO.nombres(s, ahi))}</b></button>`; }).join("")}</div>`;
-		return caja(msg + boton + invitar + clubes + salir);
+		return caja(msg + boton + invitar + clubes + otra + salir);
 	}
 	const t = s.t, mio = DUO.indiceClub(s, rol), tab = S.duoTab || "partido";
 	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ["etq", "🏷️ ETIQUETAS"], ...(s.fase !== "mercado" ? [["ac", "🤝 ACUERDOS"]] : []), ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
 	const barra = `<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${tab === k ? "on" : ""}" data-act="duo-tab" data-id="${k}" data-testid="duo-tab-${k}">${n}</button>`).join("")}</div>`;
 	const cuerpo = tab === "ac" && s.fase !== "mercado" ? vAcuerdos(s, t, mio) : tab === "etq" ? vEtiquetas(t, mio) : tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t, mio) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
 		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vImpagos(t, mio) + vDuoPartido(s, rol, mio) + (s.fase !== "pelea" ? vNoticias(t) : "");
-	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${salir}`);
+	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${otra}${salir}`);
 }
 const etiquetaDe = (k) => Object.values(S.sala?.etiq || {}).map((m) => m[k]).find(Boolean);
 const apodoDe = (k) => Object.values(S.sala?.apodos || {}).map((m) => m[k]).find(Boolean);
@@ -1705,7 +1726,9 @@ const accionesDuo = (id) => ({
 	...accionesAmigos(id),
 	"duo-crear": () => guard(crearDuo),
 	"duo-unirse": () => guard(unirseDuo),
-	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; guardarSala(null); render(); },
+	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; olvidarLiga(S.salaCode); guardarSala(null); render(); },
+	"duo-lista": () => { S.salaOff?.(); S.salaOff = null; S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(null); render(); },
+	"duo-abrir": () => { S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(id); seguirSala(); render(); },
 	"duo-copiar": () => { const l = linkDuo(); (navigator.share ? navigator.share({ title: "Shonen Rivals", url: l }) : navigator.clipboard.writeText(l)).then(() => toast("Link listo")).catch(() => {}); },
 	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),
 	"duo-listo": () => jugadaDuo((s, rol) => { DUO.listo(s, rol, S.roster.chars); }),

@@ -312,7 +312,8 @@ def respaldo_rules():
     dueno = f"{AUTH} && $uid === {ME}"
     return {"$uid": {".read": dueno, ".write": dueno, "t": {".validate": "newData.isNumber()"},
                      "torneo": {".validate": "newData.isString() && newData.val().length <= 4000000"},
-                     "sala": {".validate": "newData.isString() && newData.val().length <= 12"}, "$other": {".validate": False}}}
+                     "sala": {".validate": "newData.isString() && newData.val().length <= 12"},
+                     "ligas": {".validate": "newData.isString() && newData.val().length <= 4000"}, "$other": {".validate": False}}}
 
 
 def rules():
