@@ -386,7 +386,7 @@ export function proximoCombate(t) {
 		if (i < 0) return null;
 		const p = t.partidos[i];
 		if (t.tipo === "mundial") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${MU.nombreJornada(t.jornada)} · ${p.sa} vs ${p.sb} · PELEA ${p.j + 1}/${MU.PELEAS}` };
-		if (t.tipo === "liga") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${LG.nombreFecha(t.jornada)} · ${LG.CLUBES[t.eq[p.ea].n][0]} vs ${LG.CLUBES[t.eq[p.eb].n][0]} · PELEA ${p.j + 1}/${LG.TITULARES}${[[p.a, p.ea], [p.b, p.eb]].filter(([x, e]) => t.eq[e].cap === t.part[x].clave).map(([x]) => ` · Ⓒ ${t.part[x].ent}`).join("")}` };
+		if (t.tipo === "liga") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${LG.nombreFecha(t.jornada)} · ${LG.CLUBES[t.eq[p.ea].n][0]} vs ${LG.CLUBES[t.eq[p.eb].n][0]} · PELEA ${p.j + 1}/${LG.TITULARES}${LG.esClasicoClub(t.eq[p.ea].n, t.eq[p.eb].n) ? " · 🔥 CLÁSICO" : ""}${[[p.a, p.ea], [p.b, p.eb]].filter(([x, e]) => t.eq[e].cap === t.part[x].clave).map(([x]) => ` · Ⓒ ${t.part[x].ent}`).join("")}` };
 		if (t.tipo === "regional") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${t.jornada === "oro" ? RG.NOMBRE_DORADO : `${RG.REGIONES[p.g].toUpperCase()} · FECHA ${t.jornada}`}${[p.a, p.b].filter((x) => capitanEn(t, p, x)).map((x) => ` · Ⓒ ${t.part[x].ent}`).join("")}${p.des ? " · DESEMPATE" : ""}` };
 		return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `GRUPO ${String.fromCharCode(65 + p.g)} · ${p.des ? "DESEMPATE" : "JORNADA " + (p.j + 1)}` };
 	}

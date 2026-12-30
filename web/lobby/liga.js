@@ -21,16 +21,20 @@ export const PERFILES = {
 	analista: { nombre: "Analista", lema: "Compra mirando el ranking", ganas: 0.45, gasto: 0.7, pide: 1.45, roba: 0.4 },
 	hincha: { nombre: "Hincha", lema: "Quiere juntar personajes del mismo anime", ganas: 0.45, gasto: 0.7, pide: 1.6, roba: 0.3 },
 };
+// Los 20 clubes y presidentes que eligió el usuario. Los clásicos van de a pares (0-1, 2-3 … 16-17) y siempre caen
+// en la misma zona; Vélez (18) y Tigre (19) no tienen.
 export const CLUBES = [
-	["Dragones del Sur", "🐉", "#2fd1b0", "galactico"], ["Atlético Relámpago", "⚡", "#ffd93d", "apostador"], ["Deportivo Sakura", "🌸", "#ff8fc4", "cantera"], ["Cuervos FC", "🦅", "#9d8cff", "negociante"],
-	["Lobos de la Pampa", "🐺", "#c9b48a", "ahorrador"], ["Tiburones del Puerto", "🦈", "#3d8bff", "analista"], ["Fénix United", "🔥", "#ff5c4d", "galactico"], ["Real Kitsune", "🦊", "#ff8a1f", "hincha"],
-	["Titanes de Hierro", "🛡️", "#aab4c3", "analista"], ["Sporting Luna", "🌙", "#c9b8ff", "cantera"], ["Halcones del Norte", "🪶", "#e0b36a", "negociante"], ["Unión Kraken", "🐙", "#c45cff", "apostador"],
-	["Club Samurái", "⚔️", "#ff6a6a", "galactico"], ["Academia del Dojo", "🥋", "#e8e8e8", "cantera"], ["Bisontes Rojos", "🐂", "#d9433b", "apostador"], ["Jaguares Negros", "🐆", "#f0c24b", "hincha"],
-	["Cometas FC", "☄️", "#7cc4ff", "analista"], ["Tornado Ninja", "🌪️", "#3ddc84", "negociante"], ["Gigantes del Oeste", "🗿", "#8fa3a0", "ahorrador"], ["Cobras Reales", "🐍", "#6fbf4a", "hincha"],
+	["Rosario Central", "💛", "#ffd93d", "hincha"], ["Newell's Old Boys", "🔴", "#e5484d", "cantera"], ["Banfield", "🪛", "#3ddc84", "ahorrador"], ["Lanús", "🍷", "#c0486a", "cantera"],
+	["Boca Juniors", "⚓", "#4f7dff", "galactico"], ["River Plate", "💰", "#ff6a6a", "galactico"], ["Colón", "🐟", "#ff5c4d", "apostador"], ["Unión", "🎩", "#e8e8e8", "ahorrador"],
+	["Argentinos Juniors", "🐞", "#ff7b72", "cantera"], ["Platense", "🦑", "#c9a27a", "apostador"], ["Independiente", "😈", "#ff4040", "apostador"], ["Racing Club", "🎓", "#7cc4ff", "galactico"],
+	["Talleres", "🛠️", "#6f8cff", "negociante"], ["Belgrano", "🏴‍☠️", "#8fd3ff", "hincha"], ["San Lorenzo", "🐦‍⬛", "#8f9cff", "hincha"], ["Huracán", "🎈", "#f4f4f4", "analista"],
+	["Estudiantes", "🦁", "#ff8a8a", "analista"], ["Gimnasia", "🐺", "#9db8d8", "negociante"], ["Vélez Sarsfield", "🏰", "#b9c8ff", "negociante"], ["Tigre", "🐯", "#f0c24b", "analista"],
 ];
+export const clasicoDe = (n) => (n < 18 ? n ^ 1 : null);
+export const esClasicoClub = (a, b) => clasicoDe(a) === b;
 
-export const PRESIDENTES = ["Don Ricardo Paz", "Marta Quiroga", "Kenji Morales", "Héctor \"Tito\" Ferreyra", "Raúl Benítez", "Ing. Sofía Lanús", "Fabián Córdoba", "Yamila Sosa",
-	"Dr. Ernesto Vidal", "Lucía Harada", "Osvaldo Maidana", "Nahuel Krause", "Aníbal Takeda", "Sensei Julio Rojas", "Carmen Toro", "Darío Ocampo", "Lic. Paula Cometti", "Ramiro Ventura", "Don Eusebio Grande", "Silvina Naja"];
+export const PRESIDENTES = ["Gonzalo Belloso", "Ignacio Boero", "Matías Mariotto", "Nicolás Russo", "Juan Román Riquelme", "Stefano Di Carlo", "José Alonso", "Luis Spahn",
+	"Cristian Malaspina", "Gastón Arcieri", "Luciano Nakis", "Diego Milito", "Andrés Fassi", "Luis Fabián Artime", "Marcelo Culotta", "Abel Poza", "Juan Sebastián Verón", "Carlos Anacleto", "Nelson Pugliese", "Martín Suárez"];
 const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
 export const precio = (tier, indice = 0, pos = 0) => (BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
@@ -90,6 +94,12 @@ export function bombas(torneos, premios = null) {
 	return out;
 }
 
+// Orden de los clubes en las zonas (los primeros 10 son la A): cada clásico queda junto en una zona.
+export function zonas(rng = Math.random) {
+	const pares = azar(Array.from({ length: 9 }, (_, i) => [2 * i, 2 * i + 1]), rng);
+	return [...azar(pares.slice(0, 5).flat(), rng), ...azar([...pares.slice(5).flat(), 18, 19], rng)];
+}
+
 // ---- planteles y mercado ----
 // `stats` = { clave: { indice, pos } }. Jugador: { k, id, t, p, sal, r, s, pct?: { n, v }, prest?: { de, opc } }.
 export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = {}) {
@@ -130,10 +140,11 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	if (!previo) {
 		if (todas.size < 2 * EQUIPOS_POR_ZONA * PLANTEL) throw new Error("No hay suficientes personajes para la " + NOMBRE_LIGA);
 		const lista = azar([...todas.values()], rng);
-		eq = azar(CLUBES.map((_, n) => n), rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL, (i + 1) * PLANTEL) }));
+		eq = zonas(rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL, (i + 1) * PLANTEL) }));
 		for (const e of eq) { e.pre = 0; e.din = e.ini = presupuesto(e.c.filter((j) => j.t === "S").length); }
 	} else {
-		eq = previo.map((e) => ({
+		const orden = zonas(rng);
+		eq = [...previo].sort((x, y) => orden.indexOf(x.n) - orden.indexOf(y.n)).map((e) => ({
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
 			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, t: f.t, s: f.s } : {}) }; }),
@@ -238,9 +249,11 @@ export function proponer(mk, libres, rng = Math.random) {
 			// lo que pide el dueño del pase: más si es titular o ya le ganó peleas, menos si le sobra
 			const titular = o.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(x.j) < TITULARES;
 			const apego = (titular ? 1.2 : 0.75) + (x.j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[x.j.k] || 0) * 0.07);
-			const minimo = Math.max(1, Math.round(x.j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85));
+			const rival = esClasicoClub(e.n, o.n);
+			const minimo = Math.max(1, Math.round(x.j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1)));
 			const maximo = Math.max(1, Math.round(Math.min(tope, x.j.p * parte * (1.15 + P.gasto * 0.8 + rng() * 0.5))));
 			const n = negociar({ e: i, o: x.o, nombre: nombre(x.j.k), precio: x.j.p * parte, minimo, maximo: trampa ? Math.max(maximo, minimo, e.din + 20) : maximo, rng });
+			if (rival) n.charla.splice(1, 0, { q: x.o, t: "¿Al clásico? Te va a salir bastante más caro." });
 			Object.assign(op, { m: n.monto, charla: n.charla, ...(conOpcion ? { opc: Math.round(x.j.p * perfilDe(o).pide * apego) } : {}) });
 			if (!n.trato) { mk.mov.push({ ...op, res: "no" }); continue; }
 			return (mk.pend = op);

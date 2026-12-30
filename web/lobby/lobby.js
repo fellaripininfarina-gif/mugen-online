@@ -356,7 +356,7 @@ function vMovimiento(t, m) {
 function vMercado(t) {
 	const mov = t.mk?.mov || t.mov;
 	const lista = mov.slice().reverse().map((m, i, a) => `${i === 0 || a[i - 1].d !== m.d ? `<h4 class="mo-dia">DÍA ${m.d}</h4>` : ""}${vMovimiento(t, m)}`).join("");
-	return `<div data-testid="liga-mercado"><h3>${t.mk ? "📅 Mercado de pases" : "Mercado cerrado"} · ${mov.filter((m) => m.res === "ok" || !m.res).length} autorizados</h3>${t.mk ? `<div class="mo-inline"><button class="mo-btn" data-act="mer-auto" data-testid="mer-auto">${S.mercadoAuto ? "⏸ Parar: decido yo" : "▶ Que resuelvan solos"}</button></div>` : ""}${t.mk?.pend ? vPedido(t) : ""}<div class="mo-movs">${lista}</div></div>`;
+	return `<div data-testid="liga-mercado"><p class="mo-dim">Juego de ficción: las charlas y decisiones de los presidentes son inventadas.</p><h3>${t.mk ? "📅 Mercado de pases" : "Mercado cerrado"} · ${mov.filter((m) => m.res === "ok" || !m.res).length} autorizados</h3>${t.mk ? `<div class="mo-inline"><button class="mo-btn" data-act="mer-auto" data-testid="mer-auto">${S.mercadoAuto ? "⏸ Parar: decido yo" : "▶ Que resuelvan solos"}</button></div>` : ""}${t.mk?.pend ? vPedido(t) : ""}<div class="mo-movs">${lista}</div></div>`;
 }
 function vZonas(t) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
