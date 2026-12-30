@@ -97,10 +97,11 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 	assert.equal(t2.partidos.length, 50);
 });
 
-test("cansancio: un tier por partido seguido, una fecha de descanso lo deja nuevo", () => {
+test("cansancio: un tier por partido encima, cada fecha de descanso saca uno", () => {
 	const p = (f, extra = {}) => ({ f, ka: "a", kb: "b", wa: 2, wb: 0, ...extra });
 	assert.equal(LG.estadoJugadores([p(1), p(2), p(3)], 3).get("a").c, 3);
-	assert.equal(LG.estadoJugadores([p(1), p(2)], 3).get("a").c, 0);
+	assert.equal(LG.estadoJugadores([p(1), p(2)], 3).get("a").c, 1);
+	assert.equal(LG.estadoJugadores([p(1), p(2)], 4).get("a").c, 0);
 	assert.equal(LG.tierCon("4", 3), "7");
 	assert.equal(LG.tierCon("5", 40), "10");
 });
@@ -113,7 +114,7 @@ test("lesiones: gravedad 1 son 2 fechas y gravedad 5 son 10; el mal rendimiento 
 	assert.equal(LG.estadoJugadores(lesion, 3).get("a").fuera, 0);
 	const malas = [1, 2, 3, 4, 5].map((f) => ({ f, ka: "a", kb: "b", wa: 0, wb: 2 }));
 	const s = LG.estadoJugadores(malas, 9).get("a");
-	assert.ok(s.mal && s.muyMal && s.c === 0);
+	assert.ok(s.mal && s.muyMal && s.c === 1);
 	assert.ok(!LG.estadoJugadores(malas, 9).get("b").mal);
 	let n = 0; const rng = semilla(11);
 	for (let i = 0; i < 4000; i++) { const g = LG.gravedad(rng); assert.ok(g >= 1 && g <= 5); n += g === 1; }
@@ -165,4 +166,47 @@ test("el último del ranking vale menos y no se puede vender caro", () => {
 		cerrar(t, rng);
 		for (const m of t.mov) if (m.res === "ok" && m.tipo === "compra" && precios.get(m.k)?.cola) assert.ok(m.m <= precios.get(m.k).p * LG.TOPE_COLA + 1, `${m.k} ${m.m}`);
 	}
+});
+
+test("mi club: no compra solo, decido las ventas, fichar y liberar, y elijo los 5", () => {
+	const rng = semilla(9), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), mio: LG.MI_CLUB, rng });
+	const mk = t.mk, yo = () => mk.eq[mk.mio];
+	assert.equal(yo().n, 0);
+	let ventas = 0, n = 0;
+	while (mk.pend) {
+		if (mk.pend.tuyo === "vende") { ventas++; CA.pedirMasLiga(t, chars, rng); if (!mk.pend || mk.pend.tuyo !== "vende") continue; }
+		else assert.notEqual(mk.pend.e, mk.mio);
+		CA.resolverLiga(t, false, chars, rng);
+		assert.ok(++n < 400);
+	}
+	assert.ok(t.mk, "no se cierra solo");
+	assert.equal(yo().c.length, 10);
+	const libres = CA.libresLiga(t, chars), ocupados = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k)));
+	const libre = libres.filter((j) => !ocupados.has(j.k)).sort((a, b) => a.p - b.p)[0];
+	assert.equal(LG.ofertar(mk, libres, { k: libre.k, tipo: "libre" }).ok, false); // plantel lleno
+	assert.ok(LG.liberar(mk, yo().c.at(-1).k).ok);
+	yo().din += 1000;
+	assert.ok(LG.ofertar(mk, libres, { k: libre.k, tipo: "libre" }).ok);
+	assert.ok(yo().c.some((j) => j.k === libre.k));
+	assert.ok(LG.liberar(mk, yo().c[0].k).ok);
+	const ajeno = mk.eq.find((e, i) => i !== mk.mio).c.filter((j) => !mk.eq.some((e) => e.idolos.includes(j.k)))[0];
+	assert.equal(LG.ofertar(mk, libres, { k: ajeno.k, tipo: "compra", monto: 1 }).ok, false);
+	assert.ok(LG.ofertar(mk, libres, { k: ajeno.k, tipo: "compra", monto: 900 }).ok);
+	CA.cerrarLiga(t, chars, rng);
+	assert.ok(!t.mk && t.partidos.length === 50);
+	const i = t.eq.findIndex((e) => e.n === 0), cinco = t.eq[i].c.slice(-5).map((j) => j.k);
+	CA.elegirMios(t, cinco, chars, rng);
+	assert.deepEqual(t.partidos.filter((p) => p.ea === i || p.eb === i).map((p) => t.part[p.ea === i ? p.a : p.b].clave), cinco);
+	assert.throws(() => CA.elegirMios(t, cinco.slice(1), chars, rng));
+	CA.simularProximo(t, rng);
+	assert.throws(() => CA.elegirMios(t, cinco, chars, rng));
+});
+
+test("tier Z vale 250 de base; descanso de a un partido y el cuarto seguido lesiona", () => {
+	assert.equal(LG.precio("1", 0, 0, true), 250);
+	const pelea = (f) => ({ f, ka: "x", kb: "y", wa: 2, wb: 0 });
+	const tres = [1, 2, 3].map(pelea);
+	assert.equal(LG.estadoJugadores(tres, 3).get("x").c, 3);
+	assert.equal(LG.estadoJugadores(tres, 4).get("x").c, 2);
+	assert.equal(LG.estadoJugadores(tres, 6).get("x").c, 0);
 });

@@ -88,6 +88,9 @@ try {
 		const si = page.getByTestId("mer-si");
 		await (i % 3 && (await si.isEnabled()) ? si : page.getByTestId("mer-no")).click();
 	}
+	// el mercado lo cierra el usuario (Rosario Central es su club)
+	if (await page.getByTestId("mer-cerrar").count()) await page.getByTestId("mer-cerrar").click();
+	await page.getByTestId("mi-club").waitFor();
 	await page.getByTestId("tab-equipos").click();
 	await page.getByTestId("liga-equipos").waitFor();
 	await page.getByTestId("tr-sim-todo").click();

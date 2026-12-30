@@ -308,10 +308,50 @@ async function nuevaLiga() {
 	// el precio sale del rendimiento y el puesto en el ranking de hoy
 	await cargarRanking();
 	const stats = Object.fromEntries((S.ranking || []).map((f, i) => [f.clave, { indice: RK.indice(f), pos: i + 1, grados: RK.GRADOS.map((g) => f[g] || 0) }]));
-	S.t = CA.crearLiga({ chars: S.roster.chars, estado: S.liga, stats });
-	S.tab = S.t.mk ? "mercado" : "tablas"; S.auto = 0; S.msg = "";
+	S.t = CA.crearLiga({ chars: S.roster.chars, estado: S.liga, stats, mio: LG.MI_CLUB });
+	S.sel = null; S.mcQ = "";
+	S.tab = S.t.mk ? "mercado" : "miclub"; S.auto = 0; S.msg = "";
 	guardarTorneo(S.t);
 	S.screen = "torneo";
+	render();
+}
+const miIdx = (t) => equiposLiga(t).findIndex((e) => e.n === t.mio);
+// operaciones que tenés que decidir vos como socio de tu club
+const esDeMiClub = (t, m) => !!m && t.mk?.mio != null && (m.tuyo === "vende" || (m.e === t.mk.mio && (m.tipo === "rescision" || m.tipo === "ejercer")));
+function vMiClub(t) {
+	const i = miIdx(t), e = equiposLiga(t)[i], c = club(t, i), peleas = [...t.previas, ...CA.peleasLiga(t)];
+	const empezo = !t.mk && t.partidos.some((p) => p.gan !== null);
+	const st = LG.estadoJugadores(peleas, t.fase === "fin" ? t.jornada : t.jornada - 1);
+	const info = (j) => {
+		const s = st.get(j.k), pena = LG.penaDe(s);
+		return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${vNota(j.n)}</small><br><small>${s?.fuera ? `🚑 afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} encima${s.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}${s?.mal ? " · 📉 mal momento" : ""}</small></span>`;
+	};
+	const cabeza = `<h3>${c.icono} ${esc(c.nombre)}: tu club</h3><p class="mo-dim">Vos y ${esc(c.presi)} deciden. Caja: ${coin(t.mk ? e.din : LG.saldo(e, t.jornada))}</p>`;
+	if (t.mk) return `<div class="mo-panel mo-equipo" data-testid="mi-club" style="--reg:${c.color}">${cabeza}${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${info(j)}<button class="mo-btn ghost" data-act="mi-libre" data-id="${esc(j.k)}">Liberar</button></div>`).join("")}</div>
+		<div class="mo-panel"><h3>🔎 Fichar</h3><input class="mo-input" data-buscar="mc" data-testid="mi-buscar" placeholder="Buscar personaje" value="${esc(S.mcQ || "")}"><div data-mc>${vBusqueda(t)}</div></div>`;
+	const juego = t.partidos.filter((p) => p.ea === i || p.eb === i);
+	if (!juego.length) return `<div class="mo-panel" data-testid="mi-club">${cabeza}</div>`;
+	const mio = juego[0].ea === i ? "a" : "b", otro = mio === "a" ? "b" : "a", rival = juego[0].ea === i ? juego[0].eb : juego[0].ea;
+	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> vs ${esc(t.part[p[otro]].nombre)} <small class="mo-dim">T${esc(t.part[p[otro]].tier)}</small>${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
+	const sel = S.sel || juego.map((p) => t.part[p[mio]].clave);
+	const elegir = empezo || t.fase === "fin" ? "" : `<p class="mo-dim">Tocá para sacar o poner. El número es el orden: el 1 pelea contra el 1 del rival.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="mi-sel" data-id="${esc(j.k)}" data-testid="mi-sel">${cara(j.k, j.id)}${info(j)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}
+		<div class="mo-inline"><button class="mo-btn primary" data-act="mi-ok" data-testid="mi-ok" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
+	return `<div class="mo-panel mo-equipo" data-testid="mi-club" style="--reg:${c.color}">${cabeza}<h4>Partido contra ${chip(t, rival)}</h4>${cruces}${elegir}</div>`;
+}
+function vBusqueda(t) {
+	const i = t.mk.mio, q = llano(S.mcQ || "");
+	const duenio = new Map(t.mk.eq.flatMap((e, n) => e.c.map((j) => [j.k, [n, j]])));
+	const todos = CA.libresLiga(t, S.roster.chars).filter((j) => duenio.get(j.k)?.[0] !== i)
+		.map((j) => ({ j: duenio.get(j.k)?.[1] || j, o: duenio.get(j.k)?.[0] ?? null }))
+		.filter((x) => !q || llano(`${jugadorLiga(x.j.k, x.j.id)?.name || x.j.k} ${x.j.s}`).includes(q)).sort((a, b) => b.j.p - a.j.p).slice(0, 15);
+	return todos.map(({ j, o }) => `<div class="mo-row">${cara(j.k, j.id)}<span><small class="mo-dim">T${esc(j.t)} · ${o == null ? "libre" : esc(club(t, o).nombre)}${vNota(j.n)}</small><br>${coin(j.p)}</span>${o == null
+		? `<button class="mo-btn" data-act="mi-fichar" data-id="libre:${esc(j.k)}">Fichar</button>`
+		: `<span class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" data-oferta="${esc(j.k)}" value="${j.p}"><button class="mo-btn" data-act="mi-fichar" data-id="compra:${esc(j.k)}">Comprar</button><button class="mo-btn ghost" data-act="mi-fichar" data-id="prestamo:${esc(j.k)}">Préstamo</button></span>`}</div>`).join("") || `<p class="mo-dim">No hay ninguno con ese nombre.</p>`;
+}
+function accionClub(hacer) {
+	const r = hacer();
+	S.msg = r?.texto || "";
+	guardarTorneo(S.t);
 	render();
 }
 const mercadoAbierto = (t) => t.tipo === "liga" && !!t.mk;
@@ -341,6 +381,10 @@ function vPedido(t) {
 	const m = t.mk.pend, c = club(t, m.e), j = m.j || t.mk.eq[m.tipo === "ejercer" || m.tipo === "rescision" ? m.e : m.o].c.find((x) => x.k === m.k);
 	const reglas = LG.normas(t.mk, m), ok = reglas.every((x) => x.ok);
 	const pedido = m.tipo === "rescision" ? "quiero rescindirle el contrato" : m.tipo === "ejercer" ? "quiero usar la opción de compra" : m.tipo === "prestamo" ? "quiero pedirlo prestado" : "quiero ficharlo";
+	if (m.tuyo === "vende") return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
+	<p>Socio, ${chip(t, m.e)} quiere a uno nuestro. ¿Lo dejamos ir?</p>${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m)}${detalle(t, m)}
+	<ul class="mo-normas">${reglas.map((x) => `<li class="${x.ok ? "" : "mal"}">${x.ok ? "✅" : "❌"} ${esc(x.texto)}</li>`).join("")}</ul>
+	<div class="mo-inline"><button class="mo-btn primary big" data-act="mer-si" data-testid="mer-si" ${ok ? "" : "disabled"}>✔ Vender por ${m.m} 🪙</button><button class="mo-btn" data-act="mer-mas" data-testid="mer-mas">💰 Pedir más</button><button class="mo-btn" data-act="mer-no" data-testid="mer-no">✖ No se va</button></div></div>`;
 	return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>👔 <b>${esc(c.presi)}</b>, presidente de ${chip(t, m.e)}:</p><p>«Jefe, ${pedido}. ¿Me autoriza?»</p>
 	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)}${vNota(j.n)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
@@ -356,7 +400,7 @@ function vMovimiento(t, m) {
 function vMercado(t) {
 	const mov = t.mk?.mov || t.mov;
 	const lista = mov.slice().reverse().map((m, i, a) => `${i === 0 || a[i - 1].d !== m.d ? `<h4 class="mo-dia">DÍA ${m.d}</h4>` : ""}${vMovimiento(t, m)}`).join("");
-	return `<div data-testid="liga-mercado"><p class="mo-dim">Juego de ficción: las charlas y decisiones de los presidentes son inventadas.</p><h3>${t.mk ? "📅 Mercado de pases" : "Mercado cerrado"} · ${mov.filter((m) => m.res === "ok" || !m.res).length} autorizados</h3>${t.mk ? `<div class="mo-inline"><button class="mo-btn" data-act="mer-auto" data-testid="mer-auto">${S.mercadoAuto ? "⏸ Parar: decido yo" : "▶ Que resuelvan solos"}</button></div>` : ""}${t.mk?.pend ? vPedido(t) : ""}<div class="mo-movs">${lista}</div></div>`;
+	return `<div data-testid="liga-mercado"><p class="mo-dim">Juego de ficción: las charlas y decisiones de los presidentes son inventadas.</p><h3>${t.mk ? "📅 Mercado de pases" : "Mercado cerrado"} · ${mov.filter((m) => m.res === "ok" || !m.res).length} autorizados</h3>${t.mk ? `<div class="mo-inline"><button class="mo-btn" data-act="mer-auto" data-testid="mer-auto">${S.mercadoAuto ? "⏸ Parar: decido yo" : "▶ Que resuelvan solos"}</button>${t.mk.mio != null && !t.mk.pend ? `<button class="mo-btn primary" data-act="mer-cerrar" data-testid="mer-cerrar">🔒 Cerrar el mercado</button>` : ""}</div>${t.mk.mio != null ? `<p class="mo-dim">Para fichar o liberar en ${esc(club(t, t.mk.mio).nombre)}, entrá a MI CLUB. El mercado queda abierto hasta que lo cierres.</p>` : ""}` : ""}${t.mk?.pend ? vPedido(t) : ""}<div class="mo-movs">${lista}</div></div>`;
 }
 function vZonas(t) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
@@ -399,6 +443,8 @@ function seguirSolos() {
 	clearTimeout(S.mercadoTimer);
 	S.mercadoTimer = setTimeout(() => {
 		if (!S.mercadoAuto || !S.t?.mk || S.screen !== "torneo" || S.tab !== "mercado") { S.mercadoAuto = false; return; }
+		// lo de tu club no se resuelve solo
+		if (!S.t.mk.pend || esDeMiClub(S.t, S.t.mk.pend)) { S.mercadoAuto = false; S.msg = S.t.mk.pend ? "Te toca decidir a vos." : "No quedan pedidos: cerrá el mercado cuando quieras."; render(); return; }
 		decidir(true);
 		if (S.t.mk) seguirSolos(); else S.mercadoAuto = false;
 	}, ESPERA_MERCADO);
@@ -407,6 +453,7 @@ function decidir(aprobar) {
 	if (!S.t?.mk) return;
 	CA.resolverLiga(S.t, aprobar, S.roster.chars);
 	S.msg = S.t.mk ? "" : "Se cerró el mercado. ¡Arranca la fecha!";
+	if (!S.t.mk && S.t.mio != null) S.tab = "miclub";
 	guardarTorneo(S.t);
 	render();
 }
@@ -807,9 +854,9 @@ function vTorneo() {
 	const pc = CA.proximoCombate(t);
 	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
 	const total = CA.esLigaRegional(t) || t.tipo === "liga" || t.tipo === "mundial" ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
-	const tabs = t.tipo === "mundial" ? [["cruces", "PARTIDOS"], ["tablas", "TABLAS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : t.tipo === "liga" ? [["mercado", "MERCADO"], ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
+	const tabs = t.tipo === "mundial" ? [["cruces", "PARTIDOS"], ["tablas", "TABLAS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : t.tipo === "liga" ? [["mercado", "MERCADO"], ...(t.mio != null ? [["miclub", "MI CLUB"]] : []), ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
-	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
+	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "miclub" ? vMiClub(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
 	<div class="mo-bar"><i style="width:${Math.round((100 * jugados) / (total || 1))}%"></i></div>
 	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} combates · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : t.tipo === "liga" ? LG.nombreFecha(t.jornada).toLowerCase() : t.tipo === "mundial" ? MU.nombreJornada(t.jornada).toLowerCase() : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
@@ -1098,6 +1145,7 @@ function vSettings() {
 // el buscador redibuja solo la lista, para no perder el teclado mientras se escribe
 $root.addEventListener("input", (e) => {
 	if (e.target.dataset?.buscar === "rk") { S.rkQ = e.target.value; S.rkN = 0; ubicar(); return; }
+	if (e.target.dataset?.buscar === "mc") { S.mcQ = e.target.value; const g = document.querySelector("[data-mc]"); if (g && S.t?.mk) g.innerHTML = vBusqueda(S.t); return; }
 	if (e.target.dataset?.buscar !== "pj") return;
 	S.grpOpen = null;
 	S.pjQ = e.target.value;
@@ -1132,6 +1180,17 @@ $root.addEventListener("click", (e) => {
 		"tr-mundial": () => guard(nuevoMundial),
 		"mer-auto": () => { S.mercadoAuto = !S.mercadoAuto; clearTimeout(S.mercadoTimer); if (S.mercadoAuto) seguirSolos(); render(); },
 		"mer-si": () => decidir(true),
+		"mer-mas": () => { CA.pedirMasLiga(S.t, S.roster.chars); guardarTorneo(S.t); render(); },
+		"mer-cerrar": () => { CA.cerrarLiga(S.t, S.roster.chars); S.mercadoAuto = false; S.tab = "miclub"; S.msg = "Se cerró el mercado. Elegí tus 5."; guardarTorneo(S.t); render(); },
+		"mi-libre": () => accionClub(() => LG.liberar(S.t.mk, id)),
+		"mi-fichar": () => { const [tipo, ...r] = id.split(":"), k = r.join(":"), monto = document.querySelector(`[data-oferta="${CSS.escape(k)}"]`)?.value; accionClub(() => LG.ofertar(S.t.mk, CA.libresLiga(S.t, S.roster.chars), { k, tipo, monto })); },
+		"mi-sel": () => {
+			const i = miIdx(S.t), mio = S.t.partidos.filter((p) => p.ea === i || p.eb === i).map((p) => S.t.part[p.ea === i ? p.a : p.b].clave);
+			const sel = [...(S.sel || mio)], n = sel.indexOf(id);
+			if (n >= 0) sel.splice(n, 1); else if (sel.length < LG.TITULARES) sel.push(id);
+			S.sel = sel; render();
+		},
+		"mi-ok": () => { try { CA.elegirMios(S.t, S.sel || S.t.mia || [], S.roster.chars); S.msg = "Listo, esos 5 juegan."; } catch (err) { S.msg = err.message === "Tienen que ser 5 distintos" && !S.sel ? "Ya están puestos." : err.message; } S.sel = null; guardarTorneo(S.t); render(); },
 		"mer-no": () => decidir(false),
 		"tr-super": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevaJornada(); }),
 		"tr-arcade": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoArcade(); }),

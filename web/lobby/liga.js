@@ -37,7 +37,8 @@ export const PRESIDENTES = ["Gonzalo Belloso", "Ignacio Boero", "Matías Mariott
 	"Cristian Malaspina", "Gastón Arcieri", "Luciano Nakis", "Diego Milito", "Andrés Fassi", "Luis Fabián Artime", "Marcelo Culotta", "Abel Poza", "Juan Sebastián Verón", "Carlos Anacleto", "Nelson Pugliese", "Martín Suárez"];
 const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
-export const precio = (tier, indice = 0, pos = 0) => (BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
+export const BASE_Z = 250; // los de tier Z son los más caros (pedido del usuario)
+export const precio = (tier, indice = 0, pos = 0, z = false) => (z ? BASE_Z : BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
 // La nota de sus rounds ganados: promedio de 0 (puro E) a 6 (puro Z); null con menos de 5 rounds.
 export const LETRAS = ["E", "D", "C", "B", "A", "S", "Z"], MIN_ROUNDS_NOTA = 5, VALOR_NOTA = 7;
 export function notaDe(grados) {
@@ -110,13 +111,14 @@ export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = 
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
 	const total = Object.keys(stats).length;
 	return new Map([...porClave].map(([k, vs]) => {
-		const c = uno(vs, rng), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
+		const c = uno(vs, rng), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
 		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: sueldo(p), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(st.pos && total >= 20 && st.pos / total > 0.75 ? { cola: 1 } : {}), ...(b ? { b } : {}) }];
 	}));
 }
 const perfilDe = (e) => PERFILES[CLUBES[e.n][3]];
 const porNumero = (eq, n) => eq.findIndex((e) => e.n === n);
 // Los ídolos: el club se encariñó y no los vende, no los presta ni los libera.
+export const MI_CLUB = 0; // Rosario Central: el club del usuario (es socio de Belloso), él decide todo
 export const MAX_IDOLOS = 3, VENTAS_POR_CLUB = 2;
 export const esIdolo = (e, k) => !!e.idolos?.includes(k);
 function encariñar(e, triunfos) {
@@ -137,7 +139,7 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 };
 
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
-export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, rng = Math.random }) {
+export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, mio = null, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng, estrellas);
 	let eq;
 	const cola = [];
@@ -161,6 +163,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		}
 	}
 	for (const e of eq) encariñar(e, triunfos);
+	if (mio != null) eq[porNumero(eq, mio)].idolos = []; // en tu club decidís vos quién se va
 	// los que rindieron muy mal: el club puede rescindirles el contrato (lo autoriza el dueño)
 	eq.forEach((e, i) => {
 		let n = 0;
@@ -172,7 +175,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	});
 	const turnos = [];
 	for (let d = 1; d <= DIAS; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < perfilDe(eq[i]).ganas) turnos.push([d, i]);
-	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(mitad ? { mitad } : {}) };
+	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(mitad ? { mitad } : {}), ...(mio != null ? { mio: porNumero(eq, mio) } : {}) };
 }
 
 // Las normas que el dueño chequea antes de autorizar.
@@ -232,6 +235,7 @@ export function proponer(mk, libres, rng = Math.random) {
 	const nombre = mk.nombres || ((k) => k);
 	while (mk.turnos.length) {
 		const [d, i] = mk.turnos.shift(), e = eq[i], P = perfilDe(e);
+		if (i === mk.mio) continue; // tu club no sale a comprar solo
 		const flojo = peor(e);
 		if (!flojo) continue;
 		const baja = e.c.length >= CUPO ? { baja: flojo.k, bajaId: flojo.id } : {};
@@ -257,7 +261,7 @@ export function proponer(mk, libres, rng = Math.random) {
 			if (!x) continue;
 			const o = eq[x.o], op = { d, tipo, e: i, o: x.o, k: x.j.k, id: x.j.id, ...(x.j.b ? { bomba: x.j.b } : {}), por: motivo(x.j), ...baja, ...(pct ? { pct } : {}) };
 			mk.tocados.push(x.j.k);
-			if (esIdolo(o, x.j.k)) {
+			if (x.o !== mk.mio && esIdolo(o, x.j.k)) {
 				mk.mov.push({ ...op, m: 0, res: "no", charla: [{ q: i, t: `¿Cuánto por ${nombre(x.j.k)}?` }, { q: x.o, t: uno(["Ni lo sueñes: es intransferible.", "Ese no se vende. Es el alma del club.", "Ni por todo el oro del mundo."], rng) }] });
 				continue;
 			}
@@ -268,6 +272,11 @@ export function proponer(mk, libres, rng = Math.random) {
 			const techo = x.j.cola ? Math.max(1, Math.round(x.j.p * parte * TOPE_COLA)) : Infinity;
 			const minimo = Math.min(techo, Math.max(1, Math.round(x.j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1))));
 			const maximo = Math.min(techo, Math.max(1, Math.round(Math.min(tope, x.j.p * parte * (1.15 + P.gasto * 0.8 + rng() * 0.5)))));
+			if (x.o === mk.mio) {
+				// quieren a uno tuyo: llega la oferta y decidís vos
+				const oferta = Math.max(1, Math.min(maximo, Math.round(x.j.p * parte * (0.85 + rng() * 0.3))));
+				return (mk.pend = { ...op, tuyo: "vende", m: oferta, max: Math.max(oferta, maximo), charla: [{ q: i, t: `Nos interesa ${nombre(x.j.k)}. Ofrecemos ${oferta} 🪙.` }], ...(conOpcion ? { opc: Math.round(x.j.p * (x.j.cola ? TOPE_COLA : 1.3)) } : {}) });
+			}
 			const n = negociar({ e: i, o: x.o, nombre: nombre(x.j.k), precio: x.j.p * parte, minimo, maximo: trampa ? Math.max(maximo, minimo, e.din + 20) : maximo, rng });
 			if (rival) n.charla.splice(1, 0, { q: x.o, t: "¿Al clásico? Te va a salir bastante más caro." });
 			Object.assign(op, { m: n.monto, charla: n.charla, ...(conOpcion ? { opc: Math.round(x.j.p * (x.j.cola ? TOPE_COLA : perfilDe(o).pide * apego)) } : {}) });
@@ -316,6 +325,68 @@ export function resolver(mk, aprobar) {
 	}
 	return true;
 }
+// ---- tu club ----
+// Pedir más por uno tuyo: si les da, suben la oferta; si no, se cae.
+export function pedirMas(mk) {
+	const op = mk.pend;
+	if (op?.tuyo !== "vende") return;
+	const pide = Math.max(op.m + 1, Math.round(op.m * 1.2));
+	op.charla.push({ q: op.o, t: `Por menos de ${pide} 🪙 no sale.` });
+	if (pide <= op.max) { op.m = pide; op.charla.push({ q: op.e, t: `Está bien: ${pide} 🪙.` }); return; }
+	op.charla.push({ q: op.e, t: "Así no llegamos. Lo dejamos acá." });
+	const { max, tuyo, ...limpia } = op;
+	mk.mov.push({ ...limpia, res: "no" });
+	mk.tocados.push(op.k);
+	mk.pend = null;
+}
+const hacer = (mk, op) => { const antes = mk.pend; mk.pend = op; const ok = resolver(mk, true); mk.pend = antes; return ok; };
+// Tu oferta por un jugador (`tipo`: "compra", "prestamo" o "libre"). Devuelve { ok, texto }.
+export function ofertar(mk, libres, { k, tipo, monto }) {
+	const e = mk.eq[mk.mio], i = mk.eq.findIndex((c) => c.c.some((j) => j.k === k));
+	const no = (texto) => ({ ok: false, texto });
+	if (mk.pend?.k === k) return no("Primero respondé la operación que está esperando.");
+	if (i === mk.mio) return no("Ya es de tu club.");
+	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
+	const d = mk.mov.at(-1)?.d || 1;
+	if (i < 0) {
+		const j = libres.find((x) => x.k === k);
+		if (!j) return no("No está disponible.");
+		if (j.p > e.din) return no(`No alcanza: pide ${j.p} y tenés ${e.din}.`);
+		hacer(mk, { d, tipo: "libre", e: mk.mio, o: null, k, id: j.id, m: j.p, j });
+		return { ok: true, texto: `Fichado por ${j.p} 🪙.` };
+	}
+	const o = mk.eq[i], j = o.c.find((x) => x.k === k);
+	if (esIdolo(o, k)) return no("Es intransferible: no lo venden.");
+	if (j.prest) return no("Está a préstamo en ese club.");
+	if (o.c.length <= MINIMO) return no("Ese club se quedaría sin los 5: no lo suelta.");
+	const m = Math.floor(+monto || 0);
+	if (m < 1) return no("Poné cuánto ofrecés.");
+	if (m > e.din) return no(`No tenés esa plata: hay ${e.din} en caja.`);
+	const parte = tipo === "prestamo" ? 0.15 : 1;
+	const titular = o.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
+	const apego = (titular ? 1.2 : 0.75) + (j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[k] || 0) * 0.07);
+	const rival = esClasicoClub(e.n, o.n);
+	const techo = j.cola ? Math.max(1, Math.round(j.p * parte * TOPE_COLA)) : Infinity;
+	const minimo = Math.min(techo, Math.max(1, Math.round(j.p * (1 + (perfilDe(o).pide - 1) * 0.5) * apego * parte * 0.85 * (rival ? 1.6 : 1))));
+	const charla = [{ q: mk.mio, t: `Ofrecemos ${m} 🪙.` }];
+	if (m < minimo) {
+		const pide = Math.round(minimo * 1.05);
+		charla.push({ q: i, t: `Es poco. Queremos ${pide} 🪙.` });
+		mk.mov.push({ d, tipo, e: mk.mio, o: i, k, id: j.id, m, res: "no", charla });
+		return no(`No aceptan: piden ${pide} 🪙.`);
+	}
+	charla.push({ q: i, t: `Trato hecho por ${m} 🪙.` });
+	const ok = hacer(mk, { d, tipo, e: mk.mio, o: i, k, id: j.id, m, charla });
+	return ok ? { ok: true, texto: `Hecho por ${m} 🪙.` } : no("No está en norma.");
+}
+export function liberar(mk, k) {
+	const j = mk.eq[mk.mio].c.find((x) => x.k === k);
+	if (!j || mk.pend?.k === k) return { ok: false, texto: "Primero respondé la operación que está esperando." };
+	if (j.prest) return { ok: false, texto: "Está a préstamo: no lo podés liberar." };
+	const d = mk.mov.at(-1)?.d || 1;
+	return hacer(mk, { d, tipo: "rescision", e: mk.mio, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: "Quedó libre." } : { ok: false, texto: `No podés quedarte con menos de ${MINIMO}.` };
+}
+
 // El capitán: el más longevo del club; a igual antigüedad, el ídolo; después el más regular (más peleas ganadas).
 export function capitan(e, triunfos = {}) {
 	return e.c.filter((j) => !j.prest).sort((a, b) => (a.desde || 1) - (b.desde || 1) || esIdolo(e, b.k) - esIdolo(e, a.k) || (triunfos[b.k] || 0) - (triunfos[a.k] || 0) || fuerza(b) - fuerza(a))[0]?.k || null;
@@ -370,6 +441,7 @@ export const cruces = (fecha) => cruzarTodos(fecha);
 // temporada; si perdió 4 de cada 5, el club lo puede rescindir en el próximo mercado.
 export const TIER_ORDEN = ["S", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 export const MIN_PELEAS_FORMA = 5, PENA_INFILTRADO = 3;
+export const MAX_SEGUIDOS = 3; // con 3 partidos encima, el que vuelve a jugar se lesiona seguro
 export const riesgoLesion = (cansancio) => Math.min(0.4, 0.03 + 0.05 * cansancio);
 export const PROB_GRAVEDAD = [0.45, 0.28, 0.15, 0.08, 0.04];
 export function gravedad(rng = Math.random) {
@@ -387,7 +459,7 @@ export function estadoJugadores(peleas, hasta) {
 		for (const x of peleas) if (x.f === f) { jugo.set(x.ka, [x.wa > x.wb, x.la]); jugo.set(x.kb, [x.wb > x.wa, x.lb]); }
 		for (const k of jugo.keys()) if (!out.has(k)) out.set(k, { c: 0, pj: 0, pg: 0, mal: false, vuelve: 0, g: 0 });
 		for (const [k, s] of out) {
-			if (!jugo.has(k)) { s.c = 0; continue; }
+			if (!jugo.has(k)) { s.c = Math.max(0, s.c - 1); continue; } // cada fecha de descanso saca un partido de encima
 			const [gano, les] = jugo.get(k);
 			s.c++; s.pj++; s.pg += gano ? 1 : 0;
 			if (les && f + fechasFuera(les) > s.vuelve) { s.vuelve = f + fechasFuera(les); s.g = les; }
@@ -416,7 +488,7 @@ export function importancia(fecha, ea, eb, eq, peleas) {
 export function alineacion(equipo, st, { importante = true, guardar = false } = {}) {
 	const s = (j) => st?.get(j.k);
 	const puntaje = (j) => -10 * nivel(j, s(j)) + fuerza(j) / 1000 + (equipo.cap === j.k && importante ? 4 : 0)
-		- (importante ? 4 : 14) * (s(j)?.c || 0) - (guardar && ["S", "1"].includes(j.t) ? 25 : 0);
+		- (importante ? 4 : 14) * (s(j)?.c || 0) - (guardar && ["S", "1"].includes(j.t) ? 25 : 0) - ((s(j)?.c || 0) >= MAX_SEGUIDOS ? 1000 : 0);
 	const sanos = equipo.c.filter((j) => !s(j)?.fuera).sort((a, b) => puntaje(b) - puntaje(a)).slice(0, TITULARES);
 	const rotos = equipo.c.filter((j) => s(j)?.fuera).sort((a, b) => s(a).fuera - s(b).fuera).slice(0, TITULARES - sanos.length);
 	return [...sanos.map((j) => ({ j, infiltrado: false })), ...rotos.map((j) => ({ j, infiltrado: true }))]
