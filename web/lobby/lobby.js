@@ -331,7 +331,7 @@ function vMiClub(t) {
 	const st = LG.estadoJugadores(peleas, t.fase === "fin" ? t.jornada : t.jornada - 1);
 	const info = (j) => {
 		const s = st.get(j.k), pena = LG.penaDe(s);
-		return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${vNota(j.n)}</small><br><small>${s?.fuera ? `🚑 afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} encima${s.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}</small></span>`;
+		return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), pena)}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${vNota(j.n)}</small><br><small>${s?.fuera ? `🚑 afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} encima${s.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}</small></span>`;
 	};
 	const cabeza = `<h3>${c.icono} ${esc(c.nombre)}: tu club</h3><p class="mo-dim">Vos y ${esc(c.presi)} deciden. Caja: ${coin(t.mk ? e.din : LG.saldo(e, t.jornada))}</p>`;
 	if (t.mk) return `<div class="mo-panel mo-equipo" data-testid="mi-club" style="--reg:${c.color}">${cabeza}${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${info(j)}<button class="mo-btn ghost" data-act="mi-libre" data-id="${esc(j.k)}">Liberar</button></div>`).join("")}</div>
@@ -339,7 +339,7 @@ function vMiClub(t) {
 	const juego = t.partidos.filter((p) => p.ea === i || p.eb === i);
 	if (!juego.length) return `<div class="mo-panel" data-testid="mi-club">${cabeza}</div>`;
 	const mio = juego[0].ea === i ? "a" : "b", otro = mio === "a" ? "b" : "a", rival = juego[0].ea === i ? juego[0].eb : juego[0].ea;
-	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> · ${tapado(t, p) ? "❓" : `${esc(t.part[p[otro]].nombre)} <small class="mo-dim">T${esc(t.part[p[otro]].tier)}</small>`}${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
+	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> ${tierBadge(t.part[p[mio]], true)} · ${tapado(t, p) ? "❓" : `${esc(t.part[p[otro]].nombre)} ${tierBadge(t.part[p[otro]], true)}`}${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
 	const sel = S.sel || juego.map((p) => t.part[p[mio]].clave);
 	const elegir = empezo || t.fase === "fin" ? "" : `<p class="mo-dim">Tocá para sacar o poner. El número es el orden de entrada: arranca el 1; cuando pierde entra el 2, y así.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="mi-sel" data-id="${esc(j.k)}" data-testid="mi-sel">${cara(j.k, j.id)}${info(j)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}
 		<div class="mo-inline"><button class="mo-btn primary" data-act="mi-ok" data-testid="mi-ok" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
@@ -351,7 +351,7 @@ function vBusqueda(t) {
 	const todos = CA.libresLiga(t, S.roster.chars).filter((j) => duenio.get(j.k)?.[0] !== i)
 		.map((j) => ({ j: duenio.get(j.k)?.[1] || j, o: duenio.get(j.k)?.[0] ?? null }))
 		.filter((x) => !q || llano(`${jugadorLiga(x.j.k, x.j.id)?.name || x.j.k} ${x.j.s}`).includes(q)).sort((a, b) => b.j.p - a.j.p).slice(0, 15);
-	return todos.map(({ j, o }) => `<div class="mo-row">${cara(j.k, j.id)}<span><small class="mo-dim">T${esc(j.t)} · ${o == null ? "libre" : esc(club(t, o).nombre)}${vNota(j.n)}</small><br>${coin(j.p)}</span>${o == null
+	return todos.map(({ j, o }) => `<div class="mo-row">${cara(j.k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id))} · ${o == null ? "libre" : esc(club(t, o).nombre)}${vNota(j.n)}</small><br>${coin(j.p)}</span>${o == null
 		? `<button class="mo-btn" data-act="mi-fichar" data-id="libre:${esc(j.k)}">Fichar</button>`
 		: `<span class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" data-oferta="${esc(j.k)}" value="${j.p}"><button class="mo-btn" data-act="mi-fichar" data-id="compra:${esc(j.k)}">Comprar</button><button class="mo-btn ghost" data-act="mi-fichar" data-id="prestamo:${esc(j.k)}">Préstamo</button></span>`}</div>`).join("") || `<p class="mo-dim">No hay ninguno con ese nombre.</p>`;
 }
@@ -452,7 +452,7 @@ function vFecha(t) {
 	const juegos = [...new Set(t.partidos.map((p) => p.g))];
 	return `<div class="mo-grupos" data-testid="liga-fecha">${juegos.map((g) => {
 		const ps = t.partidos.filter((p) => p.g === g), gan = (p, lado) => p.gan !== null && p.gan === p[lado];
-		return `<div class="mo-panel"><h3>${chip(t, ps[0].ea)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${chip(t, ps[0].eb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${tapado(t, p) === "a" ? "❓" : esc(t.part[p.a].nombre)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${tapado(t, p) === "b" ? "❓" : esc(t.part[p.b].nombre)}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
+		return `<div class="mo-panel"><h3>${chip(t, ps[0].ea)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${chip(t, ps[0].eb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${tapado(t, p) === "a" ? "❓" : `${esc(t.part[p.a].nombre)} ${tierBadge(t.part[p.a], true)}`} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${tapado(t, p) === "b" ? "❓" : `${esc(t.part[p.b].nombre)} ${tierBadge(t.part[p.b], true)}`}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
 	}).join("")}</div>`;
 }
 function vEquipos(t) {
@@ -465,7 +465,7 @@ function vEquipos(t) {
 			const k = j.k, s = st.get(k), pena = LG.penaDe(s);
 			const salud = s?.fuera ? `🚑 lesionado (grado ${s.g}): afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}` : "💪 descansado";
 			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
-			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
+			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(k, j.id), pena)}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
 		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
@@ -837,6 +837,8 @@ function vMenu() {
 
 const letraTier = (c) => (c.z ? "Z" : c.tier); // Z: etiqueta del usuario, las estadísticas son las de su tier
 const tierBadge = (c, small) => !c || !c.tier ? "" : `<span class="mo-tier t-${esc(letraTier(c))} ${small ? "sm" : ""}">${c.z || c.tier === "S" ? letraTier(c) : "T" + esc(c.tier)}</span>`;
+// Insignia de color del tier de un jugador de la Liga; con `pena`, también el tier con el que pelea hoy.
+const tierJug = (j, c, pena = 0) => `${tierBadge({ tier: j.t, z: c?.z }, true)}${pena && LG.tierCon(j.t, pena) !== j.t ? ` → ${tierBadge({ tier: LG.tierCon(j.t, pena) }, true)}` : ""}`;
 const foto = (p) => (p && p.retrato ? `<img src="${esc(p.retrato)}" alt="" loading="lazy">` : "");
 const marcador = (m) => (m.gan === null || m.gan === undefined ? "" : ` <em>${m.wa}-${m.wb}</em>`);
 

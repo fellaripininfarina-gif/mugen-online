@@ -2,7 +2,7 @@
 // Es solo visual: el resultado ya está registrado, así que saltarla o recargar no cambia nada.
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lado = (p, i) => `<div class="mo-co-lado l${i}"><div class="mo-so-foto">${p.retrato ? `<img src="${esc(p.retrato)}" alt="">` : "<i>?</i>"}</div>
-	<b>${esc(p.nombre)}</b><small>${p.tier ? "Tier " + esc(p.z ? "Z" : p.tier) : ""}</small>
+	<b>${esc(p.nombre)}</b><small>${p.tier ? `<span class="mo-tier sm t-${esc(p.z ? "Z" : p.tier)}">${p.z || p.tier === "S" ? esc(p.z ? "Z" : "S") : "T" + esc(p.tier)}</span>` : ""}</small>
 	<div class="mo-co-vida"><i></i></div><div class="mo-co-rounds" data-testid="combate-rounds-${i}"><span></span><span></span></div></div>`;
 
 // rounds: [{ gana: 0|1, pasos: [[vidaA, vidaB] de 0 a 1] }]
