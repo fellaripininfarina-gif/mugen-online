@@ -3,7 +3,7 @@
 // Para agregar o sacar un clásico, editar solo esta lista.
 export const CLASICOS = [
 	// Dragon Ball
-	["goku", "vegeta"], ["goku", "frieza"], ["gohan", "cellmax"], ["vegeta", "frieza"], ["gotenksex", "kidbuu"], ["goku", "hit"], ["goku", "broly"], ["goku", "gokublack"],
+	["goku", "vegeta"], ["goku", "frieza"], ["gohan", "cellmax"], ["vegeta", "frieza"], ["gotenksex", "kidbuu"], ["goku", "hit"], ["goku", "broly"], ["goku", "gokublack"], ["goku", "beerus"], ["beerus", "champa"], ["goku", "zamasu"],
 	// Naruto
 	["naruto", "sasuke"], ["sasuke", "itachi"], ["kakashi", "obito"], ["guy", "madara"], ["naruto", "pain"], ["naruto", "gaara"], ["rocklee", "gaara"],
 	// One Piece

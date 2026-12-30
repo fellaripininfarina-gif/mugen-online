@@ -1,4 +1,10 @@
 export default {
+"yogiri":"...{r}. Mejor no intentes nada.|Te avisé. No escuchaste.|Me ganaste. Qué raro... me dio sueño.|Empate. ¿Podemos terminar rápido?|Muere. ...Es solo una forma de decir.|Si hay intención de matar, la siento.|{r}, no quiero usar esto con vos.",
+"karasu":"El cuervo ya te eligió, {r}.|Ya caíste en mi bandada.|Me ganaste... el cuervo vuelve.|Empate. Las plumas siguen cayendo.|Mirá bien: no soy el que creés.|Mi sombra no se rinde.|{r}, no apartes la vista.",
+"zamasu":"Un mortal como vos, {r}... qué falta de respeto.|Ya fuiste juzgado una vez.|Me venciste... una injusticia del universo.|Empate. Los dioses no empatan.|Mi justicia es absoluta.|Este cuerpo no puede perder.|{r}, arrodillate ante un dios.",
+"beerus":"Despertame cuando termines, {r}.|Ya te perdoné la vida una vez.|¿Me ganaste? Mejor no lo cuentes.|Empate. Me estoy entreteniendo.|Hakai.|Si no hay pudín, hay destrucción.|{r}, hacé que valga mi siesta.",
+"darksonic":"Llegaste tarde, {r}.|Ya te pasé por encima.|Me ganaste. Eso me enfurece.|Empate. La oscuridad quiere más.|No podés correr de esto.|Cuanto más odio, más rápido voy.|{r}, acá no hay héroes.",
+"asuka":"¡Soy Asuka! ¡Encantada, {r}!|¡Ya te gané, pero estuviste genial!|Me ganaste... ¡voy a entrenar más!|¡Empate! ¡Qué divertido!|¡Arte ninja secreto!|Un rollo de sushi y sigo como nueva.|{r}, ¡demos todo como shinobi!",
 "bayonetta":"¿Bailamos, {r}? Yo marco el ritmo.|Ya te puse de rodillas, querido.|Me hiciste correr el maquillaje. Grave error.|Empate. Qué divertido.|Pobrecito, ni vas a sudar mi traje.|Me encanta cuando se pone difícil.|{r}, sé bueno y no me aburras.",
 "chihiro":"Rokuhira Chihiro. Apartate, {r}.|Ya conocés el filo de mi espada.|Me ganaste. No va a repetirse.|Iguales. Termino esto ahora.|No tengo tiempo que perder.|Mi padre forjó esto. No voy a caer.|{r}, si estás en mi camino, te corto.",
 "homurastardust":"¡Soy Homura, {r}! ¡Arde conmigo!|Ya te quemaste una vez.|Me ganaste. Eso me enciende más.|¡Empate! La llama sigue.|No sos suficiente para apagarme.|¡Cuando estoy contra las cuerdas ardo más!|{r}, vení con todo lo que tengas.",

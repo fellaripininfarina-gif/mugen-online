@@ -1,5 +1,8 @@
 // Saludos propios de cada clásico: "a|b": [lo que dice a, lo que contesta b].
 export default {
+"goku|beerus":["¡Señor Beerus! ¿Una peleíta antes de la siesta?","Si me aburrís, destruyo tu planeta, Goku."],
+"beerus|champa":["Champa, volviste a engordar.","¡Mirá quién habla, flacucho! ¡Hoy te gano yo!"],
+"goku|zamasu":["Zamasu... No te voy a dejar lastimar a nadie más.","Son Goku. El pecado de los mortales tiene tu cara."],
 "gohan|cell":["Cell... Esta vez no voy a dudar.","¡Ah, Gohan! Enojate. Quiero verte perfecto otra vez."],
 "sukuna|kashimo":["Así que vos sos el que mendiga una pelea.","¡Sukuna! Esperé cuatrocientos años para esto."],
 "choso|itadori":["Vos... sos mi hermano menor.","¿Qué? ¡No entiendo nada, pero igual voy a pelear!"],

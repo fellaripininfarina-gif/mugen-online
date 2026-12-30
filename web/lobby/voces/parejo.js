@@ -1,6 +1,12 @@
 // Frase de cada uno cuando los dos tienen el MISMO tier. Una por línea: clave|frase.
 // Las claves son las del ranking; al final, las versiones que hablan distinto (id de la versión).
 const TEXTO = `
+yogiri|Parejos... igual termina cuando quiera.
+karasu|Dos sombras del mismo tamaño.
+zamasu|¿Igual que yo? Es una ofensa.
+beerus|¿A mi nivel? Interesante, muy interesante.
+darksonic|Parejos. Entonces gana el más oscuro.
+asuka|¡Estamos parejas las fuerzas! ¡Vamos!
 goku|¡Estamos al mismo nivel, {r}! ¡Qué emoción!
 vegeta|¿A mi altura, tú? Lo veremos.
 gohan|Tenemos la misma fuerza, {r}. Peleemos con respeto.
