@@ -86,7 +86,7 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 	const sig = LG.estadoLiga(torneos);
 	assert.equal(sig.edicion, 2);
 	const montos = Object.values(sig.premios).sort((a, b) => b - a);
-	assert.deepEqual(montos, [300, 200, 120, 120, 80, 80, 80, 80, 50, 50, 50, 50, 50, 50, 50, 50]);
+	assert.deepEqual(montos, [300, 200, 150, 120, 80, 80, 80, 80, 50, 50, 50, 50, 50, 50, 50, 50]);
 	const t2 = CA.crearLiga({ chars, estado: sig, rng });
 	for (const e of t2.mk.eq) assert.equal(e.pre, sig.premios[e.n] || 0);
 	// la temporada siguiente conserva los planteles

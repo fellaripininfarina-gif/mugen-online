@@ -66,12 +66,12 @@ export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
 export const saldo = (e, fecha) => e.din - pagosHechos(fecha) * masaSalarial(e);
 
 // Premios en ShonenCoin según hasta dónde llegó; se suman al presupuesto de la edición siguiente.
-export const PREMIOS_LIGA = { campeon: 300, sub: 200, semi: 120, cuartos: 80, octavos: 50 };
+export const PREMIOS_LIGA = { campeon: 300, sub: 200, tercero: 150, semi: 120, cuartos: 80, octavos: 50 };
 // { club: monedas } de una edición terminada, por puesto en la tabla (vacío si no se jugaron las 38 fechas).
 export function premiosLiga(eq, peleas) {
 	const out = {};
 	if (!eq || !partidosJugados(peleas).some((m) => m.f === FECHAS)) return out;
-	tabla(peleas).slice(0, 16).forEach((x, i) => { out[eq[x.e].n] = PREMIOS_LIGA[i === 0 ? "campeon" : i === 1 ? "sub" : i < 4 ? "semi" : i < 8 ? "cuartos" : "octavos"]; });
+	tabla(peleas).slice(0, 16).forEach((x, i) => { out[eq[x.e].n] = PREMIOS_LIGA[i === 0 ? "campeon" : i === 1 ? "sub" : i === 2 ? "tercero" : i < 4 ? "semi" : i < 8 ? "cuartos" : "octavos"]; });
 	return out;
 }
 
