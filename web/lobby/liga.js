@@ -293,13 +293,15 @@ export function negociar({ e, o, nombre, precio: valor, minimo, maximo, rng }) {
 
 // La tienda del mercado (pedido del usuario): cada día aparecen 30 libres al azar, sin repetir mientras alcancen;
 // los libres solo se pueden fichar el día que están.
-export const TIENDA = 30;
+export const TIENDA = 30, TIENDA_DUO = 15; // con amigos se muestran 15 por día (pedido del usuario)
 export function tiendaDe(mk, libres, rng = Math.random) {
 	mk.dia ||= mk.mov.at(-1)?.d || 1;
+	const porDia = mk.mios ? TIENDA_DUO : TIENDA;
+	const repartir = (pozo) => Array.from({ length: mk.dias || DIAS }, (_, d) => Array.from({ length: Math.min(porDia, pozo.length) }, (_, i) => pozo[(d * porDia + i) % pozo.length]));
 	if (!mk.tienda) {
-		const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k))), pozo = azar(libres.map((j) => j.k).filter((k) => !con.has(k)), rng);
-		mk.tienda = Array.from({ length: mk.dias || DIAS }, (_, d) => Array.from({ length: Math.min(TIENDA, pozo.length) }, (_, i) => pozo[(d * TIENDA + i) % pozo.length]));
-	}
+		const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k)));
+		mk.tienda = repartir(azar(libres.map((j) => j.k).filter((k) => !con.has(k)), rng));
+	} else if (mk.tienda[0]?.length > porDia) mk.tienda = repartir([...new Set(mk.tienda.flat())]); // un mercado empezado con 30 por día
 	return mk.tienda;
 }
 // Jugando a mano (`porDias`) los días pasan con el botón, así se ve la tienda de cada uno.
