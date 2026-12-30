@@ -1517,7 +1517,10 @@ async function anotarPeleaDuo() {
 	const borrar = () => { try { localStorage.removeItem(KEY_PELEA_DUO); } catch { /* */ } };
 	if (!m.grabar || s.semilla !== m.semilla) return borrar();
 	if (!m.res?.duelos?.length) { borrar(); S.msg = "La pelea no terminó: no se contó."; return render(); }
-	if (await jugadaDuo((x) => DUO.resultado(x, m.g, m.res.duelos, m.argv, S.roster.chars))) borrar();
+	if (await jugadaDuo((x) => DUO.resultado(x, m.g, m.res.duelos, m.argv, S.roster.chars))) return borrar();
+	// no llegó (se cortó la conexión o falló): se reintenta solo, sin esperar a que cambie la sala
+	clearTimeout(S.reintentoDuo);
+	S.reintentoDuo = setTimeout(anotarPeleaDuo, 3000);
 }
 // ---------- amigos: lista propia, para invitarlos a la liga ----------
 function seguirAmigos() {
@@ -1855,6 +1858,9 @@ function vDuoPartido(s, rol, mio) {
 	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${tira(mios)}<p class="mo-contra">contra</p>${tira(suyos)}${s.res?.[filas[0].g] ? botones(filas[0].g) : ""}</div>${vUltimoPremio(t)}`;
 	if (s.fase === "pelea") {
 		const mia = filas[0].g, falta = DUO.pendientes(s);
+		// recién vuelto de la pelea: el resultado todavía viaja a la sala
+		const m = leerPeleaDuo();
+		if (m?.grabar && m.res?.duelos?.length && m.code === s.codigo && m.semilla === s.semilla && falta.includes(m.g)) return `<div class="mo-panel" data-testid="duo-anotando"><h3>⏳ Anotando el resultado…</h3><p class="mo-dim">Ya terminó la pelea: en unos segundos sigue solo.</p></div>`;
 		// cada uno juega solo el suyo (pedido del usuario): de los ajenos se avisa a quién se espera
 		const esperan = DUO.enSala(s).filter((r) => falta.some((g) => g !== mia && t.partidos.some((p) => p.g === g && [p.ea, p.eb].includes(DUO.indiceClub(s, r))))).map((r) => esc(s.jug[r].nombre));
 		const otras = esperan.length ? `<div class="mo-panel"><p class="mo-dim" data-testid="duo-esperan">⏳ Falta que juegue su partido: <b>${esperan.join(", ")}</b></p></div>` : "";
