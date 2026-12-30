@@ -337,3 +337,12 @@ test("comprar por porcentaje: sale menos, el vendedor se queda una parte y la co
 	assert.deepEqual(mk.eq[0].c[0].pct, { n: 1, v: 50 });
 	assert.equal(mk.eq[1].din, 60);
 });
+
+test("un ídolo en mal momento deja de ser intransferible", () => {
+	const jugadores = (n) => Array.from({ length: 6 }, (_, i) => ({ k: `c${n}p${i}`, id: `c${n}p${i}`, t: "3", p: 50 - i, sal: 1, r: 0, s: "" }));
+	const previo = Array.from({ length: 20 }, (_, i) => ({ n: i, din: 100, c: jugadores(i) }));
+	const abrir = (bajos) => LG.abrirMercado({ chars: [], clave: (c) => c.id, previo, bajos, rng: () => 0.5 });
+	const antes = abrir([]).eq[0].idolos, despues = abrir([antes[0]]).eq[0].idolos;
+	assert.ok(antes.length >= 2);
+	assert.deepEqual(despues, antes.slice(1));
+});

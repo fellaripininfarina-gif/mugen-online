@@ -207,7 +207,7 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 };
 
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
-export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, dias = DIAS, rng = Math.random }) {
+export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], bajos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, dias = DIAS, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng, estrellas);
 	let eq;
 	const cola = [];
@@ -233,6 +233,8 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	// contratos firmados por un plazo: al terminar la temporada el jugador queda libre
 	if (previo && !mitad) for (const e of eq) for (const j of e.c.filter((x) => x.hasta && x.hasta < edicion && !x.prest)) if (e.c.length > MINIMO) e.c.splice(e.c.indexOf(j), 1);
 	for (const e of eq) encariñar(e, triunfos);
+	// al que está en mal momento el club no lo retiene: se puede negociar como a cualquiera (pedido del usuario)
+	for (const e of eq) e.idolos = e.idolos.filter((k) => !bajos.includes(k));
 	for (const n of mios || []) eq[porNumero(eq, n)].idolos = []; // en esos clubes decide la persona quién se va
 	// los que rindieron muy mal: el club puede rescindirles el contrato (lo autoriza el dueño)
 	eq.forEach((e, i) => {
@@ -724,7 +726,7 @@ export function estadoLiga(torneos) {
 	const hechas = Array.from({ length: fecha - 1 }, (_, i) => todos[`liga${edicion}f${i + 1}`]);
 	// el último mercado de la temporada es el que vale
 	const mer = leer([...hechas].reverse().find((x) => x?.mer)?.mer, {});
-	let premios = {}, previo = null, flojos = [];
+	let premios = {}, previo = null, flojos = [], bajos = [];
 	const triunfos = {};
 	if (fecha === 1 && edicion > 1) {
 		const antes = Array.from({ length: FECHAS }, (_, i) => todos[`liga${edicion - 1}f${i + 1}`]);
@@ -732,6 +734,7 @@ export function estadoLiga(torneos) {
 		const jugadas = antes.flatMap((t) => leer(t?.lp, []));
 		premios = premiosLiga(previo, jugadas);
 		flojos = [...estadoJugadores(jugadas, FECHAS)].filter(([, s]) => s.muyMal).map(([k]) => k);
+		bajos = [...estadoJugadores(jugadas, FECHAS)].filter(([, s]) => s.mal).map(([k]) => k);
 		for (const x of jugadas) { const k = x.wa > x.wb ? x.ka : x.kb; triunfos[k] = (triunfos[k] || 0) + 1; }
 	}
 	// al terminar la primera vuelta vuelve a abrirse el mercado
@@ -740,8 +743,9 @@ export function estadoLiga(torneos) {
 		previo = mer.eq || null;
 		for (const x of jugadas) { const k = x.wa > x.wb ? x.ka : x.kb; triunfos[k] = (triunfos[k] || 0) + 1; }
 		flojos = [...estadoJugadores(jugadas, FECHAS_IDA)].filter(([, s]) => s.muyMal).map(([k]) => k);
+		bajos = [...estadoJugadores(jugadas, FECHAS_IDA)].filter(([, s]) => s.mal).map(([k]) => k);
 	}
-	return { edicion, fecha, premios, previo, triunfos, flojos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
+	return { edicion, fecha, premios, previo, triunfos, flojos, bajos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
 }
 
 // ---- pases de los clubes con persona (pedido del usuario) ----
