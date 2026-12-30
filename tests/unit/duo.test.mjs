@@ -141,3 +141,14 @@ test("hasta 6 jugadores; en un club entran 2 y la fecha sale cuando aprietan tod
 	assert.equal(s.t.mk.mios.length, 5);
 	assert.ok(!DUO.unirse(s, "u9", "tarde"));
 });
+
+test("etiquetas: un solo capitán, que pasa a serlo del club", () => {
+	const s = { fase: "previa", jug: { h: { club: 3 } }, t: { eq: [{ n: 3, cap: "a", c: [{ k: "a" }, { k: "b" }] }] } };
+	DUO.etiquetar(s, "h", "a", "capitan");
+	DUO.etiquetar(s, "h", "b", "capitan");
+	assert.deepEqual(s.etiq[3], { b: "capitan" });
+	assert.equal(s.t.eq[0].cap, "b");
+	DUO.etiquetar(s, "h", "b", "capitan");
+	assert.deepEqual(s.etiq[3], {});
+	assert.ok(!DUO.etiquetar(s, "h", "z", "titular").ok);
+});

@@ -57,6 +57,7 @@ function nuevaFecha(s, chars, rng) {
 	s.prop = [];
 	if (s.t.mk) { s.fase = "mercado"; correrSolos(s, chars, rng); }
 	else { s.fase = "previa"; ponerCinco(s, chars, rng); }
+	ponerCapitanes(s);
 }
 export const claveFecha = (t) => `liga${t.edicion}f${t.jornada}`;
 // La fecha se pelea en el motor (pedido del usuario: la pelea se ve siempre, a velocidad normal o a máxima y sin
@@ -64,6 +65,7 @@ export const claveFecha = (t) => `liga${t.edicion}f${t.jornada}`;
 // la misma semilla, así la pelea es la misma en cada celular; vale el primer resultado que llega.
 function jugar(s, chars, rng) {
 	const t = s.t;
+	ponerCapitanes(s);
 	s.semilla = 1 + Math.floor(rng() * 2e9);
 	s.res = {};
 	s.pelea = {};
@@ -180,6 +182,29 @@ export function investigar(s, rol, k, chars) {
 	const r = LG.investigar(s.t.mk, CA.libresLiga(s.t, chars), indiceClub(s, rol), k);
 	if (r.ok) s.listo = {};
 	return r;
+}
+// ---- etiquetas ----
+export const ETIQUETAS = { capitan: "©️ Capitán", indiscutido: "🌟 Indiscutido", titular: "✅ Titular", suplente: "🪑 Suplente" };
+const planteles = (s) => s.t?.mk?.eq || s.t?.eq || [];
+// La etiqueta "capitán" no es de adorno: ese pasa a ser el capitán del club.
+function ponerCapitanes(s) {
+	for (const e of planteles(s)) {
+		const cap = Object.entries(s.etiq?.[e.n] || {}).find(([k, et]) => et === "capitan" && e.c.some((j) => j.k === k));
+		if (cap) e.cap = cap[0];
+	}
+}
+// Poner o sacar (tocando de nuevo) la etiqueta de un jugador propio. Capitán hay uno solo.
+export function etiquetar(s, rol, k, et) {
+	const n = s.jug[rol].club, e = planteles(s).find((x) => x.n === n);
+	if (!e?.c.some((j) => j.k === k) || !ETIQUETAS[et]) return { ok: false, texto: "No es de tu plantel." };
+	const mias = ((s.etiq ||= {})[n] ||= {}), sacar = mias[k] === et;
+	if (s.fase === "pelea" && (et === "capitan" || mias[k] === "capitan")) return { ok: false, texto: "El capitán no se cambia con la fecha en juego." };
+	if (et === "capitan") for (const x of Object.keys(mias)) if (mias[x] === "capitan") delete mias[x];
+	const era = mias[k];
+	if (sacar) delete mias[k]; else mias[k] = et;
+	if (era === "capitan" || (sacar && et === "capitan")) e.cap = LG.capitan(e);
+	ponerCapitanes(s);
+	return { ok: true, texto: "" };
 }
 // ---- los 5 ----
 export function cinco(s, rol, claves, chars, rng = Math.random) {

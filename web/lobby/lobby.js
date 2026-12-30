@@ -1503,13 +1503,14 @@ function vDuo() {
 		return caja(msg + boton + invitar + clubes + salir);
 	}
 	const t = s.t, mio = DUO.indiceClub(s, rol), tab = S.duoTab || "partido";
-	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
+	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ["etq", "🏷️ ETIQUETAS"], ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
 	const barra = `<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${tab === k ? "on" : ""}" data-act="duo-tab" data-id="${k}" data-testid="duo-tab-${k}">${n}</button>`).join("")}</div>`;
-	const cuerpo = tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
+	const cuerpo = tab === "etq" ? vEtiquetas(t, mio) : tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
 		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vDuoPartido(s, rol, mio) + (s.fase !== "pelea" ? vNoticias(t) : "");
 	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${salir}`);
 }
-const infoDuo = (j, st) => { const x = st.get(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
+const etiquetaDe = (k) => Object.values(S.sala?.etiq || {}).map((m) => m[k]).find(Boolean);
+const infoDuo = (j, st) => { const x = st.get(j.k), et = etiquetaDe(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b>${et ? ` <span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}<br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
 const nombreJ = (k, id) => esc(jugadorLiga(k, id)?.name || k);
 const campo = (id, extra = "") => `data-pase="${esc(id)}" value="${esc(S.pase?.[id] ?? extra)}"`;
 // Una negociación abierta: lo que se sabe del jugador y el paso que sigue.
@@ -1584,6 +1585,11 @@ function vPrecioPropio(mk, mio, j) {
 	const m = LG.precioFijado(mk, mio, j.k);
 	return `<div class="mo-mc-precio"><small class="mo-dim">${m ? `Tu precio: ${coin(m)}` : `Precio del juego: ${coin(j.p)}`}</small><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu precio" placeholder="Tu precio" ${campo("pp" + j.k, m || "")}><button class="mo-btn" data-act="duo-mi-precio" data-id="${esc(j.k)}" data-testid="duo-mi-precio">🏷️ Fijar</button></div>`;
 }
+// Mi plantel con las etiquetas de cada uno (se puede en cualquier momento de la liga).
+function vEtiquetas(t, mio) {
+	const e = (t.mk?.eq || t.eq)[mio], st = LG.estadoJugadores(t.previas, t.jornada - 1);
+	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}" data-testid="duo-etiquetas"><h3>Etiquetas de tu plantel</h3><p class="mo-dim">Tocá una para ponerla y de nuevo para sacarla. El capitán vale de verdad.</p>${e.c.map((j) => { const et = etiquetaDe(j.k); return `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<div class="mo-inline">${Object.entries(DUO.ETIQUETAS).map(([k, n]) => `<button class="mo-page ${et === k ? "on" : ""}" data-act="duo-etq" data-id="${esc(j.k)}:${k}" data-testid="duo-etq-${k}">${n}</button>`).join("")}</div></div>`; }).join("")}</div>`;
+}
 // Las tarjetas de jugadores (libres de hoy o de otros clubes), ya filtradas y ordenadas.
 function vListaDuo(t, mio) {
 	const mk = t.mk, caja = mk.eq[mio].din, libre = (S.mcSub || "libres") === "libres", q = llano(S.mcQ || "");
@@ -1646,6 +1652,7 @@ const accionesDuo = (id) => ({
 	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),
 	"duo-listo": () => jugadaDuo((s, rol) => { DUO.listo(s, rol, S.roster.chars); }),
 	"duo-tab": () => { S.duoTab = id; render(); },
+	"duo-etq": () => { const i = id.lastIndexOf(":"), k = id.slice(0, i), et = id.slice(i + 1); jugadaDuo((s, rol) => DUO.etiquetar(s, rol, k, et)); },
 	"duo-mc-sub": () => { S.mcSub = id; S.mcN = 0; S.rescindir = null; render(); },
 	"duo-mc-tier": () => { S.mcTier = id; S.mcN = 0; render(); },
 	"duo-mc-alcanza": () => { S.mcAlcanza = !S.mcAlcanza; S.mcN = 0; render(); },
