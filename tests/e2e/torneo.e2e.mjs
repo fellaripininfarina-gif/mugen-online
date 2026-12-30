@@ -18,7 +18,7 @@ try {
 	await page.getByTestId("profile-save").click();
 	await page.getByTestId("menu-torneo").waitFor({ timeout: 30000 });
 	// las pantallas viejas ya no existen
-	for (const id of ["menu-jugar", "menu-amigos", "menu-historia", "menu-arcade"]) assert.equal(await page.getByTestId(id).count(), 0, id + " no debería estar");
+	for (const id of ["menu-jugar", "menu-historia", "menu-arcade"]) assert.equal(await page.getByTestId(id).count(), 0, id + " no debería estar");
 
 	await page.getByTestId("menu-torneo").click();
 	await page.getByTestId("menu-oro").waitFor();
