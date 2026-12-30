@@ -1716,7 +1716,7 @@ function vDuoMercado(s, rol, mio) {
 		const filtro = S.mcTier || "", orden = S.mcOrden || "caros";
 		cuerpo = `<div class="mo-mc-filtros"><input class="mo-input" data-buscar="mc" placeholder="Buscar personaje o serie" value="${esc(S.mcQ || "")}">
 		<select class="mo-input" data-mc-orden aria-label="Orden">${Object.entries(ORDENES_MERCADO).map(([k, n]) => `<option value="${k}" ${k === orden ? "selected" : ""}>${n}</option>`).join("")}</select></div>
-		<div class="mo-mc-chips">${FILTROS_TIER.map(([k, n]) => `<button class="mo-page ${filtro === k ? "on" : ""}" data-act="duo-mc-tier" data-id="${k}">${n}</button>`).join("")}${sub === "libres" ? `<button class="mo-page ${S.mcAlcanza ? "on" : ""}" data-act="duo-mc-alcanza">💰 Me alcanza</button>` : ""}</div>
+		<div class="mo-mc-chips">${FILTROS_TIER.map(([k, n]) => `<button class="mo-page ${filtro === k ? "on" : ""}" data-act="duo-mc-tier" data-id="${k}">${n}</button>`).join("")}${sub === "libres" ? `<button class="mo-page ${S.mcAlcanza ? "on" : ""}" data-act="duo-mc-alcanza">💰 Me alcanza</button>` : `<button class="mo-page ${S.mcVenta ? "on" : ""}" data-act="duo-mc-venta" data-testid="duo-mc-venta">🟢 Solo en venta</button>`}</div>
 		<div data-mc>${vListaDuo(t, mio)}</div>`;
 	}
 	return `${autoriza}${pedido}${ofertas}${resumen}${barra}${cuerpo}`;
@@ -1735,10 +1735,11 @@ function vMiPlantel(t, mio) {
 		const datos = [fisico, ...(x?.pj ? [`Ganó ${x.pg} de ${x.pj}`] : []), ...(LG.ROLES_CONTRATO[j.rol] ? [LG.ROLES_CONTRATO[j.rol][0]] : []), ...(quedan > 0 ? [`${quedan} temporada${quedan > 1 ? "s" : ""} de contrato`] : [])];
 		return `<div class="mo-panel mo-neg"><div class="mo-neg-cab">${foto(c)}<span class="mo-neg-quien"><b>${esc(apodoDe(j.k) || c?.name || j.k)}</b> ${tierJug(j, c, LG.penaDe(x))}<small>${apodoDe(j.k) ? esc(c?.name || j.k) : ""}</small></span><span class="mo-sueldo"><b>${LG.salarioDe(j)} 🪙</b><small>sueldo</small></span></div>
 			<p class="mo-neg-datos">${datos.map(esc).join(" · ")}</p>${c?.formas?.length ? `<p class="mo-neg-datos">${transforma(c)}</p>` : ""}
+			${j.prest ? "" : `<button class="mo-btn mo-neg-ancho ${LG.enVenta(mk, mio, j.k) ? "mo-enventa" : ""}" data-act="duo-en-venta" data-id="${esc(j.k)}" data-testid="duo-en-venta">${LG.enVenta(mk, mio, j.k) ? "🟢 En venta · tocá para sacarlo" : "Poner en venta"}</button>`}
 			${LG.recienLlegado(mk, j.k) ? `<p class="mo-neg-datos">🔒 Llegó en este mercado: no se transfiere hasta el próximo.</p>` : j.prest ? "" : vPrecioPropio(mk, mio, j)}
 			<button class="${S.rescindir === j.k ? "mo-btn primary mo-neg-ancho" : "mo-neg-x"}" data-act="duo-liberar" data-id="${esc(j.k)}" data-testid="duo-liberar">${S.rescindir === j.k ? "¿Seguro? Pagar" : "✂️ Rescindir por"} ${LG.rescision(j)} 🪙</button></div>`;
 	};
-	return `${tope}<div class="mo-negs">${[...e.c].sort((a, b) => LG.salarioDe(b) - LG.salarioDe(a)).map(tarjeta).join("")}</div>`;
+	return `${tope}<p class="mo-neg-resumen">Marcá a quiénes vendés: tus amigos lo ven y los clubes ofrecen por esos.</p><div class="mo-negs">${[...e.c].sort((a, b) => LG.salarioDe(b) - LG.salarioDe(a)).map(tarjeta).join("")}</div>`;
 }
 // El precio que le ponés a uno tuyo.
 function vPrecioPropio(mk, mio, j) {
@@ -1784,11 +1785,12 @@ function vListaDuo(t, mio) {
 	} else todos = mk.eq.flatMap((x, o) => (o === mio ? [] : x.c.map((j) => ({ j, o }))));
 	const nombre = (x) => jugadorLiga(x.j.k, x.j.id)?.name || x.j.k;
 	const orden = { caros: (a, b) => b.j.p - a.j.p, baratos: (a, b) => a.j.p - b.j.p, nombre: (a, b) => nombre(a).localeCompare(nombre(b), "es") }[S.mcOrden || "caros"];
-	const lista = todos.filter((x) => pasaTier(x.j, S.mcTier) && (!libre || !S.mcAlcanza || x.j.p <= caja) && (!q || llano(`${nombre(x)} ${x.j.s} ${x.o == null ? "" : club(t, x.o).nombre}`).includes(q))).sort(orden);
+	const lista = todos.filter((x) => pasaTier(x.j, S.mcTier) && (!libre || !S.mcAlcanza || x.j.p <= caja) && (libre || !S.mcVenta || LG.enVenta(mk, x.o, x.j.k)) && (!q || llano(`${nombre(x)} ${x.j.s} ${x.o == null ? "" : club(t, x.o).nombre}`).includes(q))).sort(orden);
 	const boton = ({ j, o }) => {
 		if (o != null && LG.recienLlegado(mk, j.k)) return `<button class="mo-btn" disabled>🔒 Recién llegado</button>`;
 		if (o != null && mk.mios.includes(o)) return `<div class="mo-mc-oferta">${selParte(j.k)}<input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu oferta" ${campo("of" + j.k, LG.precioFijado(mk, o, j.k) || j.p)}><button class="mo-btn" data-act="duo-ofertar" data-id="${esc(j.k)}">Comprar</button><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Oferta por el préstamo" ${campo("op" + j.k, Math.max(1, Math.round(j.p * LG.PARTE_PRESTAMO)))}><small class="mo-dim">Opción de compra</small><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Opción de compra" ${campo("oc" + j.k, Math.round(j.p * LG.OPCION_PRESTAMO))}><button class="mo-btn" data-act="duo-ofertar-prestamo" data-id="${esc(j.k)}" data-testid="duo-ofertar-prestamo">🔁 Préstamo</button></div>`;
 		const n = mk.neg?.[LG.clavePase(mio, j.k)];
+		if (o != null && !mk.mios.includes(o) && !LG.enVenta(mk, o, j.k) && !LG.esIdolo(mk.eq[o], j.k) && !n) return `<button class="mo-btn" disabled>🔒 No se vende</button>`;
 		if (n && !["hecho", "roto", "cancelado"].includes(n.estado)) return `<button class="mo-btn primary" data-act="duo-mc-sub" data-id="negs">🤝 En negocios</button>`;
 		if (n?.estado === "roto" && n.d === mk.dia) return `<button class="mo-btn" disabled>❌ Se cayó hoy</button>`;
 		if (n?.estado === "cancelado" && n.d === mk.dia) return `<button class="mo-btn" disabled>✖ Cancelado hoy</button>`;
@@ -1796,7 +1798,7 @@ function vListaDuo(t, mio) {
 	};
 	const tarjetas = lista.slice(0, S.mcN || MC_PAGINA).map((x) => {
 		const { j, o } = x, c = jugadorLiga(j.k, j.id), pide = o == null ? 0 : LG.precioFijado(mk, o, j.k);
-		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
+		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${o == null ? "" : `<small class="mo-venta ${LG.enVenta(mk, o, j.k) ? "si" : ""}">${LG.enVenta(mk, o, j.k) ? "🟢 En venta" : !mk.mios.includes(o) && LG.esIdolo(mk.eq[o], j.k) ? "⭐ Ídolo: solo por una fortuna" : "🔒 No está en venta"}</small>`}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
 	}).join("");
 	const mas = lista.length > (S.mcN || MC_PAGINA) ? `<button class="mo-btn mo-mc-mas" data-act="duo-mc-mas">Ver más (${lista.length - (S.mcN || MC_PAGINA)})</button>` : "";
 	return tarjetas ? `<div class="mo-mc-grid">${tarjetas}</div>${mas}` : `<p class="mo-dim">No hay ninguno con esos filtros.</p>`;
@@ -1879,6 +1881,7 @@ const accionesDuo = (id) => ({
 	"duo-mc-sub": () => { S.mcSub = id; S.mcN = 0; S.rescindir = null; render(); },
 	"duo-mc-tier": () => { S.mcTier = id; S.mcN = 0; render(); },
 	"duo-mc-alcanza": () => { S.mcAlcanza = !S.mcAlcanza; S.mcN = 0; render(); },
+	"duo-mc-venta": () => { S.mcVenta = !S.mcVenta; S.mcN = 0; render(); },
 	"duo-mc-mas": () => { S.mcN = (S.mcN || MC_PAGINA) + MC_PAGINA; render(); },
 	"duo-investigar": () => jugadaDuo((s, rol) => DUO.investigar(s, rol, id, S.roster.chars)),
 	"duo-precio": () => { const monto = valorPase("pr" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precio", { k: id, monto, queda }, `ofrecer ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
@@ -1888,6 +1891,7 @@ const accionesDuo = (id) => ({
 	"duo-retirar": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (o) jugadaDuo((s, rol) => DUO.jugada(s, rol, "retirar", { n: +id, k: "oferta" + id }, `cancelar la oferta por ${nombreDe(s, o.k)}`, S.roster.chars)); },
 	"duo-prestamo": () => { const monto = valorPase("pt" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "prestamo", { k: id, monto }, `pedir a préstamo a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
 	"duo-ofertar-prestamo": () => { const monto = valorPase("op" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "prestamo", monto, opcion }, `pedir prestado a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
+	"duo-en-venta": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "enVenta", { k: id }, `cambiar si ${nombreDe(s, id)} está en venta`, S.roster.chars)),
 	"duo-mi-precio": () => { const monto = valorPase("pp" + id); delete S.pase?.["pp" + id]; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precioPropio", { k: id, monto }, `ponerle precio ${monto || "del juego"} a ${nombreDe(s, id)}`, S.roster.chars)); },
 	"duo-liberar": () => {
 		if (S.rescindir !== id) { S.rescindir = id; return render(); }

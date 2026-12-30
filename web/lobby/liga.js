@@ -261,6 +261,27 @@ const porNumero = (eq, n) => eq.findIndex((e) => e.n === n);
 // Los ídolos: el club se encariñó y no los vende, no los presta ni los libera.
 export const MAX_IDOLOS = 3, VENTAS_POR_CLUB = 2;
 export const esIdolo = (e, k) => !!e.idolos?.includes(k);
+// Lista de «en venta» de la liga con amigos (pedido del usuario): cada persona marca los suyos (`mk.venta`, por número
+// de club) y los clubes del juego arman la suya: casi todos los suplentes y algún titular; nunca un ídolo.
+export const hayLista = (mk) => !!mk.mios?.length;
+export function enVenta(mk, o, k) {
+	const e = mk.eq[o], j = e?.c.find((x) => x.k === k);
+	if (!j || j.prest) return false;
+	if (mk.mios?.includes(o)) return !!mk.venta?.[e.n]?.includes(k);
+	if (esIdolo(e, k) || e.c.length <= MINIMO) return false;
+	if (j.cola) return true;
+	const titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
+	return azarFijo(k + "|venta|" + mk.edicion) < (titular ? 0.15 : 0.75); // la clave va adelante para que se mezcle
+}
+export function marcarVenta(mk, yo, k) {
+	const e = mk.eq[yo], j = e.c.find((x) => x.k === k);
+	if (!j || j.prest) return { ok: false, texto: "A ese no lo podés poner en venta." };
+	const lista = ((mk.venta ||= {})[e.n] ||= []), i = lista.indexOf(k);
+	if (i >= 0) lista.splice(i, 1); else lista.push(k);
+	return { ok: true, texto: i >= 0 ? "Sacado de la lista de venta." : "Puesto en venta." };
+}
+// Un club del juego no se sienta a hablar por uno que no puso en venta (por un ídolo se puede probar a ciegas).
+const cerrado = (mk, o, k) => hayLista(mk) && !mk.mios.includes(o) && !enVenta(mk, o, k) && !esIdolo(mk.eq[o], k);
 function encariñar(e, triunfos) {
 	const propios = e.c.filter((j) => !j.prest);
 	const ids = (e.idolos || []).filter((k) => propios.some((j) => j.k === k));
@@ -453,6 +474,8 @@ export function opiniones(mk, j) {
 	});
 }
 
+// A quién pueden ir a buscar los clubes del juego: a los que están en venta; a una persona que no marcó ninguno, a cualquiera.
+const disponible = (mk, o, k) => !hayLista(mk) || (mk.mios.includes(o) && !mk.venta?.[mk.eq[o].n]?.length) || enVenta(mk, o, k);
 // Ofertas por los jugadores de las personas (pedido del usuario: de vez en cuando): cada día, por club de persona,
 // una chance de que otro club venga a comprar. No depende de los turnos, que casi nunca caían en sus planteles.
 export const CHANCE_OFERTA = 0.25;
@@ -464,7 +487,7 @@ function ofertaSorpresa(mk, rng) {
 		mk.tanteos.push(marca);
 		const mio = mk.eq[yo];
 		if (rng() >= CHANCE_OFERTA || mio.c.length <= MINIMO) continue;
-		const suyos = azar(mio.c.filter((j) => !j.prest && !recienLlegado(mk, j.k) && !mk.tocados.includes(j.k) && mk.reservados?.[j.k] == null), rng);
+		const suyos = azar(mio.c.filter((j) => !j.prest && disponible(mk, yo, j.k) && !recienLlegado(mk, j.k) && !mk.tocados.includes(j.k) && mk.reservados?.[j.k] == null), rng);
 		for (const i of azar(mk.eq.map((_, i) => i), rng)) {
 			const e = mk.eq[i];
 			if (mk.mios.includes(i) || esClasicoClub(e.n, mio.n)) continue;
@@ -516,7 +539,7 @@ export function proponer(mk, libres, rng = Math.random) {
 			const conOpcion = tipo === "prestamo" && forma < 0.8;
 			const pct = tipo === "compra" && rng() < 0.45 ? uno([10, 20, 30, 40, 50], rng) : 0;
 			const parte = tipo === "compra" ? 1 - (pct / 100) * 0.8 : 0.15;
-			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest && !recienLlegado(mk, j.k) && mk.reservados?.[j.k] == null).map((j) => ({ j, o: oi }))));
+			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest && !recienLlegado(mk, j.k) && mk.reservados?.[j.k] == null && disponible(mk, oi, j.k)).map((j) => ({ j, o: oi }))));
 			const x = elegir(otros, (x) => Math.round(x.j.p * parte));
 			if (!x) continue;
 			if (mk.mios) mk.mov.push({ d, tipo: "consulta", e: i, o: x.o, k: x.j.k, id: x.j.id, m: 0, res: "info", ...(x.j.b ? { bomba: x.j.b } : {}) });
@@ -954,6 +977,7 @@ export function investigar(mk, libres, yo, k) {
 	if (comprometido(mk, yo, k)) return no(DIO_PALABRA);
 	if (mk.mios?.includes(o)) return no("Es del club de tu amigo: hacele una oferta.");
 	let j, precio = null;
+	if (o >= 0 && cerrado(mk, o, k)) return no("No está en venta.");
 	if (o >= 0) {
 		j = mk.eq[o].c.find((x) => x.k === k);
 		precio = valorSecreto(mk, o, j, yo);
@@ -989,10 +1013,10 @@ export function informe(mk, n) {
 	if (!j) return { dias, listo: false, fuera: true, lineas: ["Ya no está en ese club."] };
 	if (dias < 1) return { dias, listo: false, lineas: [] };
 	const titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
-	const nuevo = recienLlegado(mk, n.k), transferible = !j.prest && !nuevo && e.c.length > MINIMO, idolo = esIdolo(e, n.k);
+	const nuevo = recienLlegado(mk, n.k), sinLista = cerrado(mk, n.o, n.k), transferible = !j.prest && !nuevo && !sinLista && e.c.length > MINIMO, idolo = esIdolo(e, n.k);
 	const rel = n.precio / Math.max(1, j.p);
 	const lineas = [idolo ? "El club lo adora: es ídolo." : titular ? "Le tienen mucho aprecio: es titular." : "Es uno más del plantel.",
-		!transferible ? (nuevo ? RECIEN : "No es transferible.") : idolo ? "No lo quieren vender: solo una cifra muy elevada podría convencerlos." : "Es transferible.",
+		!transferible ? (nuevo ? RECIEN : sinLista ? "No está en venta." : "No es transferible.") : idolo ? "No lo quieren vender: solo una cifra muy elevada podría convencerlos." : "Es transferible.",
 		...(transferible && !idolo ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
 	// por un ídolo no ponen precio: se ofrece a ciegas
 	const pide = transferible && !idolo && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;

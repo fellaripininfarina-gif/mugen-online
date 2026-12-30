@@ -413,3 +413,18 @@ test("de vez en cuando un club ofrece por un jugador de una persona, una vez por
 	mk.pend = null;
 	assert.equal(LG.proponer(mk, [], () => 0.1), null);
 });
+
+test("lista de en venta: por uno que no está no se negocia; la persona marca los suyos", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const club = (n, pre) => ({ n, din: 500, idolos: [], c: Array.from({ length: 12 }, (_, i) => jug(pre + i)) });
+	const mk = { dia: 1, edicion: 1, mov: [], tocados: [], ventas: {}, neg: {}, triunfos: {}, mios: [0], eq: [club(0, "m"), club(5, "r")] };
+	const si = mk.eq[1].c.find((j) => LG.enVenta(mk, 1, j.k)), no = mk.eq[1].c.find((j) => !LG.enVenta(mk, 1, j.k));
+	assert.ok(si && no);
+	assert.equal(LG.investigar(mk, [], 0, no.k).texto, "No está en venta.");
+	assert.ok(LG.investigar(mk, [], 0, si.k).ok);
+	assert.ok(!LG.enVenta(mk, 0, "m1"));
+	LG.marcarVenta(mk, 0, "m1");
+	assert.ok(LG.enVenta(mk, 0, "m1"));
+	LG.marcarVenta(mk, 0, "m1");
+	assert.ok(!LG.enVenta(mk, 0, "m1"));
+});

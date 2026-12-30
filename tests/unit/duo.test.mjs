@@ -78,7 +78,7 @@ test("pases: investigar, al día el informe, a los dos días el precio, negociar
 	s.t.mk.eq[h].din = 5000;
 	assert.ok(DUO.jugada(s, "h", "liberar", { k: s.t.mk.eq[h].c.at(-1).k }, "", chars, rng).ok);
 	const o = s.t.mk.eq.findIndex((e, i) => i !== h && i !== g && e.c.length > 6);
-	const k = s.t.mk.eq[o].c.filter((j) => !s.t.mk.eq[o].idolos.includes(j.k) && !j.prest).sort((a, b) => b.sal - a.sal)[0].k;
+	const k = s.t.mk.eq[o].c.filter((j) => LG.enVenta(s.t.mk, o, j.k)).sort((a, b) => b.sal - a.sal)[0].k;
 	assert.ok(DUO.investigar(s, "h", k, chars).ok);
 	const neg = () => s.t.mk.neg[LG.clavePase(h, k)];
 	assert.deepEqual(LG.informe(s.t.mk, neg()).lineas, []);
@@ -185,7 +185,7 @@ test("acuerdos de palabra: se contacta fuera del mercado y entran al abrirlo", (
 	const s = { fase: "previa", stats: {}, jug: { h: { club: 0 } }, t: { eq, edicion: t.edicion, estrellas: t.estrellas } };
 	assert.ok(!DUO.contactar(s, "h", libre.k, { sueldo: 1, lugar: "titular", anios: 2 }, chars).ok || libre.p <= 20);
 	assert.ok(DUO.contactar(s, "h", libre.k, { sueldo: 999, lugar: "titular", anios: 2 }, chars).ok);
-	const nuevo = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0], dias: DUO.DIAS_DUO, rng, palabras: s.acuerdos });
+	const nuevo = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0], dias: DUO.DIAS_DUO, rng: semilla(11), palabras: s.acuerdos });
 	assert.ok(Object.values(nuevo.mk.neg).some((n) => n.k === libre.k && n.palabra));
 });
 
