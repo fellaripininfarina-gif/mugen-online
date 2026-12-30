@@ -389,7 +389,10 @@ export function proponer(mk, libres, rng = Math.random) {
 			const maximo = Math.min(techo, Math.max(1, Math.round(Math.min(tope, vale(x.j) * parte * (1 + rng() * 0.3)))));
 			if (mk.mios?.includes(x.o)) {
 				// quieren a uno de una persona: llega la oferta y decide ella
-				const maximo2 = Math.max(1, maximo), oferta = Math.max(1, Math.min(maximo2, Math.round(x.j.p * parte * (0.85 + rng() * 0.3))));
+				// si la persona le puso precio, por menos no ofrecen (un préstamo no es una venta)
+				const fijado = tipo === "compra" ? precioFijado(mk, x.o, x.j.k) : 0, pedido = Math.max(1, Math.round(fijado * parte));
+				const maximo2 = Math.max(1, maximo), oferta = fijado ? pedido : Math.max(1, Math.min(maximo2, Math.round(x.j.p * parte * (0.85 + rng() * 0.3))));
+				if (fijado && pedido > maximo2) { mk.mov.push({ ...op, m: 0, res: "no", charla: [{ q: i, t: `¿Cuánto por ${nombre(x.j.k)}?` }, { q: x.o, t: `${pedido} 🪙.` }, { q: i, t: "Es demasiado para nosotros." }] }); continue; }
 				return (mk.pend = { ...op, para: x.o, tuyo: "vende", m: oferta, max: maximo2, charla: [{ q: i, t: `Nos interesa ${nombre(x.j.k)}. Ofrecemos ${oferta} 🪙.` }], ...(conOpcion ? { opc: Math.round(x.j.p * (x.j.cola ? TOPE_COLA : 1.3)) } : {}) });
 			}
 			const n = negociar({ e: i, o: x.o, nombre: nombre(x.j.k), precio: x.j.p * parte, minimo, maximo: trampa && !x.j.cola ? Math.max(maximo, minimo, e.din + 20) : maximo, rng });
@@ -522,6 +525,17 @@ export function liberar(mk, yo, k) {
 	if (mk.eq[yo].din < paga) return { ok: false, texto: `Para rescindir hay que pagar ${paga} y hay ${mk.eq[yo].din} en caja.` };
 	return hacer(mk, { d, tipo: "rescision", e: yo, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: `Contrato rescindido: se pagaron ${paga} 🪙.` } : { ok: false, texto: "No está en norma." };
 }
+// El precio que la persona le puso a uno de los suyos (0 = lo calcula el juego).
+export const precioFijado = (mk, o, k) => (mk.precios?.[k]?.o === o ? mk.precios[k].m : 0);
+export function fijarPrecio(mk, yo, k, monto) {
+	const j = mk.eq[yo].c.find((x) => x.k === k), m = Math.floor(+monto || 0);
+	if (!j || j.prest) return { ok: false, texto: "A ese no le podés poner precio." };
+	if (m < 0 || m > 99999) return { ok: false, texto: "Poné un precio válido." };
+	if (!m) { delete mk.precios?.[k]; return { ok: true, texto: "Sin precio fijo." }; }
+	(mk.precios ||= {})[k] = { o: yo, m };
+	return { ok: true, texto: `Precio puesto: ${m} 🪙.` };
+}
+
 // Contestar la oferta de la otra persona. Contesta `para`: al principio el dueño del jugador y, si hubo
 // contraoferta, el que quedó con la palabra.
 export function contestarOferta(mk, yo, n, si) {

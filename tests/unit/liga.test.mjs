@@ -283,3 +283,13 @@ test("entre amigos se puede contraofertar y acepta el que tiene la palabra", () 
 	assert.equal(mk.eq[1].din, 650);
 	assert.ok(mk.eq[0].c.some((j) => j.k === "a"));
 });
+
+test("el precio propio se fija, se borra y es del club que lo puso", () => {
+	const mk = { eq: [{ n: 0, c: [{ k: "a", p: 100 }] }, { n: 1, c: [] }] };
+	assert.ok(LG.fijarPrecio(mk, 0, "a", "800").ok);
+	assert.equal(LG.precioFijado(mk, 0, "a"), 800);
+	assert.equal(LG.precioFijado(mk, 1, "a"), 0);
+	assert.ok(!LG.fijarPrecio(mk, 1, "a", 5).ok);
+	LG.fijarPrecio(mk, 0, "a", "");
+	assert.equal(LG.precioFijado(mk, 0, "a"), 0);
+});

@@ -142,6 +142,7 @@ const JUGADAS = {
 	precio: (s, yo, { k, monto }) => LG.ofrecerPase(s.t.mk, yo, k, monto),
 	contrato: (s, yo, { k, ...c }) => LG.contratar(s.t.mk, yo, k, c),
 	liberar: (s, yo, { k }) => LG.liberar(s.t.mk, yo, k),
+	precioPropio: (s, yo, { k, monto }) => LG.fijarPrecio(s.t.mk, yo, k, monto),
 	// oferta al club del amigo (rivales): la contesta él
 	ofertar: (s, yo, oferta, chars) => (s.t.mk.mios.includes(s.t.mk.eq.findIndex((e) => e.c.some((j) => j.k === oferta.k))) ? LG.ofertar(s.t.mk, CA.libresLiga(s.t, chars), yo, oferta) : nada("Primero hay que investigarlo.")),
 	contestarOferta: (s, yo, { n, si }) => LG.contestarOferta(s.t.mk, yo, n, si),
