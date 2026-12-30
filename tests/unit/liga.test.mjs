@@ -151,5 +151,5 @@ test("la nota de los rounds ganados pesa en el precio", () => {
 	assert.equal(LG.notaDe([6, 0, 0, 0, 0, 0, 0]), 0);
 	assert.equal(LG.notaDe([1, 0, 0, 0, 0, 0, 0]), null);
 	const una = (grados) => LG.fichas(chars.slice(0, 1), clave, { [clave(chars[0])]: { grados } }).get(clave(chars[0])).p;
-	assert.equal(una([0, 0, 0, 0, 0, 0, 6]) - una([6, 0, 0, 0, 0, 0, 0]), 90);
+	assert.equal(una([0, 0, 0, 0, 0, 0, 6]) - una([6, 0, 0, 0, 0, 0, 0]), 42);
 });

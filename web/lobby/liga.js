@@ -39,12 +39,12 @@ const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
 export const precio = (tier, indice = 0, pos = 0) => (BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
 // La nota de sus rounds ganados: promedio de 0 (puro E) a 6 (puro Z); null con menos de 5 rounds.
-export const LETRAS = ["E", "D", "C", "B", "A", "S", "Z"], MIN_ROUNDS_NOTA = 5, VALOR_NOTA = 15;
+export const LETRAS = ["E", "D", "C", "B", "A", "S", "Z"], MIN_ROUNDS_NOTA = 5, VALOR_NOTA = 7;
 export function notaDe(grados) {
 	const total = (grados || []).reduce((s, n) => s + (n || 0), 0);
 	return total < MIN_ROUNDS_NOTA ? null : Math.round((grados.reduce((s, n, i) => s + (n || 0) * i, 0) / total) * 10) / 10;
 }
-// Cuánto suma (o resta) al precio: mucho Z lo encarece, mucho E lo abarata (hasta ±45).
+// Cuánto suma (o resta) al precio: mucho Z lo encarece, mucho E lo abarata (hasta ±21): es un dato más, no el principal.
 export const plusNota = (nota) => (nota == null ? 0 : Math.round((nota - 3) * VALOR_NOTA));
 // Cuanto más tier S le toca de entrada, menos plata tiene.
 export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
@@ -211,7 +211,7 @@ export function proponer(mk, libres, rng = Math.random) {
 	if (mk.cola.length) return (mk.pend = mk.cola.shift());
 	const eq = mk.eq, ocupados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
 	// los clubes miran también cómo gana: muchas Z atraen, muchas E espantan
-	const gusto = (e, j) => gustoBase(e, j) + (j.b ? 700 : 0) + (j.n == null ? 0 : (j.n - 3) * 150);
+	const gusto = (e, j) => gustoBase(e, j) + (j.b ? 700 : 0) + (j.n == null ? 0 : (j.n - 3) * 50);
 	const gustoBase = (e, j) => {
 		const tipo = CLUBES[e.n][3];
 		if (tipo === "galactico") return fuerza(j) + j.p * 3;
