@@ -1666,15 +1666,15 @@ function tira(lista, toca) {
 // Una tarjeta chica del plantel para armar los 5.
 function cartaDuo(j, st, n) {
 	const x = st.get(j.k), c = jugadorLiga(j.k, j.id), et = etiquetaDe(j.k);
-	const estado = x?.impago ? "💸 sin cobrar" : x?.fuera ? `🚑 ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c}${x.c >= LG.MAX_SEGUIDOS ? " ⚠️ se lesiona" : ""}` : "💪";
+	const estado = x?.impago ? "⛔ no entrena" : x?.fuera ? `🚑 ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c}${x.c >= LG.MAX_SEGUIDOS ? " ⚠️ se lesiona" : ""}` : "💪";
 	return `<button class="mo-carta ${n >= 0 ? "on" : ""}" data-act="duo-sel" data-id="${esc(j.k)}" data-testid="duo-sel">${n >= 0 ? `<i>${n + 1}</i>` : ""}${foto(c)}<b>${esc(apodoDe(j.k) || c?.name || j.k)}</b><span>${tierJug(j, c, LG.penaDe(x))}</span><small>${estado}${x?.pj ? ` · ${x.pg}/${x.pj}` : ""}${c?.formas?.length ? " · 🔄" : ""}</small>${et ? `<span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}</button>`;
 }
-// Los que no cobraron: o se arregla un extra con cada uno o no juegan más en la temporada.
+// A quién se le deben sueldos y quién dejó de ir a entrenar.
 function vImpagos(t, mio) {
-	const e = t.eq[mio], lista = LG.impagos(e, t.jornada, t.edicion);
+	const e = t.eq[mio], lista = LG.deudas(e, t.jornada);
 	if (!lista.length) return "";
-	const filas = lista.map((j) => `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">sueldo ${coin(j.sal ?? LG.sueldo(j.p))}</small></span><div class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" placeholder="extra" ${campo("ar" + j.k, "")}><button class="mo-btn primary" data-act="duo-arreglo" data-id="${esc(j.k)}" data-testid="duo-arreglo">🤝 Arreglar</button></div></div>`).join("");
-	return `<div class="mo-panel" data-testid="duo-impagos"><h3>💸 Sueldos sin pagar (caja: ${coin(LG.saldo(e, t.jornada))})</h3><p class="mo-dim">No juegan lo que queda de la temporada salvo que les ofrezcas un extra para que te esperen (se descuenta la próxima). Si no te alcanzan para 5, juegan a desgano: 3 tiers menos.</p>${filas}</div>`;
+	const filas = lista.sort((a, b) => b.n - a.n).map(({ j, n }) => `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">le debés ${n} sueldo${n > 1 ? "s" : ""} de ${coin(j.sal ?? LG.sueldo(j.p))}${n > LG.MAX_ADEUDADOS ? " · ⛔ no va a entrenar" : ""}</small></span></div>`).join("");
+	return `<div class="mo-panel" data-testid="duo-impagos"><h3>💸 Sueldos atrasados (caja: ${coin(LG.saldo(e, t.jornada))})</h3><p class="mo-dim">A cada uno le podés deber hasta ${LG.MAX_ADEUDADOS}. Con más, no juega hasta que entre plata y se le pague. Si no te alcanzan para 5, juegan a desgano: 3 tiers menos.</p>${filas}</div>`;
 }
 function vDuoPartido(s, rol, mio) {
 	const t = s.t, { filas, lado } = mioYRival(t, mio), el = lado === "a" ? "b" : "a";
@@ -1721,7 +1721,6 @@ const accionesDuo = (id) => ({
 	"duo-mc-alcanza": () => { S.mcAlcanza = !S.mcAlcanza; S.mcN = 0; render(); },
 	"duo-mc-mas": () => { S.mcN = (S.mcN || MC_PAGINA) + MC_PAGINA; render(); },
 	"duo-investigar": () => jugadaDuo((s, rol) => DUO.investigar(s, rol, id, S.roster.chars)),
-	"duo-arreglo": () => { const monto = valorPase("ar" + id); jugadaDuo((s, rol) => DUO.arreglo(s, rol, id, monto, S.roster.chars)); },
 	"duo-precio": () => { const monto = valorPase("pr" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precio", { k: id, monto, queda }, `ofrecer ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
 	"duo-contrato": () => { const sueldo = valorPase("su" + id), lugar = valorPase("rol" + id), anios = valorPase("an" + id); jugadaDuo((s, r) => DUO.jugada(s, r, "contrato", { k: id, sueldo, rol: lugar, anios }, `contratar a ${nombreDe(s, id)}: ${sueldo} 🪙, ${LG.ROLES_CONTRATO[lugar]?.[0]}, ${anios} temporada(s)`, S.roster.chars)); },
 	"duo-ofertar": () => { const monto = valorPase("of" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "compra", monto, queda }, `ofertar ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },

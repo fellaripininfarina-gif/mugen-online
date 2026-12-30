@@ -536,14 +536,8 @@ export function cerrarLiga(t, chars, rng = Math.random) { if (t.mk && !t.mk.pend
 export function estadoFecha(t) {
 	const st = LG.estadoJugadores(t.previas, t.jornada - 1);
 	for (const e of t.eq || []) if (t.humanos?.includes(e.n))
-		for (const j of LG.impagos(e, t.jornada, t.edicion)) st.set(j.k, { c: 0, pj: 0, pg: 0, ...st.get(j.k), fuera: 1, impago: true });
+		for (const j of LG.impagos(e, t.jornada)) st.set(j.k, { c: 0, pj: 0, pg: 0, ...st.get(j.k), fuera: 1, impago: true });
 	return st;
-}
-// Vuelve a armar la fecha (cambió quién puede jugar y todavía no se peleó nada).
-export function rearmar(t, chars, rng = Math.random) {
-	if (t.mk || t.partidos.some((p) => p.gan !== null)) return;
-	t.part = []; t.partidos = [];
-	armarLiga(t, chars, rng);
 }
 export function elegirCinco(t, n, claves, chars, rng = Math.random) {
 	if (t.mk || t.partidos.some((p) => p.gan !== null)) throw new Error("La fecha ya empezó");
@@ -551,7 +545,7 @@ export function elegirCinco(t, n, claves, chars, rng = Math.random) {
 	const sanos = e.c.filter((j) => !st.get(j.k)?.fuera).length;
 	const elegidos = claves.map((k) => e.c.find((j) => j.k === k)).filter(Boolean);
 	if (elegidos.length !== LG.TITULARES || new Set(claves).size !== LG.TITULARES) throw new Error("Tienen que ser 5 distintos");
-	if (elegidos.filter((j) => st.get(j.k)?.fuera).length > Math.max(0, LG.TITULARES - sanos)) throw new Error("Pusiste un lesionado o sin cobrar y tenés otros disponibles");
+	if (elegidos.filter((j) => st.get(j.k)?.fuera).length > Math.max(0, LG.TITULARES - sanos)) throw new Error("Pusiste un lesionado o uno que no entrena y tenés otros disponibles");
 	(t.mias ||= {})[n] = claves; t.part = []; t.partidos = [];
 	armarLiga(t, chars, rng);
 }

@@ -186,15 +186,18 @@ test("acuerdos de palabra: se contacta fuera del mercado y entran al abrirlo", (
 	assert.ok(Object.values(nuevo.mk.neg).some((n) => n.k === libre.k && n.palabra));
 });
 
-test("sueldos impagos: no juega hasta que se arregla y el extra se cobra la temporada siguiente", () => {
+test("sueldos atrasados: se deben hasta 3; con 4 no entrena hasta que entra plata", () => {
 	const jug = (k, sal) => ({ k, id: k, t: "3", p: sal * 20, sal, r: 0, s: "" });
-	const e = { n: 0, din: 12, c: [jug("a", 10), jug("b", 5), jug("c", 4), jug("d", 3), jug("f", 2), jug("g", 1)] };
-	assert.deepEqual(LG.impagos(e, 1, 1).map((j) => j.k), ["a", "b"]);
-	const pide = LG.exigencia(1, e.c[0]);
-	assert.ok(!LG.arreglar(e, "a", pide - 1, 1, 1).ok);
-	assert.ok(LG.arreglar(e, "a", pide, 1, 1).ok);
-	assert.deepEqual(LG.impagos(e, 1, 1).map((j) => j.k), ["b"]);
-	assert.equal(e.deuda, pide);
-	const st = CA.estadoFecha({ previas: [], jornada: 1, edicion: 1, eq: [e], humanos: [0] });
-	assert.ok(st.get("b").impago && !st.get("a"));
+	const e = { n: 0, din: 0, c: [jug("a", 10), jug("b", 5), jug("c", 4), jug("d", 3), jug("f", 2), jug("g", 1)] };
+	assert.ok(LG.deudas(e, 21).every((x) => x.n === 3));
+	assert.deepEqual(LG.impagos(e, 21), []);
+	assert.equal(LG.impagos(e, 31).length, 6);
+	e.din = 90; // alcanza para casi todo: la falta queda en los más caros
+	assert.deepEqual(LG.impagos(e, 31).map((j) => j.k), []);
+	e.din = 62;
+	assert.deepEqual(LG.impagos(e, 31).map((j) => j.k), ["a"]);
+	const estado = () => CA.estadoFecha({ previas: [], jornada: 31, edicion: 1, eq: [e], humanos: [0] });
+	assert.ok(estado().get("a").impago && !estado().get("g"));
+	e.din = 100;
+	assert.ok(!estado().get("a"));
 });

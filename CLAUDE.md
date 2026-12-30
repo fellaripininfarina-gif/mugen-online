@@ -106,7 +106,7 @@ Aparte de la Liga Regional (pedido del usuario). 20 clubes argentinos elegidos p
 
 El que llega en un mercado no se vende ni se presta hasta el siguiente (`recienLlegado`, pedido del usuario; rescindirlo sí se puede).
 
-**Sueldos impagos** (pedido del usuario, solo clubes con persona; `liga.js` `impagos`/`arreglar`): si la caja no alcanza, los sueldos más altos quedan sin cobrar y esos no juegan más en la temporada salvo que acepten un extra (`deuda`, se descuenta la temporada siguiente). Sin 5 disponibles juegan infiltrados.
+**Sueldos atrasados** (pedido del usuario, solo clubes con persona; `liga.js` `deudas`/`impagos`): si la caja no alcanza, se les debe primero a los de sueldo más alto; a cada uno hasta 3 sueldos, con más no entrena ni juega hasta que entre plata. Sin 5 disponibles juegan infiltrados.
 
 **Rescindir** un contrato cuesta dos sueldos del jugador (`SUELDOS_RESCISION`) (pedido del usuario, `liga.js` `rescision`); vale para todos, también cuando se libera a uno para hacer lugar.
 

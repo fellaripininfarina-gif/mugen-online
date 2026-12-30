@@ -67,29 +67,25 @@ export const rescision = (j) => SUELDOS_RESCISION * (j?.sal ?? sueldo(j?.p || 0)
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
 export const saldo = (e, fecha) => e.din - pagosHechos(fecha) * masaSalarial(e);
 
-// ---- sueldos impagos (pedido del usuario; solo clubes manejados por personas) ----
-// Si la caja no alcanza, se quedan sin cobrar los sueldos más altos hasta cubrir lo que falta: esos no juegan más en la
-// temporada salvo que se arregle con ellos un extra, que se descuenta al empezar la siguiente (`deuda`).
-export function impagos(e, fecha, edicion) {
+// ---- sueldos adeudados (pedido del usuario; solo clubes manejados por personas) ----
+// Si la caja no alcanza, la falta recae primero en los sueldos más altos. A cada uno se le puede deber hasta 3: con más,
+// no va a entrenar (no juega) hasta que se le pague, o sea hasta que entre plata a la caja.
+export const MAX_ADEUDADOS = 3;
+// [{ j, n }]: a quién se le debe y cuántos sueldos.
+export function deudas(e, fecha) {
 	let falta = -saldo(e, fecha);
-	const out = [], sal = (j) => j.sal ?? sueldo(j.p);
-	for (const j of e.c.slice().sort((a, b) => sal(b) - sal(a) || a.k.localeCompare(b.k))) {
+	const pagos = pagosHechos(fecha), sal = (j) => j.sal ?? sueldo(j.p), n = new Map();
+	const orden = e.c.slice().sort((a, b) => sal(b) - sal(a) || a.k.localeCompare(b.k));
+	// (lo que arrastra de otras temporadas se reparte en vueltas siguientes)
+	for (let tope = pagos; falta > 0 && orden.length; tope += pagos) for (const j of orden) {
 		if (falta <= 0) break;
-		falta -= sal(j);
-		if (j.arreglo !== edicion) out.push(j);
+		const m = Math.min(tope - (n.get(j) || 0), Math.ceil(falta / sal(j)));
+		n.set(j, (n.get(j) || 0) + m);
+		falta -= m * sal(j);
 	}
-	return out;
+	return [...n].map(([j, c]) => ({ j, n: c }));
 }
-export const exigencia = (edicion, j) => Math.max(1, Math.round((j.sal ?? sueldo(j.p)) * (0.25 + 0.5 * azarFijo(edicion + "deuda" + j.k))));
-export function arreglar(e, k, monto, fecha, edicion) {
-	const no = (texto) => ({ ok: false, texto }), j = impagos(e, fecha, edicion).find((x) => x.k === k), m = Math.floor(+monto || 0);
-	if (!j) return no("Con él no hay nada que arreglar.");
-	const pide = exigencia(edicion, j);
-	if (m < pide) return no(`El jugador: «Te espero si me sumás ${pide} 🪙».`);
-	j.arreglo = edicion;
-	e.deuda = (e.deuda || 0) + m;
-	return { ok: true, texto: `¡Arreglado! Juega, y los ${m} 🪙 se descuentan la próxima temporada.` };
-}
+export const impagos = (e, fecha) => deudas(e, fecha).filter((x) => x.n > MAX_ADEUDADOS).map((x) => x.j);
 
 // Premios en ShonenCoin según hasta dónde llegó; se suman al presupuesto de la edición siguiente.
 export const PREMIOS_LIGA = { campeon: 300, sub: 200, tercero: 150, semi: 120, cuartos: 80, octavos: 50 };
@@ -248,7 +244,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
 			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
-			din: saldo(e, mitad || FECHAS) - (mitad ? 0 : e.deuda || 0), ...(mitad && e.deuda ? { deuda: e.deuda } : {}), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
+			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
 		}));
 		if (!mitad) for (const e of eq) { e.din += presupuesto(e.c.filter((j) => j.t === "S" && !j.prest).length) + e.pre; e.ini = e.din; }
 		if (!mitad) for (const e of eq) for (const j of e.c.filter((x) => x.prest)) {
