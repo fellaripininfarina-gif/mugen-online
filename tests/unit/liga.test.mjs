@@ -471,3 +471,13 @@ test("pedir un poco más por uno tuyo no los baja; abusar sí", () => {
 	LG.pedirMas(mk, 900);
 	assert.equal(mk.pend, null);
 });
+
+test("renovar: solo al que está en su última temporada, y por lo que pide", () => {
+	const jug = (k, hasta) => ({ k, id: k, p: 100, sal: 5, t: "1", hasta });
+	const mk = { dia: 1, edicion: 1, mov: [], eq: [{ n: 0, din: 100, idolos: [], c: [jug("a", 1), jug("b", 2), jug("c"), jug("d"), jug("e")] }] };
+	assert.ok(!LG.renovar(mk, 0, "b", { sueldo: 15, rol: "figura", anios: 2 }).ok);
+	LG.renovar(mk, 0, "a", { sueldo: 1, rol: "figura", anios: 2 });
+	assert.equal(mk.eq[0].c[0].hasta, 1);
+	assert.ok(LG.renovar(mk, 0, "a", { sueldo: 15, rol: "figura", anios: 2 }).ok);
+	assert.equal(mk.eq[0].c[0].hasta, 3);
+});

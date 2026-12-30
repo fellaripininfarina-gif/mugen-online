@@ -1738,12 +1738,21 @@ function vMiPlantel(t, mio) {
 		<p>${libre < 0 ? `⚠️ Te pasaste del tope por <b>${-libre}</b>` : `Te quedan <b>${libre}</b> para sueldos`}</p>
 		<div class="mo-barra"><i style="width:${Math.min(100, Math.round((masa / LG.TOPE_SALARIOS) * 100))}%"></i></div>
 		<small>Pagás ${masa} de ${LG.TOPE_SALARIOS} 🪙 · se cobra cada ${LG.CADA_SUELDO} fechas</small></div>`;
+	const vRenovar = (j) => {
+		const rolSel = S.pase?.["rr" + j.k] ?? j.rol ?? "rotacion", anios = String(S.pase?.["ra" + j.k] ?? 1);
+		return `<div class="mo-neg-bloque" data-testid="duo-renovar-caja"><p>📝 Se le termina el contrato: si no lo renovás queda libre al final de la temporada.</p>
+		<div class="mo-neg-form"><label>Sueldo<input class="mo-input" type="number" inputmode="numeric" ${campo("rs" + j.k, LG.salarioDe(j))}></label>
+		<label>Lugar<select class="mo-input" data-pase="${esc("rr" + j.k)}">${Object.entries(LG.ROLES_CONTRATO).map(([k, [nom]]) => `<option value="${k}" ${k === rolSel ? "selected" : ""}>${nom}</option>`).join("")}</select></label>
+		<label>Temporadas más<select class="mo-input" data-pase="${esc("ra" + j.k)}">${[1, 2, 3].map((a) => `<option ${String(a) === anios ? "selected" : ""}>${a}</option>`).join("")}</select></label></div>
+		<button class="mo-btn primary mo-neg-ancho" data-act="duo-renovar" data-id="${esc(j.k)}" data-testid="duo-renovar">✍️ Renovar contrato</button></div>`;
+	};
 	const tarjeta = (j) => {
 		const c = jugadorLiga(j.k, j.id), x = st.get(j.k), quedan = j.hasta != null ? j.hasta - mk.edicion + 1 : 0;
 		const fisico = x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado";
-		const datos = [fisico, ...(x?.pj ? [`Ganó ${x.pg} de ${x.pj}`] : []), ...(LG.ROLES_CONTRATO[j.rol] ? [LG.ROLES_CONTRATO[j.rol][0]] : []), ...(quedan > 0 ? [`${quedan} temporada${quedan > 1 ? "s" : ""} de contrato`] : [])];
+		const datos = [fisico, ...(x?.pj ? [`Ganó ${x.pg} de ${x.pj}`] : []), ...(LG.ROLES_CONTRATO[j.rol] ? [LG.ROLES_CONTRATO[j.rol][0]] : []), ...(quedan > 1 ? [`${quedan} temporadas de contrato`] : quedan === 1 ? ["⏰ Última temporada de contrato"] : [])];
 		return `<div class="mo-panel mo-neg"><div class="mo-neg-cab">${foto(c)}<span class="mo-neg-quien"><b>${esc(apodoDe(j.k) || c?.name || j.k)}</b> ${tierJug(j, c, LG.penaDe(x))}<small>${apodoDe(j.k) ? esc(c?.name || j.k) : ""}</small></span><span class="mo-sueldo"><b>${LG.salarioDe(j)} 🪙</b><small>sueldo</small></span></div>
 			<p class="mo-neg-datos">${datos.map(esc).join(" · ")}</p>${c?.formas?.length ? `<p class="mo-neg-datos">${transforma(c)}</p>` : ""}
+			${LG.porVencer(mk, j) ? vRenovar(j) : ""}
 			${j.prest ? "" : `<button class="mo-btn mo-neg-ancho ${LG.enVenta(mk, mio, j.k) ? "mo-enventa" : ""}" data-act="duo-en-venta" data-id="${esc(j.k)}" data-testid="duo-en-venta">${LG.enVenta(mk, mio, j.k) ? "🟢 En venta · tocá para sacarlo" : "Poner en venta"}</button>`}
 			${LG.recienLlegado(mk, j.k) ? `<p class="mo-neg-datos">🔒 Llegó en este mercado: no se transfiere hasta el próximo.</p>` : j.prest ? "" : vPrecioPropio(mk, mio, j)}
 			<button class="${S.rescindir === j.k ? "mo-btn primary mo-neg-ancho" : "mo-neg-x"}" data-act="duo-liberar" data-id="${esc(j.k)}" data-testid="duo-liberar">${S.rescindir === j.k ? "¿Seguro? Pagar" : "✂️ Rescindir por"} ${LG.rescision(j)} 🪙</button></div>`;
@@ -1900,6 +1909,7 @@ const accionesDuo = (id) => ({
 	"duo-retirar": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (o) jugadaDuo((s, rol) => DUO.jugada(s, rol, "retirar", { n: +id, k: "oferta" + id }, `cancelar la oferta por ${nombreDe(s, o.k)}`, S.roster.chars)); },
 	"duo-prestamo": () => { const monto = valorPase("pt" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "prestamo", { k: id, monto, opcion }, `pedir a préstamo a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
 	"duo-ofertar-prestamo": () => { const monto = valorPase("op" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "prestamo", monto, opcion }, `pedir prestado a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
+	"duo-renovar": () => { const sueldo = valorPase("rs" + id), lugar = valorPase("rr" + id), anios = valorPase("ra" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "renovar", { k: id, sueldo, rol: lugar, anios }, `renovar a ${nombreDe(s, id)}: ${sueldo} 🪙 de sueldo, ${anios} temporada(s) más`, S.roster.chars)); },
 	"duo-en-venta": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "enVenta", { k: id }, `cambiar si ${nombreDe(s, id)} está en venta`, S.roster.chars)),
 	"duo-mi-precio": () => { const monto = valorPase("pp" + id); delete S.pase?.["pp" + id]; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precioPropio", { k: id, monto }, `ponerle precio ${monto || "del juego"} a ${nombreDe(s, id)}`, S.roster.chars)); },
 	"duo-liberar": () => {

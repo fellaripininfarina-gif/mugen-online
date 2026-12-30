@@ -108,6 +108,8 @@ Aparte de la Liga Regional (pedido del usuario). 20 clubes argentinos elegidos p
 
 **Acuerdos de palabra** (pedido del usuario, `duo.js` `contactar`, `liga.js` `abrirPalabra`): fuera del mercado se apalabra hasta 3 jugadores (`s.acuerdos`); al abrir el mercado quedan reservados (`mk.reservados`) y como negocio adelantado.
 
+**Renovar** (pedido del usuario, `porVencer`/`renovar`): al que está en su última temporada se le firma contrato nuevo desde Mi plantel, por lo que pide.
+
 El que llega en un mercado no se vende ni se presta hasta el siguiente (`recienLlegado`, pedido del usuario; rescindirlo sí se puede).
 
 **Sueldos atrasados** (pedido del usuario, solo clubes con persona; `liga.js` `deudas`/`impagos`): si la caja no alcanza, se les debe primero a los de sueldo más alto; a cada uno hasta 3 sueldos, con más no entrena ni juega hasta que entre plata. Sin 5 disponibles juegan infiltrados.

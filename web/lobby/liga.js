@@ -948,6 +948,26 @@ export function estadoLiga(torneos) {
 // se arma el contrato con el jugador. El valor que le puso cada presidente no lo sabe nadie.
 export const ROLES_CONTRATO = { figura: ["Figura del equipo", 1], titular: ["Titular", 1.07], rotacion: ["Rotación", 1.15], suplente: ["Suplente", 1.35] };
 export const clavePase = (yo, k) => `${yo}:${k}`;
+// Renovar (pedido del usuario): al que está en su última temporada de contrato se le puede firmar uno nuevo; si no,
+// al terminar la temporada queda libre. `anios` = temporadas además de esta.
+export const porVencer = (mk, j) => !j.prest && j.hasta != null && j.hasta <= mk.edicion;
+export function renovar(mk, yo, k, { sueldo: paga, rol, anios }) {
+	const e = mk.eq[yo], j = e.c.find((x) => x.k === k), no = (texto) => ({ ok: false, texto });
+	if (!j || !porVencer(mk, j)) return no("A ese todavía no le vence el contrato.");
+	const s = Math.floor(+paga || 0), a = Math.floor(+anios || 0);
+	if (s < 1) return no("Poné cuánto va a cobrar.");
+	if (!ROLES_CONTRATO[rol] || a < 1 || a > 3) return no("Elegí el lugar en el plantel y las temporadas.");
+	const max = esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX;
+	if (s > max) return no(`El sueldo máximo es ${max}.`);
+	if (masaSalarial(e) - salarioDe(j) + topeSueldo(j, s) > TOPE_SALARIOS) return no(`Te pasás del tope de salarios (${TOPE_SALARIOS}).`);
+	const marca = `${mk.dia || 1}:${k}`, intentos = ((mk.renov ||= {})[k] ||= []);
+	if (intentos.filter((x) => x === marca).length >= 3) return no("Por hoy no quiere hablar más: probá mañana.");
+	const pide = pretension(mk, k, j, rol, a), quinto = e.c.map(fuerza).sort((x, y) => y - x)[TITULARES - 1] ?? 0;
+	if (rol === "suplente" && fuerza(j) > quinto) { intentos.push(marca); return { ok: true, texto: "No acepta ser suplente." }; }
+	if (s < pide) { intentos.push(marca); return { ok: true, texto: `Pide ${pide} 🪙 de sueldo para renovar.` }; }
+	Object.assign(j, { sal: topeSueldo(j, s), rol, hasta: mk.edicion + a });
+	return { ok: true, texto: `¡Renovó por ${a} temporada${a > 1 ? "s" : ""} más!` };
+}
 const duenioDe = (mk, k) => mk.eq.findIndex((e) => e.c.some((j) => j.k === k));
 function valorSecreto(mk, o, j, yo) {
 	const e = mk.eq[o], titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
