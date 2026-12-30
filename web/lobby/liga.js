@@ -390,10 +390,14 @@ export function proponer(mk, libres, rng = Math.random) {
 			const maximo = Math.min(techo, Math.max(1, Math.round(Math.min(tope, vale(x.j) * parte * (1 + rng() * 0.3)))));
 			if (mk.mios?.includes(x.o)) {
 				// quieren a uno de una persona: llega la oferta y decide ella
+				// ofertas razonables (pedido del usuario): desde lo que vale, más por un titular; si no les da, no molestan
+				const valor = Math.max(1, Math.round(x.j.p * parte)), bolsillo = Math.min(techo, alcanza);
 				// si la persona le puso precio, por menos no ofrecen (un préstamo no es una venta)
 				const fijado = tipo === "compra" ? precioFijado(mk, x.o, x.j.k) : 0, pedido = Math.max(1, Math.round(fijado * parte));
-				const maximo2 = Math.max(1, maximo), oferta = fijado ? pedido : Math.max(1, Math.min(maximo2, Math.round(x.j.p * parte * (0.85 + rng() * 0.3))));
-				if (fijado && pedido > maximo2) { mk.mov.push({ ...op, m: 0, res: "no", charla: [{ q: i, t: `¿Cuánto por ${nombre(x.j.k)}?` }, { q: x.o, t: `${pedido} 🪙.` }, { q: i, t: "Es demasiado para nosotros." }] }); continue; }
+				if (fijado && pedido > alcanza) { mk.mov.push({ ...op, m: 0, res: "no", charla: [{ q: i, t: `¿Cuánto por ${nombre(x.j.k)}?` }, { q: x.o, t: `${pedido} 🪙.` }, { q: i, t: "Es demasiado para nosotros." }] }); continue; }
+				if (!fijado && bolsillo < valor) continue;
+				const oferta = fijado ? pedido : Math.round(Math.min(bolsillo, valor * (1 + rng() * 0.2) * (titular ? 1.15 : 1)));
+				const maximo2 = fijado ? pedido : Math.round(Math.min(bolsillo, oferta * 1.2));
 				return (mk.pend = { ...op, para: x.o, tuyo: "vende", m: oferta, max: maximo2, charla: [{ q: i, t: `Nos interesa ${nombre(x.j.k)}. Ofrecemos ${oferta} 🪙.` }], ...(conOpcion ? { opc: Math.round(x.j.p * (x.j.cola ? TOPE_COLA : 1.3)) } : {}) });
 			}
 			const n = negociar({ e: i, o: x.o, nombre: nombre(x.j.k), precio: x.j.p * parte, minimo, maximo: trampa && !x.j.cola ? Math.max(maximo, minimo, e.din + 20) : maximo, rng });
