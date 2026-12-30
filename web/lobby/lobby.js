@@ -135,7 +135,7 @@ async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
+	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -334,6 +334,7 @@ function detalle(t, m) {
 	if (m.baja) l.push(`Para hacer lugar libera a ${nombre(m.baja, m.bajaId)}`);
 	return l.map((x) => `<p>${x}</p>`).join("");
 }
+const vBomba = (b) => b?.length ? `<p class="mo-bomba" data-testid="bomba">💣 ¡BOMBA DEL MERCADO! <small>${b.map(esc).join(" · ")}</small></p>` : "";
 // La charla entre presidentes, mensaje por mensaje.
 const vCharla = (t, m, animar) => m.charla ? `<div class="mo-charla">${m.charla.map((x, i) => `<div class="mo-globo ${x.q === m.e ? "izq" : "der"}" ${animar ? `style="animation-delay:${i * 0.45}s"` : ""}><small>${esc(club(t, x.q).presi)} · ${esc(club(t, x.q).nombre)}</small>${esc(x.t)}</div>`).join("")}</div>` : "";
 function vPedido(t) {
@@ -342,7 +343,7 @@ function vPedido(t) {
 	const pedido = m.tipo === "ejercer" ? "quiero usar la opción de compra" : m.tipo === "prestamo" ? "quiero pedirlo prestado" : "quiero ficharlo";
 	return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>👔 <b>${esc(c.presi)}</b>, presidente de ${chip(t, m.e)}:</p><p>«Jefe, ${pedido}. ¿Me autoriza?»</p>
-	${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
+	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
 	${detalle(t, m)}
 	<ul class="mo-normas">${reglas.map((x) => `<li class="${x.ok ? "" : "mal"}">${x.ok ? "✅" : "❌"} ${esc(x.texto)}</li>`).join("")}</ul>
 	${ok ? "" : `<p class="mo-mal">No está en norma: solo se puede rechazar.</p>`}
@@ -350,7 +351,7 @@ function vPedido(t) {
 }
 function vMovimiento(t, m) {
 	const estado = m.res === "ok" ? "✅ Autorizado" : m.res === "no" ? "❌ No hubo acuerdo" : "⛔ Rechazado por vos";
-	return `<div class="mo-panel mo-mov ${m.res === "ok" ? "" : "no"}"><p>${tipoOp(m)} · ${chip(t, m.e)}</p>${cara(m.k, m.id)}${vCharla(t, m)}${m.res === "ok" ? detalle(t, m) : ""}<p class="mo-dim">${estado}</p></div>`;
+	return `<div class="mo-panel mo-mov ${m.res === "ok" ? "" : "no"}"><p>${tipoOp(m)} · ${chip(t, m.e)}</p>${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m)}${m.res === "ok" ? detalle(t, m) : ""}<p class="mo-dim">${estado}</p></div>`;
 }
 function vMercado(t) {
 	const mov = t.mk?.mov || t.mov;
@@ -384,7 +385,7 @@ function vEquipos(t) {
 		const c = club(t, i), { tit, banco } = LG.titulares(e, i, peleas);
 		const fila = (k, rol) => {
 			const j = e.c.find((x) => x.k === k);
-			const nota = `${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
+			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
 			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${rol} · T${esc(j.t)}${nota}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);

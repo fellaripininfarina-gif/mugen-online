@@ -459,8 +459,8 @@ export function crearLiga({ chars, estado, stats = {}, rng = Math.random }) {
 	const nueva = !estado.eq;
 	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas };
 	if (nueva) {
-		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, edicion, rng });
-		t.stats = stats;
+		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, edicion, estrellas: estado.estrellas, rng });
+		t.stats = stats; t.estrellas = estado.estrellas || {};
 		proponerLiga(t, chars, rng);
 		if (!t.mk.pend) cerrarMercado(t, chars, rng);
 	} else armarLiga(t, chars, rng);
@@ -469,7 +469,7 @@ export function crearLiga({ chars, estado, stats = {}, rng = Math.random }) {
 export function proponerLiga(t, chars, rng = Math.random) {
 	const nombres = new Map(chars.map((c) => [clave(c), c.grupo || c.name]));
 	t.mk.nombres = (k) => nombres.get(k) || k;
-	return LG.proponer(t.mk, [...LG.fichas(chars, clave, t.stats, rng).values()], rng);
+	return LG.proponer(t.mk, [...LG.fichas(chars, clave, t.stats, rng, t.estrellas).values()], rng);
 }
 // El dueño autoriza o rechaza la operación pendiente; si no queda ninguna, se cierra el mercado.
 export function resolverLiga(t, aprobar, chars, rng = Math.random) {
@@ -480,7 +480,7 @@ function cerrarMercado(t, chars, rng) {
 	LG.ordenarPlanteles(t.mk.eq);
 	LG.ponerCapitanes(t.mk.eq, t.mk.triunfos);
 	t.eq = t.mk.eq; t.mov = t.mk.mov;
-	delete t.mk; delete t.stats;
+	delete t.mk; delete t.stats; delete t.estrellas;
 	armarLiga(t, chars, rng);
 }
 function armarLiga(t, chars, rng) {

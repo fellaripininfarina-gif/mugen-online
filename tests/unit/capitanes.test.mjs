@@ -39,3 +39,12 @@ test("con 1 o 2 personajes la regla del capitán vale una sola vez por vuelta", 
 	assert.deepEqual(fechas(["x", "c"]), [2, 6]);
 	assert.equal(fechas(["a", "b", "c", "d", "e"]).length, 2);
 });
+
+test("bombas del mercado: premiados y campeones vigentes, más caros", () => {
+	const torneos = { a: { tipo: "normal", fecha: 1, campeon: { clave: "viejo" } }, b: { tipo: "normal", fecha: 2, campeon: { clave: "goku" } } };
+	const b = LG.bombas(torneos, { tandas: [{ poder: "naruto" }] });
+	assert.deepEqual(Object.keys(b).sort(), ["goku", "naruto"]);
+	const chars = [{ id: "g", clave: "goku", tier: "S" }, { id: "v", clave: "viejo", tier: "S" }];
+	const f = LG.fichas(chars, k, {}, Math.random, b);
+	assert.equal(f.get("goku").p, Math.round(f.get("viejo").p * 1.3));
+});

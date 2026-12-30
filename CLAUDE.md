@@ -96,6 +96,8 @@ Aparte de la Liga Regional (pedido del usuario). 20 clubes (nombres, personalida
 
 Pedido del usuario. Regional: protagonista o co-protagonista, el de más tier (`web/lobby/capitanes.js`, `PROTAGONISTAS`: **al agregar una serie, anotarla**); siempre entra en el plantel. Liga Shonen: el más longevo del club (`desde`), después ídolo, después el que más gana; siempre titular. Capitán: gana = 4 puntos; pierde = 0; empate (1-1 desempatado) y pierde = 1. Con 1 o 2 personajes la regla vale una vez por vuelta (`cuentaCapitan`). En la pelea queda `cp` (1 = `a`, 2 = `b`) y `em`; las jugadas antes no cambian. En el ranking: `capv` (+1) y `spd`. En el Mundial no hay capitanes.
 
+**Bombas del mercado** (pedido del usuario): `liga.js` `bombas()` = Poder Dorado, Corona, más victorias y participaciones de la última entrega + el último campeón de cada torneo. Valen +30 %, todos las quieren, se anuncian con 💣.
+
 ## Mundial de Animes
 
 El Regional es la clasificación (pedido del usuario; reemplaza al Dorado, lo que se diga del Dorado arriba ya no se juega). Selección = plantel de 5 del anime en la Liga. 2 primeros por región directo (36) + repechaje de los 18 terceros (6 zonas de 3, pasan 2) = 48; 12 grupos, pasan 2 + 8 mejores terceros; 16avos a final y tercer puesto. 9 jornadas `torneos/mundial<e>j<1..9>` (`web/lobby/mundial.js`), una por torneo normal; recién después arranca la edición siguiente del Regional. Peleas: +3/+2/+1 como el Regional. Campeón: +22 en el ranking de series.
