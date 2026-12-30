@@ -1695,7 +1695,7 @@ function vImpagos(t, mio) {
 	const e = t.eq[mio], lista = LG.deudas(e, t.jornada);
 	if (!lista.length) return "";
 	const filas = lista.sort((a, b) => b.n - a.n).map(({ j, n }) => `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">le debés ${n} sueldo${n > 1 ? "s" : ""} de ${coin(j.sal ?? LG.sueldo(j.p))}${n > LG.MAX_ADEUDADOS ? " · ⛔ no va a entrenar" : ""}</small></span></div>`).join("");
-	return `<div class="mo-panel" data-testid="duo-impagos"><h3>💸 Sueldos atrasados (caja: ${coin(LG.saldo(e, t.jornada))})</h3><p class="mo-dim">A cada uno le podés deber hasta ${LG.MAX_ADEUDADOS}. Con más, no juega hasta que entre plata y se le pague. Si no te alcanzan para 5, juegan a desgano: 3 tiers menos.</p>${filas}</div>`;
+	return `<div class="mo-panel" data-testid="duo-impagos"><h3>💸 Sueldos atrasados (caja: ${coin(LG.saldo(e, t.jornada))})</h3><p class="mo-dim">A cada personaje le podés deber hasta ${LG.MAX_ADEUDADOS} sueldos. Con más, no juega hasta que entre plata y se le pague. Si no te alcanzan para 5, juegan a desgano: 3 tiers menos.</p>${filas}</div>`;
 }
 function vDuoPartido(s, rol, mio) {
 	const t = s.t, { filas, lado } = mioYRival(t, mio), el = lado === "a" ? "b" : "a";
