@@ -16,7 +16,6 @@ test("liga de a dos: sala, clubes, mercado por días, los 5 y la fecha cuando ap
 	assert.ok(DUO.unirse(s, "u2", "Amigo"));
 	assert.ok(!DUO.unirse(s, "u3", "Otro"));
 	assert.ok(DUO.elegirClub(s, "h", 0));
-	assert.ok(!DUO.elegirClub(s, "g", 0), "no pueden elegir el mismo");
 	assert.ok(DUO.elegirClub(s, "g", 3));
 	assert.equal(DUO.listo(s, "h", chars, rng), false);
 	assert.ok(DUO.listo(s, "g", chars, rng));
@@ -25,7 +24,7 @@ test("liga de a dos: sala, clubes, mercado por días, los 5 y la fecha cuando ap
 	for (let n = 0; s.fase === "mercado" && n < 300; n++) {
 		s = ida(s);
 		const p = s.t.mk.pend;
-		if (p) { const r = DUO.rolDelIndice(s, p.para); assert.ok(r, "solo espera a una persona"); DUO.responder(s, r, false, chars, rng); continue; }
+		if (p) { const r = DUO.rolDelIndice(s, p.para); assert.ok(r, "solo espera a una persona"); DUO.jugada(s, r, "responder", { si: false }, "", chars, rng); continue; }
 		const day = s.t.mk.dia;
 		DUO.listo(s, "h", chars, rng);
 		assert.equal(s.fase, "mercado");
@@ -33,7 +32,7 @@ test("liga de a dos: sala, clubes, mercado por días, los 5 y la fecha cuando ap
 		assert.ok(s.fase !== "mercado" || s.t.mk.dia === day + 1);
 		dias++;
 	}
-	assert.equal(dias, LG.DIAS);
+	assert.equal(dias, DUO.DIAS_DUO);
 	assert.equal(s.fase, "previa");
 	const e = s.t.eq.find((x) => x.n === 3), cinco = e.c.slice(-5).map((j) => j.k);
 	assert.ok(DUO.cinco(s, "g", cinco, chars, rng).ok);
@@ -49,23 +48,68 @@ test("liga de a dos: sala, clubes, mercado por días, los 5 y la fecha cuando ap
 	assert.ok(JSON.stringify(s).length < 1500000);
 });
 
-test("liga de a dos: fichar de la tienda y ofertar al club del otro, que decide", () => {
-	const rng = semilla(11), s = DUO.crearSala({ codigo: "abc124", uid: "u1", nombre: "Yo" });
-	DUO.unirse(s, "u2", "Amigo"); DUO.elegirClub(s, "h", 0); DUO.elegirClub(s, "g", 3);
+function mercado(codigo, seed, a = 0, b = 3) {
+	const rng = semilla(seed), s = DUO.crearSala({ codigo, uid: "u1", nombre: "Yo" });
+	DUO.unirse(s, "u2", "Amigo"); DUO.elegirClub(s, "h", a); DUO.elegirClub(s, "g", b);
 	DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng);
-	while (s.t.mk.pend) DUO.responder(s, DUO.rolDelIndice(s, s.t.mk.pend.para), false, chars, rng);
+	const limpiar = () => { while (s.t.mk?.pend) { DUO.jugada(s, "h", "responder", { si: false }, "", chars, rng); if (s.prop.length) DUO.autorizar(s, "g", 0, true, chars, rng); else if (s.t.mk?.pend) DUO.jugada(s, "g", "responder", { si: false }, "", chars, rng); } };
+	const dia = () => { limpiar(); DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng); limpiar(); };
+	limpiar();
+	return { s, rng, dia };
+}
+
+test("pases: investigar, al día el informe, a los dos días el precio, negociar y contrato", () => {
+	const { s, rng, dia } = mercado("abc124", 11);
+	assert.equal(s.t.mk.dias, DUO.DIAS_DUO);
 	const h = DUO.indiceClub(s, "h"), g = DUO.indiceClub(s, "g");
-	assert.ok(DUO.liberar(s, "h", s.t.mk.eq[h].c.at(-1).k).ok);
-	s.t.mk.eq[h].din += 2000;
-	const libres = CA.libresLiga(s.t, chars), ocupados = new Set(s.t.mk.eq.flatMap((e) => e.c.map((j) => j.k)));
-	const libre = libres.find((j) => s.t.mk.tienda[s.t.mk.dia - 1].includes(j.k) && !ocupados.has(j.k));
-	assert.ok(DUO.fichar(s, "h", { k: libre.k, tipo: "libre" }, chars).ok);
+	s.t.mk.eq[h].din = 5000;
+	assert.ok(DUO.jugada(s, "h", "liberar", { k: s.t.mk.eq[h].c.at(-1).k }, "", chars, rng).ok);
+	const o = s.t.mk.eq.findIndex((e, i) => i !== h && i !== g && e.c.length > 6);
+	const k = s.t.mk.eq[o].c.find((j) => !s.t.mk.eq[o].idolos.includes(j.k) && !j.prest).k;
+	assert.ok(DUO.investigar(s, "h", k, chars).ok);
+	const neg = () => s.t.mk.neg[LG.clavePase(h, k)];
+	assert.deepEqual(LG.informe(s.t.mk, neg()).lineas, []);
+	dia();
+	let inf = LG.informe(s.t.mk, neg());
+	assert.ok(inf.lineas.length >= 2 && inf.pide == null);
+	dia();
+	inf = LG.informe(s.t.mk, neg());
+	assert.ok(inf.pide > 0);
+	assert.match(DUO.jugada(s, "h", "precio", { k, monto: inf.pide }, "", chars, rng).texto, /acepta/);
+	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 1, rol: "figura", anios: 2 }, "", chars, rng).texto, /quiero/i);
+	const antes = s.t.mk.eq[h].din;
+	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 900, rol: "figura", anios: 2 }, "", chars, rng).texto, /Fichado/);
+	const j = s.t.mk.eq[h].c.find((x) => x.k === k);
+	assert.equal(j.hasta, s.t.mk.edicion + 1);
+	assert.equal(s.t.mk.eq[h].din, antes - inf.pide);
+	assert.ok(s.t.mk.mov.some((m) => m.tipo === "consulta" && m.e === h));
+	assert.ok(s.t.mk.mov.some((m) => m.tipo === "consulta" && m.e !== h && m.e !== g), "se ven las consultas de los demás clubes");
+});
+
+test("rivales: se le oferta al club del amigo y decide él", () => {
+	const { s, rng } = mercado("abc125", 13);
+	const h = DUO.indiceClub(s, "h"), g = DUO.indiceClub(s, "g");
+	s.t.mk.eq[h].din = 5000;
+	DUO.jugada(s, "h", "liberar", { k: s.t.mk.eq[h].c.at(-1).k }, "", chars, rng);
 	const suyo = s.t.mk.eq[g].c[0];
-	assert.ok(DUO.liberar(s, "h", s.t.mk.eq[h].c[0].k).ok);
-	assert.ok(DUO.fichar(s, "h", { k: suyo.k, tipo: "compra", monto: 300 }, chars).ok);
+	assert.ok(DUO.jugada(s, "h", "ofertar", { k: suyo.k, tipo: "compra", monto: 300 }, "", chars, rng).ok);
 	assert.match(DUO.traba(s), /Amigo/);
-	assert.ok(!DUO.contestarOferta(s, "h", 0, true).ok, "no puedo aceptar mi propia oferta");
-	assert.ok(DUO.contestarOferta(s, "g", 0, true).ok);
+	assert.ok(DUO.jugada(s, "g", "contestarOferta", { n: 0, si: true }, "", chars, rng).ok);
 	assert.ok(s.t.mk.eq[h].c.some((j) => j.k === suyo.k));
 	assert.equal(DUO.traba(s), "");
+});
+
+test("cooperativo: el mismo club y cada movimiento lo autoriza el otro", () => {
+	const { s, rng, dia } = mercado("abc126", 17, 2, 2);
+	assert.ok(DUO.esCoop(s));
+	assert.equal(s.t.mk.mios.length, 1);
+	const h = DUO.indiceClub(s, "h"), k = s.t.mk.eq[h].c.at(-1).k, n = s.t.mk.eq[h].c.length;
+	assert.match(DUO.jugada(s, "h", "liberar", { k }, "Liberar", chars, rng).texto, /autorice/);
+	assert.equal(s.t.mk.eq[h].c.length, n);
+	assert.match(DUO.traba(s), /autorizar/);
+	assert.ok(!DUO.autorizar(s, "h", 0, true, chars, rng).ok, "no se autoriza solo");
+	assert.ok(DUO.autorizar(s, "g", 0, true, chars, rng).ok);
+	assert.equal(s.t.mk.eq[h].c.length, n - 1);
+	for (let d = 0; d < DUO.DIAS_DUO; d++) dia();
+	assert.equal(s.fase, "previa");
 });

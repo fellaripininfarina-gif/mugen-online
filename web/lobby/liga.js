@@ -204,7 +204,7 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 };
 
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
-export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, rng = Math.random }) {
+export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, dias = DIAS, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng, estrellas);
 	let eq;
 	const cola = [];
@@ -227,6 +227,8 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 			else volver(eq, e, j);
 		}
 	}
+	// contratos firmados por un plazo: al terminar la temporada el jugador queda libre
+	if (previo && !mitad) for (const e of eq) for (const j of e.c.filter((x) => x.hasta && x.hasta < edicion && !x.prest)) if (e.c.length > MINIMO) e.c.splice(e.c.indexOf(j), 1);
 	for (const e of eq) encariñar(e, triunfos);
 	for (const n of mios || []) eq[porNumero(eq, n)].idolos = []; // en esos clubes decide la persona quién se va
 	// los que rindieron muy mal: el club puede rescindirles el contrato (lo autoriza el dueño)
@@ -239,8 +241,8 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		}
 	});
 	const turnos = [];
-	for (let d = 1; d <= DIAS; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < perfilDe(eq[i]).ganas) turnos.push([d, i]);
-	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(mitad ? { mitad } : {}), ...(mios ? { mios: mios.map((n) => porNumero(eq, n)) } : {}) };
+	for (let d = 1; d <= dias; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < (perfilDe(eq[i]).ganas * DIAS) / dias) turnos.push([d, i]);
+	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(dias !== DIAS ? { dias } : {}), ...(mitad ? { mitad } : {}), ...(mios ? { mios: mios.map((n) => porNumero(eq, n)) } : {}) };
 }
 
 // Las normas que el dueño chequea antes de autorizar.
@@ -288,12 +290,12 @@ export function tiendaDe(mk, libres, rng = Math.random) {
 	mk.dia ||= mk.mov.at(-1)?.d || 1;
 	if (!mk.tienda) {
 		const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k))), pozo = azar(libres.map((j) => j.k).filter((k) => !con.has(k)), rng);
-		mk.tienda = Array.from({ length: DIAS }, (_, d) => Array.from({ length: Math.min(TIENDA, pozo.length) }, (_, i) => pozo[(d * TIENDA + i) % pozo.length]));
+		mk.tienda = Array.from({ length: mk.dias || DIAS }, (_, d) => Array.from({ length: Math.min(TIENDA, pozo.length) }, (_, i) => pozo[(d * TIENDA + i) % pozo.length]));
 	}
 	return mk.tienda;
 }
 // Jugando a mano (`porDias`) los días pasan con el botón, así se ve la tienda de cada uno.
-export function pasarDia(mk) { if (!mk.pend && (mk.dia || 1) < DIAS) mk.dia = (mk.dia || 1) + 1; }
+export function pasarDia(mk) { if (!mk.pend && (mk.dia || 1) < (mk.dias || DIAS)) mk.dia = (mk.dia || 1) + 1; }
 
 // Cómo mira jugadores cada club. Es el mismo criterio con el que contesta en la tienda y con el que después compra.
 const azarFijo = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
@@ -368,6 +370,7 @@ export function proponer(mk, libres, rng = Math.random) {
 			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest).map((j) => ({ j, o: oi }))));
 			const x = elegir(otros, (x) => Math.round(x.j.p * parte));
 			if (!x) continue;
+			if (mk.mios) mk.mov.push({ d, tipo: "consulta", e: i, o: x.o, k: x.j.k, id: x.j.id, m: 0, res: "info", ...(x.j.b ? { bomba: x.j.b } : {}) });
 			const o = eq[x.o], op = { d, tipo, e: i, o: x.o, k: x.j.k, id: x.j.id, ...(x.j.b ? { bomba: x.j.b } : {}), por: motivo(e, x.j), ...baja, ...(pct ? { pct } : {}) };
 			mk.tocados.push(x.j.k);
 			if (esIdolo(o, x.j.k)) {
@@ -395,6 +398,7 @@ export function proponer(mk, libres, rng = Math.random) {
 		const hoy = new Set(tienda[d - 1]);
 		const x = elegir(libres.filter((j) => hoy.has(j.k) && !ocupados.has(j.k) && (trampa || j.p <= vale(j))), (j) => j.p);
 		if (!x) continue;
+		if (mk.mios) mk.mov.push({ d, tipo: "consulta", e: i, o: null, k: x.k, id: x.id, m: 0, res: "info", ...(x.b ? { bomba: x.b } : {}) });
 		return (mk.pend = { ...(x.b ? { bomba: x.b } : {}), d, tipo: "libre", e: i, o: null, k: x.k, id: x.id, m: x.p, j: x, por: motivo(e, x), ...baja });
 	}
 	return null;
@@ -684,4 +688,97 @@ export function estadoLiga(torneos) {
 		flojos = [...estadoJugadores(jugadas, FECHAS_IDA)].filter(([, s]) => s.muyMal).map(([k]) => k);
 	}
 	return { edicion, fecha, premios, previo, triunfos, flojos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
+}
+
+// ---- pases de los clubes con persona (pedido del usuario) ----
+// Investigar → al día siguiente el club cuenta cómo está el jugador → al segundo día llega el precio → se negocia →
+// se arma el contrato con el jugador. El valor que le puso cada presidente no lo sabe nadie.
+export const ROLES_CONTRATO = { figura: ["Figura del equipo", 1], rotacion: ["Rotación", 1.15], suplente: ["Suplente", 1.35] };
+export const clavePase = (yo, k) => `${yo}:${k}`;
+const duenioDe = (mk, k) => mk.eq.findIndex((e) => e.c.some((j) => j.k === k));
+function valorSecreto(mk, o, j, yo) {
+	const e = mk.eq[o], titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
+	const apego = (titular ? 1.2 : 0.75) + (j.b ? 0.3 : 0) + Math.min(0.5, (mk.triunfos[j.k] || 0) * 0.07) + (azarFijo(mk.edicion + e.n + j.k) - 0.5) * 0.3;
+	const rival = esClasicoClub(mk.eq[yo].n, e.n);
+	const v = j.p * (1 + (perfilDe(e).pide - 1) * 0.5) * apego * (rival ? 1.6 : 1);
+	return Math.max(1, Math.round(j.cola ? Math.min(v, j.p * TOPE_COLA) : v));
+}
+export function investigar(mk, libres, yo, k) {
+	const no = (texto) => ({ ok: false, texto }), id = clavePase(yo, k), antes = mk.neg?.[id];
+	if (antes && antes.estado !== "roto" && antes.estado !== "hecho") return no("Ya lo estás averiguando.");
+	if (antes?.estado === "roto" && antes.d === mk.dia) return no("La negociación se cayó hoy: probá otro día.");
+	const o = duenioDe(mk, k), d = mk.dia || 1;
+	if (o === yo) return no("Ya es de tu club.");
+	if (mk.mios?.includes(o)) return no("Es del club de tu amigo: hacele una oferta.");
+	let j, precio = null;
+	if (o >= 0) {
+		j = mk.eq[o].c.find((x) => x.k === k);
+		precio = valorSecreto(mk, o, j, yo);
+	} else {
+		j = libres.find((x) => x.k === k);
+		if (!j || !tiendaDe(mk, libres)[d - 1].includes(k)) return no("Hoy no está en la tienda.");
+	}
+	(mk.neg ||= {})[id] = { yo, k, id: j.id, o: o < 0 ? null : o, d, estado: "investigando", intentos: 0, ...(o < 0 ? { ficha: j, acordado: j.p } : { precio }) };
+	mk.mov.push({ d, tipo: "consulta", e: yo, o: o < 0 ? null : o, k, id: j.id, m: 0, res: "info" });
+	return { ok: true, texto: "Averiguando: mañana te contestan." };
+}
+// Lo que ya se sabe de un jugador averiguado.
+export function informe(mk, n) {
+	const dias = (mk.dia || 1) - n.d;
+	if (n.o == null) return { dias, listo: dias >= 1, lineas: dias >= 1 ? ["Está libre: solo hay que arreglar el contrato."] : [] };
+	const e = mk.eq[n.o], j = e.c.find((x) => x.k === n.k);
+	if (!j) return { dias, listo: false, fuera: true, lineas: ["Ya no está en ese club."] };
+	if (dias < 1) return { dias, listo: false, lineas: [] };
+	const titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
+	const transferible = !esIdolo(e, n.k) && !j.prest && e.c.length > MINIMO;
+	const rel = n.precio / Math.max(1, j.p);
+	const lineas = [esIdolo(e, n.k) ? "El club lo adora: es ídolo." : titular ? "Le tienen mucho aprecio: es titular." : "Es uno más del plantel.",
+		transferible ? "Es transferible." : "No es transferible.",
+		...(transferible ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
+	const pide = transferible && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
+	return { dias, listo: pide != null, transferible, lineas, pide };
+}
+export function ofrecerPase(mk, yo, k, monto) {
+	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
+	if (!n || n.estado !== "investigando" || n.o == null) return no("No hay negociación abierta.");
+	const inf = informe(mk, n);
+	if (!inf.listo) return no("Todavía no llegó el precio.");
+	const m = Math.floor(+monto || 0);
+	if (m < 1) return no("Poné cuánto ofrecés.");
+	if (m > mk.eq[yo].din) return no(`No tenés esa plata: hay ${mk.eq[yo].din} en caja.`);
+	if (m >= n.precio) { n.estado = "contrato"; n.acordado = m; return { ok: true, texto: `El club acepta ${m} 🪙. Ahora arreglá el contrato con el jugador.` }; }
+	n.intentos++;
+	if (m < n.precio * 0.6 || n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se ofendieron: la negociación se cayó." }; }
+	return { ok: true, texto: `Es poco: siguen pidiendo ${inf.pide} 🪙.` };
+}
+// Lo que pide el jugador (tampoco se sabe hasta que lo dice).
+export function pretension(mk, k, j, rol, anios) {
+	const quiere = 1 + Math.floor(azarFijo("anios" + k) * 3), base = (j.sal ?? sueldo(j.p)) * (0.9 + 0.4 * azarFijo(mk.edicion + "sal" + k));
+	return Math.max(1, Math.round(base * ROLES_CONTRATO[rol][1] * (1 + 0.08 * Math.abs(anios - quiere))));
+}
+export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
+	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
+	const listo = n && (n.estado === "contrato" || (n.estado === "investigando" && n.o == null && informe(mk, n).listo));
+	if (!listo) return no("Primero hay que arreglar el pase.");
+	const e = mk.eq[yo], o = n.o == null ? null : mk.eq[n.o], a = Math.floor(+anios || 0), s = Math.floor(+paga || 0);
+	if (!ROLES_CONTRATO[rol] || a < 1 || a > 3 || s < 1) return no("Completá sueldo, lugar en el plantel y temporadas.");
+	const j = o ? o.c.find((x) => x.k === k) : n.ficha;
+	if (!j || (o && o.c.length <= MINIMO) || (!o && duenioDe(mk, k) >= 0)) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Llegaste tarde: ya no está disponible." }; }
+	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
+	if (e.din < n.acordado) return no(`No alcanza: el pase es ${n.acordado} y tenés ${e.din}.`);
+	const quinto = e.c.map(fuerza).sort((x, y) => y - x)[TITULARES - 1] ?? 0;
+	const pide = pretension(mk, k, j, rol, a), noSuplente = rol === "suplente" && fuerza(j) > quinto;
+	if (noSuplente || s < pide) {
+		n.intentos++;
+		if (n.intentos >= 5) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "El jugador se cansó y se bajó." }; }
+		return { ok: true, texto: noSuplente ? "El jugador: «No voy a un club a ser suplente»." : `El jugador: «Por eso quiero ${pide} 🪙 de contrato».` };
+	}
+	const tipo = o ? "compra" : "libre";
+	if (o) { o.c.splice(o.c.indexOf(j), 1); o.din += n.acordado; if (o.idolos) o.idolos = o.idolos.filter((x) => x !== k); delete j.pct; }
+	e.din -= n.acordado;
+	e.c.push({ ...j, sal: s, rol, hasta: mk.edicion + a - 1, desde: mk.edicion });
+	n.estado = "hecho";
+	mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: n.acordado, res: "ok", ...(j.b ? { bomba: j.b } : {}), charla: [{ q: yo, t: `Firmó por ${a} temporada${a > 1 ? "s" : ""} como ${ROLES_CONTRATO[rol][0].toLowerCase()}: ${s} 🪙 de contrato.` }] });
+	if (!mk.tocados.includes(k)) mk.tocados.push(k);
+	return { ok: true, texto: `¡Fichado! Se paga ${n.acordado} 🪙.` };
 }

@@ -7,6 +7,10 @@ import * as LG from "./liga.js";
 const LETRAS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const nuevoCodigo = (rng = Math.random) => Array.from({ length: 6 }, () => LETRAS[Math.floor(rng() * LETRAS.length)]).join("");
 export const ROLES = ["h", "g"]; // h = quien invita, g = el invitado
+export const DIAS_DUO = 15;
+// Mismo club = cooperativo: deciden juntos y cada movimiento lo tiene que autorizar el otro.
+export const esCoop = (s) => s.jug.g != null && s.jug.h.club != null && s.jug.h.club === s.jug.g.club;
+const clubes = (s) => [...new Set(ROLES.map((r) => s.jug[r].club))];
 export const rolDe = (s, uid) => ROLES.find((r) => s?.jug?.[r]?.uid === uid) || null;
 export const otro = (rol) => (rol === "h" ? "g" : "h");
 
@@ -20,7 +24,7 @@ export function unirse(s, uid, nombre) {
 	return true;
 }
 export function elegirClub(s, rol, n) {
-	if (s.fase !== "sala" || !LG.CLUBES[n] || s.jug[otro(rol)]?.club === n) return false;
+	if (s.fase !== "sala" || !LG.CLUBES[n]) return false;
 	s.jug[rol].club = n;
 	delete s.listo[rol];
 	return true;
@@ -35,14 +39,15 @@ function correrSolos(s, chars, rng) {
 }
 // Los 5 que cada uno eligió la última vez se repiten mientras se pueda (si no, los arma el club).
 function ponerCinco(s, chars, rng) {
-	for (const r of ROLES) {
-		const n = s.jug[r].club, c = s.cinco[n];
+	for (const n of clubes(s)) {
+		const c = s.cinco[n];
 		if (c) try { CA.elegirCinco(s.t, n, c, chars, rng); } catch { delete s.cinco[n]; }
 	}
 }
 function nuevaFecha(s, chars, rng) {
 	const estado = LG.estadoLiga(s.hist);
-	s.t = CA.crearLiga({ chars, estado, stats: s.stats, porDias: true, mios: ROLES.map((r) => s.jug[r].club), rng });
+	s.t = CA.crearLiga({ chars, estado, stats: s.stats, porDias: true, mios: clubes(s), dias: DIAS_DUO, rng });
+	s.prop = [];
 	if (s.t.mk) { s.fase = "mercado"; correrSolos(s, chars, rng); }
 	else { s.fase = "previa"; ponerCinco(s, chars, rng); }
 }
@@ -58,7 +63,8 @@ export function traba(s) {
 	if (!s.jug.g) return "Falta que entre tu amigo.";
 	if (ROLES.some((r) => s.jug[r].club == null)) return "Los dos tienen que elegir club.";
 	const p = s.t?.mk?.pend;
-	if (s.fase === "mercado" && p) return `Falta que ${s.jug[rolDelIndice(s, p.para)]?.nombre || "alguien"} conteste un pedido.`;
+	if (s.fase === "mercado" && s.prop?.length) return "Falta autorizar un movimiento del club.";
+	if (s.fase === "mercado" && p) return `Falta que ${esCoop(s) ? "el club" : s.jug[rolDelIndice(s, p.para)]?.nombre || "alguien"} conteste un pedido.`;
 	if (s.fase === "mercado" && s.t.mk.ofertas?.length) return `Falta que ${s.jug[rolDelIndice(s, s.t.mk.ofertas[0].o)]?.nombre} conteste una oferta.`;
 	return "";
 }
@@ -71,36 +77,61 @@ export function listo(s, rol, chars, rng = Math.random) {
 	s.listo = {};
 	if (s.fase === "sala" || s.fase === "fecha") nuevaFecha(s, chars, rng);
 	else if (s.fase === "previa") jugar(s, chars, rng);
-	else if ((s.t.mk.dia || 1) < LG.DIAS) { CA.pasarDiaLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
+	else if ((s.t.mk.dia || 1) < s.t.mk.dias) { CA.pasarDiaLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
 	else { CA.cerrarLiga(s.t, chars, rng); s.fase = "previa"; ponerCinco(s, chars, rng); }
 	return true;
 }
 const sinListo = (s) => { s.listo = {}; };
 // ---- mercado ----
 const miPedido = (s, rol) => s.fase === "mercado" && s.t.mk.pend && s.t.mk.pend.para === indiceClub(s, rol);
-export function responder(s, rol, si, chars, rng = Math.random) {
-	if (!miPedido(s, rol)) return { ok: false, texto: "" };
-	CA.resolverLiga(s.t, si, chars, rng);
-	correrSolos(s, chars, rng);
-	sinListo(s);
-	return { ok: true, texto: "" };
-}
-export function pedirMas(s, rol, monto, chars, rng = Math.random) {
-	if (!miPedido(s, rol)) return { ok: false, texto: "" };
-	const r = LG.pedirMas(s.t.mk, monto);
-	if (!s.t.mk.pend) { CA.proponerLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
-	sinListo(s);
+const nada = (texto = "") => ({ ok: false, texto });
+// Las jugadas que mueven plata o jugadores. En cooperativo las tiene que autorizar el otro.
+const JUGADAS = {
+	responder(s, yo, { si }, chars, rng) {
+		if (s.t.mk.pend?.para !== yo) return nada();
+		CA.resolverLiga(s.t, si, chars, rng);
+		correrSolos(s, chars, rng);
+		return { ok: true, texto: "" };
+	},
+	pedirMas(s, yo, { monto }, chars, rng) {
+		if (s.t.mk.pend?.para !== yo) return nada();
+		const r = LG.pedirMas(s.t.mk, monto);
+		if (!s.t.mk.pend) { CA.proponerLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
+		return r;
+	},
+	precio: (s, yo, { k, monto }) => LG.ofrecerPase(s.t.mk, yo, k, monto),
+	contrato: (s, yo, { k, ...c }) => LG.contratar(s.t.mk, yo, k, c),
+	liberar: (s, yo, { k }) => LG.liberar(s.t.mk, yo, k),
+	// oferta al club del amigo (rivales): la contesta él
+	ofertar: (s, yo, oferta, chars) => (s.t.mk.mios.includes(s.t.mk.eq.findIndex((e) => e.c.some((j) => j.k === oferta.k))) ? LG.ofertar(s.t.mk, CA.libresLiga(s.t, chars), yo, oferta) : nada("Primero hay que investigarlo.")),
+	contestarOferta: (s, yo, { n, si }) => LG.contestarOferta(s.t.mk, yo, n, si),
+};
+export function jugada(s, rol, nombre, datos, texto, chars, rng = Math.random) {
+	if (s.fase !== "mercado" || !JUGADAS[nombre]) return nada("El mercado está cerrado.");
+	if (esCoop(s)) {
+		if (s.prop.some((p) => p.nombre === nombre && p.datos.k === datos.k)) return nada("Eso ya está esperando autorización.");
+		s.prop.push({ por: rol, nombre, datos, texto });
+		s.listo = {};
+		return { ok: true, texto: `Falta que ${s.jug[otro(rol)].nombre} lo autorice.` };
+	}
+	const r = JUGADAS[nombre](s, indiceClub(s, rol), datos, chars, rng);
+	if (r.ok) s.listo = {};
 	return r;
 }
-function enMercado(s, hacer) {
-	if (s.fase !== "mercado") return { ok: false, texto: "El mercado está cerrado." };
-	const r = hacer(s.t.mk);
-	if (r.ok) sinListo(s);
+export function autorizar(s, rol, n, si, chars, rng = Math.random) {
+	const p = s.prop?.[n];
+	if (!p || p.por === rol || s.fase !== "mercado") return nada();
+	s.prop.splice(n, 1);
+	s.listo = {};
+	return si ? JUGADAS[p.nombre](s, indiceClub(s, rol), p.datos, chars, rng) : { ok: true, texto: "No se autorizó." };
+}
+// Averiguar no mueve nada: lo hace cualquiera de los dos.
+export function investigar(s, rol, k, chars) {
+	if (s.fase !== "mercado") return nada("El mercado está cerrado.");
+	const r = LG.investigar(s.t.mk, CA.libresLiga(s.t, chars), indiceClub(s, rol), k);
+	if (r.ok) s.listo = {};
 	return r;
 }
-export const fichar = (s, rol, oferta, chars) => enMercado(s, (mk) => LG.ofertar(mk, CA.libresLiga(s.t, chars), indiceClub(s, rol), oferta));
-export const liberar = (s, rol, k) => enMercado(s, (mk) => LG.liberar(mk, indiceClub(s, rol), k));
-export const contestarOferta = (s, rol, n, si) => enMercado(s, (mk) => LG.contestarOferta(mk, indiceClub(s, rol), n, si));
 // ---- los 5 ----
 export function cinco(s, rol, claves, chars, rng = Math.random) {
 	if (s.fase !== "previa") return { ok: false, texto: "Ahora no se puede cambiar." };
