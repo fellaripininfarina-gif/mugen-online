@@ -129,8 +129,9 @@ test("cooperativo: el mismo club y cada movimiento lo autoriza el otro", () => {
 });
 
 test("hasta 6 jugadores; en un club entran 2 y la fecha sale cuando aprietan todos", () => {
-	const rng = semilla(23), s = DUO.crearSala({ codigo: "abc127", uid: "u1", nombre: "A" });
-	for (let i = 2; i <= 6; i++) assert.ok(DUO.unirse(s, "u" + i, "J" + i));
+	const rng = semilla(23), s = DUO.crearSala({ codigo: "abc127", uid: "u1", nombre: "A", rng });
+	for (let i = 2; i <= 6; i++) assert.ok(DUO.unirse(s, "u" + i, "J" + i, rng));
+	for (const j of Object.values(s.jug)) j.club = null; // acá se eligen a mano: que el sorteo no ocupe lugares
 	assert.ok(!DUO.unirse(s, "u7", "de más"));
 	const roles = DUO.enSala(s);
 	assert.ok(DUO.elegirClub(s, roles[0], 0) && DUO.elegirClub(s, roles[1], 0));

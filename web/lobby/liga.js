@@ -87,8 +87,8 @@ export const salarioDe = (j) => topeSueldo(j, j?.sal ?? sueldo(j?.p || 0));
 export const MARGEN_SALARIOS = 10; // al abrir el mercado los clubes del juego dejan lugar para comprar
 export const excedido = (e) => e.c.length > MINIMO && masaSalarial(e) > TOPE_SALARIOS;
 export const masaSalarial = (e) => e.c.reduce((n, j) => n + salarioDe(j), 0);
-// Rescindir un contrato cuesta dos sueldos (pedido del usuario: que se pague, y algo más que uno).
-export const SUELDOS_RESCISION = 2;
+// Rescindir un contrato cuesta cuatro sueldos (pedido del usuario).
+export const SUELDOS_RESCISION = 4;
 export const rescision = (j) => SUELDOS_RESCISION * salarioDe(j);
 // el sueldo se cobra después de jugadas 4 fechas (pedido del usuario): al llegar a la 5, la 9, la 13…
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO);
