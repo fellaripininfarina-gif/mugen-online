@@ -51,7 +51,7 @@ def ranking_rules():
     es_arcade = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'arcade'"
     es_super = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'super'"
     es_oro = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'oro'"
-    es_liga = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'liga'"
+    es_liga = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val().matches(/^(liga|duo)$/)"
     es_mundial = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'mundial'"
     es_regional = f"{root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional'"
     for c, (normal, oro) in TOPES.items():
@@ -111,8 +111,8 @@ def torneos_rules():
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
             "pend": {".validate": "newData.isString() && newData.val().length <= 60000"},
             "mitad": {".validate": "newData.val() === 1 || newData.val() === 2"},
-            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'liga' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() >= 2 && newData.val() <= 300) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
-            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'regional' && newData.val() <= 2000) || (newData.parent().child('tipo').val() === 'liga' && newData.val() <= 500) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() <= 1500))"},
+            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val().matches(/^(liga|duo)$/) && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() >= 2 && newData.val() <= 300) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
+            "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'regional' && newData.val() <= 2000) || (newData.parent().child('tipo').val().matches(/^(liga|duo)$/) && newData.val() <= 500) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() <= 1500))"},
             "campeon": {
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
                 "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
@@ -164,7 +164,7 @@ def torneos_rules():
             )}},
             "vic": {"$k": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6"}},
             "ver": {"$k": {".validate": "newData.isString() && newData.val().length <= 80"}},
-            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/)) || (newData.val() === 'regional' && $tid.matches(/^regional[0-9]+(f([1-9]|10)b?|oro)$/)) || (newData.val() === 'liga' && $tid.matches(/^liga[0-9]+f([1-9]|[12][0-9]|3[0-8])$/)) || (newData.val() === 'mundial' && $tid.matches(/^mundial[0-9]+j[1-9]$/))"},
+            "tipo": {".validate": "(newData.val() === 'poder' && $tid.matches(/^(poder|vict|part|copa)[0-9]+$/)) || ((newData.val() === 'normal' || newData.val() === 'oro') && !$tid.matches(/^(poder|vict|part|copa|clasico)[0-9]+$/)) || (newData.val() === 'classic' && $tid.matches(/^clasico[0-9]+$/)) || (newData.val() === 'arcade' && $tid.matches(/^arc[a-z0-9]+$/)) || (newData.val() === 'super' && $tid.matches(/^super[0-9]+j[1-7]$/)) || (newData.val() === 'regional' && $tid.matches(/^regional[0-9]+(f([1-9]|10)b?|oro)$/)) || (newData.val() === 'liga' && $tid.matches(/^liga[0-9]+f([1-9]|[12][0-9]|3[0-8])$/)) || (newData.val() === 'mundial' && $tid.matches(/^mundial[0-9]+j[1-9]$/)) || (newData.val() === 'duo' && $tid.matches(/^duo[a-z0-9]{6}e[0-9]+f[0-9]+$/))"},
             "part": {
                 # en el Shonen de Oro solo participan campeones pendientes
                 "$k": {".validate": (
@@ -261,7 +261,37 @@ def clasicos_rules():
     }
 
 
+def del_invitado(nodo):
+    """Las mismas reglas para el mundo de un invitado (mundos/<uid>): solo escribe su dueño y `root` es su mundo."""
+    if isinstance(nodo, dict):
+        return {k: del_invitado(v) if k != ".write" or not isinstance(v, str) else del_invitado(v).replace(AUTH, f"{AUTH} && $uid === {ME}", 1)
+                for k, v in nodo.items()}
+    if isinstance(nodo, str):
+        return nodo.replace("root.child(", "root.child('mundos').child($uid).child(")
+    return nodo
+
+
+def salas_rules():
+    # Liga de a dos: la leen con cuenta los que tienen el código; la cambian solo sus dos integrantes (el segundo
+    # lugar lo toma el primero que entra con el link).
+    return {
+        "$code": {
+            ".read": AUTH,
+            ".write": (
+                f"{AUTH} && newData.exists() && (data.exists() ? (data.child('h').val() === {ME} || data.child('g').val() === {ME} || "
+                f"(!data.child('g').exists() && newData.child('g').val() === {ME})) : newData.child('h').val() === {ME})"
+            ),
+            ".validate": "$code.matches(/^[a-z0-9]{6}$/) && newData.hasChildren(['h', 'estado'])",
+            "h": {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"},
+            "g": {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"},
+            "estado": {".validate": "newData.isString() && newData.val().length <= 3000000"},
+            "$other": {".validate": False},
+        }
+    }
+
+
 def rules():
+    propio = {"torneos": torneos_rules(), "ranking": ranking_rules(), "oro": oro_rules(), "clasicos": clasicos_rules(), "etiquetas": etiquetas_rules()}
     return {
         "rules": {
             ".read": False,
@@ -273,6 +303,7 @@ def rules():
                     ".validate": "newData.hasChildren(['name'])",
                     "name": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"},
                     "avatar": {".validate": "newData.isString() && newData.val().length <= 16"},
+                    "mundo": {".validate": "newData.isBoolean()"},
                     "createdAt": {".validate": "newData.isNumber() && newData.val() <= now"},
                     # campos de versiones anteriores del juego (código de amigo, progreso de la historia): se conservan tal cual
                     "friendCode": {".validate": "newData.isString()"},
@@ -285,6 +316,8 @@ def rules():
             "oro": oro_rules(),
             "clasicos": clasicos_rules(),
             "etiquetas": etiquetas_rules(),
+            "mundos": {"$uid": del_invitado(propio)},
+            "salas": salas_rules(),
         }
     }
 

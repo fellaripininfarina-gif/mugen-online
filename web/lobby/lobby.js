@@ -17,6 +17,7 @@ import "./actualizacion.js";
 import * as ET from "./etiquetas.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate, animarEquipos } from "./combate.js";
+import * as DUO from "./duo.js";
 import { animarCeremonia } from "./ceremonia.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
@@ -25,7 +26,7 @@ const [{ initializeApp }, A, D] = await Promise.all([
 	import(`${SDK}/firebase-database.js`),
 ]);
 const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, browserPopupRedirectResolver, setPersistence, browserLocalPersistence, inMemoryPersistence } = A;
-const { getDatabase, ref, get, set, update, query, orderByChild, limitToLast, serverTimestamp, increment } = D;
+const { getDatabase, ref, get, set, update, query, orderByChild, limitToLast, serverTimestamp, increment, runTransaction, onValue } = D;
 
 const app = initializeApp(firebaseConfig);
 // ?invitado=1: sesión temporal independiente (para probar con otro perfil en una misma PC)
@@ -35,6 +36,9 @@ const SIN_SUBIR = new URLSearchParams(location.search).has("nosubir"); // prueba
 const auth = TEMP_SESSION ? initializeAuth(app, { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver }) : getAuth(app);
 const db = getDatabase(app);
 const $root = document.getElementById("lobby-root");
+// El invitado a una liga de a dos tiene su propio ranking, torneos y campeones (pedido del usuario): van bajo mundos/<uid>.
+const ruta = (p) => (S.profile?.mundo ? `mundos/${S.uid}${p ? "/" + p : ""}` : p);
+const rref = (p) => (p || S.profile?.mundo ? ref(db, ruta(p)) : ref(db));
 
 const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙", "💀", "🛡️", "🎯", "🌪️"];
 const KEY_TORNEO = "mugen-torneo-sim";
@@ -107,6 +111,7 @@ async function init() {
 		borrarTerminado();
 		if (S.t) S.tab = pestana();
 		S.screen = "menu";
+		entrarPorLink();
 		aplicarResultadoMotor(); // si volvemos de un combate visto en el motor, registra el resultado
 		render();
 		autoSiguiente();
@@ -134,8 +139,8 @@ const guardarTorneo = (t) => { try { if (t) localStorage.setItem(KEY_TORNEO, JSO
 async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
-	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.alza = LG.enAlza(todos); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
+	try { S.oro = CA.campeonesPendientes((await get(rref("oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
+	try { const todos = (await get(rref("torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.alza = LG.enAlza(todos); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -315,14 +320,14 @@ async function nuevaLiga() {
 	render();
 }
 // La tienda del día: los 30 libres a la venta y lo que contesta cada presidente por cada uno.
-function vTienda(t) {
+function vTienda(t, mio = null) {
 	const libres = CA.libresLiga(t, S.roster.chars), hoy = new Set(LG.tiendaDe(t.mk, libres)[t.mk.dia - 1]);
 	const con = new Set(t.mk.eq.flatMap((e) => e.c.map((j) => j.k)));
 	const lista = libres.filter((j) => hoy.has(j.k) && !con.has(j.k)).sort((a, b) => b.p - a.p);
 	const dice = (o) => `<p class="mo-dim">${o.si ? "👍" : "👎"} ${chip(t, o.i)} · ${esc(club(t, o.i).presi)}: «${o.si ? "Sí" : "No"}. ${esc(o.texto)}»</p>`;
 	return `<div class="mo-panel" data-testid="mer-tienda"><h3>🛒 Tienda · día ${t.mk.dia} de ${LG.DIAS}</h3><p class="mo-dim">${LG.TIENDA} libres al azar; mañana cambian. Tocá uno para ver qué contesta cada presidente.</p>${lista.map((j) => {
 		const op = LG.opiniones(t.mk, j).sort((a, b) => b.si - a.si), si = op.filter((o) => o.si).length;
-		return `<details data-testid="tienda-jugador"><summary class="mo-row">${cara(j.k, j.id)}<span>${tierJug(j, jugadorLiga(j.k, j.id))}<br>${coin(j.p)}<br><small>${si ? `👍 le conviene a ${si} club${si > 1 ? "es" : ""}` : "👎 no le conviene a nadie"}</small></span></summary>${op.map(dice).join("")}</details>`;
+		return `<details data-testid="tienda-jugador"><summary class="mo-row">${cara(j.k, j.id)}<span>${tierJug(j, jugadorLiga(j.k, j.id))}<br>${coin(j.p)}<br><small>${si ? `👍 le conviene a ${si} club${si > 1 ? "es" : ""}` : "👎 no le conviene a nadie"}</small></span></summary>${mio != null ? `<div class="mo-inline"><button class="mo-btn primary" data-act="duo-fichar" data-id="libre:${esc(j.k)}" data-testid="duo-fichar">Fichar por ${j.p} 🪙</button></div>` : ""}${op.map(dice).join("")}</details>`;
 	}).join("")}</div>`;
 }
 // Pasar de día o, el último, cerrar el mercado.
@@ -356,6 +361,10 @@ function vPedido(t) {
 	const m = t.mk.pend, c = club(t, m.e), j = m.j || t.mk.eq[m.tipo === "ejercer" || m.tipo === "rescision" ? m.e : m.o].c.find((x) => x.k === m.k);
 	const reglas = LG.normas(t.mk, m), ok = reglas.every((x) => x.ok);
 	const pedido = m.tipo === "rescision" ? "quiero rescindirle el contrato" : m.tipo === "ejercer" ? "quiero usar la opción de compra" : m.tipo === "prestamo" ? "quiero pedirlo prestado" : "quiero ficharlo";
+	if (m.tuyo === "vende") return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
+	<p>${chip(t, m.e)} quiere a uno de tu club. ¿Lo dejás ir?</p>${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m)}${detalle(t, m)}
+	<ul class="mo-normas">${reglas.map((x) => `<li class="${x.ok ? "" : "mal"}">${x.ok ? "✅" : "❌"} ${esc(x.texto)}</li>`).join("")}</ul>
+	<div class="mo-inline"><button class="mo-btn primary big" data-act="mer-si" data-testid="mer-si" ${ok ? "" : "disabled"}>✔ Vender por ${m.m} 🪙</button>${S.pidiendo === m.k ? `<input class="mo-input mo-oferta" type="number" inputmode="numeric" data-testid="mer-monto" aria-label="Cuánto pedís" value="${Math.max(m.m + 1, Math.round(m.m * 1.2))}"><button class="mo-btn" data-act="mer-mas-ok" data-testid="mer-mas-ok">Pedir esto</button>` : `<button class="mo-btn" data-act="mer-mas" data-testid="mer-mas">💰 Pedir más</button>`}<button class="mo-btn" data-act="mer-no" data-testid="mer-no">✖ No se va</button></div></div>`;
 	return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>👔 <b>${esc(c.presi)}</b>, presidente de ${chip(t, m.e)}:</p><p>«Jefe, ${pedido}. ¿Me autoriza?»</p>
 	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)}${vNota(j.n)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
@@ -657,7 +666,7 @@ async function subirRanking() {
 		// el campeón normal queda anotado para el Shonen de Oro; los que juegan el de Oro salen de la lista
 		if (r.oro) for (const p of t.part) up[`oro/${p.clave}/usado`] = t.id;
 		else if (t.tipo === "normal") up[`oro/${cam.clave}`] = { id: cam.id, nombre: cam.ent, torneo: t.id };
-		await update(ref(db), up);
+		await update(rref(""), up);
 		S.oro = null;
 		t.enviado = true; guardarTorneo(t);
 		S.ranking = null; // se vuelve a leer
@@ -681,7 +690,7 @@ async function subirClasicos(t, cl) {
 			up[`clasicos/${k}/${r}/d`] = increment(x.d);
 		}
 	if (!Object.keys(up).length) return;
-	try { await update(ref(db), up); } catch (e) { console.error(e); }
+	try { await update(rref(""), up); } catch (e) { console.error(e); }
 }
 
 // Las etiquetas de las series se calculan una vez por corte (16, 36, 56… torneos) y quedan guardadas.
@@ -690,12 +699,12 @@ async function cargarEtiquetas(todos) {
 	S.etiquetas = {};
 	if (!n) return;
 	try {
-		let lista = (await get(ref(db, `etiquetas/t${n}`))).val();
+		let lista = (await get(rref(`etiquetas/t${n}`))).val();
 		if (!lista) {
 			let anterior = null;
-			for (let m = n - ET.CADA; m >= ET.PRIMER_CORTE && !anterior; m -= ET.CADA) anterior = (await get(ref(db, `etiquetas/t${m}`))).val()?.series || null;
+			for (let m = n - ET.CADA; m >= ET.PRIMER_CORTE && !anterior; m -= ET.CADA) anterior = (await get(rref(`etiquetas/t${m}`))).val()?.series || null;
 			lista = { fecha: serverTimestamp(), series: ET.calcularEtiquetas(RK.armarRankingSeries(S.ranking, S.roster.chars, S.ligas, S.mundiales), anterior) };
-			if (!SIN_SUBIR) await set(ref(db, `etiquetas/t${n}`), lista);
+			if (!SIN_SUBIR) await set(rref(`etiquetas/t${n}`), lista);
 		}
 		S.etiquetas = Object.fromEntries(Object.values(lista.series || {}).map((x) => [x.s, x]));
 	} catch (e) { console.error(e); }
@@ -715,15 +724,15 @@ async function cargarRanking() {
 	S._rkCargando = true; S.rkError = "";
 	try {
 		// el Poder Dorado sale de todos los torneos guardados
-		const todos = (await get(ref(db, "torneos"))).val() || {};
+		const todos = (await get(rref("torneos"))).val() || {};
 		S.premios = calcular(todos); S.ligas = RG.ligasGanadas(todos); S.mundiales = MU.mundialesGanados(todos); S.mejores = RG.mejoresDeRegion(todos);
 		// los clásicos ganados pesan en el índice: se leen antes de armar el ranking
-		try { S.clasicos = (await get(ref(db, "clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
+		try { S.clasicos = (await get(rref("clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
 		const premios = { ...S.premios.porClave };
 		for (const [k, x] of Object.entries(LG.premiosRanking(todos, tierDe))) premios[k] = { ...premios[k], ...x };
-		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), premios, S.clasicos);
+		S.ranking = RK.armarRanking((await get(rref("ranking"))).val(), premios, S.clasicos);
 		await cargarEtiquetas(todos);
-		const u = (await get(query(ref(db, "torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
+		const u = (await get(query(rref("torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
 		S.ultimos = Object.entries(u).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.fecha - a.fecha);
 	} catch (e) { S.ranking = []; S.rkError = "No se pudo cargar el ranking: " + humanError(e); }
 	S._rkCargando = false;
@@ -734,7 +743,7 @@ async function cargarRanking() {
 function render() {
 	if ($root.classList.contains("gone")) return;
 	preloadSiguiente();
-	const v = { loading: vLoading, profile: vProfile, menu: vMenu, nuevo: vNuevo, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
+	const v = { duo: vDuo, loading: vLoading, profile: vProfile, menu: vMenu, nuevo: vNuevo, torneo: vTorneo, ranking: vRanking, personajes: vPersonajes, novedades: vNovedades, settings: vSettings }[S.screen] || vMenu;
 	const focus = document.activeElement && document.activeElement.id;
 	const vals = {};
 	$root.querySelectorAll("input[id]").forEach((i) => { vals[i.id] = i.value; });
@@ -794,6 +803,7 @@ function vMenu() {
 	${sinSumar ? `<button class="mo-card hot" data-go="torneo" data-testid="menu-sumar"><b>SUMAR PUNTOS</b><span>El último torneo todavía no entró al ranking</span></button>${btnCancelar("menu-cancelar")}` : ""}
 	<button class="mo-card" data-go="nuevo" data-testid="menu-torneo"><b>NUEVO TORNEO</b><span>Normal, Oro, Arcade, Classic, Corona, Súper y Regional</span></button>
 	${tarjeta("cer-ver", "menu-premios", "🏅 ENTREGA DE PREMIOS", S.premios?.tandas.length ? "Ver la ceremonia de los últimos 10 torneos" : S.premios ? `Faltan ${PD.TORNEOS_POR_PREMIO - S.premios.jugados} torneos normales` : "Cada 10 torneos", !!S.premios?.tandas.length)}
+	<button class="mo-card" data-go="duo" data-testid="menu-duo"><b>👥 LIGA CON UN AMIGO</b><span>${S.salaCode ? "Seguir la liga de a dos" : "Cada uno con su club en la misma Liga Shonen"}</span></button>
 	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
@@ -925,7 +935,7 @@ let pidiendoHistorial = false;
 async function cargarHistorial() {
 	if (pidiendoHistorial || S.historial) return;
 	pidiendoHistorial = true;
-	try { S.historial = (await get(ref(db, "clasicos"))).val() || {}; if (S.screen === "torneo" && !$root.classList.contains("gone")) render(); }
+	try { S.historial = (await get(rref("clasicos"))).val() || {}; if (S.screen === "torneo" && !$root.classList.contains("gone")) render(); }
 	catch (e) { console.error(e); }
 	pidiendoHistorial = false;
 }
@@ -1144,7 +1154,7 @@ function vRanking() {
 	const series = porSeries && lista && lista.length ? RK.armarRankingSeries(lista, S.roster.chars, S.ligas, S.mundiales) : null;
 	const tablaSeries = series && `<table class="mo-rk" data-testid="ranking-series"><thead>${cabeceraTabla("Serie", ["👥", "Peleadores", "tor"])}</thead><tbody>
 		${series.map((x) => { const c = porClave(x.mejor.clave); return `<tr data-act="rk-serie" data-id="${esc(x.nombre)}" tabindex="0" data-q="${esc(llano(x.nombre))}" class="${x.pos <= 3 ? "mo-top" + x.pos : ""}"><td>${medalla(x.pos)}</td><td>${c ? foto(c) : ""}<span>${esc(x.nombre)}<br><small class="mo-dim">mejor: ${esc(x.mejor.nombre)}</small>${etiqueta(x.nombre, x)}</span></td>${celdas(x, x.personajes)}</tr>`; }).join("")}</tbody></table>`;
-	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "mundial" ? (x.camp ? `🌍 <b>${esc(x.camp)}</b> · campeón del mundo` : `🌍 Mundial · ${esc(MU.nombreJornada(+x.id.split("j")[1]).toLowerCase())}`) : x.tipo === "liga" ? `🏆 Liga Shonen · ${esc(LG.nombreFecha(+x.id.split("f")[1]).toLowerCase())}` : x.tipo === "regional" ? (x.id.endsWith("oro") ? `🥇 <b>${esc(x.campeon.nombre)}</b> · campeón del Regional Dorado` : `🗺️ Liga Regional · fecha ${esc(x.id.split("f")[1].replace("b", " (2.ª parte)"))}`) : x.tipo === "super" ? (x.id.endsWith(`j${SU.CALENDARIO.length}`) ? `🌟 <b>${esc(x.campeon.nombre)}</b> · campeón del Súper Torneo` : `🌟 Súper Torneo · jornada ${esc(x.id.split("j")[1])}`) : x.tipo === "arcade" ? `🕹️ <b>${esc(x.campeon.nombre)}</b> · ${esc(AR.PUESTOS[x.puesto] || "sin podio")}` : `${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}`}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
+	const ult = S.ultimos && S.ultimos.length ? `<div class="mo-panel"><h3>Últimos torneos</h3>${S.ultimos.filter((x) => x && x.campeon && x.sub).map((x) => `<div class="mo-row"><span>${x.tipo === "mundial" ? (x.camp ? `🌍 <b>${esc(x.camp)}</b> · campeón del mundo` : `🌍 Mundial · ${esc(MU.nombreJornada(+x.id.split("j")[1]).toLowerCase())}`) : x.tipo === "duo" ? "👥 Liga con un amigo" : x.tipo === "liga" ? `🏆 Liga Shonen · ${esc(LG.nombreFecha(+x.id.split("f")[1]).toLowerCase())}` : x.tipo === "regional" ? (x.id.endsWith("oro") ? `🥇 <b>${esc(x.campeon.nombre)}</b> · campeón del Regional Dorado` : `🗺️ Liga Regional · fecha ${esc(x.id.split("f")[1].replace("b", " (2.ª parte)"))}`) : x.tipo === "super" ? (x.id.endsWith(`j${SU.CALENDARIO.length}`) ? `🌟 <b>${esc(x.campeon.nombre)}</b> · campeón del Súper Torneo` : `🌟 Súper Torneo · jornada ${esc(x.id.split("j")[1])}`) : x.tipo === "arcade" ? `🕹️ <b>${esc(x.campeon.nombre)}</b> · ${esc(AR.PUESTOS[x.puesto] || "sin podio")}` : `${x.tipo === "oro" ? "🏆 " : x.tipo === "classic" ? "⚔️ " : ""}★ <b>${esc(x.campeon.nombre)}</b> · ☆ ${esc(x.sub.nombre)}`}</span><small>${esc(x.porNombre || "")}</small></div>`).join("")}</div>` : "";
 	const nombreRk = (k) => (lista || []).find((f) => f.clave === k)?.nombre || porClave(k)?.name || k;
 	const P = S.premios, tanda = P?.tandas.at(-1);
 	const poder = P ? `<div class="mo-panel mo-poder" data-testid="rk-poder"><h3>🏅 Premios</h3><p>${tanda?.poder ? `Último Poder Dorado: <b>${esc(nombreRk(tanda.poder))}</b> · ` : ""}${empatesPendientes().length ? "Hay un empate por definir (desde Nuevo torneo)." : P.pendientes.length ? "La Copa de Leyendas está lista para jugarse (desde Nuevo torneo)." : `La próxima entrega es en ${PD.TORNEOS_POR_PREMIO - P.jugados} torneos.`}</p>${tanda && !empatesPendientes().length ? `<button class="mo-btn small" data-act="cer-ver" data-testid="rk-ceremonia">Ver la entrega</button>` : ""}</div>` : "";
@@ -1196,10 +1206,180 @@ function vSettings() {
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
 }
 
+// ---------- Liga Shonen de a dos (pedido del usuario) ----------
+const KEY_SALA = "mugen-liga-duo";
+const salaRef = (code) => ref(db, `salas/${code}`);
+function guardarSala(code) { S.salaCode = code; S.sala = null; S.salaErr = ""; try { if (code) localStorage.setItem(KEY_SALA, code); else localStorage.removeItem(KEY_SALA); } catch { /* */ } }
+function seguirSala() {
+	if (S.salaCode === undefined) { try { S.salaCode = localStorage.getItem(KEY_SALA) || null; } catch { S.salaCode = null; } }
+	S.salaOff?.(); S.salaOff = null;
+	const code = S.salaCode;
+	if (!code) return;
+	S.salaOff = onValue(salaRef(code), (snap) => {
+		const v = snap.val();
+		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
+		else { try { S.sala = JSON.parse(v.estado); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; } }
+		if (S.screen === "duo") render();
+		sumarDuo();
+	}, (e) => { S.salaErr = humanError(e); if (S.screen === "duo") render(); });
+}
+// Al entrar: el link de invitación (?liga=código) o la liga en la que ya estaba.
+function entrarPorLink() {
+	const invita = new URLSearchParams(location.search).get("liga");
+	if (invita && /^[a-z0-9]{6}$/.test(invita)) { guardarSala(invita); S.screen = "duo"; }
+	seguirSala();
+}
+// Cambia la sala sin pisar lo que hizo el otro: la transacción vuelve a aplicar la jugada sobre lo último.
+async function jugadaDuo(hacer) {
+	if (!S.salaCode || S.busyDuo) return;
+	S.busyDuo = true; S.msg = ""; render();
+	let r = null;
+	try {
+		await runTransaction(salaRef(S.salaCode), (v) => {
+			if (!v) return v;
+			const s = JSON.parse(v.estado);
+			r = hacer(s, DUO.rolDe(s, S.uid));
+			return { h: s.jug.h.uid, ...(s.jug.g ? { g: s.jug.g.uid } : {}), estado: JSON.stringify(s) };
+		}, { applyLocally: false });
+		S.msg = r?.texto || "";
+	} catch (e) { console.error(e); S.msg = humanError(e); }
+	S.busyDuo = false; render();
+}
+async function crearDuo() {
+	await cargarOro();
+	await cargarRanking();
+	const stats = Object.fromEntries((S.ranking || []).map((f, i) => [f.clave, { indice: RK.indice(f), pos: i + 1, grados: RK.GRADOS.map((g) => f[g] || 0) }]));
+	const codigo = DUO.nuevoCodigo(), s = DUO.crearSala({ codigo, uid: S.uid, nombre: S.profile.name, stats });
+	await set(salaRef(codigo), { h: S.uid, estado: JSON.stringify(s) });
+	guardarSala(codigo); seguirSala();
+}
+async function unirseDuo() {
+	// el invitado pasa a tener su propio ranking, que arranca de cero
+	if (!S.profile.mundo) {
+		await update(ref(db, `users/${S.uid}`), { mundo: true });
+		S.profile = { ...S.profile, mundo: true };
+		S.t = null; guardarTorneo(null); S.ranking = S.oro = S.premios = S.arcade = S.super = S.regional = S.mundial = S.liga = null; S.historial = null;
+	}
+	await jugadaDuo((s) => { DUO.unirse(s, S.uid, S.profile.name); });
+}
+const linkDuo = () => `${location.origin}${location.pathname}?liga=${S.salaCode}`;
+// Cada uno anota la fecha jugada en SU ranking (la liga de a dos suma en los dos).
+async function sumarDuo() {
+	const s = S.sala, t = s?.t;
+	if (!s || s.fase !== "fecha" || !DUO.rolDe(s, S.uid) || t?.fase !== "fin") return;
+	const id = `duo${s.codigo}e${t.edicion}f${t.jornada}`;
+	if (S.sumandoDuo === id) return;
+	S.sumandoDuo = id;
+	if (SIN_SUBIR) { window.__mugenDeltas = CA.deltasRanking(t); return; }
+	try {
+		if ((await get(rref(`torneos/${id}`))).exists()) return;
+		const { d, cl, nombres } = CA.cuentaRanking(t), r = CA.resumenFinal(t), cam = t.part[t.campeon], sub = t.part[t.sub], up = {};
+		up[`torneos/${id}`] = {
+			fecha: serverTimestamp(), por: S.uid, porNombre: S.profile.name, size: t.size, total: r.total, tipo: "duo",
+			campeon: { clave: cam.clave, nombre: cam.ent, id: cam.id }, sub: { clave: sub.clave, nombre: sub.ent },
+			part: Object.fromEntries([...t.part.map((p) => p.clave), ...Object.keys(d)].map((k) => [k, true])),
+		};
+		for (const [k, x] of Object.entries(d)) {
+			up[`ranking/${k}/nombre`] = nombres[k];
+			up[`ranking/${k}/ult`] = id;
+			for (const c of RK.CAMPOS) if (!(RK.OPCIONALES.includes(c) || RK.GRADOS.includes(c)) || x[c]) up[`ranking/${k}/${c}`] = increment(x[c]);
+		}
+		await update(rref(""), up);
+		S.ranking = null;
+		await subirClasicos({ ...t, id }, cl);
+		S.historial = null;
+	} catch (e) { console.error(e); S.sumandoDuo = null; S.msg = "No se pudieron sumar los puntos: " + humanError(e); render(); }
+}
+const mioYRival = (t, i) => { const filas = t.partidos.filter((p) => p.ea === i || p.eb === i); return { filas, lado: filas[0]?.ea === i ? "a" : "b" }; };
+function verPartidoDuo() {
+	const s = S.sala, t = s.t, { filas } = mioYRival(t, DUO.indiceClub(s, DUO.rolDe(s, S.uid)));
+	const pasos = (f) => [[f.gan === f.a ? 0.3 : 0, f.gan === f.b ? 0.3 : 0]];
+	animarEquipos(filas.map((f, n) => ({ a: t.part[f.a], b: t.part[f.b], m1: n, m2: n, g1: f.gan === f.a, g2: f.gan === f.b, v1: pasos(f)[0][0], v2: pasos(f)[0][1], pasos: pasos(f) })), "Tu partido", () => {});
+}
+function vDuo() {
+	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
+	const caja = (x) => `<section class="mo-lobby mo-cuadro" data-testid="duo"><h2>👥 Liga con un amigo</h2>${x}${atras}</section>`;
+	if (!S.salaCode) return caja(`<div class="mo-panel"><p>Los dos juegan la misma Liga Shonen, cada uno con su club: su mercado y sus 5. Cada paso sale cuando aprietan los dos.</p><p class="mo-dim">Las fechas de esta liga suman en tu ranking y en el de tu amigo. Lo demás queda separado: él empieza su ranking de cero.</p><button class="mo-btn primary big" data-act="duo-crear" data-testid="duo-crear">Crear liga e invitar</button></div>`);
+	const salir = `<button class="mo-btn ghost" data-act="duo-salir" data-testid="duo-salir">Salir de esta liga</button>`;
+	if (!s) return caja(`<div class="mo-panel"><p>${esc(S.salaErr || "Conectando…")}</p>${S.salaErr ? salir : ""}</div>`);
+	const rol = DUO.rolDe(s, S.uid);
+	if (!rol) return caja(s.jug.g ? `<div class="mo-panel"><p>Esa liga ya está completa.</p>${salir}</div>` : `<div class="mo-panel"><p><b>${esc(s.jug.h.nombre)}</b> te invita a su Liga Shonen.</p><p class="mo-dim">Vas a tener tu propio ranking, que arranca de cero. Las fechas de esta liga suman en los dos.</p><button class="mo-btn primary big" data-act="duo-unirse" data-testid="duo-unirse">Entrar a la liga</button></div>`);
+	const otroRol = DUO.otro(rol), el = (r) => s.jug[r];
+	const quien = DUO.ROLES.map((r) => el(r) ? `<div class="mo-row"><span><b>${esc(el(r).nombre)}</b>${r === rol ? " (vos)" : ""} · ${el(r).club == null ? "sin club" : `${LG.CLUBES[el(r).club][1]} ${esc(LG.CLUBES[el(r).club][0])}`}</span><b data-testid="duo-listo-${r}">${s.listo[r] ? "✔ listo" : ""}</b></div>` : `<div class="mo-row"><span class="mo-dim">Esperando a tu amigo…</span></div>`).join("");
+	const traba = DUO.traba(s), dia = s.t?.mk?.dia || 1;
+	const texto = s.fase === "sala" ? "JUGAR" : s.fase === "previa" ? "▶ JUGAR LA FECHA" : s.fase === "fecha" ? "SIGUIENTE FECHA" : dia < LG.DIAS ? `📅 Pasar al día ${dia + 1}` : "🔒 Cerrar el mercado";
+	const boton = `<div class="mo-panel">${quien}<div class="mo-inline"><button class="mo-btn primary big" data-act="duo-listo" data-testid="duo-listo" ${traba || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(el(otroRol)?.nombre || "tu amigo") : texto}</button></div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan los dos.</p>`}</div>`;
+	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
+	if (s.fase === "sala") {
+		const invitar = s.jug.g ? "" : `<div class="mo-panel"><h3>Invitá a tu amigo</h3><p class="mo-dim">Mandale este link:</p><p data-testid="duo-link" style="word-break:break-all">${esc(linkDuo())}</p><button class="mo-btn" data-act="duo-copiar">📋 Copiar link</button></div>`;
+		const clubes = `<div class="mo-panel"><h3>Elegí tu club</h3>${LG.CLUBES.map(([n, icono], i) => `<button class="mo-row mo-elegir ${el(rol).club === i ? "on" : ""}" data-act="duo-club" data-id="${i}" data-testid="duo-club" ${el(otroRol)?.club === i ? "disabled" : ""}>${icono} ${esc(n)}<b>${el(rol).club === i ? "✔" : el(otroRol)?.club === i ? esc(el(otroRol).nombre) : ""}</b></button>`).join("")}</div>`;
+		return caja(msg + boton + invitar + clubes + salir);
+	}
+	const t = s.t, mio = DUO.indiceClub(s, rol), tab = S.duoTab || "partido";
+	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
+	const barra = `<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${tab === k ? "on" : ""}" data-act="duo-tab" data-id="${k}" data-testid="duo-tab-${k}">${n}</button>`).join("")}</div>`;
+	const cuerpo = tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
+		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vDuoPartido(s, rol, mio);
+	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${LG.DIAS}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${salir}`);
+}
+const infoDuo = (j, st) => { const x = st.get(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
+function vDuoMercado(s, rol, mio) {
+	const t = s.t, mk = t.mk, e = mk.eq[mio], p = mk.pend, q = llano(S.mcQ || "");
+	const st = LG.estadoJugadores([...t.previas], t.jornada - 1);
+	const pedido = p && p.para === mio ? vPedido(t) : "";
+	const ofertas = (mk.ofertas || []).map((o, n) => o.o !== mio ? "" : `<div class="mo-panel mo-mov mo-pedido"><p>${chip(t, o.e)} te ofrece ${coin(o.m)} ${o.tipo === "prestamo" ? "por el préstamo de" : "por"}:</p>${cara(o.k, o.id)}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-oferta" data-id="si:${n}" data-testid="duo-oferta-si">✔ Aceptar</button><button class="mo-btn" data-act="duo-oferta" data-id="no:${n}">✖ Rechazar</button></div></div>`).join("");
+	const plantel = `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Tu plantel (${e.c.length}/${LG.CUPO})</h3><p class="mo-dim">Caja: ${coin(e.din)}</p>${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<button class="mo-btn ghost" data-act="duo-liberar" data-id="${esc(j.k)}">Liberar</button></div>`).join("")}</div>`;
+	const movs = mk.mov.slice(-25).reverse().map((m) => vMovimiento(t, m).replace("Rechazado por vos", "Rechazado")).join("");
+	return `${pedido}${ofertas}${vTienda(t, mio)}${plantel}<div class="mo-panel"><h3>🔎 Comprar a otro club</h3><input class="mo-input" data-buscar="mc" placeholder="Buscar personaje" value="${esc(S.mcQ || "")}"><div data-mc>${vBusquedaDuo(t, mio, q)}</div></div><h3>Movimientos</h3><div class="mo-movs">${movs}</div>`;
+}
+function vBusquedaDuo(t, mio, q) {
+	const todos = t.mk.eq.flatMap((e, o) => (o === mio ? [] : e.c.map((j) => ({ j, o }))))
+		.filter((x) => !q || llano(`${jugadorLiga(x.j.k, x.j.id)?.name || x.j.k} ${x.j.s}`).includes(q)).sort((a, b) => b.j.p - a.j.p).slice(0, 12);
+	return todos.map(({ j, o }) => `<div class="mo-row">${cara(j.k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id))} · ${esc(club(t, o).nombre)}</small><br>${coin(j.p)}</span><span class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" data-oferta="${esc(j.k)}" value="${j.p}"><button class="mo-btn" data-act="duo-fichar" data-id="compra:${esc(j.k)}">Comprar</button><button class="mo-btn ghost" data-act="duo-fichar" data-id="prestamo:${esc(j.k)}">Préstamo</button></span></div>`).join("") || `<p class="mo-dim">No hay ninguno con ese nombre.</p>`;
+}
+function vDuoPartido(s, rol, mio) {
+	const t = s.t, { filas, lado } = mioYRival(t, mio), el = lado === "a" ? "b" : "a";
+	if (!filas.length) return "";
+	const rival = lado === "a" ? filas[0].eb : filas[0].ea, jugado = s.fase === "fecha";
+	const cruces = filas.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[lado]].nombre)}</b> ${tierBadge(t.part[p[lado]], true)} · ${jugado ? `${esc(t.part[p[el]].nombre)} ${tierBadge(t.part[p[el]], true)} ${p.gan === p[lado] ? "✅" : "❌"}` : "❓"}</span></div>`).join("");
+	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${cruces}<button class="mo-btn" data-act="duo-ver" data-testid="duo-ver">👀 Ver mi partido</button></div>${vUltimoPremio(t)}`;
+	const st = LG.estadoJugadores(t.previas, t.jornada - 1), e = t.eq[mio], sel = S.sel || filas.map((p) => t.part[p[lado]].clave);
+	const elegir = `<p class="mo-dim">Tocá para sacar o poner. El número es el orden de entrada. Los del rival no se ven hasta jugar.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="duo-sel" data-id="${esc(j.k)}" data-testid="duo-sel">${cara(j.k, j.id)}${infoDuo(j, st)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-cinco" data-testid="duo-cinco" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
+	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${cruces}${elegir}</div>`;
+}
+const accionesDuo = (id) => ({
+	"duo-crear": () => guard(crearDuo),
+	"duo-unirse": () => guard(unirseDuo),
+	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; guardarSala(null); render(); },
+	"duo-copiar": () => { const l = linkDuo(); (navigator.share ? navigator.share({ title: "Shonen Rivals", url: l }) : navigator.clipboard.writeText(l)).then(() => toast("Link listo")).catch(() => {}); },
+	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),
+	"duo-listo": () => jugadaDuo((s, rol) => { DUO.listo(s, rol, S.roster.chars); }),
+	"duo-tab": () => { S.duoTab = id; render(); },
+	"duo-fichar": () => { const [tipo, ...r] = id.split(":"), k = r.join(":"), monto = document.querySelector(`[data-oferta="${CSS.escape(k)}"]`)?.value; jugadaDuo((s, rol) => DUO.fichar(s, rol, { k, tipo, monto }, S.roster.chars)); },
+	"duo-liberar": () => jugadaDuo((s, rol) => DUO.liberar(s, rol, id)),
+	"duo-oferta": () => { const [si, n] = id.split(":"); jugadaDuo((s, rol) => DUO.contestarOferta(s, rol, +n, si === "si")); },
+	"duo-sel": () => {
+		const s = S.sala, { filas, lado } = mioYRival(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid)));
+		const sel = [...(S.sel || filas.map((p) => s.t.part[p[lado]].clave))], n = sel.indexOf(id);
+		if (n >= 0) sel.splice(n, 1); else if (sel.length < LG.TITULARES) sel.push(id);
+		S.sel = sel; render();
+	},
+	"duo-cinco": () => { const s = S.sala, { filas, lado } = mioYRival(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid))), sel = S.sel || filas.map((p) => s.t.part[p[lado]].clave); S.sel = null; jugadaDuo((x, rol) => DUO.cinco(x, rol, sel, S.roster.chars)); },
+	"duo-ver": () => verPartidoDuo(),
+	// los botones del pedido del mercado son los mismos que jugando solo
+	...(S.screen === "duo" ? {
+		"mer-si": () => jugadaDuo((s, rol) => DUO.responder(s, rol, true, S.roster.chars)),
+		"mer-no": () => jugadaDuo((s, rol) => DUO.responder(s, rol, false, S.roster.chars)),
+		"mer-mas-ok": () => { const monto = document.querySelector("[data-testid=mer-monto]")?.value || 0; S.pidiendo = null; jugadaDuo((s, rol) => DUO.pedirMas(s, rol, monto, S.roster.chars)); },
+		"mer-mas": () => { S.pidiendo = S.sala.t.mk.pend?.k; render(); document.querySelector("[data-testid=mer-monto]")?.select(); },
+	} : {}),
+});
+
 // ---------- eventos ----------
 // el buscador redibuja solo la lista, para no perder el teclado mientras se escribe
 $root.addEventListener("input", (e) => {
 	if (e.target.dataset?.buscar === "rk") { S.rkQ = e.target.value; S.rkN = 0; ubicar(); return; }
+	if (e.target.dataset?.buscar === "mc") { S.mcQ = e.target.value; const g = document.querySelector("[data-mc]"), s = S.sala; if (g && s?.t?.mk) g.innerHTML = vBusquedaDuo(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid)), llano(S.mcQ)); return; }
 	if (e.target.dataset?.buscar !== "pj") return;
 	S.grpOpen = null;
 	S.pjQ = e.target.value;
@@ -1219,7 +1399,7 @@ $root.addEventListener("click", (e) => {
 	if (b.dataset.av) { S._av = b.dataset.av; document.querySelectorAll(".mo-avpick").forEach((x) => x.classList.toggle("on", x === b)); return; }
 	const id = b.dataset.id;
 	const acts = {
-		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; }); },
+		"save-profile": () => { const name = document.getElementById("pf-name").value; guard(async () => { await saveProfile(name, S._av || S.profile?.avatar || AVATARS[0]); S.screen = "menu"; if (!S.salaOff) entrarPorLink(); }); },
 		"tr-new": () => guard(async () => {
 			clearTimeout(S.autoTimer); S.msg = "";
 			await cargarOro();
@@ -1237,6 +1417,7 @@ $root.addEventListener("click", (e) => {
 		"mer-dia": () => { CA.pasarDiaLiga(S.t, S.roster.chars); S.msg = ""; guardarTorneo(S.t); if (S.mercadoAuto) seguirSolos(); render(); },
 		"mer-cerrar": () => { CA.cerrarLiga(S.t, S.roster.chars); S.mercadoAuto = false; S.tab = "fecha"; S.msg = "Se cerró el mercado. ¡Arranca la fecha!"; guardarTorneo(S.t); render(); },
 		"mer-no": () => decidir(false),
+		...accionesDuo(id),
 		"tr-super": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevaJornada(); }),
 		"tr-arcade": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoArcade(); }),
 		"tr-classic": () => guard(async () => { clearTimeout(S.autoTimer); S.msg = ""; await nuevoClassic(); }),

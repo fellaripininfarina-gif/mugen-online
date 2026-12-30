@@ -241,3 +241,21 @@ test("Mundial: id por jornada y guarda peleas, sorteo y campeón", async () => {
   await assertFails(update(ref(db("u1")), sube("mundial1j99", { tipo: "mundial", size: 2 })));
   await assertSucceeds(update(ref(db("u1")), sube("mundial1j9", { tipo: "mundial", size: 2, total: 4, mj: "[]", md: "{}", camp: "Naruto" })));
 });
+
+test("liga de a dos: la sala la cambian solo sus dos integrantes", async () => {
+  const sala = (extra = {}) => ({ h: "u1", estado: "{}", ...extra });
+  await assertFails(set(ref(db("u2"), "salas/abc123"), sala()));
+  await assertSucceeds(set(ref(db("u1"), "salas/abc123"), sala()));
+  await assertSucceeds(set(ref(db("u2"), "salas/abc123"), sala({ g: "u2" })));
+  await assertSucceeds(set(ref(db("u1"), "salas/abc123"), sala({ g: "u2", estado: "{\"x\":1}" })));
+  await assertFails(set(ref(db("u3"), "salas/abc123"), sala({ g: "u3" })));
+  await assertFails(set(ref(db("u2"), "salas/abc123"), sala({ g: "u2", h: "u2" })));
+});
+
+test("el invitado tiene su propio ranking y solo él lo escribe", async () => {
+  const enMundo = (up) => Object.fromEntries(Object.entries(up).map(([k, v]) => [`mundos/u2/${k}`, v]));
+  const up = subida("u2", "duoabc123e1f1", { goku: fila(), vegeta: fila() }, { tipo: "duo", size: 2, total: 4 });
+  await assertFails(update(ref(db("u1")), enMundo(up)));
+  await assertSucceeds(update(ref(db("u2")), enMundo(up)));
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "duoabc123e1f1", { goku: fila(), vegeta: fila() }, { tipo: "duo", size: 2, total: 4 })));
+});
