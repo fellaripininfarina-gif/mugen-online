@@ -479,7 +479,7 @@ export function pedirMas(mk, monto) {
 }
 const hacer = (mk, op) => { const antes = mk.pend; mk.pend = op; const ok = resolver(mk, true); mk.pend = antes; return ok; };
 // Tu oferta por un jugador (`tipo`: "compra", "prestamo" o "libre"). Devuelve { ok, texto }.
-export function ofertar(mk, libres, yo, { k, tipo, monto }) {
+export function ofertar(mk, libres, yo, { k, tipo, monto, opcion }) {
 	const e = mk.eq[yo], i = mk.eq.findIndex((c) => c.c.some((j) => j.k === k));
 	const no = (texto) => ({ ok: false, texto });
 	if (mk.pend?.k === k) return no("Primero respondé la operación que está esperando.");
@@ -499,7 +499,8 @@ export function ofertar(mk, libres, yo, { k, tipo, monto }) {
 		if (j.prest) return no("Está a préstamo en ese club.");
 		const m2 = Math.floor(+monto || 0);
 		if (m2 < 1 || m2 > e.din) return no(`Poné un monto entre 1 y ${e.din}.`);
-		(mk.ofertas ||= []).push({ d, tipo, e: yo, o: i, k, id: j.id, m: m2, charla: [{ q: yo, t: `Ofrecemos ${m2} 🪙.` }] });
+		const opc = tipo === "prestamo" ? Math.max(0, Math.floor(+opcion || 0)) : 0;
+		(mk.ofertas ||= []).push({ d, tipo, e: yo, o: i, k, id: j.id, m: m2, ...(opc ? { opc } : {}), charla: [{ q: yo, t: `Ofrecemos ${m2} 🪙.` }] });
 		return { ok: true, texto: "Oferta enviada: decide el otro presidente." };
 	}
 	if (esIdolo(o, k)) return no("Es intransferible: no lo venden.");
@@ -787,9 +788,10 @@ export function informe(mk, n) {
 	// por un ídolo no ponen precio: se ofrece a ciegas
 	const pide = transferible && !idolo && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
 	const prestamo = pide != null ? Math.max(1, Math.round(n.precio * PARTE_PRESTAMO)) : null;
-	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide, prestamo };
+	const opcion = prestamo != null ? Math.max(1, Math.round(n.precio * OPCION_PRESTAMO)) : null;
+	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide, prestamo, opcion };
 }
-export const PARTE_PRESTAMO = 0.15;
+export const PARTE_PRESTAMO = 0.15, OPCION_PRESTAMO = 1.3; // la opción de compra: 1,3 veces lo que vale para el club
 // Pedir a préstamo por una temporada a un club del juego: no hay contrato que arreglar, sigue con el suyo.
 export function pedirPrestamo(mk, yo, k, monto) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
@@ -805,7 +807,7 @@ export function pedirPrestamo(mk, yo, k, monto) {
 		if (m < inf.prestamo * 0.6 || n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se ofendieron: la negociación se cayó." }; }
 		return { ok: true, texto: `Es poco: por el préstamo piden ${inf.prestamo} 🪙.` };
 	}
-	const op = { d: mk.dia || 1, tipo: "prestamo", e: yo, o: n.o, k, id: n.id, m, charla: [{ q: yo, t: `¿Nos lo prestan por ${m} 🪙?` }, { q: n.o, t: "Trato hecho: vuelve al terminar la temporada." }] };
+	const op = { d: mk.dia || 1, tipo: "prestamo", e: yo, o: n.o, k, id: n.id, m, opc: inf.opcion, charla: [{ q: yo, t: `¿Nos lo prestan por ${m} 🪙?` }, { q: n.o, t: "Trato hecho: vuelve al terminar la temporada." }] };
 	if (!hacer(mk, op)) return no(`No se puede: ${normas(mk, op).find((x) => !x.ok)?.texto || "no está en norma"}.`);
 	n.estado = "hecho";
 	return { ok: true, texto: `¡Llega a préstamo! Se pagan ${m} 🪙.` };

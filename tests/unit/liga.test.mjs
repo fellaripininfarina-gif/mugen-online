@@ -302,7 +302,7 @@ test("se puede pedir a préstamo a un club del juego", () => {
 	assert.equal(LG.informe(mk, mk.neg["0:a"] || mk.neg[LG.clavePase(0, "a")]).prestamo, 15);
 	assert.ok(LG.pedirPrestamo(mk, 0, "a", 15).ok);
 	assert.equal(mk.eq[0].din, 1);
-	assert.equal(mk.eq[0].c.find((j) => j.k === "a").prest.de, 1);
+	assert.deepEqual(mk.eq[0].c.find((j) => j.k === "a").prest, { de: 1, opc: 130 });
 });
 
 test("el que llegó en este mercado no se transfiere", () => {
