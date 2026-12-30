@@ -29,16 +29,23 @@ test("una liga completa: 10 fechas, campeones y pasa al Mundial", () => {
 		const t = CA.crearRegional({ chars, estado });
 		assert.equal(new Set(t.part.map((p) => p.clave)).size, t.part.length);
 		CA.simularTodo(t);
-		torneos[t.id] = { tipo: "regional", fecha: 1, pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
+		torneos[t.id] = { tipo: "regional", fecha: 1, pel: CA.peleasRegional(t), mitad: t.mitad, ...(t.jornada === 1 && t.mitad === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
 		return t;
 	};
 	for (let f = 1; f <= RG.FECHAS; f++) {
-		normales(f);
-		const t = jugar(), d = CA.deltasRanking(t);
-		assert.equal(t.partidos.filter((p) => !p.des).length, 54);
-		for (const x of Object.values(d)) {
-			assert.ok(x.pj <= 1 && x.tor === 0 && x.cam === 0);
-			assert.equal(RK.indice(x), x.capv ? 4 : x.v ? 3 : x.d ? (x.rg ? 2 : 1) - (x.spd < 2 ? (x.rg ? 2 : 1) : 0) : 0);
+		for (const mitad of [1, 2]) {
+			const turnos = (f - 1) * 2 + mitad;
+			normales(turnos - 1);
+			assert.equal(RG.estadoRegional(torneos).habilitada, false);
+			normales(turnos);
+			assert.deepEqual([RG.estadoRegional(torneos).fecha, RG.estadoRegional(torneos).mitad], [f, mitad]);
+			const t = jugar(), d = CA.deltasRanking(t);
+			assert.equal(t.partidos.filter((p) => !p.des).length, 27);
+			assert.equal(!!t.lid, f === RG.FECHAS && mitad === 2);
+			for (const x of Object.values(d)) {
+				assert.ok(x.pj <= 1 && x.tor === 0 && x.cam === 0);
+				assert.equal(RK.indice(x), x.capv ? 4 : x.v ? 3 : x.d ? (x.rg ? 2 : 1) - (x.spd < 2 ? (x.rg ? 2 : 1) : 0) : 0);
+			}
 		}
 	}
 	const ligas = RG.ligasGanadas(torneos);
@@ -58,7 +65,7 @@ test("cada anime queda siempre en su región: se sortean solo los personajes", (
 	assert.equal(new Set(dos.map((e) => e.s)).size, 108);
 	assert.equal(RG.regionesDe(viejos).length, 8);
 	const t = CA.crearRegional({ chars, estado: { edicion: 1, fecha: 2, eq: viejos, pel: [] } });
-	assert.equal(t.partidos.length, 24);
+	assert.equal(t.partidos.length, 12); // media fecha: 4 de las 8 regiones
 });
 
 test("plantel fijo: como mucho una vez por vuelta y dos en total", () => {

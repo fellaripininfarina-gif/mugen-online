@@ -216,7 +216,7 @@ export function versionRegional(chars, k, ver, edicion) {
 	return vs.find((c) => c.id === ver?.[k]) || vs[[...`${edicion}${k}`].reduce((h, x) => (h * 31 + x.charCodeAt(0)) >>> 0, 7) % (vs.length || 1)];
 }
 export function crearRegional({ chars, estado, rng = Math.random }) {
-	const { edicion, fecha } = estado, oro = fecha === "oro";
+	const { edicion, fecha } = estado, oro = fecha === "oro", mitad = oro ? 0 : estado.mitad || 1;
 	const part = [], lugar = new Map();
 	// un personaje entra una sola vez, con su tarjeta de la edición
 	const anotar = (k, serie) => {
@@ -251,7 +251,9 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 			else m.b = ids[i++];
 		});
 	} else {
+		const regiones = RG.regionesDe(eq).length, corte = Math.ceil(regiones / 2);
 		RG.regionesDe(eq).forEach((_, r) => {
+			if ((r < corte) !== (mitad === 1)) return; // media fecha por torneo
 			for (const [x, y] of RG.cruzarFecha(fecha)) {
 				const [ta, tb] = [r * RG.POR_REGION + x, r * RG.POR_REGION + y];
 				const [a, b] = [ta, tb].map((t) => anotar(RG.turno(eq[t].c, fecha), eq[t].s));
@@ -259,7 +261,7 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 			}
 		});
 	}
-	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha}`, tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, ver, previas: oro ? [] : estado.pel };
+	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha + (mitad === 2 ? "b" : "")}`, ...(mitad ? { mitad } : {}), tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, ver, previas: oro ? [] : estado.pel };
 }
 
 // Los resultados de esta fecha con equipos y claves (lo que se guarda en `pel`).
@@ -288,7 +290,7 @@ function desempatarRegional(t) {
 		const pel = [...t.previas, ...peleasRegional(t)];
 		tablasRegionales(t).forEach((tabla, r) => {
 			const arriba = tabla.filter((x) => x.pts === tabla[0].pts);
-			if (arriba.length < 2) return;
+			if (arriba.length < 2 || !t.partidos.some((p) => p.g === r)) return; // la otra mitad desempata en la suya
 			// desempata el que peleó esta fecha por cada anime
 			const ids = arriba.map((x) => {
 				const m = t.partidos.find((p) => !p.des && (p.ta === x.t || p.tb === x.t));
@@ -302,7 +304,7 @@ function desempatarRegional(t) {
 
 function cerrarRegional(t, ultimo) {
 	t.campeon = ultimo.gan; t.sub = ultimo.gan === ultimo.a ? ultimo.b : ultimo.a; // en la Liga el campeón real sale de las tablas
-	if (t.jornada === RG.FECHAS) {
+	if (t.jornada === RG.FECHAS && t.mitad !== 1) {
 		const pel = [...t.previas, ...peleasRegional(t)];
 		t.lid = tablasRegionales(t).map((tabla) => ({ s: tabla[0].serie, clave: RG.mejorDe(pel, tabla[0].t) }));
 	}

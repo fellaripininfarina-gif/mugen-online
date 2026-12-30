@@ -13,10 +13,10 @@ test("del Regional al Mundial: 10 fechas, 9 jornadas, un campeón y vuelve a emp
 	let n = 0;
 	const normales = () => { for (let i = 0; i < 25; i++) torneos[`n${n++}`] = { tipo: "normal", fecha: RG.DESDE + n }; };
 	normales();
-	for (let f = 1; f <= RG.FECHAS; f++) {
+	for (let f = 1; f <= RG.FECHAS * 2; f++) {
 		const t = CA.crearRegional({ chars, estado: RG.estadoRegional(torneos), rng });
 		CA.simularTodo(t, rng);
-		torneos[t.id] = { tipo: "regional", pel: JSON.parse(lados(t)), ...(f === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
+		torneos[t.id] = { tipo: "regional", pel: JSON.parse(lados(t)), mitad: t.mitad, ...(f === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
 	}
 	let campeon = null, series = null;
 	for (let j = 1; j <= MU.JORNADAS; j++) {
