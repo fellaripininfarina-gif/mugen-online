@@ -252,7 +252,7 @@ export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = 
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
 	const total = Object.keys(stats).length;
 	return new Map([...porClave].map(([k, vs]) => {
-		const c = uno(vs, rng), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
+		const c = uno(vs, () => rng(k)), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
 		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: topeSueldo(c, sueldo(p)), ...(c.z ? { z: 1 } : {}), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(st.pos && total >= 20 && st.pos / total > 0.75 ? { cola: 1 } : {}), ...(b ? { b } : {}) }];
 	}));
 }
@@ -368,6 +368,9 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(dias !== DIAS ? { dias } : {}), ...(mitad ? { mitad } : {}), ...(mios ? { mios: mios.map((n) => porNumero(eq, n)) } : {}) };
 }
 
+// Qué versión de cada personaje está libre en este mercado (pedido del usuario: que se puedan ver todos): una al azar por
+// mercado, la misma en todos los celulares. Antes salía siempre la primera.
+export const versionLibre = (t) => (k) => azarFijo(k + "|ver|" + (t.mk?.semilla ?? t.mk?.tienda?.[0]?.join() ?? t.edicion));
 // Las normas que el dueño chequea antes de autorizar.
 // El que llegó en este mercado no se vuelve a transferir hasta el próximo (pedido del usuario).
 export const recienLlegado = (mk, k) => !!mk.mov?.some((m) => m.k === k && m.res === "ok" && ["libre", "compra", "prestamo"].includes(m.tipo));

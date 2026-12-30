@@ -496,6 +496,7 @@ export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = n
 	if (nueva) {
 		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, sube: estado.sube, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
 		if (porDias) t.mk.porDias = true;
+		t.mk.semilla = 1 + Math.floor(rng() * 2e9); // para sortear las versiones de los libres
 		const caja = t.mk.eq.map((e) => e.din), movs = t.mk.mov.length;
 		LG.venderExcedentes(t.mk, estado.eq ? t.humanos || mios || [] : [], LG.TOPE_SALARIOS - LG.MARGEN_SALARIOS);
 		// al fundar la liga los planteles nacen ya dentro del tope: no es una venta
@@ -523,7 +524,7 @@ export function sinClubPropio(t) {
 export function proponerLiga(t, chars, rng = Math.random) {
 	const nombres = new Map(chars.map((c) => [clave(c), c.grupo || c.name]));
 	t.mk.nombres = (k) => nombres.get(k) || k;
-	return LG.proponer(t.mk, [...LG.fichas(chars, clave, t.stats, rng, t.estrellas).values()], rng);
+	return LG.proponer(t.mk, libresLiga(t, chars), rng);
 }
 // El dueño autoriza o rechaza la operación pendiente; si no queda ninguna, se cierra el mercado.
 export function resolverLiga(t, aprobar, chars, rng = Math.random) {
@@ -533,7 +534,7 @@ export function resolverLiga(t, aprobar, chars, rng = Math.random) {
 }
 export function pasarDiaLiga(t, chars, rng = Math.random) { LG.pasarDia(t.mk); proponerLiga(t, chars, rng); }
 // Los jugadores que se pueden fichar (mientras el mercado está abierto). Siempre la misma versión y precio.
-export const libresLiga = (t, chars) => [...LG.fichas(chars, clave, t.stats, () => 0, t.estrellas).values()];
+export const libresLiga = (t, chars) => [...LG.fichas(chars, clave, t.stats, LG.versionLibre(t), t.estrellas).values()];
 export function cerrarLiga(t, chars, rng = Math.random) { if (t.mk && !t.mk.pend) cerrarMercado(t, chars, rng); }
 // Los 5 de un club manejado por una persona (número de club), en el orden en que los eligió. Antes de la primera pelea.
 // Cómo llega cada uno a la fecha. En los clubes con persona, el que no cobró cuenta como que no está.
