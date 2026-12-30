@@ -392,18 +392,26 @@ export function resolver(mk, aprobar) {
 	return true;
 }
 // ---- tu club ----
-// Pedir más por uno tuyo: si les da, suben la oferta; si no, se cae.
-export function pedirMas(mk) {
+// Pedir por uno tuyo el número que quieras (`monto`; sin número, un 20 % más). Si les da, lo aceptan; si es apenas
+// más de lo que pueden, contestan con su tope (una sola vez); si no, se cae. Devuelve { ok, texto }.
+export function pedirMas(mk, monto) {
 	const op = mk.pend;
-	if (op?.tuyo !== "vende") return;
-	const pide = Math.max(op.m + 1, Math.round(op.m * 1.2));
+	if (op?.tuyo !== "vende") return { ok: false, texto: "" };
+	const pide = monto == null ? Math.max(op.m + 1, Math.round(op.m * 1.2)) : Math.round(Number(monto));
+	if (!(pide > op.m)) return { ok: false, texto: `Poné un número mayor que la oferta (${op.m}).` };
 	op.charla.push({ q: op.o, t: `Por menos de ${pide} 🪙 no sale.` });
-	if (pide <= op.max) { op.m = pide; op.charla.push({ q: op.e, t: `Está bien: ${pide} 🪙.` }); return; }
+	if (pide <= op.max) { op.m = pide; op.charla.push({ q: op.e, t: `Está bien: ${pide} 🪙.` }); return { ok: true, texto: `Aceptan pagar ${pide} 🪙. Confirmá la venta.` }; }
+	if (!op.tope && op.max > op.m && pide <= op.max * 1.25) {
+		op.m = op.max; op.tope = true;
+		op.charla.push({ q: op.e, t: `Hasta ${op.max} 🪙 llegamos, ni uno más.` });
+		return { ok: true, texto: `Suben a ${op.max} 🪙: es lo máximo.` };
+	}
 	op.charla.push({ q: op.e, t: "Así no llegamos. Lo dejamos acá." });
-	const { max, tuyo, ...limpia } = op;
+	const { max, tuyo, tope, ...limpia } = op;
 	mk.mov.push({ ...limpia, res: "no" });
 	mk.tocados.push(op.k);
 	mk.pend = null;
+	return { ok: false, texto: "Era demasiado: se bajaron." };
 }
 const hacer = (mk, op) => { const antes = mk.pend; mk.pend = op; const ok = resolver(mk, true); mk.pend = antes; return ok; };
 // Tu oferta por un jugador (`tipo`: "compra", "prestamo" o "libre"). Devuelve { ok, texto }.

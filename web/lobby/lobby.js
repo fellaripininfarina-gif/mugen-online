@@ -391,7 +391,7 @@ function vPedido(t) {
 	if (m.tuyo === "vende") return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>Socio, ${chip(t, m.e)} quiere a uno nuestro. ¿Lo dejamos ir?</p>${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m)}${detalle(t, m)}
 	<ul class="mo-normas">${reglas.map((x) => `<li class="${x.ok ? "" : "mal"}">${x.ok ? "✅" : "❌"} ${esc(x.texto)}</li>`).join("")}</ul>
-	<div class="mo-inline"><button class="mo-btn primary big" data-act="mer-si" data-testid="mer-si" ${ok ? "" : "disabled"}>✔ Vender por ${m.m} 🪙</button><button class="mo-btn" data-act="mer-mas" data-testid="mer-mas">💰 Pedir más</button><button class="mo-btn" data-act="mer-no" data-testid="mer-no">✖ No se va</button></div></div>`;
+	<div class="mo-inline"><button class="mo-btn primary big" data-act="mer-si" data-testid="mer-si" ${ok ? "" : "disabled"}>✔ Vender por ${m.m} 🪙</button>${S.pidiendo === m.k ? `<input class="mo-input mo-oferta" type="number" inputmode="numeric" data-testid="mer-monto" aria-label="Cuánto pedís" value="${Math.max(m.m + 1, Math.round(m.m * 1.2))}"><button class="mo-btn" data-act="mer-mas-ok" data-testid="mer-mas-ok">Pedir esto</button>` : `<button class="mo-btn" data-act="mer-mas" data-testid="mer-mas">💰 Pedir más</button>`}<button class="mo-btn" data-act="mer-no" data-testid="mer-no">✖ No se va</button></div></div>`;
 	return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>👔 <b>${esc(c.presi)}</b>, presidente de ${chip(t, m.e)}:</p><p>«Jefe, ${pedido}. ¿Me autoriza?»</p>
 	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)}${vNota(j.n)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
@@ -1270,7 +1270,8 @@ $root.addEventListener("click", (e) => {
 		"tr-mundial": () => guard(nuevoMundial),
 		"mer-auto": () => { S.mercadoAuto = !S.mercadoAuto; clearTimeout(S.mercadoTimer); if (S.mercadoAuto) seguirSolos(); render(); },
 		"mer-si": () => decidir(true),
-		"mer-mas": () => { CA.pedirMasLiga(S.t, S.roster.chars); guardarTorneo(S.t); render(); },
+		"mer-mas": () => { S.pidiendo = S.t.mk.pend?.k; render(); document.querySelector("[data-testid=mer-monto]")?.select(); },
+		"mer-mas-ok": () => { const r = CA.pedirMasLiga(S.t, S.roster.chars, undefined, document.querySelector("[data-testid=mer-monto]")?.value || 0); S.msg = r.texto; S.pidiendo = null; guardarTorneo(S.t); render(); },
 		"mer-cerrar": () => { CA.cerrarLiga(S.t, S.roster.chars); S.mercadoAuto = false; S.tab = "miclub"; S.msg = "Se cerró el mercado. Elegí tus 5."; guardarTorneo(S.t); render(); },
 		"mi-libre": () => accionClub(() => LG.liberar(S.t.mk, id)),
 		"mi-fichar": () => { const [tipo, ...r] = id.split(":"), k = r.join(":"), monto = document.querySelector(`[data-oferta="${CSS.escape(k)}"]`)?.value; accionClub(() => LG.ofertar(S.t.mk, CA.libresLiga(S.t, S.roster.chars), { k, tipo, monto })); },

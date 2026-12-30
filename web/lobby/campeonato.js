@@ -513,7 +513,7 @@ export function resolverLiga(t, aprobar, chars, rng = Math.random) {
 }
 // Los jugadores que se pueden fichar (mientras el mercado está abierto). Siempre la misma versión y precio.
 export const libresLiga = (t, chars) => [...LG.fichas(chars, clave, t.stats, () => 0, t.estrellas).values()];
-export function pedirMasLiga(t, chars, rng = Math.random) { LG.pedirMas(t.mk); if (!t.mk.pend) proponerLiga(t, chars, rng); }
+export function pedirMasLiga(t, chars, rng = Math.random, monto = null) { const r = LG.pedirMas(t.mk, monto); if (!t.mk.pend) proponerLiga(t, chars, rng); return r; }
 export function cerrarLiga(t, chars, rng = Math.random) { if (t.mk && !t.mk.pend) cerrarMercado(t, chars, rng); }
 // Los 5 de tu club para esta fecha, en el orden en que los elegiste. Solo antes de la primera pelea.
 export function elegirMios(t, claves, chars, rng = Math.random) {

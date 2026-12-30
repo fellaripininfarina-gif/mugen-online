@@ -245,3 +245,20 @@ test("el que va muy bien sube un tier en la Liga y en el Regional", () => {
 	assert.deepEqual([d.tier, d.ataque, d.z, d.pena], ["2", 115, true, -1]);
 	assert.equal(CA.cansar({ tier: "S", ataque: 125, defensa: 125 }, -1).ataque, 125);
 });
+
+test("pedir por uno tuyo: el número que quieras, con tope y sin abusar", () => {
+	const op = () => ({ tuyo: "vende", tipo: "compra", e: 1, o: 0, k: "x", m: 100, max: 150, charla: [], d: 1 });
+	const mk = { pend: op(), mov: [], tocados: [] };
+	assert.equal(LG.pedirMas(mk, 90).ok, false);
+	assert.equal(mk.pend.m, 100);
+	assert.equal(LG.pedirMas(mk, 140).ok, true);
+	assert.equal(mk.pend.m, 140);
+	mk.pend = op();
+	LG.pedirMas(mk, 170);
+	assert.equal(mk.pend.m, 150); // contestan con su tope
+	LG.pedirMas(mk, 170);
+	assert.equal(mk.pend, null);
+	mk.pend = op();
+	LG.pedirMas(mk, 999);
+	assert.equal(mk.pend, null);
+});
