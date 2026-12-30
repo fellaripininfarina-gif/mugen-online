@@ -149,7 +149,11 @@ export function puedeApretar(s, rol, chars, rng = () => 0.5) {
 	if (!traba(s)) return true;
 	if (s.fase !== "mercado" || enSala(s).length < 3) return false;
 	const c = JSON.parse(JSON.stringify(s));
-	atender(c, enSala(s).filter((r) => r !== rol && !s.listo[r]), chars, rng);
+	const sin = enSala(s).filter((r) => r !== rol && !s.listo[r]);
+	// Si hay un pedido esperando a uno que no apretó, se puede apretar aunque detrás venga otro: recién aparece al saltearlo.
+	const p = s.t.mk.pend;
+	if (p && enSala(s).some((r) => indiceClub(s, r) === p.para) && enSala(s).filter((r) => indiceClub(s, r) === p.para).every((r) => sin.includes(r))) return true;
+	atender(c, sin, chars, rng);
 	return !traba(c);
 }
 // Aprieto el botón. Cuando apretaron todos, se avanza un paso.

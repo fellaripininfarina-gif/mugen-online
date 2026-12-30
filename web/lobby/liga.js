@@ -453,6 +453,39 @@ export function opiniones(mk, j) {
 	});
 }
 
+// Ofertas por los jugadores de las personas (pedido del usuario: de vez en cuando): cada día, por club de persona,
+// una chance de que otro club venga a comprar. No depende de los turnos, que casi nunca caían en sus planteles.
+export const CHANCE_OFERTA = 0.25;
+function ofertaSorpresa(mk, rng) {
+	const d = mk.dia || 1;
+	for (const yo of mk.mios || []) {
+		const marca = `${d}:${yo}`;
+		if ((mk.tanteos ||= []).includes(marca)) continue;
+		mk.tanteos.push(marca);
+		const mio = mk.eq[yo];
+		if (rng() >= CHANCE_OFERTA || mio.c.length <= MINIMO) continue;
+		const suyos = azar(mio.c.filter((j) => !j.prest && !recienLlegado(mk, j.k) && !mk.tocados.includes(j.k) && mk.reservados?.[j.k] == null), rng);
+		for (const i of azar(mk.eq.map((_, i) => i), rng)) {
+			const e = mk.eq[i];
+			if (mk.mios.includes(i) || esClasicoClub(e.n, mio.n)) continue;
+			const { gusto, flojo, tope, baja } = (({ gusto, flojo, tope }) => ({ gusto, flojo, tope, baja: flojo && e.c.length >= CUPO ? { baja: flojo.k, bajaId: flojo.id } : {} }))(mirada(e));
+			if (!flojo) continue;
+			const sirve = suyos.filter((j) => {
+				const fijado = precioFijado(mk, yo, j.k);
+				return gusto(j) >= gusto(flojo) && (fijado || j.p) <= tope;
+			});
+			if (!sirve.length) continue;
+			const j = sirve[0], fijado = precioFijado(mk, yo, j.k);
+			const titular = mio.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
+			const m = fijado || Math.max(1, Math.round(Math.min(tope, j.p * (1 + rng() * 0.2) * (titular ? 1.15 : 1))));
+			const max = fijado || Math.round(Math.min(tope, m * 1.2));
+			const nombre = (mk.nombres || ((k) => k))(j.k);
+			mk.tocados.push(j.k);
+			return { d, tipo: "compra", e: i, o: yo, para: yo, tuyo: "vende", k: j.k, id: j.id, m, max, por: motivo(e, j), ...baja, ...(j.b ? { bomba: j.b } : {}), charla: [{ q: i, t: `Nos interesa ${nombre}. Ofrecemos ${m} 🪙.` }] };
+		}
+	}
+	return null;
+}
 // La próxima operación para autorizar (queda en mk.pend); null = no queda nada para hoy.
 export function proponer(mk, libres, rng = Math.random) {
 	const tienda = tiendaDe(mk, libres, rng);
@@ -463,6 +496,8 @@ export function proponer(mk, libres, rng = Math.random) {
 	}
 	const eq = mk.eq, ocupados = new Set([...eq.flatMap((e) => e.c.map((j) => j.k)), ...Object.keys(mk.reservados || {})]);
 	const nombre = mk.nombres || ((k) => k);
+	const sorpresa = ofertaSorpresa(mk, rng);
+	if (sorpresa) return (mk.pend = sorpresa);
 	while (mk.turnos.length && (!mk.porDias || mk.turnos[0][0] <= mk.dia)) {
 		const [d, i] = mk.turnos.shift(), e = eq[i], P = perfilDe(e);
 		if (mk.mios?.includes(i)) continue; // esos clubes no compran solos

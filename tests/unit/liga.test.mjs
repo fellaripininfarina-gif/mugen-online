@@ -403,3 +403,13 @@ test("por un libre se puede ofrecer menos: muy poco no, cerca sí", () => {
 	assert.ok(LG.contratar(mk, 0, "z", { sueldo: 15, rol: "figura", anios: 2, pase: min }).ok);
 	assert.equal(mk.eq[0].din, 312 - min);
 });
+
+test("de vez en cuando un club ofrece por un jugador de una persona, una vez por día como mucho", () => {
+	const jug = (k, p) => ({ k, id: k, p, sal: 5, t: "1" });
+	const club = (n, din, pre, p) => ({ n, din, idolos: [], c: ["a", "b", "c", "d", "e", "f"].map((x) => jug(pre + x, p)) });
+	const mk = { dia: 2, dias: 15, porDias: true, edicion: 1, mov: [], tocados: [], ventas: {}, triunfos: {}, cola: [], turnos: [], pend: null, neg: {}, mios: [0], eq: [club(0, 100, "m", 100), club(5, 900, "r", 40)] };
+	const op = LG.proponer(mk, [], () => 0.1);
+	assert.ok(op && op.tuyo === "vende" && op.para === 0 && op.e === 1 && op.m >= 100);
+	mk.pend = null;
+	assert.equal(LG.proponer(mk, [], () => 0.1), null);
+});
