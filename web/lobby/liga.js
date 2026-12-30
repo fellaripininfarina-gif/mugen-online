@@ -76,13 +76,23 @@ export const TOPE_COLA = 1.1; // por uno del último cuarto del ranking no se pa
 export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
 // Contrato: lo que gana cada jugador y se le paga cada 4 fechas (fechas 1, 5, 9 y 13).
 export const sueldo = (p) => Math.max(1, Math.round(p / 20));
-export const masaSalarial = (e) => e.c.reduce((n, j) => n + (j.sal ?? sueldo(j.p)), 0);
+// Pedido del usuario: un tier Z cobra entre 11 y 20; los demás (S incluidos) hasta 15; y cada club puede pagar hasta 60
+// en sueldos: el que se pasa tiene que vender.
+export const SUELDO_MAX = 15, SUELDO_MIN_Z = 11, SUELDO_MAX_Z = 20, TOPE_SALARIOS = 60;
+const Z = new Set(); // claves de los tier Z del juego (las registra el lobby al cargar los personajes)
+export const registrarZ = (claves) => { Z.clear(); for (const k of claves) Z.add(k); };
+export const esZ = (j) => !!(j?.z || Z.has(j?.k));
+export const topeSueldo = (j, n) => (esZ(j) ? Math.min(SUELDO_MAX_Z, Math.max(SUELDO_MIN_Z, n)) : Math.min(SUELDO_MAX, n));
+export const salarioDe = (j) => topeSueldo(j, j?.sal ?? sueldo(j?.p || 0));
+export const MARGEN_SALARIOS = 10; // al abrir el mercado los clubes del juego dejan lugar para comprar
+export const excedido = (e) => e.c.length > MINIMO && masaSalarial(e) > TOPE_SALARIOS;
+export const masaSalarial = (e) => e.c.reduce((n, j) => n + salarioDe(j), 0);
 // Rescindir un contrato cuesta dos sueldos (pedido del usuario: que se pague, y algo más que uno).
 export const SUELDOS_RESCISION = 2;
-export const rescision = (j) => SUELDOS_RESCISION * (j?.sal ?? sueldo(j?.p || 0));
+export const rescision = (j) => SUELDOS_RESCISION * salarioDe(j);
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
-// `gan` = lo cobrado por partidos desde el último mercado; `pag` = sueldos ya descontados de `din` en ese mercado.
-export const saldo = (e, fecha) => e.din + (e.gan || 0) - (pagosHechos(fecha) - (e.pag || 0)) * masaSalarial(e);
+// `gan` = lo cobrado por partidos desde el último mercado.
+export const saldo = (e, fecha) => e.din + (e.gan || 0) - pagosHechos(fecha) * masaSalarial(e);
 // Suma a cada club lo que cobró por los partidos jugados desde la fecha `desde` (15 el que gana y 5 el que pierde en
 // Primera). Las peleas jugadas antes de que existiera esta regla no tienen la marca `pm` y no pagan.
 export function cobrarPartidos(eq, peleas, desde = 1) {
@@ -238,7 +248,7 @@ export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = 
 	const total = Object.keys(stats).length;
 	return new Map([...porClave].map(([k, vs]) => {
 		const c = uno(vs, rng), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
-		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: sueldo(p), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(st.pos && total >= 20 && st.pos / total > 0.75 ? { cola: 1 } : {}), ...(b ? { b } : {}) }];
+		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: topeSueldo(c, sueldo(p)), ...(c.z ? { z: 1 } : {}), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(st.pos && total >= 20 && st.pos / total > 0.75 ? { cola: 1 } : {}), ...(b ? { b } : {}) }];
 	}));
 }
 const perfilDe = (e) => PERFILES[CLUBES[e.n][3]];
@@ -297,8 +307,8 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		eq = orden.map((e) => ({
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
-			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
-			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini, pag: pagosHechos(mitad) } : {}), idolos: [...(e.idolos || [])],
+			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, z: f ? f.z : j.z, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
+			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
 		}));
 		// la liga que no tenía segunda división la estrena en la temporada nueva
 		if (!mitad && eq.length === EQUIPOS && hayB) {
@@ -339,11 +349,16 @@ const RECIEN = "Llegó en este mercado: no se puede transferir hasta el próximo
 export function normas(mk, op) {
 	const e = mk.eq[op.e], o = op.o == null ? null : mk.eq[op.o], out = [];
 	const sale = op.tipo === "rescision" ? op.k : op.baja, finiquito = sale ? rescision(e.c.find((x) => x.k === sale)) : 0;
-	if (op.tipo === "rescision") return [{ ok: e.c.length - 1 >= MINIMO, texto: `Queda con ${e.c.length - 1} (mínimo ${MINIMO})` }, { ok: e.din >= finiquito, texto: `Paga la rescisión: ${finiquito} (${e.din} en caja)` }];
+	if (op.tipo === "rescision") return [{ ok: e.c.length - 1 >= MINIMO, texto: `Queda con ${e.c.length - 1} (mínimo ${MINIMO})` }, { ok: e.din >= finiquito || excedido(e), texto: `Paga la rescisión: ${finiquito} (${e.din} en caja)` }];
 	out.push({ ok: e.din >= op.m + finiquito, texto: `Tiene la plata: ${e.din} en caja, paga ${op.m}${finiquito ? ` y ${finiquito} de rescisión` : ""}` });
 	if (op.tipo !== "ejercer") out.push({ ok: e.c.length < CUPO || !!op.baja, texto: e.c.length < CUPO ? `Hay cupo: tiene ${e.c.length} de ${CUPO}` : op.baja ? `Plantel completo: libera a uno para hacer lugar` : `Plantel completo (${CUPO}) y no libera a nadie` });
 	if (o && (op.tipo === "compra" || op.tipo === "prestamo")) out.push({ ok: o.c.length - 1 >= MINIMO, texto: `El que vende queda con ${o.c.length - 1} (mínimo ${MINIMO})` });
 	const j = (op.tipo === "ejercer" ? e : o)?.c.find((x) => x.k === op.k);
+	const nuevo = op.tipo === "ejercer" ? null : j || op.j;
+	if (nuevo) {
+		const baja = sale ? salarioDe(e.c.find((x) => x.k === sale) || {}) : 0, queda = masaSalarial(e) - baja + salarioDe(nuevo);
+		out.push({ ok: queda <= TOPE_SALARIOS, texto: `Tope de salarios: quedaría en ${queda} de ${TOPE_SALARIOS}` });
+	}
 	if ((op.tipo === "compra" || op.tipo === "prestamo") && recienLlegado(mk, op.k)) out.push({ ok: false, texto: RECIEN });
 	if (op.tipo === "compra" || op.tipo === "prestamo") out.push({ ok: !j?.prest, texto: j?.prest ? "El jugador está a préstamo: no lo pueden negociar" : "El jugador es del club que lo ofrece" });
 	return out;
@@ -621,7 +636,7 @@ export function liberar(mk, yo, k) {
 	const d = mk.mov.at(-1)?.d || 1;
 	const paga = rescision(j);
 	if (mk.eq[yo].c.length - 1 < MINIMO) return { ok: false, texto: `No podés quedarte con menos de ${MINIMO}.` };
-	if (mk.eq[yo].din < paga) return { ok: false, texto: `Para rescindir hay que pagar ${paga} y hay ${mk.eq[yo].din} en caja.` };
+	if (mk.eq[yo].din < paga && !excedido(mk.eq[yo])) return { ok: false, texto: `Para rescindir hay que pagar ${paga} y hay ${mk.eq[yo].din} en caja.` };
 	return hacer(mk, { d, tipo: "rescision", e: yo, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: `Contrato rescindido: se pagaron ${paga} 🪙.` } : { ok: false, texto: "No está en norma." };
 }
 // El precio que la persona le puso a uno de los suyos (0 = lo calcula el juego).
@@ -669,6 +684,22 @@ export function capitan(e, triunfos = {}) {
 }
 export const ponerCapitanes = (eq, triunfos) => { for (const e of eq) e.cap = capitan(e, triunfos); };
 export const ordenarPlanteles = (eq) => { for (const e of eq) e.c.sort((a, b) => fuerza(b) - fuerza(a)); };
+
+// Al cerrar el mercado, los clubes del juego que se pasan del tope venden al mercado libre (cobran la mitad de lo que
+// vale). Primero salen los que no son ídolos ni de sus 3 mejores, empezando por el que más cobra.
+export function venderExcedentes(mk, humanos = [], tope = TOPE_SALARIOS) {
+	mk.eq.forEach((e, i) => {
+		if (humanos.includes(e.n)) return;
+		while (e.c.length > MINIMO && masaSalarial(e) > tope) {
+			const mejores = new Set(e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).slice(0, 3).map((j) => j.k));
+			const j = e.c.slice().sort((a, b) => !!a.prest - !!b.prest || esIdolo(e, a.k) - esIdolo(e, b.k) || mejores.has(a.k) - mejores.has(b.k) || salarioDe(b) - salarioDe(a))[0];
+			const m = j.prest ? 0 : Math.round(j.p / 2);
+			e.c.splice(e.c.indexOf(j), 1);
+			e.din += m;
+			mk.mov.push({ d: mk.dia || 1, tipo: "tope", e: i, o: null, k: j.k, id: j.id, m, res: "ok" });
+		}
+	});
+}
 
 // ---- calendario ----
 // Fechas 1 a 19: la ida (método del círculo, pares de posiciones 0..19). Fechas 20 a 38: la vuelta, al revés.
@@ -792,8 +823,7 @@ export function alineaciones(fecha, ea, eb, eq, peleas, st = estadoJugadores(pel
 function preparar(eq, fechas, peleas) {
 	let f = 0;
 	fechas.forEach((x, i) => { if (x?.mer) f = i + 1; });
-	// los mercados de mitad de temporada ya traían los sueldos descontados (antes se descontaban dos veces)
-	if (f > 1) for (const e of eq) e.pag ??= pagosHechos(f);
+	for (const e of eq) for (const j of e.c) if (j.sal != null) j.sal = topeSueldo(j, j.sal);
 	cobrarPartidos(eq, peleas, f || 1);
 }
 const leer = (x, def) => { try { return JSON.parse(x) ?? def; } catch { return def; } };
@@ -973,8 +1003,8 @@ export function ofrecerPase(mk, yo, k, monto, queda = 0) {
 }
 // Lo que pide el jugador (tampoco se sabe hasta que lo dice).
 export function pretension(mk, k, j, rol, anios) {
-	const quiere = 1 + Math.floor(azarFijo("anios" + k) * 3), base = (j.sal ?? sueldo(j.p)) * (0.9 + 0.4 * azarFijo(mk.edicion + "sal" + k));
-	return Math.max(1, Math.round(base * ROLES_CONTRATO[rol][1] * (1 + 0.08 * Math.abs(anios - quiere))));
+	const quiere = 1 + Math.floor(azarFijo("anios" + k) * 3), base = salarioDe(j) * (0.9 + 0.4 * azarFijo(mk.edicion + "sal" + k));
+	return topeSueldo(j, Math.max(1, Math.round(base * ROLES_CONTRATO[rol][1] * (1 + 0.08 * Math.abs(anios - quiere)))));
 }
 export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
@@ -987,6 +1017,8 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 	if (!j || (o && o.c.length <= MINIMO) || (!o && duenioDe(mk, k) >= 0)) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Llegaste tarde: ya no está disponible." }; }
 	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
 	if (e.din < n.acordado) return no(`No alcanza: el pase es ${n.acordado} y tenés ${e.din}.`);
+	if (s > (esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX)) return no(`El sueldo máximo es ${esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX}.`);
+	if (masaSalarial(e) + topeSueldo(j, s) > TOPE_SALARIOS) return no(`Te pasás del tope de salarios (${TOPE_SALARIOS}): hoy pagás ${masaSalarial(e)}. Vendé o rescindí a uno primero.`);
 	const quinto = e.c.map(fuerza).sort((x, y) => y - x)[TITULARES - 1] ?? 0;
 	// quien dio su palabra la cumple: con lo acordado (o más), mismo lugar y mismas temporadas, firma
 	const dicho = n.palabra, cumple = dicho && dicho.rol === rol && dicho.anios === a;
@@ -1011,7 +1043,7 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 		if (queda) firmado.pct = { n: o.n, v: queda }; else delete firmado.pct;
 	}
 	e.din -= n.acordado;
-	e.c.push({ ...firmado, sal: s, rol, hasta: mk.edicion + a - 1, desde: mk.edicion });
+	e.c.push({ ...firmado, sal: topeSueldo(j, s), rol, hasta: mk.edicion + a - 1, desde: mk.edicion });
 	n.estado = "hecho";
 	mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: n.acordado, res: "ok", ...(queda ? { pct: queda } : {}), ...(j.b ? { bomba: j.b } : {}), charla: [{ q: yo, t: `Firmó por ${a} temporada${a > 1 ? "s" : ""} como ${ROLES_CONTRATO[rol][0].toLowerCase()}: ${s} 🪙 de contrato.` }] });
 	if (!mk.tocados.includes(k)) mk.tocados.push(k);

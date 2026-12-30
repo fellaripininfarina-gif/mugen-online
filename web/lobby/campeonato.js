@@ -496,6 +496,10 @@ export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = n
 	if (nueva) {
 		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, sube: estado.sube, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
 		if (porDias) t.mk.porDias = true;
+		const caja = t.mk.eq.map((e) => e.din), movs = t.mk.mov.length;
+		LG.venderExcedentes(t.mk, t.humanos || mios || [], LG.TOPE_SALARIOS - LG.MARGEN_SALARIOS);
+		// al fundar la liga los planteles nacen ya dentro del tope: no es una venta
+		if (!estado.eq) { t.mk.eq.forEach((e, i) => { e.din = caja[i]; }); t.mk.mov.length = movs; }
 		t.stats = stats; t.estrellas = estado.estrellas || {};
 		const dados = Object.entries(palabras || {});
 		if (dados.length) {
@@ -550,6 +554,7 @@ export function elegirCinco(t, n, claves, chars, rng = Math.random) {
 	armarLiga(t, chars, rng);
 }
 function cerrarMercado(t, chars, rng) {
+	LG.venderExcedentes(t.mk, t.humanos || []);
 	LG.ordenarPlanteles(t.mk.eq);
 	// a mitad de temporada: lo que queda en caja es después de los sueldos ya pagados
 	if (t.mk.mitad) for (const e of t.mk.eq) e.din += LG.pagosHechos(t.mk.mitad) * LG.masaSalarial(e);

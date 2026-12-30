@@ -74,10 +74,11 @@ test("pases: investigar, al día el informe, a los dos días el precio, negociar
 	const { s, rng, dia } = mercado("abc124", 11);
 	assert.equal(s.t.mk.dias, DUO.DIAS_DUO);
 	const h = DUO.indiceClub(s, "h"), g = DUO.indiceClub(s, "g");
+	for (const x of s.t.mk.eq[h].c) x.sal = 1; // lejos del tope de salarios
 	s.t.mk.eq[h].din = 5000;
 	assert.ok(DUO.jugada(s, "h", "liberar", { k: s.t.mk.eq[h].c.at(-1).k }, "", chars, rng).ok);
 	const o = s.t.mk.eq.findIndex((e, i) => i !== h && i !== g && e.c.length > 6);
-	const k = s.t.mk.eq[o].c.find((j) => !s.t.mk.eq[o].idolos.includes(j.k) && !j.prest).k;
+	const k = s.t.mk.eq[o].c.filter((j) => !s.t.mk.eq[o].idolos.includes(j.k) && !j.prest).sort((a, b) => b.sal - a.sal)[0].k;
 	assert.ok(DUO.investigar(s, "h", k, chars).ok);
 	const neg = () => s.t.mk.neg[LG.clavePase(h, k)];
 	assert.deepEqual(LG.informe(s.t.mk, neg()).lineas, []);
@@ -90,7 +91,7 @@ test("pases: investigar, al día el informe, a los dos días el precio, negociar
 	assert.match(DUO.jugada(s, "h", "precio", { k, monto: inf.pide }, "", chars, rng).texto, /acepta/);
 	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 1, rol: "figura", anios: 2 }, "", chars, rng).texto, /quiero/i);
 	const antes = s.t.mk.eq[h].din;
-	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 900, rol: "figura", anios: 2 }, "", chars, rng).texto, /Fichado/);
+	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 15, rol: "figura", anios: 2 }, "", chars, rng).texto, /Fichado/);
 	const j = s.t.mk.eq[h].c.find((x) => x.k === k);
 	assert.equal(j.hasta, s.t.mk.edicion + 1);
 	assert.equal(s.t.mk.eq[h].din, antes - inf.pide);
@@ -101,6 +102,7 @@ test("pases: investigar, al día el informe, a los dos días el precio, negociar
 test("rivales: se le oferta al club del amigo y decide él", () => {
 	const { s, rng } = mercado("abc125", 13);
 	const h = DUO.indiceClub(s, "h"), g = DUO.indiceClub(s, "g");
+	for (const x of s.t.mk.eq[h].c) x.sal = 1; // lejos del tope de salarios
 	s.t.mk.eq[h].din = 5000;
 	DUO.jugada(s, "h", "liberar", { k: s.t.mk.eq[h].c.at(-1).k }, "", chars, rng);
 	const suyo = s.t.mk.eq[g].c[0];

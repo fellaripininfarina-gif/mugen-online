@@ -249,6 +249,9 @@ test("liga con amigos: la sala la cambian solo sus integrantes", async () => {
   await assertSucceeds(set(ref(db("u2"), "salas/abc123"), sala({ g: "u2" })));
   await assertSucceeds(set(ref(db("u1"), "salas/abc123"), sala({ g: "u2", estado: "{\"x\":1}" })));
   await assertFails(set(ref(db("u3"), "salas/abc123"), sala({ g: "u3" })));
+  await assertFails(set(ref(db("u2"), "salas/abc123"), null)); // solo la borra quien la creó
+  await assertSucceeds(set(ref(db("u1"), "salas/abc123"), null));
+  await assertSucceeds(set(ref(db("u1"), "salas/abc123"), sala({ g: "u2" })));
   await assertSucceeds(set(ref(db("u3"), "salas/abc123"), sala({ g: "u2", p3: "u3" })));
   await assertFails(set(ref(db("u2"), "salas/abc123"), sala({ g: "u2", h: "u2" })));
 });

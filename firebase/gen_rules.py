@@ -280,7 +280,7 @@ def salas_rules():
     return {
         "$code": {
             ".read": AUTH,
-            ".write": f"{AUTH} && newData.exists() && (data.exists() ? ({soy} || {entro}) : newData.child('h').val() === {ME})",
+            ".write": f"{AUTH} && (newData.exists() ? (data.exists() ? ({soy} || {entro}) : newData.child('h').val() === {ME}) : data.child('h').val() === {ME})",
             ".validate": "$code.matches(/^[a-z0-9]{6}$/) && newData.hasChildren(['h', 'estado'])",
             **{x: {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"} for x in lugares},
             "estado": {".validate": "newData.isString() && newData.val().length <= 10000000"},

@@ -46,6 +46,7 @@ const AVATARS = ["🔥", "⚡", "🌀", "🐉", "🦊", "🗡️", "👊", "🌙
 const KEY_TORNEO = "mugen-torneo-sim";
 const KEY_PELEA = "mugen-torneo-sim-pelea";
 const KEY_PELEA_DUO = "mugen-liga-duo-pelea";
+const KEY_ENTRAR = "mugen-entrar-google";
 const NIVEL_IA = 8; // el máximo de MUGEN; los dos pelean con la misma IA; la vida es igual para todos; cada tier suma 5 de ataque y defensa, y jugar de local sube un tier y suma +10
 const ESPERA_AUTO = 6; // segundos entre un combate y el siguiente en "ver todos seguidos"
 const ESPERA_RAPIDA = 3; // lo mismo al simular: da tiempo a leer el resultado o parar
@@ -104,11 +105,18 @@ async function init() {
 	render();
 	try { S.version = (await (await fetch("version.txt", { cache: "no-store" })).text()).trim() || "dev"; } catch { /* local */ }
 	try { S.roster = await (await fetch("roster.json", { cache: "no-store" })).json(); } catch { S.roster = { chars: [], stages: ["stages/stage0-720.def"] }; }
+	LG.registrarZ(S.roster.chars.filter((c) => c.z).map((c) => RK.clave(c)));
 	if (!TEMP_SESSION) await setPersistence(auth, browserLocalPersistence).catch(() => {});
 	onAuthStateChanged(auth, async (user) => {
 		if (!user) { await signInAnonymously(auth).catch((e) => { S.error = humanError(e); render(); }); return; }
 		S.uid = user.uid;
 		try { S.profile = (await get(ref(db, `users/${user.uid}`))).val(); } catch (e) { S.error = humanError(e); }
+		const quise = sessionStorage.getItem(KEY_ENTRAR);
+		if (quise) {
+			sessionStorage.removeItem(KEY_ENTRAR);
+			S.cuentaMsg = quise !== user.uid ? "El navegador no guardó el ingreso con Google. Probá en Chrome normal (sin incógnito) y con las cookies permitidas."
+				: S.profile ? "✔ Entraste a tu cuenta de Google." : "Entraste con Google. Esa cuenta todavía no tenía nombre: elegilo una sola vez y queda guardada.";
+		}
 		if (!S.profile) { S.screen = "profile"; render(); return; }
 		await restaurar();
 		S.t = CA.revisarDesempates(ponerAlDia(CA.sinClubPropio(cargarTorneo())));
@@ -171,10 +179,11 @@ async function guardarCuenta() {
 // (restaurar); si no tiene, el torneo en curso sigue y pasa a esa cuenta.
 async function entrarConGoogle(credencial) {
 	try {
-		if (credencial) await signInWithCredential(auth, credencial); else await signInWithPopup(auth, proveedorGoogle());
+		const r = credencial ? await signInWithCredential(auth, credencial) : await signInWithPopup(auth, proveedorGoogle());
+		sessionStorage.setItem(KEY_ENTRAR, r.user.uid);
 		for (const k of [KEY_RESPALDO, KEY_PELEA, KEY_PELEA_DUO]) localStorage.removeItem(k);
 		location.reload();
-	} catch (e) { console.error(e); S.cuentaMsg = errorGoogle(e); render(); }
+	} catch (e) { console.error(e); S.otraCuenta = null; S.cuentaMsg = errorGoogle(e); render(); }
 }
 function vCuenta() {
 	const g = conGoogle(), msg = S.cuentaMsg ? `<div class="mo-wip ok" data-testid="cuenta-msg">${esc(S.cuentaMsg)}</div>` : "";
@@ -403,7 +412,7 @@ const equiposLiga = (t) => t.mk?.eq || t.eq;
 const club = (t, i) => { const n = equiposLiga(t)[i].n, [nombre, icono, color, perfil] = LG.CLUBES[n]; return { nombre, icono: ESCUDOS.has(n) ? escudo(n) : icono, color, perfil: LG.PERFILES[perfil], presi: LG.PRESIDENTES[n] }; };
 const jugadorLiga = (k, id) => S.roster.chars.find((c) => c.id === id) || porClave(k);
 // Escudos que pasó el usuario (web/escudos/<número de club>.png); los demás clubes usan su ícono.
-const ESCUDOS = new Set([0]);
+const ESCUDOS = new Set(Array.from({ length: 20 }, (_, n) => n));
 const escudo = (n) => (ESCUDOS.has(n) ? `<img class="mo-escudo" src="escudos/${n}.png" alt="">` : LG.CLUBES[n][1]);
 const chip = (t, i) => { const c = club(t, i); return `<b class="mo-club" style="--reg:${c.color}">${c.icono} ${esc(c.nombre)}</b>`; };
 const cara = (k, id) => { const c = jugadorLiga(k, id); return `<span class="mo-fichado">${foto(c)}<span>${esc(c?.name || k)}</span></span>`; };
@@ -441,6 +450,7 @@ function vPedido(t) {
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="mer-si" data-testid="mer-si" ${ok ? "" : "disabled"}>✔ Autorizar</button><button class="mo-btn" data-act="mer-no" data-testid="mer-no">✖ Rechazar</button></div></div>`;
 }
 function vMovimiento(t, m) {
+	if (m.tipo === "tope") return `<div class="mo-panel mo-mov"><p>💸 ${chip(t, m.e)} se pasó del tope de salarios y lo vendió${m.m ? ` por ${coin(m.m)}` : ""}</p>${cara(m.k, m.id)}</div>`;
 	const estado = m.res === "ok" ? "✅ Autorizado" : m.res === "no" ? "❌ No hubo acuerdo" : "⛔ Rechazado por vos";
 	return `<div class="mo-panel mo-mov ${m.res === "ok" ? "" : "no"}"><p>${tipoOp(m)} · ${chip(t, m.e)}</p>${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m)}${m.res === "ok" ? detalle(t, m) : ""}<p class="mo-dim">${estado}</p></div>`;
 }
@@ -524,10 +534,10 @@ function vEquipos(t, mio = 0) {
 			const k = j.k, s = st.get(k), pena = LG.penaDe(s);
 			const salud = s?.fuera ? `🚑 lesionado (grado ${s.g}): afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}` : "💪 descansado";
 			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
-			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(k, j.id), pena)}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
+			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(k, j.id), pena)}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${LG.salarioDe(j)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
-		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
+		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} de ${LG.TOPE_SALARIOS}${LG.excedido(e) ? " ⚠️" : ""} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
 	}).join("")}</div>`;
 }
 
@@ -1568,10 +1578,20 @@ const accionesAmigos = (id) => ({
 	"inv-no": () => guard(async () => { await set(ref(db, `invitaciones/${S.uid}/${id}`), null); render(); }),
 });
 
+// Borra una liga de "Tus ligas". El que la creó la borra para todos; los demás solo la sacan de su lista.
+async function borrarLiga(code) {
+	try {
+		const snap = await get(salaRef(code));
+		if (snap.val()?.h === S.uid) await set(salaRef(code), null);
+	} catch (e) { console.error(e); S.msg = "No se pudo borrar. Probá de nuevo."; return render(); }
+	olvidarLiga(code);
+	respaldar();
+	render();
+}
 function vMisLigas() {
 	const lista = misLigas();
 	if (!lista.length) return "";
-	return `<div class="mo-panel" data-testid="duo-mis-ligas"><h3>📂 Tus ligas</h3>${lista.map((x) => `<button class="mo-row mo-elegir" data-act="duo-abrir" data-id="${esc(x.c)}" data-testid="duo-abrir">${esc(x.txt || "Liga " + x.c)}<b>Entrar</b></button>`).join("")}</div>`;
+	return `<div class="mo-panel" data-testid="duo-mis-ligas"><h3>📂 Tus ligas</h3>${lista.map((x) => `<div class="mo-inline mo-liga-fila"><button class="mo-row mo-elegir" data-act="duo-abrir" data-id="${esc(x.c)}" data-testid="duo-abrir">${esc(x.txt || "Liga " + x.c)}<b>Entrar</b></button><button class="mo-btn small ${S.borrarLiga === x.c ? "primary" : "ghost"}" data-act="duo-borrar" data-id="${esc(x.c)}" data-testid="duo-borrar">${S.borrarLiga === x.c ? "¿Seguro? Borrar" : "🗑️"}</button></div>`).join("")}</div>`;
 }
 function vDuo() {
 	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
@@ -1760,7 +1780,7 @@ function cartaDuo(j, st, n) {
 function vImpagos(t, mio) {
 	const e = t.eq[mio], lista = LG.deudas(e, t.jornada);
 	if (!lista.length) return "";
-	const filas = lista.sort((a, b) => b.n - a.n).map(({ j, n }) => `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">le debés ${n} sueldo${n > 1 ? "s" : ""} de ${coin(j.sal ?? LG.sueldo(j.p))}${n > LG.MAX_ADEUDADOS ? " · ⛔ no va a entrenar" : ""}</small></span></div>`).join("");
+	const filas = lista.sort((a, b) => b.n - a.n).map(({ j, n }) => `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k)}</b><br><small class="mo-dim">le debés ${n} sueldo${n > 1 ? "s" : ""} de ${coin(LG.salarioDe(j))}${n > LG.MAX_ADEUDADOS ? " · ⛔ no va a entrenar" : ""}</small></span></div>`).join("");
 	return `<div class="mo-panel" data-testid="duo-impagos"><h3>💸 Sueldos atrasados (caja: ${coin(LG.saldo(e, t.jornada))})</h3><p class="mo-dim">A cada personaje le podés deber hasta ${LG.MAX_ADEUDADOS} sueldos. Con más, no juega hasta que entre plata y se le pague. Si no te alcanzan para 5, juegan a desgano: 3 tiers menos.</p>${filas}</div>`;
 }
 function vDuoPartido(s, rol, mio) {
@@ -1794,6 +1814,11 @@ const accionesDuo = (id) => ({
 	"duo-unirse": () => guard(unirseDuo),
 	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; olvidarLiga(S.salaCode); guardarSala(null); render(); },
 	"duo-lista": () => { S.salaOff?.(); S.salaOff = null; S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(null); render(); },
+	"duo-borrar": () => {
+		if (S.borrarLiga !== id) { S.borrarLiga = id; return render(); }
+		S.borrarLiga = null;
+		borrarLiga(id);
+	},
 	"duo-abrir": () => { S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(id); seguirSala(); render(); },
 	"duo-copiar": () => { const l = linkDuo(); (navigator.share ? navigator.share({ title: "Shonen Rivals", url: l }) : navigator.clipboard.writeText(l)).then(() => toast("Link listo")).catch(() => {}); },
 	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),

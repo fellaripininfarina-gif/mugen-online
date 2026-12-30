@@ -114,6 +114,10 @@ export function traba(s) {
 	if (enSala(s).some((r) => s.jug[r].club == null)) return "Todos tienen que elegir club.";
 	if (s.fase === "pelea") return `Falta jugar: ${pendientes(s).map((g) => { const p = s.t.partidos.find((x) => x.g === g); return `${LG.CLUBES[s.t.eq[p.ea].n][0]} vs ${LG.CLUBES[s.t.eq[p.eb].n][0]}`; }).join(", ")}.`;
 	const p = s.t?.mk?.pend;
+	if (s.fase === "mercado" && (s.t.mk.dia || 1) >= s.t.mk.dias) {
+		const e = clubes(s).map((n) => s.t.mk.eq.find((x) => x.n === n)).find((x) => x && LG.excedido(x));
+		if (e) return `${LG.CLUBES[e.n][0]} se pasa del tope de salarios (${LG.masaSalarial(e)} de ${LG.TOPE_SALARIOS}): tiene que vender o rescindir antes de cerrar.`;
+	}
 	if (s.fase === "mercado" && s.prop?.length) return "Falta autorizar un movimiento del club.";
 	if (s.fase === "mercado" && p) return `Falta que ${nombres(s, enSala(s).filter((r) => indiceClub(s, r) === p.para)) || "alguien"} conteste un pedido.`;
 	if (s.fase === "mercado" && s.t.mk.ofertas?.length) return `Falta que ${s.jug[rolDelIndice(s, s.t.mk.ofertas[0].para ?? s.t.mk.ofertas[0].o)]?.nombre} conteste una oferta.`;

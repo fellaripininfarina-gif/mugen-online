@@ -94,6 +94,8 @@ Aparte de la Liga Regional (pedido del usuario). 20 clubes argentinos elegidos p
 
 **Segunda división y pago por partido** (pedido del usuario): 40 clubes; posiciones 0–19 del plantel de la liga = Primera, 20–39 = B (`liga.js` `divisionDe`, `tabla(peleas, div)`). La B: planteles de 8 sin tier S/1/Z de arranque, mitad de presupuesto y de premios. Bajan 2, suben 2 (`ascensos`). Cada partido paga 15/5 en Primera y 8/3 en la B (`cobrarPartidos`, solo peleas con `pm`). Premios individuales (THE BEAST) solo de Primera. Ligas viejas estrenan la B en la temporada siguiente. Con amigos, el club de cada persona se sortea. Escudos que pase el usuario: `web/escudos/<número>.png` + `ESCUDOS` en `lobby.js`.
 
+**Sueldos con tope** (pedido del usuario): tier Z cobra 11–20, los demás hasta 15; cada club hasta 60 en total (`TOPE_SALARIOS`, `salarioDe`, `excedido`). No se puede fichar pasándose; al cerrar el mercado los clubes del juego venden solos (`venderExcedentes`) y los de personas tienen que bajar del tope para cerrar (`duo.js` `traba`).
+
 **Tienda del mercado** (pedido del usuario, `tiendaDe`): cada día del mercado aparecen 30 libres al azar, sin repetir mientras alcancen; los clubes solo fichan libres de la tienda del día. En la liga con amigos son 15 (`TIENDA_DUO`, pedido del usuario). Cada presidente contesta por cada uno si le conviene o no y hasta cuánto pagaría según lo que le sirve (`opiniones`, `vale`, mismo criterio con el que compra, `mirada`); el usuario no ficha por nadie. Jugando a mano (`porDias`) los días pasan con el botón y el mercado se cierra el día 7.
 
 **Premios de la liga** (pedido suyo, `galardones`, pestaña PREMIOS): personaje de la fecha, del mes (4 fechas) y, al terminar la segunda vuelta, **THE BEAST** (mejor de la temporada), más rounds ganados, más participaciones y equipo con menos rounds perdidos. Pesan en el ranking de personajes y series (pedido del usuario; pesos elegidos por mí en `PESOS`: Beast 18, rounds 10, partidos 4, mes 6, fecha 2; se calculan con `premiosRanking`, no se guardan). No dan plata; los premiados de la temporada son bombas del mercado. Se calculan desde `lp`.
@@ -112,7 +114,7 @@ El que llega en un mercado no se vende ni se presta hasta el siguiente (`recienL
 
 **Rescindir** un contrato cuesta dos sueldos del jugador (`SUELDOS_RESCISION`) (pedido del usuario, `liga.js` `rescision`); vale para todos, también cuando se libera a uno para hacer lugar.
 
-**Varias ligas** (pedido del usuario): se guardan todas en `localStorage` (`mugen-ligas-duo`, hasta 10) y en el respaldo; «Mis ligas · crear otra» no abandona la actual.
+**Varias ligas** (pedido del usuario; se borran desde «Tus ligas», y si es el que la creó se borra para todos): se guardan todas en `localStorage` (`mugen-ligas-duo`, hasta 10) y en el respaldo; «Mis ligas · crear otra» no abandona la actual.
 
 **Cuenta** (pedido del usuario: no perder datos): la sesión es anónima; "Guardar con Google" la vincula (`linkWithPopup`, mismo uid). Nunca cambiar de cuenta sin avisar. El torneo en curso y el código de la liga se copian en `respaldo/<uid>`; cualquier dato nuevo del jugador que viva en `localStorage` tiene que sumarse ahí. Google ya está habilitado en Firebase y `mugen-online.pages.dev` autorizado.
 

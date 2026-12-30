@@ -69,7 +69,7 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 			// mercados de la temporada (tras 10 fechas y a mitad): se abre de nuevo, sin cambiar el orden de la tabla ni regalar plata
 			assert.ok(t.mk && t.mk.mitad === f);
 			assert.deepEqual(t.mk.eq.map((e) => e.n), estado.eq.map((e) => e.n));
-			assert.deepEqual(t.mk.eq.map((e) => e.din), estado.eq.map((e) => LG.saldo(e, f)));
+			assert.deepEqual(t.mk.eq.map((e) => e.din), estado.eq.map((e, i) => LG.saldo(e, f) + t.mk.mov.filter((m) => m.tipo === "tope" && m.e === i).reduce((n, m) => n + m.m, 0)));
 		} else assert.equal(!!t.mk, f === 1);
 		cerrar(t, rng);
 		assert.equal(t.partidos.length, 50);
@@ -333,7 +333,7 @@ test("comprar por porcentaje: sale menos, el vendedor se queda una parte y la co
 	const otros = [1, 2, 3, 4, 5, 6].map((i) => ({ k: "j" + i, id: "J", p: 5, t: "3" }));
 	const mk = { dia: 3, edicion: 1, eq: [{ n: 0, c: [], din: 500 }, { n: 1, c: [j, ...otros], din: 0 }], mov: [], tocados: [], triunfos: {}, neg: {} };
 	mk.neg[LG.clavePase(0, "x")] = { yo: 0, k: "x", id: "X", o: 1, d: 1, estado: "contrato", acordado: 60, pct: 50, intentos: 0 };
-	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 999, rol: "titular", anios: 1 }).ok);
+	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 15, rol: "titular", anios: 1 }).ok);
 	assert.deepEqual(mk.eq[0].c[0].pct, { n: 1, v: 50 });
 	assert.equal(mk.eq[1].din, 60);
 });
@@ -370,8 +370,15 @@ test("segunda división: 40 clubes, cobro por partido, ascensos y descensos", ()
 	assert.equal(vieja.eq.length, 40);
 });
 
-test("sueldos: el mercado de mitad de temporada no los descuenta dos veces", () => {
-	const e = { din: 80, pag: 2, c: [{ k: "a", p: 200, sal: 10 }] };
-	assert.equal(LG.saldo(e, 12), 80);
-	assert.equal(LG.saldo(e, 21), 70);
+test("tope de salarios: Z cobra 11 a 20, el resto hasta 15, y el que se pasa vende", () => {
+	assert.equal(LG.salarioDe({ sal: 40 }), 15);
+	assert.equal(LG.salarioDe({ sal: 3, z: 1 }), 11);
+	assert.equal(LG.salarioDe({ sal: 40, z: 1 }), 20);
+	const c = Array.from({ length: 10 }, (_, i) => ({ k: `j${i}`, id: `j${i}`, t: "S", p: 300 - i, sal: 15 }));
+	const mk = { eq: [{ n: 0, din: 0, c: [...c] }, { n: 1, din: 0, c: [...c] }], mov: [], dia: 1 };
+	LG.venderExcedentes(mk, [1]);
+	assert.equal(mk.eq[0].c.length, 5); // no baja de los 5
+	assert.equal(mk.eq[1].c.length, 10); // el de una persona no vende solo
+	assert.ok(mk.eq[0].din > 0 && mk.mov.every((m) => m.tipo === "tope"));
+	assert.ok(!LG.enNorma({ eq: [{ din: 999, c }], mov: [] }, { tipo: "libre", e: 0, o: null, k: "x", m: 1, j: { k: "x", sal: 5 } }));
 });
