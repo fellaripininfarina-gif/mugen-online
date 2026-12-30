@@ -454,3 +454,20 @@ test("la opción de compra la propone la persona: muy baja no, razonable sí", (
 	assert.ok(LG.pedirPrestamo(mk, 0, "r7", inf.prestamo, min).ok);
 	assert.equal(mk.eq[0].c.find((j) => j.k === "r7").prest.opc, min);
 });
+
+test("pedir un poco más por uno tuyo no los baja; abusar sí", () => {
+	const oferta = () => ({ dia: 1, edicion: 1, mov: [], tocados: [], eq: [{ n: 0, c: [] }, { n: 5, din: 500, c: [] }], pend: { tuyo: "vende", tipo: "compra", e: 1, o: 0, k: "a", m: 100, max: 100, charla: [] } });
+	let mk = oferta();
+	assert.ok(LG.pedirMas(mk, 115).ok);
+	assert.equal(mk.pend.m, 115);
+	mk = oferta();
+	assert.ok(LG.pedirMas(mk, 150).ok);
+	assert.ok(mk.pend.m >= 120 && mk.pend.m <= 140);
+	assert.ok(LG.pedirMas(mk, 150).ok && mk.pend);
+	assert.ok(!LG.pedirMas(mk, 150).ok && !mk.pend);
+	mk = oferta();
+	LG.pedirMas(mk, 900);
+	assert.ok(mk.pend);
+	LG.pedirMas(mk, 900);
+	assert.equal(mk.pend, null);
+});

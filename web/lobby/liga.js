@@ -624,22 +624,26 @@ export function resolver(mk, aprobar) {
 	return true;
 }
 // ---- clubes de personas (liga de a dos): `yo` = índice del club en mk.eq ----
-// Pedir por uno tuyo el número que quieras (`monto`; sin número, un 20 % más). Si les da, lo aceptan; si es apenas
-// más de lo que pueden, contestan con su tope (una sola vez); si no, se cae. Devuelve { ok, texto }.
+// Pedir por uno tuyo el número que quieras (`monto`; sin número, un 20 % más). Pedido del usuario: si lo pueden pagar no
+// es siempre que no, sin dejar abusar: llegan entre 20 % y 40 % por encima de la primera oferta (lo que tengan en caja);
+// si pedís más, contestan con su tope y la oferta sigue en pie; recién a la tercera (o segunda, si es un disparate) se bajan.
 export function pedirMas(mk, monto) {
 	const op = mk.pend;
 	if (op?.tuyo !== "vende") return { ok: false, texto: "" };
 	const pide = monto == null ? Math.max(op.m + 1, Math.round(op.m * 1.2)) : Math.round(Number(monto));
 	if (!(pide > op.m)) return { ok: false, texto: `Poné un número mayor que la oferta (${op.m}).` };
+	const e = mk.eq[op.e], finiquito = op.baja ? rescision(e.c.find((x) => x.k === op.baja)) : 0;
+	op.limite ??= Math.max(op.m, op.max || 0, Math.min(e.din - finiquito, Math.round(op.m * (1.2 + 0.2 * azarFijo(op.k + "|sube|" + mk.edicion)))));
 	op.charla.push({ q: op.o, t: `Por menos de ${pide} 🪙 no sale.` });
-	if (pide <= op.max) { op.m = pide; op.charla.push({ q: op.e, t: `Está bien: ${pide} 🪙.` }); return { ok: true, texto: `Aceptan pagar ${pide} 🪙. Confirmá la venta.` }; }
-	if (!op.tope && op.max > op.m && pide <= op.max * 1.25) {
-		op.m = op.max; op.tope = true;
-		op.charla.push({ q: op.e, t: `Hasta ${op.max} 🪙 llegamos, ni uno más.` });
-		return { ok: true, texto: `Suben a ${op.max} 🪙: es lo máximo.` };
+	if (pide <= op.limite) { op.m = pide; op.charla.push({ q: op.e, t: `Está bien: ${pide} 🪙.` }); return { ok: true, texto: `Aceptan pagar ${pide} 🪙. Confirmá la venta.` }; }
+	op.veces = (op.veces || 0) + 1;
+	if (op.veces < (pide > op.limite * 1.6 ? 2 : 3)) {
+		op.m = op.limite;
+		op.charla.push({ q: op.e, t: `Hasta ${op.limite} 🪙 llegamos, ni uno más.` });
+		return { ok: true, texto: `Ofrecen ${op.limite} 🪙: es lo máximo. La oferta sigue en pie.` };
 	}
 	op.charla.push({ q: op.e, t: "Así no llegamos. Lo dejamos acá." });
-	const { max, tuyo, tope, ...limpia } = op;
+	const { max, tuyo, limite, veces, ...limpia } = op;
 	mk.mov.push({ ...limpia, res: "no" });
 	mk.tocados.push(op.k);
 	mk.pend = null;
