@@ -107,6 +107,8 @@ export function mejorDe(pel, t) {
 	return [...st].sort((a, b) => b[1].p - a[1].p || b[1].v - a[1].v || b[1].dif - a[1].dif || a[0].localeCompare(b[0]))[0]?.[0] || null;
 }
 
+// Los puntos de ranking de un Regional se suman recién cuando termina (pedido del usuario): hasta ahí cada mitad de
+// fecha los guarda en `pend`.
 // Lo próximo del Regional: { edicion, mitad (1 o 2), fecha (1..10, u "oro"), habilitada, faltan, eq, pel, lid }.
 export function estadoRegional(torneos) {
 	const jugados = Object.values(torneos || {}).filter((t) => t?.tipo === "normal" && t.fecha >= DESDE).length;
@@ -126,6 +128,7 @@ export function estadoRegional(torneos) {
 	// turnos usados: cada mitad de fecha y cada jornada de Mundial ocupan un torneo normal
 	const usados = Object.entries(torneos || {}).filter(([id, t]) => (t?.tipo === "regional" && !id.endsWith("oro")) || t?.tipo === "mundial").length;
 	const faltan = Math.max(0, (usados + 1) * CADA - jugados);
+	const pend = hechas.map((t) => t.pend).filter(Boolean);
 	const eq = hechas.length ? lista(hechas[0].eq).map((e) => ({ s: e.s, c: lista(e.c), ...(e.cap ? { cap: e.cap } : {}) })) : null;
 	const pel = hechas.flatMap((t) => lista(t.pel)), ver = hechas[0]?.ver || null;
 	// el Mundial necesita las 18 regiones; una edición vieja con menos termina con el Dorado
@@ -136,7 +139,7 @@ export function estadoRegional(torneos) {
 	// las regiones son fijas: se heredan de la última edición que las tenga
 	let base = null;
 	for (let e = edicion - 1; e > 0 && !eq; e--) if (torneos[`regional${e}f1`]) { base = lista(torneos[`regional${e}f1`].eq); break; }
-	return { edicion, fecha, mitad, habilitada: faltan === 0, faltan, eq, ver, base, pel, lid: null };
+	return { edicion, fecha, mitad, habilitada: faltan === 0, faltan, eq, ver, base, pel, pend, lid: null };
 }
 
 // Ligas ganadas por cada serie (suman +11 en el ranking de series): { serie: cantidad }.

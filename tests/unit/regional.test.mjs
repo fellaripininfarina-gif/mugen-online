@@ -19,7 +19,7 @@ test("fechas: ida y vuelta, todos contra todos", () => {
 });
 
 test("una liga completa: 10 fechas, campeones y pasa al Mundial", () => {
-	const torneos = {};
+	const torneos = {}, suma = {};
 	let n = 0;
 	const normales = (hasta) => { while (n < hasta) torneos["n" + n] = { tipo: "normal", fecha: RG.DESDE + ++n }; };
 	assert.equal(RG.estadoRegional(torneos).habilitada, false);
@@ -29,7 +29,7 @@ test("una liga completa: 10 fechas, campeones y pasa al Mundial", () => {
 		const t = CA.crearRegional({ chars, estado });
 		assert.equal(new Set(t.part.map((p) => p.clave)).size, t.part.length);
 		CA.simularTodo(t);
-		torneos[t.id] = { tipo: "regional", fecha: 1, pel: CA.peleasRegional(t), mitad: t.mitad, ...(t.jornada === 1 && t.mitad === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
+		torneos[t.id] = { tipo: "regional", fecha: 1, pel: CA.peleasRegional(t), mitad: t.mitad, ...(CA.cuentaRanking(t).pend ? { pend: CA.cuentaRanking(t).pend } : {}), ...(t.jornada === 1 && t.mitad === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) };
 		return t;
 	};
 	for (let f = 1; f <= RG.FECHAS; f++) {
@@ -42,6 +42,15 @@ test("una liga completa: 10 fechas, campeones y pasa al Mundial", () => {
 			const t = jugar(), d = CA.deltasRanking(t);
 			assert.equal(t.partidos.filter((p) => !p.des).length, 27);
 			assert.equal(!!t.lid, f === RG.FECHAS && mitad === 2);
+			const cuenta = CA.cuentaRanking(t);
+			for (const [k, x] of Object.entries(d)) suma[k] = (suma[k] || 0) + x.pj;
+			if (turnos < RG.FECHAS * 2) { assert.deepEqual([cuenta.d, cuenta.cl], [{}, {}]); assert.ok(cuenta.pend.length < 60000); }
+			else {
+				assert.equal(cuenta.pend, null);
+				assert.deepEqual(Object.fromEntries(Object.entries(cuenta.d).map(([k, x]) => [k, x.pj])), suma);
+				for (const k of Object.keys(cuenta.d)) assert.ok(cuenta.nombres[k] && cuenta.d[k].pj <= 18 && cuenta.d[k].pts <= 72);
+				for (const rivales of Object.values(cuenta.cl)) for (const h of Object.values(rivales)) assert.ok(h.v <= 4 && h.d <= 4);
+			}
 			for (const x of Object.values(d)) {
 				assert.ok(x.pj <= 1 && x.tor === 0 && x.cam === 0);
 				assert.equal(RK.indice(x), x.capv ? 4 : x.v ? 3 : x.d ? (x.rg ? 2 : 1) - (x.spd < 2 ? (x.rg ? 2 : 1) : 0) : 0);

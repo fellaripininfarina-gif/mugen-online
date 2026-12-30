@@ -585,14 +585,14 @@ async function subirRanking() {
 	if (SIN_SUBIR) { window.__mugenDeltas = CA.deltasRanking(t); t.enviado = true; guardarTorneo(t); render(); return; }
 	S.subiendo = true; S.subirError = ""; render();
 	try {
-		const d = CA.deltasRanking(t), r = CA.resumenFinal(t);
-		const nombreDe = (k) => t.part.find((p) => p.clave === k).ent;
+		const { d, cl, nombres, pend } = CA.cuentaRanking(t), r = CA.resumenFinal(t);
 		const cam = t.part[t.campeon], sub = t.part[t.sub];
 		const up = {};
 		up[`torneos/${t.id}`] = {
 			fecha: serverTimestamp(), por: S.uid, porNombre: S.profile.name, size: t.size, total: r.total, tipo: t.tipo,
 			campeon: { clave: cam.clave, nombre: cam.ent, id: cam.id }, sub: { clave: sub.clave, nombre: sub.ent },
-			part: Object.fromEntries(t.part.map((p) => [p.clave, true])),
+			part: Object.fromEntries([...t.part.map((p) => p.clave), ...Object.keys(d)].map((k) => [k, true])),
+			...(pend ? { pend } : {}),
 			...(t.tipo === "arcade" ? { puesto: t.puesto } : {}),
 			...(t.tipo === "super" ? { sig: t.sig } : {}),
 			...(t.tipo === "mundial" ? { mj: JSON.stringify(CA.peleasMundial(t)), ...(t.nuevo ? { md: JSON.stringify(t.nuevo) } : {}), ...(CA.campeonMundial(t) ? { camp: CA.campeonMundial(t) } : {}) } : {}),
@@ -605,7 +605,7 @@ async function subirRanking() {
 			}),
 		};
 		for (const [k, x] of Object.entries(d)) {
-			up[`ranking/${k}/nombre`] = nombreDe(k);
+			up[`ranking/${k}/nombre`] = nombres[k];
 			up[`ranking/${k}/ult`] = t.id;
 			for (const c of RK.CAMPOS) if (!(RK.OPCIONALES.includes(c) || RK.GRADOS.includes(c)) || x[c]) up[`ranking/${k}/${c}`] = increment(x[c]);
 		}
@@ -616,7 +616,7 @@ async function subirRanking() {
 		S.oro = null;
 		t.enviado = true; guardarTorneo(t);
 		S.ranking = null; // se vuelve a leer
-		await subirClasicos(t);
+		await subirClasicos(t, cl);
 		S.historial = null;
 		await cargarRanking(); // si se llegó a un corte, las etiquetas salen con este torneo
 	} catch (e) {
@@ -627,9 +627,9 @@ async function subirRanking() {
 }
 
 // Va en una escritura aparte: si fallara, el torneo y el ranking ya quedaron guardados.
-async function subirClasicos(t) {
+async function subirClasicos(t, cl) {
 	const up = {};
-	for (const [k, rivales] of Object.entries(CL.deltasClasicos(t)))
+	for (const [k, rivales] of Object.entries(cl))
 		for (const [r, x] of Object.entries(rivales)) {
 			up[`clasicos/${k}/${r}/ult`] = t.id;
 			up[`clasicos/${k}/${r}/v`] = increment(x.v);
@@ -958,7 +958,7 @@ function vFinal(t) {
 	const f = (i) => r.filas[i];
 	const orden = r.filas.slice().sort((x, y) => y.pts + y.premio - (x.pts + x.premio));
 	const estado = S.subiendo ? `<div class="mo-wip" data-testid="tr-subir-estado"><div class="mo-spin small"></div> Sumando los puntos al ranking global…</div>`
-		: t.enviado ? `<div class="mo-wip ok" data-testid="tr-subir-estado">✔ Puntos sumados al ranking global</div>`
+		: t.enviado ? `<div class="mo-wip ok" data-testid="tr-subir-estado">${t.tipo === "regional" && t.mitad && (t.jornada !== RG.FECHAS || t.mitad === 1) ? "✔ Guardado. Los puntos se suman al ranking cuando termine el Regional." : "✔ Puntos sumados al ranking global"}</div>`
 		: `<div class="mo-wip" data-testid="tr-subir-estado">${esc(S.subirError || "Todavía no se sumaron los puntos al ranking global.")} <button class="mo-btn small primary" data-act="tr-subir" data-testid="tr-subir">Reintentar</button></div>`;
 	if (t.tipo === "regional") {
 		if (t.jornada === "oro") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🥇 CAMPEÓN DEL ${esc(t.nombre)}</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Suma <b>+${RK.PESOS.regc}</b> al ranking.</p></div>${estado}${vRegional(t)}</div>`;

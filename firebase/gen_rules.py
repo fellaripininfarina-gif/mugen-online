@@ -109,6 +109,7 @@ def torneos_rules():
             "fecha": {".validate": "newData.isNumber() && newData.val() <= now"},
             "por": {".validate": f"newData.isString() && newData.val() === {ME}"},
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
+            "pend": {".validate": "newData.isString() && newData.val().length <= 60000"},
             "mitad": {".validate": "newData.val() === 1 || newData.val() === 2"},
             "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'liga' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() >= 2 && newData.val() <= 300) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
             "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'regional' && newData.val() <= 2000) || (newData.parent().child('tipo').val() === 'liga' && newData.val() <= 500) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() <= 1500))"},
@@ -237,7 +238,7 @@ def clasicos_rules():
         ".write": f"{AUTH} && newData.exists()",
         ".validate": (
             "newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && "
-            f"newData.val() <= (data.exists() ? data.val() : 0) + 2 && {cambia_ult}"
+            f"newData.val() <= (data.exists() ? data.val() : 0) + ({root}.child('torneos').child(newData.parent().child('ult').val()).child('tipo').val() === 'regional' ? 4 : 2) && {cambia_ult}"
         ),
     }
     torneo = f"{root}.child('torneos').child(newData.val())"

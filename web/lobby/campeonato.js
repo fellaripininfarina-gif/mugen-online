@@ -1,3 +1,5 @@
+import { CAMPOS } from "./ranking.js";
+import { deltasClasicos } from "./clasicos.js";
 // SHONEN RIVALS — lógica del TORNEO SIMULADO (fase de grupos + eliminación hasta la final).
 // Módulo puro (sin DOM ni red): lo usa lobby.js y lo prueban los tests de Node.
 //
@@ -261,10 +263,29 @@ export function crearRegional({ chars, estado, rng = Math.random }) {
 			}
 		});
 	}
-	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha + (mitad === 2 ? "b" : "")}`, ...(mitad ? { mitad } : {}), tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, ver, previas: oro ? [] : estado.pel };
+	return { v: 2, id: `regional${edicion}${oro ? "oro" : "f" + fecha + (mitad === 2 ? "b" : "")}`, ...(mitad ? { mitad } : {}), tipo: "regional", nombre: oro ? RG.NOMBRE_DORADO : RG.NOMBRE_REGIONAL, edicion, jornada: fecha, size: part.length, creado: Date.now(), part, grupos: [], partidos, llave, fase: oro ? "llave" : "grupos", campeon: null, sub: null, auto: false, enviado: false, eq, ver, previas: oro ? [] : estado.pel, pendientes: oro ? [] : estado.pend || [] };
 }
 
 // Los resultados de esta fecha con equipos y claves (lo que se guarda en `pel`).
+// Qué se suma al ranking (`d`) y al historial (`cl`) al guardar `t`. En el Regional por mitades no se suma nada hasta
+// que termina: cada mitad deja lo suyo en `pend` y la última suma todo junto.
+export function cuentaRanking(t) {
+	const d = deltasRanking(t), cl = deltasClasicos(t), nombres = Object.fromEntries(t.part.map((p) => [p.clave, p.ent]));
+	if (t.tipo !== "regional" || t.jornada === "oro" || !t.mitad) return { d, cl, nombres, pend: null };
+	const sinCeros = Object.fromEntries(Object.entries(d).map(([k, x]) => [k, Object.fromEntries(Object.entries(x).filter(([, v]) => v))]));
+	if (t.jornada !== RG.FECHAS || t.mitad === 1) return { d: {}, cl: {}, nombres, pend: JSON.stringify({ d: sinCeros, n: nombres, cl }) };
+	const total = {}, historial = {};
+	for (const x of [...(t.pendientes || []).map((p) => JSON.parse(p)), { d: sinCeros, n: nombres, cl }]) {
+		Object.assign(nombres, x.n);
+		for (const [k, v] of Object.entries(x.d)) {
+			const s = (total[k] ||= Object.fromEntries(CAMPOS.map((c) => [c, 0])));
+			for (const [c, n] of Object.entries(v)) s[c] += n;
+		}
+		for (const [k, rivales] of Object.entries(x.cl))
+			for (const [r, m] of Object.entries(rivales)) { const h = ((historial[k] ||= {})[r] ||= { v: 0, d: 0 }); h.v += m.v; h.d += m.d; }
+	}
+	return { d: total, cl: historial, nombres, pend: null };
+}
 export const peleasRegional = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ r: p.g, a: p.ta, b: p.tb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.des ? { des: true } : {}) }));
 // ¿El participante `i` pelea este combate como capitán? (solo Liga Regional y Liga Shonen, y no en desempates)
 function capitanEn(t, p, i) {
