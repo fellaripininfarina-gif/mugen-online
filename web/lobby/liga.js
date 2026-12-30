@@ -732,7 +732,7 @@ export function estadoLiga(torneos) {
 // ---- pases de los clubes con persona (pedido del usuario) ----
 // Investigar → al día siguiente el club cuenta cómo está el jugador → al segundo día llega el precio → se negocia →
 // se arma el contrato con el jugador. El valor que le puso cada presidente no lo sabe nadie.
-export const ROLES_CONTRATO = { figura: ["Figura del equipo", 1], rotacion: ["Rotación", 1.15], suplente: ["Suplente", 1.35] };
+export const ROLES_CONTRATO = { figura: ["Figura del equipo", 1], titular: ["Titular", 1.07], rotacion: ["Rotación", 1.15], suplente: ["Suplente", 1.35] };
 export const clavePase = (yo, k) => `${yo}:${k}`;
 const duenioDe = (mk, k) => mk.eq.findIndex((e) => e.c.some((j) => j.k === k));
 function valorSecreto(mk, o, j, yo) {
