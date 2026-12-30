@@ -1588,7 +1588,7 @@ async function borrarLiga(code) {
 	respaldar();
 	render();
 }
-// Con la mayoría lista, seguir sin los que faltan (la IA juega por ellos). Pide un segundo toque.
+// Con la mitad o más lista, seguir sin los que faltan (la IA juega por ellos). Pide un segundo toque.
 function vSeguirSin(s, rol) {
 	const faltan = DUO.faltantes(s, rol);
 	if (!faltan.length) return "";

@@ -206,7 +206,7 @@ test("sueldos atrasados: se deben hasta 3; con 4 no entrena hasta que entra plat
 	assert.deepEqual([4, 5, 8, 9].map(LG.pagosHechos), [0, 1, 1, 2]);
 });
 
-test("con la mayoría se sigue sin el que falta; con dos no", () => {
+test("con la mitad o más se sigue sin los que faltan", () => {
 	const rng = semilla(5), s = DUO.crearSala({ codigo: "abc999", uid: "u1", nombre: "Yo" });
 	DUO.unirse(s, "u2", "Amigo"); DUO.unirse(s, "u3", "Tercero");
 	["h", "g", "p3"].forEach((r, i) => DUO.elegirClub(s, r, i));
@@ -222,13 +222,18 @@ test("con la mayoría se sigue sin el que falta; con dos no", () => {
 		if (s.fase === "fecha") fechas++;
 		if (s.fase !== "pelea") { DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng); if (s.listo.h && s.listo.g) assert.deepEqual(DUO.faltantes(s, "h"), ["p3"]); }
 		const r = DUO.seguirSin(s, "h", chars, rng);
-		if (!r.ok) assert.equal(r.texto, "Todavía no está la mayoría.");
+		if (!r.ok) assert.equal(r.texto, "Todavía no está la mitad.");
 	}
 	assert.ok(fechas >= 1, "no avanzó ninguna fecha");
 	const dos = DUO.crearSala({ codigo: "abc998", uid: "u1", nombre: "Yo" });
 	DUO.unirse(dos, "u2", "Amigo");
 	dos.fase = "fecha"; dos.listo = { h: true };
-	assert.deepEqual(DUO.faltantes(dos, "h"), []);
+	assert.deepEqual(DUO.faltantes(dos, "h"), ["g"]);
+	DUO.unirse(dos, "u3", "C", undefined, DUO.clubesParaEntrar(dos)[0]); DUO.unirse(dos, "u4", "D", undefined, DUO.clubesParaEntrar(dos)[1]);
+	dos.listo = { h: true };
+	assert.deepEqual(DUO.faltantes(dos, "h"), [], "uno de cuatro no alcanza");
+	dos.listo = { h: true, g: true };
+	assert.equal(DUO.faltantes(dos, "h").length, 2);
 });
 
 test("el club sorteado es siempre de Primera", () => {

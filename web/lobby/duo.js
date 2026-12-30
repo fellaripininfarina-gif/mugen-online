@@ -166,7 +166,7 @@ function avanzar(s, chars, rng) {
 // Se puede apretar "listo" si nada traba, o si lo que traba depende solo de otros que todavía no apretaron.
 export function puedeApretar(s, rol, chars, rng = () => 0.5) {
 	if (!traba(s)) return true;
-	if (s.fase !== "mercado" || enSala(s).length < 3) return false;
+	if (s.fase !== "mercado" || enSala(s).length < 2) return false;
 	const c = JSON.parse(JSON.stringify(s));
 	const sin = enSala(s).filter((r) => r !== rol && !s.listo[r]);
 	// Si hay un pedido esperando a uno que no apretó, se puede apretar aunque detrás venga otro: recién aparece al saltearlo.
@@ -184,17 +184,17 @@ export function listo(s, rol, chars, rng = Math.random) {
 	avanzar(s, chars, rng);
 	return true;
 }
-// Pedido del usuario: con la mayoría (3 o más en la liga) se puede seguir sin los que faltan y la IA juega por ellos.
+// Pedido del usuario: con la mitad o más se puede seguir sin los que faltan y la IA juega por ellos.
 export function faltantes(s, rol) {
 	const todos = enSala(s);
-	if (todos.length < 3 || s.fase === "sala") return [];
+	if (todos.length < 2 || s.fase === "sala") return [];
 	const conPartido = (r) => pendientes(s).some((g) => s.t.partidos.some((p) => p.g === g && [p.ea, p.eb].includes(indiceClub(s, r))));
 	const faltan = todos.filter((r) => (s.fase === "pelea" ? conPartido(r) : !s.listo[r]));
-	return !faltan.includes(rol) && faltan.length && (todos.length - faltan.length) * 2 > todos.length ? faltan : [];
+	return !faltan.includes(rol) && faltan.length && (todos.length - faltan.length) * 2 >= todos.length ? faltan : [];
 }
 export function seguirSin(s, rol, chars, rng = Math.random) {
 	const faltan = faltantes(s, rol);
-	if (!faltan.length) return { ok: false, texto: "Todavía no está la mayoría." };
+	if (!faltan.length) return { ok: false, texto: "Todavía no está la mitad." };
 	const quienes = nombres(s, faltan);
 	if (s.fase === "pelea") cerrarFecha(s, chars, rng); // sus partidos se simulan
 	else {
