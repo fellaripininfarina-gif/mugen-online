@@ -657,7 +657,9 @@ function lanzarMotor(t, pc, argv, rapido, key, marca) {
 	$root.innerHTML = "";
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
-	const ficha = (p) => ({ nombre: p.nombre, serie: p.serie, z: p.z });
+	// en la liga con amigos, el apodo que le puso su dueño va al lado del nombre (pedido del usuario)
+	const apodo = (p) => (key === KEY_PELEA_DUO && apodoDe(p.clave) ? ` (${apodoDe(p.clave)})` : "");
+	const ficha = (p) => ({ nombre: p.nombre + apodo(p), serie: p.serie, z: p.z });
 	window.__mugenPeleadores = uno ? { 1: ficha(enPelea[0]), 2: ficha(enPelea[1]) } : { 1: pc.equipos.a.map((i) => ficha(t.part[i])), 2: pc.equipos.b.map((i) => ficha(t.part[i])) };
 	const campo = (S.roster.stageInfo || {})[stage];
 	window.__mugenCampo = campo ? { nombre: campo.name, serie: campo.serie || null } : null;

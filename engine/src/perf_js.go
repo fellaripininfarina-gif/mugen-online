@@ -293,6 +293,7 @@ func tierHUDNotify() {
 		ts := c.gi().tierSt
 		e := js.Global().Get("Object").New()
 		e.Set("p", i+1)
+		e.Set("m", c.memberNo) // qué integrante del equipo está peleando (5 contra 5)
 		e.Set("tier", ts.cur)
 		e.Set("base", ts.base)
 		e.Set("local", ts.home)
