@@ -770,7 +770,7 @@ function vCruce(t, pc, a, b) {
 
 function vProximo(t, pc) {
 	const { a, b, clasico, lider, local } = CA.peleadores(t, pc);
-	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
+	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${p.serie ? `<span class="mo-serie" data-testid="tr-serie">${esc(p.serie)}</span><br>` : ""}${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
 	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${local === 0 ? `<p class="mo-dim" data-testid="tr-local">🏠 Local: ${esc(a.nombre)} (sube un tier y suma +10)</p>` : ""}${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
 	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${vCruce(t, pc, a, b)}${auto}
