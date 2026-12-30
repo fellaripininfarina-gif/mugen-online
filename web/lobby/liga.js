@@ -737,14 +737,17 @@ export function informe(mk, n) {
 	if (!j) return { dias, listo: false, fuera: true, lineas: ["Ya no está en ese club."] };
 	if (dias < 1) return { dias, listo: false, lineas: [] };
 	const titular = e.c.slice().sort((a, b) => fuerza(b) - fuerza(a)).indexOf(j) < TITULARES;
-	const transferible = !esIdolo(e, n.k) && !j.prest && e.c.length > MINIMO;
+	const transferible = !j.prest && e.c.length > MINIMO, idolo = esIdolo(e, n.k);
 	const rel = n.precio / Math.max(1, j.p);
-	const lineas = [esIdolo(e, n.k) ? "El club lo adora: es ídolo." : titular ? "Le tienen mucho aprecio: es titular." : "Es uno más del plantel.",
-		transferible ? "Es transferible." : "No es transferible.",
-		...(transferible ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
-	const pide = transferible && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
-	return { dias, listo: pide != null, transferible, lineas, pide };
+	const lineas = [idolo ? "El club lo adora: es ídolo." : titular ? "Le tienen mucho aprecio: es titular." : "Es uno más del plantel.",
+		!transferible ? "No es transferible." : idolo ? "No lo quieren vender: solo una cifra muy elevada podría convencerlos." : "Es transferible.",
+		...(transferible && !idolo ? [rel <= 0.95 ? "Va a ser fácil." : rel <= 1.35 ? "Se puede, con una buena oferta." : "Va a ser difícil."] : [])];
+	// por un ídolo no ponen precio: se ofrece a ciegas
+	const pide = transferible && !idolo && dias >= 2 ? Math.max(n.precio, Math.round(n.precio * 1.15)) : null;
+	return { dias, listo: transferible && dias >= 2, transferible, idolo, lineas, pide };
 }
+// Lo que hace falta para que suelten a un ídolo: entre 2 y 3 veces lo que pedirían por él (secreto).
+export const precioIdolo = (mk, n) => Math.round(n.precio * (2 + azarFijo(mk.edicion + "idolo" + n.k)));
 export function ofrecerPase(mk, yo, k, monto) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
 	if (!n || n.estado !== "investigando" || n.o == null) return no("No hay negociación abierta.");
@@ -753,8 +756,13 @@ export function ofrecerPase(mk, yo, k, monto) {
 	const m = Math.floor(+monto || 0);
 	if (m < 1) return no("Poné cuánto ofrecés.");
 	if (m > mk.eq[yo].din) return no(`No tenés esa plata: hay ${mk.eq[yo].din} en caja.`);
-	if (m >= n.precio) { n.estado = "contrato"; n.acordado = m; return { ok: true, texto: `El club acepta ${m} 🪙. Ahora arreglá el contrato con el jugador.` }; }
+	const vale = inf.idolo ? precioIdolo(mk, n) : n.precio;
+	if (m >= vale) { n.estado = "contrato"; n.acordado = m; return { ok: true, texto: inf.idolo ? `¡Los convenciste! Lo sueltan por ${m} 🪙. Ahora arreglá el contrato con el jugador.` : `El club acepta ${m} 🪙. Ahora arreglá el contrato con el jugador.` }; }
 	n.intentos++;
+	if (inf.idolo) {
+		if (n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se cansaron: no lo venden. La negociación se cayó." }; }
+		return { ok: true, texto: m >= vale * 0.8 ? "Lo están pensando… pero no alcanza." : "Ni lo discuten: por él hace falta mucho más." };
+	}
 	if (m < n.precio * 0.6 || n.intentos >= 3) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se ofendieron: la negociación se cayó." }; }
 	return { ok: true, texto: `Es poco: siguen pidiendo ${inf.pide} 🪙.` };
 }

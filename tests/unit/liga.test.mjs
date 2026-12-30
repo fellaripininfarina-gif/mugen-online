@@ -254,3 +254,17 @@ test("rescindir un contrato cuesta un sueldo y sin plata no se puede", () => {
 	assert.match(LG.liberar(mk, 0, "b").texto, /pagar 7/);
 	assert.equal(mk.eq[0].c.length, 6);
 });
+
+test("por un ídolo se puede ofertar y con una cifra muy alta lo sueltan", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const mk = { dia: 3, edicion: 1, mov: [], tocados: [], eq: [{ n: 0, din: 9999, c: [] }, { n: 1, din: 0, idolos: ["a"], c: ["a", "b", "c", "d", "e", "f"].map(jug) }], neg: {} };
+	const n = (mk.neg[LG.clavePase(0, "a")] = { yo: 0, k: "a", id: "a", o: 1, d: 1, estado: "investigando", intentos: 0, precio: 100 });
+	const inf = LG.informe(mk, n);
+	assert.ok(inf.idolo && inf.listo && inf.pide === null);
+	const vale = LG.precioIdolo(mk, n);
+	assert.ok(vale >= 200 && vale <= 300);
+	LG.ofrecerPase(mk, 0, "a", vale - 1);
+	assert.equal(n.estado, "investigando");
+	LG.ofrecerPase(mk, 0, "a", vale);
+	assert.equal(n.estado, "contrato");
+});
