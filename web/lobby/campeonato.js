@@ -418,6 +418,8 @@ export function proximoCombate(t) {
 		if (i < 0) return null;
 		const p = t.partidos[i];
 		if (t.tipo === "mundial") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${MU.nombreJornada(t.jornada)} · ${p.sa} vs ${p.sb} · PELEA ${p.j + 1}/${MU.PELEAS}` };
+		const equipos = equiposDe(t, i);
+		if (t.tipo === "liga" && equipos) return { tipo: "grupos", i, a: p.a, b: p.b, equipos, etiqueta: `${LG.nombreFecha(t.jornada)} · ${LG.CLUBES[t.eq[p.ea].n][0]} vs ${LG.CLUBES[t.eq[p.eb].n][0]} · 5 CONTRA 5${LG.esClasicoClub(t.eq[p.ea].n, t.eq[p.eb].n) ? " · 🔥 CLÁSICO" : ""}` };
 		if (t.tipo === "liga") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${LG.nombreFecha(t.jornada)} · ${LG.CLUBES[t.eq[p.ea].n][0]} vs ${LG.CLUBES[t.eq[p.eb].n][0]} · PELEA ${p.j + 1}/${LG.TITULARES}${LG.esClasicoClub(t.eq[p.ea].n, t.eq[p.eb].n) ? " · 🔥 CLÁSICO" : ""}${[[p.a, p.ea], [p.b, p.eb]].filter(([x, e]) => t.eq[e].cap === t.part[x].clave).map(([x]) => ` · Ⓒ ${t.part[x].ent}`).join("")}` };
 		if (t.tipo === "regional") return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `${t.jornada === "oro" ? RG.NOMBRE_DORADO : `${RG.REGIONES[p.g].toUpperCase()} · FECHA ${t.jornada}`}${[p.a, p.b].filter((x) => capitanEn(t, p, x)).map((x) => ` · Ⓒ ${t.part[x].ent}`).join("")}${p.des ? " · DESEMPATE" : ""}` };
 		return { tipo: "grupos", i, a: p.a, b: p.b, etiqueta: `GRUPO ${String.fromCharCode(65 + p.g)} · ${p.des ? "DESEMPATE" : "JORNADA " + (p.j + 1)}` };
@@ -629,13 +631,14 @@ export function peleadores(t, pc) {
 
 // Simulación rápida de un combate (sin motor): al mejor de 3 rounds con vida, ataque y defensa de cada uno.
 // `pasos` (opcional) recibe la vida de los dos (de 0 a 1) después de cada intercambio, para animar el combate.
-export function simularRound(a, b, rng = Math.random, pasos = null) {
+export function simularRound(a, b, rng = Math.random, pasos = null, inicio = [1, 1]) {
 	// "Día" de cada luchador: ±30 % de rendimiento, para que haya sorpresas.
 	const dia = [0.7 + 0.6 * rng(), 0.7 + 0.6 * rng()];
 	const habil = (x) => 0.6 * (x === a ? dia[0] : dia[1]);
 	let va = a.vida || 1000, vb = b.vida || 1000;
 	let turnos = 0;
 	const maxA = va, maxB = vb;
+	va *= inicio[0]; vb *= inicio[1];
 	while (va > 0 && vb > 0 && turnos < 2000) {
 		turnos++;
 		const golpe = (x, y) => {
@@ -669,9 +672,59 @@ export function simularCombate(a, b, rng = Math.random) {
 	}
 	return { wa, wb, rounds, grados };
 }
+// ---- Liga Shonen: 5 contra 5 en cadena (pedido del usuario) ----
+// Es una sola pelea por partido: el que gana sigue con la vida que le quedó y el que pierde da paso al siguiente
+// de su equipo, en el orden elegido. Los partidos que ya tenían peleas sueltas jugadas terminan como estaban.
+export function equiposDe(t, i) {
+	if (t.tipo !== "liga") return null;
+	const g = t.partidos[i].g, filas = t.partidos.filter((p) => p.g === g);
+	if (filas.length !== LG.TITULARES || filas.some((p) => p.gan !== null)) return null;
+	return { a: filas.map((p) => p.a), b: filas.map((p) => p.b) };
+}
+export function simularEquipos(t, pc, rng = Math.random) {
+	const { a, b } = pc.equipos, duelos = [];
+	let m1 = 0, m2 = 0, v = [1, 1];
+	while (m1 < a.length && m2 < b.length) {
+		const p = peleadores(t, { a: a[m1], b: b[m2] }), pasos = [];
+		const gana = simularRound(p.a, p.b, rng, pasos, v), fin = pasos.at(-1) || v;
+		duelos.push({ m1, m2, g1: gana === 0, g2: gana === 1, v1: fin[0], v2: fin[1], pasos });
+		if (gana === 0) { m2++; v = [Math.max(0.01, fin[0]), 1]; } else { m1++; v = [1, Math.max(0.01, fin[1])]; }
+	}
+	return duelos;
+}
+// `duelos` = [{ m1, m2 (posición en cada equipo), g1, g2 (quién ganó), v1, v2 (vida final, 0 a 1) }], del motor o
+// simulados. Reemplaza las 5 filas del partido por las peleas que de verdad hubo.
+export function registrarEquipos(t, pc, duelos) {
+	const i0 = t.partidos.findIndex((p) => p.g === t.partidos[pc.i].g), filas = t.partidos.slice(i0, i0 + LG.TITULARES);
+	const eq = equiposDe(t, pc.i);
+	if (!eq) throw new Error("Ese partido ya está jugado");
+	const lesion = new Map();
+	for (const f of filas) { if (f.la) lesion.set(f.a, f.la); if (f.lb) lesion.set(f.b, f.lb); }
+	let m1 = 0, m2 = 0;
+	const nuevas = [];
+	for (const d of duelos) {
+		if (m1 >= eq.a.length || m2 >= eq.b.length || d.m1 !== m1 || d.m2 !== m2) throw new Error("La pelea de equipos no coincide");
+		const doble = d.g1 === d.g2; // los dos afuera a la vez
+		const gana = doble ? (eq.a.length - m1 >= eq.b.length - m2 ? 0 : 1) : d.g1 ? 0 : 1;
+		const a = eq.a[m1], b = eq.b[m2], grados = [[], []];
+		grados[gana].push(notaRound(Math.max(0, Math.min(1, gana === 0 ? d.v1 : d.v2))));
+		const f = { g: filas[0].g, j: nuevas.length, ea: filas[0].ea, eb: filas[0].eb, a, b, wa: gana === 0 ? 1 : 0, wb: gana === 1 ? 1 : 0, gan: gana === 0 ? a : b, gr: grados };
+		if (lesion.has(a)) { f.la = lesion.get(a); lesion.delete(a); }
+		if (lesion.has(b)) { f.lb = lesion.get(b); lesion.delete(b); }
+		nuevas.push(f);
+		if (doble || gana === 0) m2++;
+		if (doble || gana === 1) m1++;
+	}
+	if (m1 < eq.a.length && m2 < eq.b.length) throw new Error("La pelea de equipos no terminó");
+	t.partidos.splice(i0, LG.TITULARES, ...nuevas);
+	const ult = nuevas.at(-1);
+	if (t.partidos.every((p) => p.gan !== null)) { t.campeon = ult.gan; t.sub = ult.gan === ult.a ? ult.b : ult.a; t.fase = "fin"; }
+	return nuevas;
+}
 export function simularProximo(t, rng = Math.random) {
 	const pc = proximoCombate(t);
 	if (!pc) return null;
+	if (pc.equipos) { registrarEquipos(t, pc, simularEquipos(t, pc, rng)); return pc; }
 	const { a, b } = peleadores(t, pc);
 	registrarCombate(t, pc, simularCombate(a, b, rng));
 	return pc;

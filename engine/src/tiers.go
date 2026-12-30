@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -214,8 +215,9 @@ func tierDefFor(playerNo int, def string) (string, []tierFormDef) {
 			LogMessage("Tiers: %s tiene un tier desconocido %q (queda pendiente)", charTierID(def), d.Tier)
 		}
 	}
-	// Parámetros de prueba (incluidos en la huella del online)
-	n := string(rune('1' + playerNo))
+	// Parámetros de prueba (incluidos en la huella del online). En equipos por turnos `playerNo` es el
+	// número de -p del integrante (ver tierSlot).
+	n := strconv.Itoa(playerNo + 1)
 	if v := strings.ToUpper(sys.cmdFlags["-tier"+n]); v != "" {
 		if _, ok := cfg.Tiers[v]; ok {
 			tier = v
@@ -232,6 +234,50 @@ func tierDefFor(playerNo int, def string) (string, []tierFormDef) {
 	return tier, forms
 }
 
+// tierSlot: en la pelea por turnos cada lado usa un solo lugar para todo su equipo, así que los
+// parámetros de cada integrante van por su número de -p (1, 3, 5… y 2, 4, 6…).
+func tierSlot(c *Char) int {
+	if sys.tmode[c.playerNo&1] == TM_Turns {
+		return c.playerNo&1 + 2*c.memberNo
+	}
+	return c.playerNo
+}
+
+// tierClasicoTurnos: -clasicos "1-2:1,5-4:0" = pares de -p que son un clásico y quién suma el extra
+// (0 = nadie). Devuelve si la pelea actual es uno.
+func tierClasicoTurnos() (string, bool) {
+	v := sys.cmdFlags["-clasicos"]
+	if v == "" || len(sys.chars[0]) == 0 || len(sys.chars[1]) == 0 {
+		return "", false
+	}
+	par := fmt.Sprintf("%d-%d:", tierSlot(sys.chars[0][0])+1, tierSlot(sys.chars[1][0])+1)
+	for _, x := range strings.Split(v, ",") {
+		if strings.HasPrefix(x, par) {
+			return strings.TrimPrefix(x, par), true
+		}
+	}
+	return "", false
+}
+
+// Registro de cada pelea (round) para el modo Torneo: quiénes eran (número de integrante), quién ganó
+// y con cuánta vida (de 0 a 1) quedó cada uno.
+type tierDuel struct {
+	M1, M2 int
+	G1, G2 bool
+	V1, V2 float64
+}
+
+var tierDuels []tierDuel
+
+func tierDuelLog(gana [2]bool) {
+	if len(tierDuels) >= 64 || len(sys.chars[0]) == 0 || len(sys.chars[1]) == 0 {
+		return
+	}
+	a, b := sys.chars[0][0], sys.chars[1][0]
+	vida := func(c *Char) float64 { return float64(Max(0, c.life)) / float64(Max(1, c.lifeMax)) }
+	tierDuels = append(tierDuels, tierDuel{a.memberNo, b.memberNo, gana[0], gana[1], vida(a), vida(b)})
+}
+
 // applyTierStats fija vida, ataque y defensa base según el tier base y compila las
 // condiciones de sus formas. Se llama una vez por carga de personaje, nunca en la pelea.
 func applyTierStats(c *Char) {
@@ -241,7 +287,7 @@ func applyTierStats(c *Char) {
 		ts.orig = tierStats{Vida: gi.data.life, Ataque: gi.data.attack, Defensa: gi.data.defence}
 		ts.origSet = true
 	}
-	tier, forms := tierDefFor(c.playerNo, gi.def)
+	tier, forms := tierDefFor(tierSlot(c), gi.def)
 	ts.base, ts.eff, ts.home, ts.cur, ts.level, ts.forms = tier, tier, false, tier, 0, nil
 	st := ts.orig
 	if tier != "" {
@@ -290,6 +336,11 @@ func tierRoundReset() {
 		// al empezar la ronda, con el mapa ya cargado; es igual en los dos navegadores porque
 		// el mapa y tiers.json (con series y mapas) son iguales y entran en la huella.
 		clasico, esClasico := sys.cmdFlags["-clasico"]
+		if v, hay := tierClasicoTurnos(); hay {
+			clasico, esClasico = v, true
+		}
+		// el que sigue en pie en la pelea por turnos conserva su daño y no se vuelve a curar
+		sigue := sys.tmode[i&1] == TM_Turns && c.roundsExisted() > 0
 		home := esClasico || tierIsHome(c)
 		// -local 1|2 (Liga Regional): solo ese lado es local, sin importar el mapa.
 		if local, hay := sys.cmdFlags["-local"]; hay {
@@ -306,10 +357,16 @@ func tierRoundReset() {
 		}
 		st := tierStatsFor(ts.eff, home)
 		st.Ataque, st.Defensa = st.Ataque+ts.extra, st.Defensa+ts.extra
-		ts.cur, ts.level, ts.curada = ts.eff, 0, 0
+		ts.cur, ts.level = ts.eff, 0
+		if !sigue {
+			ts.curada = 0
+		}
 		gi := c.gi()
 		gi.data.life, gi.data.attack, gi.data.defence = st.Vida, st.Ataque, st.Defensa
 		gi.attackBase, gi.defenceBase = st.Ataque, st.Defensa
+		if sigue && c.life > 0 {
+			c.life = Max(1, Min(st.Vida, st.Vida-(c.lifeMax-c.life)))
+		}
 		c.lifeMax = st.Vida
 		if home {
 			LogMessage("Localía: P%d (%s) juega de local en %s: tier %s→%s (vida %d, ataque %d, defensa %d)",

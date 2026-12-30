@@ -88,6 +88,38 @@ await pelea("combate de un torneo", `${BASE}/?perf=1&nosubir=1&libre=1`, async (
 	await page.close();
 }
 
+// Liga Shonen: un partido es una sola pelea de 5 contra 5 (modo por turnos del motor). Tiene que terminar
+// sola y anotar el partido.
+{
+	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+	const logs = [], t0 = Date.now();
+	page.on("console", (m) => logs.push(m.text()));
+	page.on("pageerror", (e) => logs.push("PAGEERROR " + e.message));
+	page.on("crash", () => logs.push("LA PÁGINA SE CAYÓ"));
+	const t = (id) => page.getByTestId(id);
+	try {
+		await page.goto(`${BASE}/?perf=1&nosubir=1&libre=1`);
+		await t("profile-name").waitFor({ timeout: 60000 });
+		await t("profile-name").fill("Probador");
+		await t("profile-save").click();
+		await t("menu-torneo").click();
+		await t("menu-liga").click();
+		await t("liga-mercado").waitFor({ timeout: 60000 });
+		for (let i = 0; i < 400 && (await t("liga-pedido").count()); i++) await ((await t("mer-si").isEnabled()) ? t("mer-si") : t("mer-no")).click();
+		if (await t("mer-cerrar").count()) await t("mer-cerrar").click();
+		await t("tab-fecha").click();
+		await t("tr-sim").click();
+		await t("tr-msg").filter({ hasText: "Resultado" }).waitFor({ timeout: 1200000 });
+		console.log(`OK liga 5 contra 5 (${Math.round((Date.now() - t0) / 1000)} s): ${await t("tr-msg").innerText()}`);
+	} catch (e) {
+		fails.push("liga 5 contra 5");
+		console.error(`FALLA liga 5 contra 5: ${e.message}`);
+		console.error(logs.slice(-25).join("\n"));
+		await page.screenshot({ path: "shots/ia-liga.png" }).catch(() => {});
+	}
+	await page.close();
+}
+
 const def = readFileSync(new URL("../../content/data/select.def", import.meta.url), "utf8");
 const seccion = def.split(/^\s*\[Characters\]\s*$/im)[1].split(/^\s*\[/m)[0];
 const chars = seccion.split(/\r?\n/).map((l) => l.split(";")[0].split(",")[0].trim()).filter((c) => c && !/^(randomselect|blank|empty)$/i.test(c));

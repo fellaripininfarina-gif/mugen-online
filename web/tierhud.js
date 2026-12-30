@@ -53,7 +53,8 @@
 				box.appendChild(el);
 				chips.set(p.p, el);
 			}
-			const quien = (window.__mugenPeleadores || {})[p.p];
+			let quien = (window.__mugenPeleadores || {})[p.p];
+			if (Array.isArray(quien)) quien = quien[p.m || 0]; // pelea de equipos: el que está peleando
 			const prev = el.dataset.tier;
 			el.dataset.tier = p.tier;
 			el.className = el.className.replace(/\bt-\S+/g, "").trim() + " t-" + (quien?.z ? "Z" : p.tier);

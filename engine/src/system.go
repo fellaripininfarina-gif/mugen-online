@@ -3133,6 +3133,7 @@ func (s *System) stepRoundState() {
 		if s.intro == -s.fightScreen.round.over_hittime && s.finishType != FT_NotYet {
 			// Consecutive wins counter
 			winner := [2]bool{s.effectiveLoss[1], s.effectiveLoss[0]}
+			tierDuelLog(winner) // MUGEN-ONLINE: resultado de cada pelea (perf_js.go)
 			if !winner[0] || !winner[1] ||
 				s.tmode[0] == TM_Turns || s.tmode[1] == TM_Turns || s.maxDrawsReached(0) || s.maxDrawsReached(1) {
 				for i, win := range winner {

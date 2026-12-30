@@ -126,14 +126,14 @@ function rendimiento(w, l, yo, rival) {
 function sumar(peleas, tierDe) {
 	const st = new Map();
 	for (const x of peleas) for (const [k, e, w, l, rival] of [[x.ka, x.ea, x.wa, x.wb, x.kb], [x.kb, x.eb, x.wb, x.wa, x.ka]]) {
-		const s = st.get(k) || { k, e, pts: 0, pj: 0, g: 0, rg: 0, rp: 0 };
-		s.e = e; s.pj++; s.g += w > l ? 1 : 0; s.rg += w; s.rp += l; s.pts += rendimiento(w, l, tierDe(k), tierDe(rival));
+		const s = st.get(k) || { k, e, pts: 0, pj: 0, g: 0, rg: 0, rp: 0, fechas: new Set() };
+		s.e = e; s.pj++; s.fechas.add(x.f); s.g += w > l ? 1 : 0; s.rg += w; s.rp += l; s.pts += rendimiento(w, l, tierDe(k), tierDe(rival));
 		st.set(k, s);
 	}
 	return [...st.values()];
 }
 const primero = (lista, ...campos) => lista.slice().sort((a, b) => { for (const c of campos) { const d = c(b) - c(a); if (d) return d; } return a.k.localeCompare(b.k); })[0] || null;
-const PTS = (s) => s.pts, DIF = (s) => s.rg - s.rp, RG_ = (s) => s.rg, PJ = (s) => s.pj, GAN = (s) => s.g;
+const PTS = (s) => s.pts, DIF = (s) => s.rg - s.rp, RG_ = (s) => s.rg, PJ = (s) => s.fechas.size, GAN = (s) => s.g;
 // `hasta` = última fecha terminada.
 export function galardones(peleas, hasta, tierDe = () => null) {
 	const mejor = (desde, fin) => primero(sumar(peleas.filter((x) => x.f >= desde && x.f <= fin), tierDe), PTS, DIF, RG_, GAN);
@@ -522,12 +522,17 @@ export function estadoJugadores(peleas, hasta) {
 	const out = new Map();
 	for (let f = 1; f <= hasta; f++) {
 		const jugo = new Map();
-		for (const x of peleas) if (x.f === f) { jugo.set(x.ka, [x.wa > x.wb, x.la]); jugo.set(x.kb, [x.wb > x.wa, x.lb]); }
+		// en el 5 contra 5 uno puede pelear varias veces en la fecha: cansa como un solo partido
+		for (const x of peleas) if (x.f === f) for (const [k, gano, les] of [[x.ka, x.wa > x.wb, x.la], [x.kb, x.wb > x.wa, x.lb]]) {
+			const u = jugo.get(k) || { pj: 0, pg: 0, les: 0 };
+			u.pj++; u.pg += gano ? 1 : 0; u.les ||= les || 0;
+			jugo.set(k, u);
+		}
 		for (const k of jugo.keys()) if (!out.has(k)) out.set(k, { c: 0, pj: 0, pg: 0, mal: false, bien: false, vuelve: 0, g: 0 });
 		for (const [k, s] of out) {
 			if (!jugo.has(k)) { s.c = Math.max(0, s.c - 1); continue; } // cada fecha de descanso saca un partido de encima
-			const [gano, les] = jugo.get(k);
-			s.c++; s.pj++; s.pg += gano ? 1 : 0;
+			const { pj, pg, les } = jugo.get(k);
+			s.c++; s.pj += pj; s.pg += pg;
 			if (les && f + fechasFuera(les) > s.vuelve) { s.vuelve = f + fechasFuera(les); s.g = les; }
 			if (s.pj >= MIN_PELEAS_FORMA && (s.pj - s.pg) * 3 >= s.pj * 2) s.mal = true;
 			if (s.pj >= MIN_PELEAS_FORMA && s.pg * 5 >= s.pj * 4) s.bien = true; // gana 4 de cada 5: sube un tier (pedido del usuario)

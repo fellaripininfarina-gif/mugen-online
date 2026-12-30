@@ -1051,6 +1051,13 @@ function main.f_commandLine()
 		end
 		setMatchMaxDrawGames(side, t_matchWins.draw[side])
 	end
+	-- MUGEN-ONLINE: pelea de equipos por turnos (Liga Shonen): el que gana sigue con la vida que le quedó,
+	-- y el siguiente se carga entre peleas (sin precarga en segundo plano).
+	if t_teamMode[1] == 2 and t_teamMode[2] == 2 then
+		modifyGameOption('Options.Turns.Recovery.Base', 0)
+		modifyGameOption('Options.Turns.Recovery.Bonus', 0)
+		modifyGameOption('Config.TurnsLoading', false)
+	end
 	frames = frames * math.max(t_framesMul[1], t_framesMul[2])
 	setTimeFramesPerCount(frames)
 	setRoundTime(math.max(-1, roundTime * frames))

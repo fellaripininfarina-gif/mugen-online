@@ -64,3 +64,59 @@ export function animarCombate(a, b, rounds, titulo, alCerrar) {
 		terminar();
 	})();
 }
+
+// 5 contra 5 en cadena: `duelos` = [{ a, b (peleadores), g1, pasos }] en orden.
+export function animarEquipos(duelos, titulo, alCerrar) {
+	document.querySelector(".mo-combate")?.remove();
+	const quieto = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+	const el = document.createElement("div");
+	el.className = "mo-sorteo mo-combate";
+	el.dataset.testid = "combate";
+	el.setAttribute("role", "dialog");
+	el.setAttribute("aria-label", "Combate simulado");
+	el.innerHTML = `<div class="mo-so-caja"><h2>${esc(titulo)}</h2><p class="mo-so-cuenta" data-testid="combate-quedan"></p>
+		<div class="mo-co-ring"></div><p class="mo-co-cartel" data-testid="combate-cartel"></p>
+		<button class="mo-so-btn" data-testid="combate-cerrar">Saltar</button></div>`;
+	document.body.appendChild(el);
+	const $ = (q) => el.querySelector(q), boton = $(".mo-so-btn"), cartel = $(".mo-co-cartel");
+	const quedan = [5, 5];
+	const contar = () => { $(".mo-so-cuenta").textContent = `Quedan ${quedan[0]} - ${quedan[1]}`; };
+	const poner = (v) => el.querySelectorAll(".mo-co-vida i").forEach((x, i) => { x.style.width = Math.max(0, v[i]) * 100 + "%"; });
+	const mostrar = (d) => { $(".mo-co-ring").innerHTML = `${lado(d.a, 0)}<div class="mo-co-vs">VS</div>${lado(d.b, 1)}`; el.querySelectorAll(".mo-co-rounds").forEach((x) => x.remove()); };
+	let terminado = false, cerrado = false;
+	const terminar = () => {
+		if (terminado) return;
+		terminado = true;
+		const u = duelos.at(-1), g = u.g1 ? 0 : 1;
+		mostrar(u); poner(u.pasos.at(-1));
+		quedan[0] = 5 - duelos.filter((d) => !d.g1).length; quedan[1] = 5 - duelos.filter((d) => d.g1).length; contar();
+		$(`.l${g}`).classList.add("gana");
+		cartel.textContent = `¡Ganó el equipo de ${[u.a, u.b][g].nombre}! Le quedaban ${quedan[g]}`;
+		boton.textContent = "Seguir";
+		boton.classList.add("listo");
+	};
+	boton.onclick = () => {
+		if (!terminado) { terminar(); return; }
+		cerrado = true; el.remove(); alCerrar?.();
+	};
+	boton.focus();
+	const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+	(async () => {
+		for (const d of duelos) {
+			mostrar(d); contar(); poner(d.pasos[0]); cartel.textContent = "";
+			await esperar(500);
+			if (terminado || cerrado) return;
+			const salto = Math.max(1, Math.ceil(d.pasos.length / 12));
+			for (let k = 0; k < d.pasos.length; k += salto) {
+				poner(d.pasos[Math.min(d.pasos.length - 1, k + salto - 1)]);
+				await esperar(quieto ? 30 : 100);
+				if (terminado || cerrado) return;
+			}
+			quedan[d.g1 ? 1 : 0]--; contar();
+			cartel.textContent = `K.O. · sigue ${(d.g1 ? d.a : d.b).nombre}`;
+			await esperar(700);
+			if (terminado || cerrado) return;
+		}
+		terminar();
+	})();
+}

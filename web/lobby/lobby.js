@@ -16,7 +16,7 @@ import * as PD from "./poder.js";
 import "./actualizacion.js";
 import * as ET from "./etiquetas.js";
 import { animarSorteo } from "./sorteo.js";
-import { animarCombate } from "./combate.js";
+import { animarCombate, animarEquipos } from "./combate.js";
 import { animarCeremonia } from "./ceremonia.js";
 
 const [{ initializeApp }, A, D] = await Promise.all([
@@ -339,9 +339,9 @@ function vMiClub(t) {
 	const juego = t.partidos.filter((p) => p.ea === i || p.eb === i);
 	if (!juego.length) return `<div class="mo-panel" data-testid="mi-club">${cabeza}</div>`;
 	const mio = juego[0].ea === i ? "a" : "b", otro = mio === "a" ? "b" : "a", rival = juego[0].ea === i ? juego[0].eb : juego[0].ea;
-	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> vs ${tapado(t, p) ? "❓" : `${esc(t.part[p[otro]].nombre)} <small class="mo-dim">T${esc(t.part[p[otro]].tier)}</small>`}${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
+	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> · ${tapado(t, p) ? "❓" : `${esc(t.part[p[otro]].nombre)} <small class="mo-dim">T${esc(t.part[p[otro]].tier)}</small>`}${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
 	const sel = S.sel || juego.map((p) => t.part[p[mio]].clave);
-	const elegir = empezo || t.fase === "fin" ? "" : `<p class="mo-dim">Tocá para sacar o poner. El número es el orden: el 1 pelea contra el 1 del rival.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="mi-sel" data-id="${esc(j.k)}" data-testid="mi-sel">${cara(j.k, j.id)}${info(j)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}
+	const elegir = empezo || t.fase === "fin" ? "" : `<p class="mo-dim">Tocá para sacar o poner. El número es el orden de entrada: arranca el 1; cuando pierde entra el 2, y así.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="mi-sel" data-id="${esc(j.k)}" data-testid="mi-sel">${cara(j.k, j.id)}${info(j)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}
 		<div class="mo-inline"><button class="mo-btn primary" data-act="mi-ok" data-testid="mi-ok" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
 	return `<div class="mo-panel mo-equipo" data-testid="mi-club" style="--reg:${c.color}">${cabeza}<h4>Partido contra ${chip(t, rival)}</h4>${cruces}${elegir}</div>`;
 }
@@ -500,6 +500,28 @@ function registrar(pc, wa, wb, ganador = null, grados = null) {
 	if (S.t.fase === "fin") { S.tab = "final"; S.auto = 0; subirRanking(); }
 }
 
+function registrarPartido(pc, duelos) {
+	CA.registrarEquipos(S.t, pc, duelos);
+	guardarTorneo(S.t);
+	if (S.t.fase === "fin") { S.tab = "final"; S.auto = 0; subirRanking(); }
+}
+
+// Los argumentos del motor para el 5 contra 5: -p1 -p3 -p5… un equipo y -p2 -p4 -p6… el otro, por turnos.
+function argvEquipos(t, pc) {
+	const argv = ["-tmode1", "2", "-tmode2", "2"], clasicos = [];
+	[pc.equipos.a, pc.equipos.b].forEach((lista, lado) => lista.forEach((idx, m) => {
+		const p = t.part[idx], n = 2 * m + lado + 1;
+		argv.push(`-p${n}`, p.id, `-p${n}.ai`, String(NIVEL_IA));
+		if (p.pena) argv.push(`-tier${n}`, p.tier);
+	}));
+	pc.equipos.a.forEach((a, m) => pc.equipos.b.forEach((b, k) => {
+		const c = CA.peleadores(t, { a, b });
+		if (c.clasico) clasicos.push(`${2 * m + 1}-${2 * k + 2}:${c.lider === null ? 0 : c.lider + 1}`);
+	}));
+	if (clasicos.length) argv.push("-clasicos", clasicos.join(","));
+	return argv;
+}
+
 function textoFinArcade(t) {
 	return t.puesto ? `${t.part[0].nombre}: ${AR.PUESTOS[t.puesto]}.` : `${t.part[0].nombre} no llegó al podio del Arcade: sigue siendo campeón del torneo.`;
 }
@@ -520,6 +542,14 @@ function simularUno() {
 	if (!SIN_MOTOR) { clearTimeout(S.autoTimer); S.t.auto = false; guardarTorneo(S.t); verCombate(true); return; }
 	const pc = CA.proximoCombate(S.t);
 	if (!pc) return;
+	if (pc.equipos) {
+		const t = S.t, duelos = CA.simularEquipos(t, pc);
+		const vista = duelos.map((d) => ({ ...d, a: t.part[pc.equipos.a[d.m1]], b: t.part[pc.equipos.b[d.m2]] }));
+		registrarPartido(pc, duelos);
+		S.msg = "";
+		animarEquipos(vista, pc.etiqueta, () => { render(); autoSiguiente(); });
+		return;
+	}
 	const { a, b } = CA.peleadores(S.t, pc);
 	const r = CA.simularCombate(a, b);
 	registrar(pc, r.wa, r.wb, null, r.grados);
@@ -529,7 +559,7 @@ function simularUno() {
 function simularTodo() {
 	if (!SIN_MOTOR) { S.t.auto = true; S.t.rapido = true; guardarTorneo(S.t); verCombate(true); return; }
 	let pc;
-	while ((pc = CA.proximoCombate(S.t))) { const p = CA.peleadores(S.t, pc), r = CA.simularCombate(p.a, p.b); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb, grados: r.grados }); }
+	while ((pc = CA.proximoCombate(S.t))) { if (pc.equipos) { CA.registrarEquipos(S.t, pc, CA.simularEquipos(S.t, pc)); continue; } const p = CA.peleadores(S.t, pc), r = CA.simularCombate(p.a, p.b); CA.registrarCombate(S.t, pc, { wa: r.wa, wb: r.wb, grados: r.grados }); }
 	guardarTorneo(S.t);
 	S.tab = "final"; S.auto = 0;
 	subirRanking();
@@ -540,22 +570,25 @@ function verCombate(rapido = false) {
 	if (!pc) return;
 	const a = t.part[pc.a], b = t.part[pc.b];
 	const stage = escenarioDe(t, pc);
-	const argv = ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA), "-s", stage, "-time", String(TIEMPO_ROUND)];
-	const clasico = CA.peleadores(t, pc);
+	const uno = !pc.equipos;
+	const argv = uno ? ["-p1", a.id, "-p1.ai", String(NIVEL_IA), "-p2", b.id, "-p2.ai", String(NIVEL_IA)] : argvEquipos(t, pc);
+	argv.push("-s", stage, "-time", String(TIEMPO_ROUND));
+	const clasico = uno ? CA.peleadores(t, pc) : { clasico: false };
 	if (clasico.clasico) argv.push("-clasico", String(clasico.lider === null ? 0 : clasico.lider + 1));
 	if (CA.esLigaRegional(t)) argv.push("-local", "1");
 	// el que llega cansado o en mal momento pelea con el tier bajado
-	if (a.pena) argv.push("-tier1", a.tier);
-	if (b.pena) argv.push("-tier2", b.tier);
+	if (uno && a.pena) argv.push("-tier1", a.tier);
+	if (uno && b.pena) argv.push("-tier2", b.tier);
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
 	const marca = { id: t.id, tipo: pc.tipo, i: pc.i ?? null, r: pc.r ?? null, m: pc.m ?? null, res: null, tab: S.tab };
 	try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
-	if (window.__mugenPreload) window.__mugenPreload({ chars: [a.id, b.id], stage });
+	const enPelea = uno ? [a, b] : [...pc.equipos.a, ...pc.equipos.b].map((i) => t.part[i]);
+	if (window.__mugenPreload) window.__mugenPreload({ chars: enPelea.map((p) => p.id), stage });
 	window.__mugenOnEngineExit = () => {
 		const r = window.__mugenMatchResult;
-		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2, gr: [r.grades1 || [], r.grades2 || []] } : null;
+		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2, gr: [r.grades1 || [], r.grades2 || []], duelos: uno ? null : Array.from(r.duels || [], (d) => ({ m1: d.m1, m2: d.m2, g1: !!d.g1, g2: !!d.g2, v1: d.v1, v2: d.v2 })) } : null;
 		try { localStorage.setItem(KEY_PELEA, JSON.stringify(marca)); } catch { /* */ }
 		location.reload();
 	};
@@ -563,7 +596,8 @@ function verCombate(rapido = false) {
 	$root.innerHTML = "";
 	$root.classList.add("gone");
 	document.getElementById("credit").style.display = "none";
-	window.__mugenPeleadores = { 1: { nombre: a.nombre, serie: a.serie, z: a.z }, 2: { nombre: b.nombre, serie: b.serie, z: b.z } };
+	const ficha = (p) => ({ nombre: p.nombre, serie: p.serie, z: p.z });
+	window.__mugenPeleadores = uno ? { 1: ficha(a), 2: ficha(b) } : { 1: pc.equipos.a.map((i) => ficha(t.part[i])), 2: pc.equipos.b.map((i) => ficha(t.part[i])) };
 	const campo = (S.roster.stageInfo || {})[stage];
 	window.__mugenCampo = campo ? { nombre: campo.name, serie: campo.serie || null } : null;
 	window.__mugenStartEngine(argv);
@@ -585,6 +619,16 @@ function aplicarResultadoMotor() {
 	S.tab = pestana(f.tab);
 	if (!igual) return; // peleas viejas no afectan a otro torneo
 	const r = f.res;
+	if (pc.equipos) {
+		try {
+			const filas = CA.registrarEquipos(S.t, pc, r?.duelos || []);
+			guardarTorneo(S.t);
+			const ga = filas.filter((x) => x.gan === x.a).length, gb = filas.length - ga;
+			S.msg = `Resultado: ${LG.CLUBES[S.t.eq[filas[0].ea].n][0]} ${ga} - ${gb} ${LG.CLUBES[S.t.eq[filas[0].eb].n][0]}.`;
+			if (S.t.fase === "fin") { S.tab = "final"; S.auto = 0; S.msg = textoFinLiga(S.t); subirRanking(); } else S.tab = pestana(f.tab);
+		} catch { S.msg = "El combate no terminó: no se contó. Podés volver a verlo o simularlo."; S.auto = 0; }
+		return;
+	}
 	if (!r || (r.winner !== 0 && r.winner !== 1)) { S.msg = "El combate no terminó: no se contó. Podés volver a verlo o simularlo."; S.auto = 0; return; }
 	let ganador = null;
 	if (r.w1 === r.w2) ganador = r.l1 !== r.l2 && r.l1 != null && r.l2 != null ? (r.l1 > r.l2 ? 0 : 1) : r.winner; // empate de rounds: define la vida restante
@@ -889,14 +933,16 @@ function vTorneo() {
 	const t = S.t;
 	if (!t) return vMenu();
 	const pc = CA.proximoCombate(t);
-	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
-	const total = CA.esLigaRegional(t) || t.tipo === "liga" || t.tipo === "mundial" ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
+	// en la Liga se cuentan partidos (5 contra 5), no peleas
+	const porPartido = t.tipo === "liga" ? [...new Set(t.partidos.map((p) => p.g))] : null;
+	const jugados = porPartido ? porPartido.filter((g) => t.partidos.every((p) => p.g !== g || p.gan !== null)).length : t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
+	const total = porPartido ? porPartido.length : CA.esLigaRegional(t) || t.tipo === "liga" || t.tipo === "mundial" ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
 	const tabs = t.tipo === "mundial" ? [["cruces", "PARTIDOS"], ["tablas", "TABLAS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : t.tipo === "liga" ? [["mercado", "MERCADO"], ...(t.mio != null ? [["miclub", "MI CLUB"]] : []), ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ["galardones", "PREMIOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
 	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "miclub" ? vMiClub(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : S.tab === "galardones" ? vGalardones(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
 	<div class="mo-bar"><i style="width:${Math.round((100 * jugados) / (total || 1))}%"></i></div>
-	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} combates · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : t.tipo === "liga" ? LG.nombreFecha(t.jornada).toLowerCase() : t.tipo === "mundial" ? MU.nombreJornada(t.jornada).toLowerCase() : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
+	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} ${porPartido ? "partidos" : "combates"} · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : t.tipo === "liga" ? LG.nombreFecha(t.jornada).toLowerCase() : t.tipo === "mundial" ? MU.nombreJornada(t.jornada).toLowerCase() : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
 	${S.msg ? `<div class="mo-wip ok" data-testid="tr-msg">${esc(S.msg)}</div>` : ""}
 	${pc && !mercadoAbierto(t) ? vProximo(t, pc) : ""}
 	<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${S.tab === k ? "on" : ""}" data-act="tab" data-id="${k}" data-testid="tab-${k}">${n}</button>`).join("")}</div>
@@ -931,6 +977,7 @@ function vCruce(t, pc, a, b) {
 
 function vProximo(t, pc) {
 	const tapar = pc.i != null && !!tapado(t, t.partidos[pc.i]);
+	const equipo = (lista) => `<div>${lista.map((i, n) => `<div class="mo-row">${foto(t.part[i])}<span>${n + 1}. <b>${esc(t.part[i].nombre)}</b> ${tierBadge(t.part[i], true)}</span></div>`).join("")}</div>`;
 	const { a, b, clasico, lider, local } = CA.peleadores(t, pc);
 	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${p.serie ? `<span class="mo-serie" data-testid="tr-serie">${esc(p.serie)}</span><br>` : ""}${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
@@ -939,6 +986,7 @@ function vProximo(t, pc) {
 	${t.auto ? `<button class="mo-btn" data-act="tr-auto-stop" data-testid="tr-auto-stop">Parar</button>` : `<button class="mo-btn" data-act="tr-auto" data-testid="tr-auto">Ver todos seguidos</button>`}
 	<button class="mo-btn ghost" data-act="tr-sim-todo" data-testid="tr-sim-todo">Simular lo que falta</button></div>`;
 	if (tapar) return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>Tu partido · el rival es sorpresa ❓</h3><p class="mo-dim">Elegí tus 5 en MI CLUB antes de arrancar: los del rival se ven recién cuando empieza.</p>${auto}${botones}</div>`;
+	if (pc.equipos) return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)}</h3><p class="mo-dim">Una sola pelea: el que gana sigue con la vida que le quedó.</p><div class="mo-teams small">${equipo(pc.equipos.a)}<div class="mo-vs">VS</div>${equipo(pc.equipos.b)}</div>${auto}${botones}</div>`;
 	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${local === 0 ? `<p class="mo-dim" data-testid="tr-local">🏠 Local: ${esc(a.nombre)} (sube un tier y suma +10)</p>` : ""}${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
 	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${vCruce(t, pc, a, b)}${auto}
 	${botones}

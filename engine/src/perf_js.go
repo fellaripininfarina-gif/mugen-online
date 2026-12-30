@@ -241,6 +241,7 @@ func perfReport(now uint64) {
 		d := tierDmg[i]
 		e := js.Global().Get("Object").New()
 		e.Set("p", i+1)
+		e.Set("m", c.memberNo)
 		e.Set("id", charTierID(c.gi().def))
 		e.Set("tier", c.gi().tierSt.cur)
 		e.Set("tierBase", c.gi().tierSt.base)
@@ -326,6 +327,18 @@ func matchResultNotify() {
 			o.Set("life"+string(rune('1'+i)), sys.chars[i][0].life)
 		}
 	}
+	duels := js.Global().Get("Array").New()
+	for _, d := range tierDuels {
+		e := js.Global().Get("Object").New()
+		e.Set("m1", d.M1)
+		e.Set("m2", d.M2)
+		e.Set("g1", d.G1)
+		e.Set("g2", d.G2)
+		e.Set("v1", d.V1)
+		e.Set("v2", d.V2)
+		duels.Call("push", e)
+	}
+	o.Set("duels", duels)
 	js.Global().Set("__mugenMatchResult", o)
 }
 
