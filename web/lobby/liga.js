@@ -86,7 +86,7 @@ export const fuerza = (j) => (BASE[j.t] || 30) * 10 + (j.r || 0);
 // Los ganadores de la última entrega de premios y los campeones vigentes (el último de cada torneo) son bombas:
 // valen 30 % más, todos los clubes los quieren y su dueño no los suelta fácil.
 export const PLUS_BOMBA = 0.3;
-export function bombas(torneos, premios = null) {
+export function bombas(torneos, premios = null, tierDe = () => null) {
 	const out = {};
 	const dar = (k, titulo) => { if (k && !(out[k] ||= []).includes(titulo)) out[k].push(titulo); };
 	const tanda = premios?.tandas?.at(-1);
@@ -101,6 +101,72 @@ export function bombas(torneos, premios = null) {
 	dar(ultimo("classic"), "⚔️ Campeón del Classic");
 	dar(ultimo("arcade", (t) => t.puesto === 1), "🕹️ Campeón del Arcade Dorado");
 	dar(ultimo("super", (t) => Array.isArray(t.sig) && t.sig.length === 1), "🔥 Campeón del Súper Torneo");
+	// los premiados de la última temporada de la Liga Shonen
+	let e = 0;
+	while (torneos?.[`liga${e + 1}f${FECHAS}`]) e++;
+	if (e) {
+		const peleas = Array.from({ length: FECHAS }, (_, i) => leer(torneos[`liga${e}f${i + 1}`]?.lp, [])).flat();
+		const g = galardones(peleas, FECHAS, tierDe).final;
+		dar(g?.beast?.k, "🦍 The Beast"); dar(g?.rounds?.k, "🥊 Más rounds ganados"); dar(g?.participa?.k, "📋 Más partidos en la Liga");
+	}
+	return out;
+}
+
+// ---- premios de la liga (pedido del usuario) ----
+// Personaje de la fecha, del mes (cada 4 fechas; las dos últimas cierran el último) y, al terminar la segunda vuelta,
+// THE BEAST (el mejor de la temporada), el que más rounds ganó, el que más jugó y el equipo que menos rounds perdió.
+export const FECHAS_MES = 4;
+const ORDEN_T = ["S", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+// Rendimiento de una pelea: ganar 3 (+1 si es 2-0, y +1 por cada tier que el rival tenía de más, hasta 3); perder 2-1, 1.
+function rendimiento(w, l, yo, rival) {
+	if (w <= l) return w ? 1 : 0;
+	const a = ORDEN_T.indexOf(String(yo)), b = ORDEN_T.indexOf(String(rival));
+	return 3 + (l ? 0 : 1) + (a < 0 || b < 0 ? 0 : Math.min(3, Math.max(0, a - b)));
+}
+function sumar(peleas, tierDe) {
+	const st = new Map();
+	for (const x of peleas) for (const [k, e, w, l, rival] of [[x.ka, x.ea, x.wa, x.wb, x.kb], [x.kb, x.eb, x.wb, x.wa, x.ka]]) {
+		const s = st.get(k) || { k, e, pts: 0, pj: 0, g: 0, rg: 0, rp: 0 };
+		s.e = e; s.pj++; s.g += w > l ? 1 : 0; s.rg += w; s.rp += l; s.pts += rendimiento(w, l, tierDe(k), tierDe(rival));
+		st.set(k, s);
+	}
+	return [...st.values()];
+}
+const primero = (lista, ...campos) => lista.slice().sort((a, b) => { for (const c of campos) { const d = c(b) - c(a); if (d) return d; } return a.k.localeCompare(b.k); })[0] || null;
+const PTS = (s) => s.pts, DIF = (s) => s.rg - s.rp, RG_ = (s) => s.rg, PJ = (s) => s.pj, GAN = (s) => s.g;
+// `hasta` = última fecha terminada.
+export function galardones(peleas, hasta, tierDe = () => null) {
+	const mejor = (desde, fin) => primero(sumar(peleas.filter((x) => x.f >= desde && x.f <= fin), tierDe), PTS, DIF, RG_, GAN);
+	const fechas = Array.from({ length: hasta }, (_, i) => ({ f: i + 1, mejor: mejor(i + 1, i + 1) }));
+	const meses = [];
+	for (let desde = 1; desde <= hasta; desde += FECHAS_MES) {
+		const fin = Math.min(FECHAS, desde + FECHAS_MES - 1);
+		meses.push({ m: meses.length + 1, desde, hasta: fin, cerrado: hasta >= fin, mejor: mejor(desde, Math.min(fin, hasta)) });
+	}
+	let final = null;
+	if (hasta >= FECHAS) {
+		const todos = sumar(peleas, tierDe), equipos = new Map();
+		for (const x of peleas) for (const [e, w, l] of [[x.ea, x.wa, x.wb], [x.eb, x.wb, x.wa]]) {
+			const s = equipos.get(e) || { e, k: String(e).padStart(2, "0"), rg: 0, rp: 0 };
+			s.rg += w; s.rp += l; equipos.set(e, s);
+		}
+		final = { beast: primero(todos, PTS, DIF, RG_, GAN), rounds: primero(todos, RG_, DIF, PTS), participa: primero(todos, PJ, RG_, PTS), defensa: primero([...equipos.values()], (s) => -s.rp, RG_) };
+	}
+	return { fechas, meses, final };
+}
+
+// Lo que los premios de todas las temporadas suman al ranking: { clave: { lfecha, lmes, beast, lrounds, lpart } }.
+export function premiosRanking(torneos, tierDe = () => null) {
+	const out = {};
+	const dar = (s, campo) => { if (!s) return; const o = (out[s.k] ||= {}); o[campo] = (o[campo] || 0) + 1; };
+	for (let e = 1; torneos?.[`liga${e}f1`]; e++) {
+		let hasta = 0;
+		while (hasta < FECHAS && torneos[`liga${e}f${hasta + 1}`]) hasta++;
+		const g = galardones(Array.from({ length: hasta }, (_, i) => leer(torneos[`liga${e}f${i + 1}`].lp, [])).flat(), hasta, tierDe);
+		for (const x of g.fechas) dar(x.mejor, "lfecha");
+		for (const x of g.meses) if (x.cerrado) dar(x.mejor, "lmes");
+		if (g.final) { dar(g.final.beast, "beast"); dar(g.final.rounds, "lrounds"); dar(g.final.participa, "lpart"); }
+	}
 	return out;
 }
 

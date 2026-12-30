@@ -135,7 +135,7 @@ async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
 	try { S.oro = CA.campeonesPendientes((await get(ref(db, "oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
+	try { const todos = (await get(ref(db, "torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -413,6 +413,34 @@ function vPremios(t) {
 	const filas = t.eq.map((e, i) => [premios[e.n] || 0, i]).filter(([m]) => m).sort((a, b) => b[0] - a[0]);
 	return filas.length ? `<div class="mo-panel" data-testid="liga-premios"><h3>💰 Premios en ShonenCoin</h3><p class="mo-dim">Se suman al presupuesto del próximo mercado.</p>${filas.map(([m, i]) => `<div class="mo-row"><span>${chip(t, i)}</span><b class="mo-coin">+${m} 🪙</b></div>`).join("")}</div>` : "";
 }
+// ---- premios de la Liga Shonen ----
+const tierDe = (k) => S.roster.chars.find((c) => RK.clave(c) === k)?.tier ?? null;
+function galardonesDe(t) {
+	const peleas = [...t.previas, ...CA.peleasLiga(t)];
+	return LG.galardones(peleas, !t.mk && t.fase === "fin" ? t.jornada : t.jornada - 1, tierDe);
+}
+function premiado(t, titulo, s, dato) {
+	if (!s) return "";
+	const j = equiposLiga(t).flatMap((e) => e.c).find((x) => x.k === s.k), c = jugadorLiga(s.k, j?.id);
+	return `<div class="mo-row"><span class="mo-fichado">${c ? foto(c) : ""}</span><span><small class="mo-dim">${esc(titulo)}</small><br><b>${esc(c?.name || s.k)}</b><br><small>${chip(t, s.e)} · ${esc(dato)}</small></span></div>`;
+}
+const marcaDe = (s) => (s ? `ganó ${s.g} de ${s.pj} · rounds ${s.rg}-${s.rp}` : "");
+function vUltimoPremio(t) {
+	const g = galardonesDe(t), f = g.fechas.at(-1), m = g.meses.at(-1);
+	if (!f) return "";
+	return `<div class="mo-panel" data-testid="liga-premiado"><h3>🌟 Premios de la fecha ${f.f}</h3>${premiado(t, "Personaje de la fecha", f.mejor, marcaDe(f.mejor))}${m.cerrado && m.hasta === f.f ? premiado(t, `Personaje del mes ${m.m}`, m.mejor, marcaDe(m.mejor)) : ""}</div>${g.final ? vBeast(t, g) : ""}`;
+}
+function vBeast(t, g) {
+	const F = g.final;
+	if (!F) return `<div class="mo-panel"><h3>🦍 THE BEAST</h3><p class="mo-dim">Se entrega cuando termine la segunda vuelta (fecha ${LG.FECHAS}): el mejor de la temporada, el que más rounds ganó, el que más jugó y el equipo que menos rounds perdió.</p></div>`;
+	return `<div class="mo-panel mo-champ" data-testid="liga-beast"><h2>🦍 THE BEAST</h2>${premiado(t, "The Beast: el mejor de la temporada", F.beast, marcaDe(F.beast))}${premiado(t, "Más rounds ganados", F.rounds, `${F.rounds.rg} rounds`)}${premiado(t, "El que más participó", F.participa, `${F.participa.pj} peleas`)}<div class="mo-row"><span><small class="mo-dim">Equipo con menos rounds perdidos</small><br>${chip(t, F.defensa.e)} · ${F.defensa.rp}</span></div></div>`;
+}
+function vGalardones(t) {
+	const g = galardonesDe(t);
+	return `<div data-testid="liga-galardones">${vBeast(t, g)}
+		<div class="mo-panel"><h3>📅 Personaje del mes</h3>${g.meses.slice().reverse().map((m) => premiado(t, `Mes ${m.m} · fechas ${m.desde} a ${m.hasta}${m.cerrado ? "" : " (va puntero)"}`, m.mejor, marcaDe(m.mejor))).join("") || `<p class="mo-dim">Todavía no terminó ninguna fecha.</p>`}</div>
+		<div class="mo-panel"><h3>⭐ Personaje de la fecha</h3>${g.fechas.slice().reverse().map((f) => premiado(t, `Fecha ${f.f}`, f.mejor, marcaDe(f.mejor))).join("") || `<p class="mo-dim">Todavía no terminó ninguna fecha.</p>`}</div></div>`;
+}
 function vFecha(t) {
 	const juegos = [...new Set(t.partidos.map((p) => p.g))];
 	return `<div class="mo-grupos" data-testid="liga-fecha">${juegos.map((g) => {
@@ -674,7 +702,9 @@ async function cargarRanking() {
 		S.premios = calcular(todos); S.ligas = RG.ligasGanadas(todos); S.mundiales = MU.mundialesGanados(todos); S.mejores = RG.mejoresDeRegion(todos);
 		// los clásicos ganados pesan en el índice: se leen antes de armar el ranking
 		try { S.clasicos = (await get(ref(db, "clasicos"))).val() || {}; } catch (e) { console.error(e); S.clasicos = {}; }
-		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), S.premios.porClave, S.clasicos);
+		const premios = { ...S.premios.porClave };
+		for (const [k, x] of Object.entries(LG.premiosRanking(todos, tierDe))) premios[k] = { ...premios[k], ...x };
+		S.ranking = RK.armarRanking((await get(ref(db, "ranking"))).val(), premios, S.clasicos);
 		await cargarEtiquetas(todos);
 		const u = (await get(query(ref(db, "torneos"), orderByChild("fecha"), limitToLast(8)))).val() || {};
 		S.ultimos = Object.entries(u).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.fecha - a.fecha);
@@ -854,9 +884,9 @@ function vTorneo() {
 	const pc = CA.proximoCombate(t);
 	const jugados = t.partidos.filter((p) => p.gan !== null).length + t.llave.reduce((s, r) => s + r.filter((m) => m.gan !== null).length, 0);
 	const total = CA.esLigaRegional(t) || t.tipo === "liga" || t.tipo === "mundial" ? t.partidos.length : t.tipo === "super" ? t.llave[0].length : t.grupos.length ? t.partidos.length + t.size / 2 - 1 : t.size - 1;
-	const tabs = t.tipo === "mundial" ? [["cruces", "PARTIDOS"], ["tablas", "TABLAS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : t.tipo === "liga" ? [["mercado", "MERCADO"], ...(t.mio != null ? [["miclub", "MI CLUB"]] : []), ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
+	const tabs = t.tipo === "mundial" ? [["cruces", "PARTIDOS"], ["tablas", "TABLAS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : t.tipo === "liga" ? [["mercado", "MERCADO"], ...(t.mio != null ? [["miclub", "MI CLUB"]] : []), ["tablas", "TABLAS"], ["fecha", "FECHA"], ["equipos", "EQUIPOS"], ["galardones", "PREMIOS"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])] : [...(CA.esLigaRegional(t) ? [["tablas", "TABLAS"], ["planteles", "PLANTELES"]] : []), ...(CA.esLigaRegional(t) ? [] : t.grupos.length ? [["grupos", "GRUPOS"], ["llave", "LLAVE"]] : [["llave", "LLAVE"]]), ["partidos", "COMBATES"], ...(t.fase === "fin" ? [["final", "RESULTADO"]] : [])];
 	if (t.fase === "fin" && !tabs.some(([k]) => k === S.tab)) S.tab = "final";
-	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "miclub" ? vMiClub(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
+	let cuerpo = t.tipo === "mundial" && S.tab !== "final" ? (S.tab === "tablas" ? vZonasMundial(t) : vCruces(t)) : t.tipo === "liga" && S.tab !== "final" ? (S.tab === "mercado" ? vMercado(t) : S.tab === "miclub" ? vMiClub(t) : S.tab === "fecha" ? vFecha(t) : S.tab === "equipos" ? vEquipos(t) : S.tab === "galardones" ? vGalardones(t) : vZonas(t)) : S.tab === "llave" ? vLlave(t) : S.tab === "partidos" ? vPartidos(t) : S.tab === "final" && t.fase === "fin" ? vFinal(t) : CA.esLigaRegional(t) ? (S.tab === "planteles" ? vPlanteles(t) : vRegional(t)) : vGrupos(t);
 	return `<section class="mo-lobby mo-cuadro" data-testid="torneo"><h2>${esc(t.nombre)}</h2>
 	<div class="mo-bar"><i style="width:${Math.round((100 * jugados) / (total || 1))}%"></i></div>
 	<p class="mo-dim" data-testid="tr-progreso">${jugados} de ${total} combates · ${t.fase === "grupos" ? (t.tipo === "regional" ? "todos los partidos" : t.tipo === "liga" ? LG.nombreFecha(t.jornada).toLowerCase() : t.tipo === "mundial" ? MU.nombreJornada(t.jornada).toLowerCase() : "fase de grupos") : t.fase === "llave" ? "eliminatoria" : "terminado"}</p>
@@ -966,7 +996,7 @@ function vFinal(t) {
 		return `<div data-testid="tr-final">${estado}${campeones}${vRegional(t)}</div>`;
 	}
 	if (t.tipo === "mundial") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinMundial(t))}</h2>${CA.campeonMundial(t) ? `<p>Suma <b>+${RK.PESOS.mundial}</b> en el ranking de series.</p>` : ""}</div>${estado}${vCruces(t)}${vZonasMundial(t)}</div>`;
-	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vPremios(t)}${vFecha(t)}${vZonas(t)}</div>`;
+	if (t.tipo === "liga") return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>${esc(textoFinLiga(t))}</h2></div>${estado}${vUltimoPremio(t)}${vPremios(t)}${vFecha(t)}${vZonas(t)}</div>`;
 	if (t.tipo === "super") {
 		if (t.sig.length === 1) return `<div data-testid="tr-final"><div class="mo-panel mo-champ"><h2>🌟 CAMPEÓN DEL ${esc(t.nombre)}</h2>${foto(cam)}<h3>${esc(cam.nombre)}</h3><p>Suma <b>+${RK.PESOS.supc}</b> al ranking.</p></div>${estado}</div>`;
 		const nombre = (x) => (S.roster.chars.find((c) => c.id === x.id) || porClave(x.clave))?.name || x.clave;
@@ -1022,7 +1052,7 @@ const barraV = (x) => `<span class="mo-wr"><b>${RK.porcentaje(x)}%</b><i><u styl
 const semisDe = (x) => Math.max(x.semi, x.fin), cuartosDe = (x) => Math.max(x.cua, semisDe(x));
 const serieDeClave = (k) => (S.roster.chars.find((c) => c.serie && RK.clave(c) === k) || {}).serie || "";
 const bloque = (titulo, datos) => `<h4>${titulo}</h4><dl>${datos.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
-const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo], ["⚔️ Campeón Classic", x.camc || 0], ["⚔️ Final Classic perdida", x.subc || 0], ["👑 La Corona Shonen", x.corona || 0], ["🏅 Poder Dorado", x.poder || 0], ["⚔️ Más victorias", x.maxv || 0], ["🎟️ Más participaciones", x.maxp || 0], ["🎖️ Premios de serie", x.pser || 0], ["🕹️ Campeón Arcade Dorado", x.arc1 || 0], ["🕹️ Subcampeón Arcade", x.arc2 || 0], ["🕹️ Tercero Arcade", x.arc3 || 0], ["🕹️ Peleas ganadas en Arcade", x.arv || 0], ["🌟 Campeón Súper Torneo", x.supc || 0], ["🥇 Campeón Regional Dorado", x.regc || 0], ["🥇 Peleas ganadas en el Dorado", x.regv || 0], ...(x.lreg === undefined ? [] : [["🗺️ Ligas Regionales ganadas", x.lreg]])])}
+const estadisticasFicha = (x, cuartos, semis) => `${bloque("Torneos", [["Participaciones", x.tor], ["Cuartos de final", cuartos], ["Semifinales", semis], ["Finales", x.fin], ["★ Campeón", x.cam], ["☆ Subcampeón", x.sub], ["★ Shonen de Oro", x.camo], ["☆ Final de Oro", x.subo], ["⚔️ Campeón Classic", x.camc || 0], ["⚔️ Final Classic perdida", x.subc || 0], ["👑 La Corona Shonen", x.corona || 0], ["🏅 Poder Dorado", x.poder || 0], ["⚔️ Más victorias", x.maxv || 0], ["🎟️ Más participaciones", x.maxp || 0], ["🎖️ Premios de serie", x.pser || 0], ["🦍 The Beast", x.beast || 0], ["🥊 Liga: más rounds", x.lrounds || 0], ["📋 Liga: más partidos", x.lpart || 0], ["📅 Personaje del mes", x.lmes || 0], ["⭐ Personaje de la fecha", x.lfecha || 0], ["🕹️ Campeón Arcade Dorado", x.arc1 || 0], ["🕹️ Subcampeón Arcade", x.arc2 || 0], ["🕹️ Tercero Arcade", x.arc3 || 0], ["🕹️ Peleas ganadas en Arcade", x.arv || 0], ["🌟 Campeón Súper Torneo", x.supc || 0], ["🥇 Campeón Regional Dorado", x.regc || 0], ["🥇 Peleas ganadas en el Dorado", x.regv || 0], ...(x.lreg === undefined ? [] : [["🗺️ Ligas Regionales ganadas", x.lreg]])])}
 	${bloque("Combates", [["Jugados", x.pj], ["Victorias", x.v], ["Derrotas", x.d], ["% de victorias", RK.porcentaje(x) + "%"], ["🔥 Clásicos ganados", x.clv || 0], ["Rounds ganados", x.rg], ["Rounds perdidos", x.rp], ["Puntos por torneo", x.tor ? (x.pts / x.tor).toFixed(1) : 0], ["Índice del ranking", x.indice]])}
 	${bloque("Rounds ganados por nota", RK.GRADOS.map((c) => [`Rounds ganados con ${c[1].toUpperCase()}`, x[c] || 0]))}`;
 // Clásicos: el total y el historial contra cada rival.
@@ -1097,7 +1127,7 @@ function vRanking() {
 	${poder}
 	${series ? podio(series, true) : !porSeries && lista && lista.length ? podio(lista, false) : ""}
 	<details class="mo-como"><summary>¿Cómo se ordena el ranking?</summary>
-	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>título Classic +${RK.PESOS.cam + RK.PESOS.camc}</b>, <b>final Classic perdida +${RK.PESOS.sub + RK.PESOS.subc}</b>, <b>Súper Torneo +${RK.PESOS.supc}</b> (ahí ganar +3, perder 2-1 +2 y 2-0 +1), <b>Regional Dorado +${RK.PESOS.regc}</b> (ahí ganar +${RK.PESOS.v + RK.PESOS.regv}), <b>Liga Regional</b> ganar +3, perder 2-1 +2 y 2-0 +1 (y +${RK.PESOS.lreg} a la serie campeona de cada región), <b>Arcade Dorado +${RK.PESOS.arc1} / +${RK.PESOS.arc2} / +${RK.PESOS.arc3}</b>, <b>victoria en el Arcade +${RK.PESOS.v + RK.PESOS.arv}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>clásico ganado +${RK.PESOS.clv} extra</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
+	<p class="mo-dim">${porSeries ? "Cada fila es una serie: suma lo de todos sus personajes." : "Cada fila es un personaje: todas sus versiones suman juntas."} El orden sale de un índice que pesa lo más difícil: <b>Shonen de Oro +${RK.PESOS.camo}</b>, <b>final de Oro perdida +${RK.PESOS.subo}</b>, <b>título +${RK.PESOS.cam}</b>, <b>final perdida +${RK.PESOS.sub}</b>, <b>título Classic +${RK.PESOS.cam + RK.PESOS.camc}</b>, <b>final Classic perdida +${RK.PESOS.sub + RK.PESOS.subc}</b>, <b>Súper Torneo +${RK.PESOS.supc}</b> (ahí ganar +3, perder 2-1 +2 y 2-0 +1), <b>Regional Dorado +${RK.PESOS.regc}</b> (ahí ganar +${RK.PESOS.v + RK.PESOS.regv}), <b>THE BEAST +${RK.PESOS.beast}</b> (Liga Shonen: más rounds +${RK.PESOS.lrounds}, más partidos +${RK.PESOS.lpart}, personaje del mes +${RK.PESOS.lmes} y de la fecha +${RK.PESOS.lfecha}), <b>Liga Regional</b> ganar +3, perder 2-1 +2 y 2-0 +1 (y +${RK.PESOS.lreg} a la serie campeona de cada región), <b>Arcade Dorado +${RK.PESOS.arc1} / +${RK.PESOS.arc2} / +${RK.PESOS.arc3}</b>, <b>victoria en el Arcade +${RK.PESOS.v + RK.PESOS.arv}</b>, <b>victoria +${RK.PESOS.v}</b>, <b>clásico ganado +${RK.PESOS.clv} extra</b>, <b>derrota ${RK.PESOS.d}</b>. Si empatan, definen los puntos, las victorias y las menos derrotas.</p>
 	${porSeries ? "" : `<p class="mo-dim">Tier por puesto: <b>S</b> 1-30 · <b>A</b> 31-70 · <b>B</b> 71-120 · <b>C</b> 121-180 · <b>D</b> 181-250 · <b>E</b> del 251 en adelante.</p>`}
 	</details>
 	${ult}

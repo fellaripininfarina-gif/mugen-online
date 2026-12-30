@@ -210,3 +210,26 @@ test("tier Z vale 250 de base; descanso de a un partido y el cuarto seguido lesi
 	assert.equal(LG.estadoJugadores(tres, 4).get("x").c, 2);
 	assert.equal(LG.estadoJugadores(tres, 6).get("x").c, 0);
 });
+
+test("premios de la liga: fecha, mes de 4 fechas y THE BEAST al final", () => {
+	const p = (f, ka, kb, wa, wb) => ({ f, g: 0, ea: 0, eb: 1, ka, kb, wa, wb });
+	const tiers = { debil: "5", fuerte: "1", otro: "3" }, tierDe = (k) => tiers[k] || "3";
+	const g = LG.galardones([p(1, "debil", "fuerte", 2, 1), p(1, "otro", "x", 2, 0)], 1, tierDe);
+	assert.equal(g.fechas[0].mejor.k, "debil"); // ganarle a uno de más tier pesa más
+	assert.equal(g.meses[0].cerrado, false);
+	assert.equal(g.final, null);
+	const todas = Array.from({ length: LG.FECHAS }, (_, i) => p(i + 1, "a", "b", 2, 0));
+	const t = LG.galardones(todas, LG.FECHAS, tierDe);
+	assert.equal(t.meses.length, 10);
+	assert.ok(t.meses.every((m) => m.cerrado));
+	assert.deepEqual([t.final.beast.k, t.final.rounds.k, t.final.participa.pj, t.final.defensa.e, t.final.defensa.rp], ["a", "a", 38, 0, 0]);
+	const torneos = Object.fromEntries(todas.map((x) => [`liga1f${x.f}`, { tipo: "liga", lp: JSON.stringify([x]) }]));
+	assert.ok(LG.bombas(torneos).a.includes("🦍 The Beast"));
+});
+
+test("los premios de la liga pesan en el ranking", async () => {
+	const RK = await import("../../web/lobby/ranking.js");
+	const torneos = Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`liga1f${i + 1}`, { lp: JSON.stringify([{ f: i + 1, ea: 0, eb: 1, ka: "a", kb: "b", wa: 2, wb: 0 }]) }]));
+	assert.deepEqual(LG.premiosRanking(torneos), { a: { lfecha: 4, lmes: 1 } });
+	assert.equal(RK.indice(LG.premiosRanking(torneos).a), 4 * 2 + 6);
+});

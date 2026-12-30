@@ -27,6 +27,7 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 //   · capitán: su victoria en la Regional o en la Liga Shonen vale +4 (3 + 1)
 //   · Regional Dorado: ganar +4, perder 2-1 +2, perder 2-0 +1; campeón +22
 //   · La Corona Shonen   +20   (campeón de la Copa de Leyendas)
+//   · Liga Shonen: THE BEAST +18, más rounds +10, más partidos +4, personaje del mes +6 y de la fecha +2
 //   · Poder Dorado       +18   (cada 10 torneos; premios en poder.js)
 //   · Más victorias      +10
 //   · Más participaciones +4
@@ -37,9 +38,9 @@ export const clave = (c) => String(c.clave || c.grupo || c.id).toLowerCase().rep
 // Es decir: llegar a una final vale como dos victorias extra y un título como cuatro, mientras que
 // una derrota resta poco (para no castigar a quien juega más torneos). Si dos personajes empatan en el
 // índice, se desempata por puntos de ranking, luego por victorias y luego por menos derrotas.
-export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, capv: 1, supc: 22, regv: 1, regc: 22, lreg: 11, mundial: 22 };
+export const PESOS = { camc: 4, subc: 2, clv: 4, corona: 20, poder: 18, maxv: 10, maxp: 4, pser: 4, camo: 24, subo: 12, cam: 12, sub: 6, v: 3, d: -1, arv: 1, arc1: 14, arc2: 8, arc3: 6, spd: 1, capv: 1, supc: 22, regv: 1, regc: 22, lreg: 11, mundial: 22, beast: 18, lrounds: 10, lpart: 4, lmes: 6, lfecha: 2 };
 
-export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser", "camc", "subc"];
+export const PREMIOS = ["corona", "poder", "maxv", "maxp", "pser", "camc", "subc", "beast", "lrounds", "lpart", "lmes", "lfecha"];
 export const indice = (s) => PREMIOS.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0) + (s.camo || 0) * PESOS.camo + (s.subo || 0) * PESOS.subo + (s.cam || 0) * PESOS.cam + (s.sub || 0) * PESOS.sub + (s.v || 0) * PESOS.v + (s.d || 0) * PESOS.d + (s.clv || 0) * PESOS.clv + (s.lreg || 0) * PESOS.lreg + (s.mun || 0) * PESOS.mundial + OPCIONALES.reduce((n, c) => n + (s[c] || 0) * PESOS[c], 0);
 
 export function ordenar(filas) {
