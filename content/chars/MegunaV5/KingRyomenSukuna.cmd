@@ -1460,6 +1460,7 @@ value = ifelse(helper(30980),Var(7) =1,-0.001,-0.002)
 
 [State 0]
 type = ChangeState
+triggerall = !ailevel ; SHONEN: la IA ya no se cura
 triggerall = !ishelper
 triggerall = Var(43) = 0 && Var(4) <= 1
 triggerall = helper(30990),Var(20) = 0

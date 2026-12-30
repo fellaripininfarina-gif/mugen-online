@@ -5,3 +5,5 @@
 - Archivos comprimidos con `build/optimize_char.py` (sprites que ninguna animación usa fuera, PNG sin pérdida, sonidos a Ogg Vorbis).
 - Daño base bajado con `build/dano_tier.py --aplicar`.
 - Curaciones exageradas bajadas o quitadas.
+- IA: ya no usa la curación (estado 510).
+- La esquiva con contraataque al cubrirse (helper 10120, Era Heian) pasa a salir 15 % de las veces.
