@@ -906,6 +906,10 @@ const letraTier = (c) => (c.z ? "Z" : c.tier); // Z: etiqueta del usuario, las e
 const tierBadge = (c, small) => !c || !c.tier ? "" : `<span class="mo-tier t-${esc(letraTier(c))} ${small ? "sm" : ""}">${c.z || c.tier === "S" ? letraTier(c) : "T" + esc(c.tier)}</span>`;
 // Insignia de color del tier de un jugador de la Liga; con `pena`, también el tier con el que pelea hoy.
 const tierJug = (j, c, pena = 0) => `${tierBadge({ tier: j.t, z: c?.z }, true)}${pena && LG.tierCon(j.t, pena) !== j.t ? ` → ${tierBadge({ tier: LG.tierCon(j.t, pena) }, true)}` : ""}`;
+// Si el personaje se transforma, y hasta qué tier llega (dato para elegir en el mercado).
+const transforma = (c) => (c?.formas?.length
+	? `<small class="mo-mc-forma" title="${esc(c.formas.map((f) => f.nombre).join(" → "))}">🔄 Se transforma: ${c.formas.map((f) => (f.tier === "S" ? "S" : "T" + f.tier)).join(" → ")}</small>`
+	: `<small class="mo-dim">Sin transformación</small>`);
 const foto = (p) => (p && p.retrato ? `<img src="${esc(p.retrato)}" alt="" loading="lazy">` : "");
 const marcador = (m) => (m.gan === null || m.gan === undefined ? "" : ` <em>${m.wa}-${m.wb}</em>`);
 
@@ -1510,7 +1514,7 @@ function vDuo() {
 	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${salir}`);
 }
 const etiquetaDe = (k) => Object.values(S.sala?.etiq || {}).map((m) => m[k]).find(Boolean);
-const infoDuo = (j, st) => { const x = st.get(j.k), et = etiquetaDe(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b>${et ? ` <span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}<br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
+const infoDuo = (j, st) => { const x = st.get(j.k), et = etiquetaDe(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b>${et ? ` <span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}<br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br>${transforma(jugadorLiga(j.k, j.id))}<br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
 const nombreJ = (k, id) => esc(jugadorLiga(k, id)?.name || k);
 const campo = (id, extra = "") => `data-pase="${esc(id)}" value="${esc(S.pase?.[id] ?? extra)}"`;
 // Una negociación abierta: lo que se sabe del jugador y el paso que sigue.
@@ -1536,7 +1540,7 @@ function vNegociacion(t, n) {
 	<p>🔁 O a préstamo por una temporada: piden ${coin(inf.prestamo)}</p><div class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Oferta por el préstamo" ${campo("pt" + n.k, inf.prestamo)}><button class="mo-btn" data-act="duo-prestamo" data-id="${esc(n.k)}" data-testid="duo-prestamo">Pedir préstamo</button></div><p class="mo-dim">Con opción de compra: al terminar la temporada te lo podés quedar pagando ${coin(inf.opcion)}.</p>`;
 	else if (inf.transferible === false) paso = "";
 	else paso = `<p class="mo-dim">⏳ Mañana llega el precio.</p>`;
-	return `<div class="mo-panel mo-mov" data-testid="duo-neg">${cara(n.k, n.id)}<p class="mo-dim">${de}</p>${lineas}${paso}${n.estado === "roto" ? "" : `<button class="mo-btn ghost" data-act="duo-cancelar" data-id="${esc(n.k)}" data-testid="duo-cancelar">✖ Cancelar operación</button>`}</div>`;
+	return `<div class="mo-panel mo-mov" data-testid="duo-neg">${cara(n.k, n.id)}<p class="mo-dim">${de}</p><p>${transforma(jugadorLiga(n.k, n.id))}</p>${lineas}${paso}${n.estado === "roto" ? "" : `<button class="mo-btn ghost" data-act="duo-cancelar" data-id="${esc(n.k)}" data-testid="duo-cancelar">✖ Cancelar operación</button>`}</div>`;
 }
 const sueldoSugerido = (n, mk) => { const j = n.ficha || mk.eq[n.o]?.c.find((x) => x.k === n.k); return j?.sal ?? ""; };
 // El mercado de la liga con amigos: arriba lo que pide una respuesta y la plata; abajo, por pestañas,
@@ -1612,7 +1616,7 @@ function vListaDuo(t, mio) {
 	};
 	const tarjetas = lista.slice(0, S.mcN || MC_PAGINA).map((x) => {
 		const { j, o } = x, c = jugadorLiga(j.k, j.id), pide = o == null ? 0 : LG.precioFijado(mk, o, j.k);
-		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
+		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
 	}).join("");
 	const mas = lista.length > (S.mcN || MC_PAGINA) ? `<button class="mo-btn mo-mc-mas" data-act="duo-mc-mas">Ver más (${lista.length - (S.mcN || MC_PAGINA)})</button>` : "";
 	return tarjetas ? `<div class="mo-mc-grid">${tarjetas}</div>${mas}` : `<p class="mo-dim">No hay ninguno con esos filtros.</p>`;
