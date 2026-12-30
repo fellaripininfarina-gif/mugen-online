@@ -357,7 +357,7 @@ export function proponer(mk, libres, rng = Math.random) {
 		const op = mk.cola.shift();
 		return (mk.pend = mk.mios?.includes(op.e) ? { ...op, para: op.e } : op);
 	}
-	const eq = mk.eq, ocupados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
+	const eq = mk.eq, ocupados = new Set([...eq.flatMap((e) => e.c.map((j) => j.k)), ...Object.keys(mk.reservados || {})]);
 	const nombre = mk.nombres || ((k) => k);
 	while (mk.turnos.length && (!mk.porDias || mk.turnos[0][0] <= mk.dia)) {
 		const [d, i] = mk.turnos.shift(), e = eq[i], P = perfilDe(e);
@@ -377,7 +377,7 @@ export function proponer(mk, libres, rng = Math.random) {
 			const conOpcion = tipo === "prestamo" && forma < 0.8;
 			const pct = tipo === "compra" && rng() < 0.45 ? uno([10, 20, 30, 40, 50], rng) : 0;
 			const parte = tipo === "compra" ? 1 - (pct / 100) * 0.8 : 0.15;
-			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest && !recienLlegado(mk, j.k)).map((j) => ({ j, o: oi }))));
+			const otros = eq.flatMap((o, oi) => (oi === i || (!trampa && (o.c.length <= MINIMO || (mk.ventas[oi] || 0) >= VENTAS_POR_CLUB)) ? [] : o.c.filter((j) => !j.prest && !recienLlegado(mk, j.k) && mk.reservados?.[j.k] == null).map((j) => ({ j, o: oi }))));
 			const x = elegir(otros, (x) => Math.round(x.j.p * parte));
 			if (!x) continue;
 			if (mk.mios) mk.mov.push({ d, tipo: "consulta", e: i, o: x.o, k: x.j.k, id: x.j.id, m: 0, res: "info", ...(x.j.b ? { bomba: x.j.b } : {}) });
@@ -486,6 +486,7 @@ export function ofertar(mk, libres, yo, { k, tipo, monto, opcion }) {
 	const no = (texto) => ({ ok: false, texto });
 	if (mk.pend?.k === k) return no("Primero respondé la operación que está esperando.");
 	if (i === yo) return no("Ya es de tu club.");
+	if (comprometido(mk, yo, k)) return no(DIO_PALABRA);
 	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
 	const d = mk.mov.at(-1)?.d || 1;
 	if (i < 0) {
@@ -755,6 +756,21 @@ function valorSecreto(mk, o, j, yo) {
 	const v = j.p * (1 + (perfilDe(e).pide - 1) * 0.5) * apego * (rival ? 1.6 : 1);
 	return Math.max(1, Math.round(j.cola ? Math.min(v, j.p * TOPE_COLA) : v));
 }
+// ---- acuerdos de palabra (antes del mercado) ----
+export const MAX_PALABRAS = 3;
+const DIO_PALABRA = "Ya le dio su palabra a otro club.";
+const comprometido = (mk, yo, k) => mk.reservados?.[k] != null && mk.reservados[k] !== mk.eq[yo].n;
+// Al abrir el mercado, el acuerdo aparece como un negocio ya adelantado: con un libre solo falta firmar;
+// con uno de otro club ya se sabe el precio y hay que arreglar el pase.
+export function abrirPalabra(mk, libres, yo, k, palabra) {
+	const o = duenioDe(mk, k), d = mk.dia || 1;
+	if (o === yo || mk.mios?.includes(o)) return false;
+	const j = o >= 0 ? mk.eq[o].c.find((x) => x.k === k) : libres.find((x) => x.k === k);
+	if (!j) return false;
+	const { sueldo: paga, rol, anios } = palabra;
+	(mk.neg ||= {})[clavePase(yo, k)] = { yo, k, id: j.id, o: o < 0 ? null : o, intentos: 0, palabra: { sueldo: paga, rol, anios }, ...(o < 0 ? { d, estado: "contrato", ficha: j, acordado: j.p } : { d: d - 2, estado: "investigando", precio: valorSecreto(mk, o, j, yo) }) };
+	return true;
+}
 export function investigar(mk, libres, yo, k) {
 	const no = (texto) => ({ ok: false, texto }), id = clavePase(yo, k), antes = mk.neg?.[id];
 	if (antes && !["roto", "hecho", "cancelado"].includes(antes.estado)) return no("Ya lo estás averiguando.");
@@ -762,6 +778,7 @@ export function investigar(mk, libres, yo, k) {
 	if (antes?.estado === "roto" && antes.d === mk.dia) return no("La negociación se cayó hoy: probá otro día.");
 	const o = duenioDe(mk, k), d = mk.dia || 1;
 	if (o === yo) return no("Ya es de tu club.");
+	if (comprometido(mk, yo, k)) return no(DIO_PALABRA);
 	if (mk.mios?.includes(o)) return no("Es del club de tu amigo: hacele una oferta.");
 	let j, precio = null;
 	if (o >= 0) {
@@ -868,7 +885,9 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
 	if (e.din < n.acordado) return no(`No alcanza: el pase es ${n.acordado} y tenés ${e.din}.`);
 	const quinto = e.c.map(fuerza).sort((x, y) => y - x)[TITULARES - 1] ?? 0;
-	const pide = pretension(mk, k, j, rol, a), noSuplente = rol === "suplente" && fuerza(j) > quinto;
+	// quien dio su palabra la cumple: con lo acordado (o más), mismo lugar y mismas temporadas, firma
+	const dicho = n.palabra, cumple = dicho && dicho.rol === rol && dicho.anios === a;
+	const pide = cumple ? dicho.sueldo : pretension(mk, k, j, rol, a), noSuplente = rol === "suplente" && fuerza(j) > quinto;
 	if (noSuplente || s < pide) {
 		n.intentos++;
 		if (n.intentos >= 5) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "El jugador se cansó y se bajó." }; }

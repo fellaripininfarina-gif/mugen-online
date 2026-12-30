@@ -316,3 +316,12 @@ test("una operación se puede cancelar y recién otro día se vuelve a investiga
 	assert.match(LG.investigar(mk, [], 0, "a").texto, /cancelaste hoy/);
 	assert.ok(!LG.cancelar(mk, 0, "a").ok);
 });
+
+test("acuerdo de palabra: al abrir el mercado queda para firmar y nadie más lo toma", () => {
+	const libre = { k: "x", id: "X", p: 10, sal: 3, t: "3" };
+	const mk = { dia: 1, edicion: 1, eq: [{ n: 4, c: [], din: 100 }, { n: 7, c: [], din: 100 }], mov: [], tocados: [], reservados: { x: 4 } };
+	assert.ok(LG.abrirPalabra(mk, [libre], 0, "x", { sueldo: 2, rol: "titular", anios: 2 }));
+	assert.match(LG.investigar(mk, [libre], 1, "x").texto, /palabra/);
+	assert.ok(LG.contratar(mk, 0, "x", { sueldo: 2, rol: "titular", anios: 2 }).ok);
+	assert.equal(mk.eq[0].c[0].k, "x");
+});

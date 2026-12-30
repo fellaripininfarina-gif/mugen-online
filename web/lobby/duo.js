@@ -53,7 +53,8 @@ function ponerCinco(s, chars, rng) {
 }
 function nuevaFecha(s, chars, rng) {
 	const estado = LG.estadoLiga(s.hist);
-	s.t = CA.crearLiga({ chars, estado, stats: s.stats, porDias: true, mios: clubes(s), dias: DIAS_DUO, rng });
+	s.t = CA.crearLiga({ chars, estado, stats: s.stats, porDias: true, mios: clubes(s), dias: DIAS_DUO, rng, palabras: s.acuerdos });
+	if (s.t.mk) delete s.acuerdos;
 	s.prop = [];
 	if (s.t.mk) { s.fase = "mercado"; correrSolos(s, chars, rng); }
 	else { s.fase = "previa"; ponerCinco(s, chars, rng); }
@@ -213,6 +214,30 @@ export function apodar(s, rol, k, texto) {
 	const apodo = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 24), mios = ((s.apodos ||= {})[n] ||= {});
 	if (apodo) mios[k] = apodo; else delete mios[k];
 	return { ok: true, texto: apodo ? `Ahora le dicen «${apodo}».` : "Apodo sacado." };
+}
+// ---- acuerdos de palabra para el próximo mercado ----
+// Entre mercado y mercado se habla con el jugador: si acepta el contrato, queda apalabrado con ese club.
+export function contactar(s, rol, k, { sueldo, lugar, anios }, chars) {
+	const no = (texto) => ({ ok: false, texto }), t = s.t;
+	if (!["previa", "fecha", "pelea"].includes(s.fase) || !t?.eq) return no("Con el mercado abierto se negocia directamente.");
+	const n = s.jug[rol].club, paga = Math.floor(+sueldo || 0), a = Math.floor(+anios || 0);
+	if (!LG.ROLES_CONTRATO[lugar] || a < 1 || a > 3 || paga < 1) return no("Completá sueldo, lugar y temporadas.");
+	const duenio = t.eq.find((e) => e.c.some((j) => j.k === k));
+	if (duenio?.n === n) return no("Ya es de tu club.");
+	const j = duenio ? duenio.c.find((x) => x.k === k) : CA.libresLiga({ ...t, stats: s.stats }, chars).find((x) => x.k === k);
+	if (!j) return no("No se puede contactar.");
+	const todos = (s.acuerdos ||= {});
+	if (todos[k] && todos[k].n !== n) return no("Ya le dio su palabra a otro club.");
+	if (!todos[k] && Object.values(todos).filter((x) => x.n === n).length >= LG.MAX_PALABRAS) return no(`Como mucho ${LG.MAX_PALABRAS} acuerdos: soltá uno.`);
+	const pide = LG.pretension({ edicion: t.edicion }, k, j, lugar, a);
+	if (paga < pide) return no(`El jugador: «Por eso quiero ${pide} 🪙 de contrato».`);
+	todos[k] = { n, id: j.id, sueldo: paga, rol: lugar, anios: a };
+	return { ok: true, texto: "¡Te dio su palabra! Aparece en tus negocios cuando abra el mercado." };
+}
+export function soltarPalabra(s, rol, k) {
+	if (s.acuerdos?.[k]?.n !== s.jug[rol].club) return { ok: false, texto: "" };
+	delete s.acuerdos[k];
+	return { ok: true, texto: "Acuerdo deshecho." };
 }
 // ---- los 5 ----
 export function cinco(s, rol, claves, chars, rng = Math.random) {

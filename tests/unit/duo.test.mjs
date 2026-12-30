@@ -161,3 +161,13 @@ test("apodos: solo a los propios, y vacío lo saca", () => {
 	assert.deepEqual(s.apodos[1], {});
 	assert.ok(!DUO.apodar(s, "h", "z", "x").ok);
 });
+
+test("acuerdos de palabra: se contacta fuera del mercado y entran al abrirlo", () => {
+	const rng = semilla(11), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0], dias: DUO.DIAS_DUO, rng });
+	const eq = t.mk.eq, libre = CA.libresLiga(t, chars).find((j) => !eq.some((e) => e.c.some((x) => x.k === j.k)));
+	const s = { fase: "previa", stats: {}, jug: { h: { club: 0 } }, t: { eq, edicion: t.edicion, estrellas: t.estrellas } };
+	assert.ok(!DUO.contactar(s, "h", libre.k, { sueldo: 1, lugar: "titular", anios: 2 }, chars).ok || libre.p <= 20);
+	assert.ok(DUO.contactar(s, "h", libre.k, { sueldo: 999, lugar: "titular", anios: 2 }, chars).ok);
+	const nuevo = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0], dias: DUO.DIAS_DUO, rng, palabras: s.acuerdos });
+	assert.ok(Object.values(nuevo.mk.neg).some((n) => n.k === libre.k && n.palabra));
+});
