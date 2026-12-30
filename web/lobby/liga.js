@@ -1,13 +1,13 @@
 // SHONEN RIVALS — LIGA SHONEN. Módulo puro (sin DOM ni red).
-// 20 clubes de hasta 10 personajes (5 titulares y el resto suplentes), 10 en la zona A y 10 en la B. Los planteles se
+// 20 clubes de hasta 10 personajes (5 titulares y el resto suplentes), todos en una sola tabla. Los planteles se
 // conservan de una temporada a la otra. Antes de cada temporada hay un mercado en ShonenCoin: el presidente de cada
-// club propone y el dueño de la liga (el usuario) autoriza o rechaza cada movimiento. 9 fechas todos contra todos dentro de
-// la zona y después los 8 mejores de cada zona a eliminación directa. Cada partido son 5 peleas uno contra uno.
+// club propone y el dueño de la liga (el usuario) autoriza o rechaza cada movimiento. 19 fechas todos contra todos y después
+// los 16 primeros a eliminación directa. Cada partido son 5 peleas uno contra uno.
 // La fecha n se guarda en torneos/liga<edición>f<n>: `lp` = peleas (JSON); la 1.ª además `mer` = equipos y mercado (JSON).
 export const NOMBRE_LIGA = "LIGA SHONEN", MONEDA = "ShonenCoin";
-export const CUPO = 10, MINIMO = 8, CADA_SUELDO = 4;
-export const EQUIPOS_POR_ZONA = 10, PLANTEL = 10, TITULARES = 5, FECHAS_ZONA = 9, FECHAS = 13, DIAS = 7, CLASIFICAN = 8;
-export const ETAPAS = { 10: "OCTAVOS DE FINAL", 11: "CUARTOS DE FINAL", 12: "SEMIFINALES", 13: "FINAL" };
+export const CUPO = 10, MINIMO = 8, CADA_SUELDO = 6;
+export const EQUIPOS = 20, PLANTEL = 10, TITULARES = 5, FECHAS_TABLA = 19, FECHAS = 23, DIAS = 7, CLASIFICAN = 16;
+export const ETAPAS = { 20: "OCTAVOS DE FINAL", 21: "CUARTOS DE FINAL", 22: "SEMIFINALES", 23: "FINAL" };
 export const nombreFecha = (f) => ETAPAS[f] || `FECHA ${f}`;
 
 // Personalidades de mercado: `ganas` = cuántas veces por día sale a buscar; `gasto` = parte de su plata que arriesga
@@ -21,8 +21,7 @@ export const PERFILES = {
 	analista: { nombre: "Analista", lema: "Compra mirando el ranking", ganas: 0.45, gasto: 0.7, pide: 1.45, roba: 0.4 },
 	hincha: { nombre: "Hincha", lema: "Quiere juntar personajes del mismo anime", ganas: 0.45, gasto: 0.7, pide: 1.6, roba: 0.3 },
 };
-// Los 20 clubes y presidentes que eligió el usuario. Los clásicos van de a pares (0-1, 2-3 … 16-17) y siempre caen
-// en la misma zona; Vélez (18) y Tigre (19) no tienen.
+// Los 20 clubes y presidentes que eligió el usuario. Los clásicos van de a pares (0-1, 2-3 … 16-17); Vélez (18) y Tigre (19) no tienen.
 export const CLUBES = [
 	["Rosario Central", "💛", "#ffd93d", "hincha"], ["Newell's Old Boys", "🔴", "#e5484d", "cantera"], ["Banfield", "🪛", "#3ddc84", "ahorrador"], ["Lanús", "🍷", "#c0486a", "cantera"],
 	["Boca Juniors", "⚓", "#4f7dff", "galactico"], ["River Plate", "💰", "#ff6a6a", "galactico"], ["Colón", "🐟", "#ff5c4d", "apostador"], ["Unión", "🎩", "#e8e8e8", "ahorrador"],
@@ -52,9 +51,9 @@ export const PREMIOS_LIGA = { campeon: 300, sub: 200, semi: 120, cuartos: 80, oc
 export function premiosLiga(eq, peleas) {
 	const jugados = partidosJugados(peleas), out = {};
 	if (!eq || !jugados.some((m) => m.f === FECHAS)) return out;
-	const puesto = { 10: "octavos", 11: "cuartos", 12: "semi", 13: "sub" };
+	const puesto = { 20: "octavos", 21: "cuartos", 22: "semi", 23: "sub" };
 	for (const m of jugados) {
-		if (m.f <= FECHAS_ZONA) continue;
+		if (m.f <= FECHAS_TABLA) continue;
 		const [gana, pierde] = m.wa > m.wb ? [m.a, m.b] : [m.b, m.a];
 		out[eq[pierde].n] = PREMIOS_LIGA[puesto[m.f]];
 		if (m.f === FECHAS) out[eq[gana].n] = PREMIOS_LIGA.campeon;
@@ -92,12 +91,6 @@ export function bombas(torneos, premios = null) {
 	dar(ultimo("arcade", (t) => t.puesto === 1), "🕹️ Campeón del Arcade Dorado");
 	dar(ultimo("super", (t) => Array.isArray(t.sig) && t.sig.length === 1), "🔥 Campeón del Súper Torneo");
 	return out;
-}
-
-// Orden de los clubes en las zonas (los primeros 10 son la A): cada clásico queda junto en una zona.
-export function zonas(rng = Math.random) {
-	const pares = azar(Array.from({ length: 9 }, (_, i) => [2 * i, 2 * i + 1]), rng);
-	return [...azar(pares.slice(0, 5).flat(), rng), ...azar([...pares.slice(5).flat(), 18, 19], rng)];
 }
 
 // ---- planteles y mercado ----
@@ -138,13 +131,12 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 	let eq;
 	const cola = [];
 	if (!previo) {
-		if (todas.size < 2 * EQUIPOS_POR_ZONA * PLANTEL) throw new Error("No hay suficientes personajes para la " + NOMBRE_LIGA);
+		if (todas.size < EQUIPOS * PLANTEL) throw new Error("No hay suficientes personajes para la " + NOMBRE_LIGA);
 		const lista = azar([...todas.values()], rng);
-		eq = zonas(rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL, (i + 1) * PLANTEL) }));
+		eq = azar(CLUBES.map((_, n) => n), rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL, (i + 1) * PLANTEL) }));
 		for (const e of eq) { e.pre = 0; e.din = e.ini = presupuesto(e.c.filter((j) => j.t === "S").length); }
 	} else {
-		const orden = zonas(rng);
-		eq = [...previo].sort((x, y) => orden.indexOf(x.n) - orden.indexOf(y.n)).map((e) => ({
+		eq = azar(previo, rng).map((e) => ({
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
 			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, t: f.t, s: f.s } : {}) }; }),
@@ -307,11 +299,11 @@ export const ponerCapitanes = (eq, triunfos) => { for (const e of eq) e.cap = ca
 export const ordenarPlanteles = (eq) => { for (const e of eq) e.c.sort((a, b) => fuerza(b) - fuerza(a)); };
 
 // ---- calendario ----
-// Fecha 1 a 9 de una zona de 10 (método del círculo): pares de posiciones 0..9.
-export function cruzarZona(fecha) {
-	const resto = [1, 2, 3, 4, 5, 6, 7, 8, 9], j = (fecha - 1) % 9;
+// Fecha 1 a 19 de los 20 (método del círculo): pares de posiciones 0..19.
+export function cruzarTodos(fecha) {
+	const resto = Array.from({ length: EQUIPOS - 1 }, (_, i) => i + 1), j = (fecha - 1) % (EQUIPOS - 1);
 	const o = [0, ...resto.slice(j), ...resto.slice(0, j)];
-	return [0, 1, 2, 3, 4].map((i) => (fecha % 2 ? [o[i], o[9 - i]] : [o[9 - i], o[i]]));
+	return Array.from({ length: EQUIPOS / 2 }, (_, i) => (fecha % 2 ? [o[i], o[EQUIPOS - 1 - i]] : [o[EQUIPOS - 1 - i], o[i]]));
 }
 
 // Partidos ya jugados: [{ f, g, a, b, wa, wb, ra, rb }] (wa/wb = peleas ganadas; ra/rb = rounds).
@@ -329,13 +321,13 @@ export function partidosJugados(peleas) {
 	return [...m.values()];
 }
 
-// Tabla de una zona (0 = A, 1 = B): 3 puntos por partido ganado; después peleas y rounds de diferencia.
-export function tablaZona(peleas, z) {
-	const filas = Array.from({ length: EQUIPOS_POR_ZONA }, (_, i) => ({ e: z * EQUIPOS_POR_ZONA + i, pj: 0, g: 0, p: 0, gf: 0, gc: 0, rf: 0, rc: 0, pts: 0 }));
+// La tabla única: 3 puntos por partido ganado; después peleas y rounds de diferencia.
+export function tabla(peleas) {
+	const filas = Array.from({ length: EQUIPOS }, (_, e) => ({ e, pj: 0, g: 0, p: 0, gf: 0, gc: 0, rf: 0, rc: 0, pts: 0 }));
 	for (const m of partidosJugados(peleas)) {
-		if (m.f > FECHAS_ZONA || Math.floor(m.a / EQUIPOS_POR_ZONA) !== z) continue;
+		if (m.f > FECHAS_TABLA) continue;
 		for (const [e, w, l, rw, rl, cap] of [[m.a, m.wa, m.wb, m.ra, m.rb, m.ca], [m.b, m.wb, m.wa, m.rb, m.ra, m.cb]]) {
-			const f = filas[e - z * EQUIPOS_POR_ZONA];
+			const f = filas[e];
 			f.pj++; f.gf += w; f.gc += l; f.rf += rw; f.rc += rl;
 			if (w > l) { f.g++; f.pts += 3; } else f.p++;
 			if (cap) f.pts += 1;
@@ -346,10 +338,11 @@ export function tablaZona(peleas, z) {
 
 // Los partidos de una fecha: [[equipo, equipo]] (índices 0..19).
 export function cruces(fecha, peleas) {
-	if (fecha <= FECHAS_ZONA) return [0, 1].flatMap((z) => cruzarZona(fecha).map(([a, b]) => [z * EQUIPOS_POR_ZONA + a, z * EQUIPOS_POR_ZONA + b]));
-	if (fecha === FECHAS_ZONA + 1) {
-		const A = tablaZona(peleas, 0).map((x) => x.e), B = tablaZona(peleas, 1).map((x) => x.e);
-		return [[A[0], B[7]], [B[3], A[4]], [A[2], B[5]], [B[1], A[6]], [B[0], A[7]], [A[3], B[4]], [B[2], A[5]], [A[1], B[6]]];
+	if (fecha <= FECHAS_TABLA) return cruzarTodos(fecha);
+	if (fecha === FECHAS_TABLA + 1) {
+		// 1.º con 16.º, 8.º con 9.º…: el 1.º y el 2.º solo se cruzan en la final
+		const T = tabla(peleas).map((x) => x.e);
+		return [1, 8, 4, 5, 2, 7, 3, 6].map((p) => [T[p - 1], T[16 - p]]);
 	}
 	const antes = partidosJugados(peleas).filter((m) => m.f === fecha - 1).sort((x, y) => x.g - y.g).map((m) => (m.wa > m.wb ? m.a : m.b));
 	return Array.from({ length: antes.length / 2 }, (_, i) => [antes[2 * i], antes[2 * i + 1]]);

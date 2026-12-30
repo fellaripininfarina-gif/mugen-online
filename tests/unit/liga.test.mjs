@@ -48,18 +48,18 @@ test("si el dueño rechaza todo, los planteles no cambian", () => {
 
 test("más tier S, menos presupuesto", () => assert.ok(LG.presupuesto(0) > LG.presupuesto(1) && LG.presupuesto(1) > LG.presupuesto(3)));
 
-test("9 fechas: todos contra todos una vez dentro de la zona", () => {
+test("19 fechas: los 20 todos contra todos una vez", () => {
 	const vistos = new Set();
-	for (let f = 1; f <= 9; f++) {
+	for (let f = 1; f <= LG.FECHAS_TABLA; f++) {
 		const c = LG.cruces(f, []);
 		assert.equal(c.length, 10);
 		assert.equal(new Set(c.flat()).size, 20);
-		for (const [a, b] of c) { assert.equal(Math.floor(a / 10), Math.floor(b / 10)); vistos.add([a, b].sort((x, y) => x - y).join("-")); }
+		for (const [a, b] of c) vistos.add([a, b].sort((x, y) => x - y).join("-"));
 	}
-	assert.equal(vistos.size, 90);
+	assert.equal(vistos.size, 190);
 });
 
-test("una temporada completa: 13 fechas y queda un campeón", () => {
+test("una temporada completa: 23 fechas y queda un campeón", () => {
 	const rng = semilla(7), torneos = {};
 	for (let f = 1; f <= LG.FECHAS; f++) {
 		const estado = LG.estadoLiga(torneos);
@@ -67,7 +67,7 @@ test("una temporada completa: 13 fechas y queda un campeón", () => {
 		assert.ok(estado.habilitada);
 		const t = CA.crearLiga({ chars, estado, rng });
 		cerrar(t, rng);
-		assert.equal(t.partidos.length, (f <= 9 ? 10 : [8, 4, 2, 1][f - 10]) * 5);
+		assert.equal(t.partidos.length, (f <= 19 ? 10 : [8, 4, 2, 1][f - 20]) * 5);
 		CA.simularTodo(t, rng);
 		assert.equal(t.fase, "fin");
 		assert.ok(CA.deltasRanking(t));

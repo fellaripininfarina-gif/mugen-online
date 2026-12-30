@@ -49,11 +49,6 @@ test("bombas del mercado: premiados y campeones vigentes, más caros", () => {
 	assert.equal(f.get("goku").p, Math.round(f.get("viejo").p * 1.3));
 });
 
-test("clubes: 20 con presidente y cada clásico en la misma zona", () => {
+test("clubes: 20 con presidente", () => {
 	assert.equal(LG.CLUBES.length, 20); assert.equal(LG.PRESIDENTES.length, 20);
-	for (let r = 0; r < 50; r++) {
-		const z = LG.zonas();
-		assert.equal(new Set(z).size, 20);
-		for (let n = 0; n < 18; n += 2) assert.equal(z.indexOf(n) < 10, z.indexOf(n + 1) < 10);
-	}
 });

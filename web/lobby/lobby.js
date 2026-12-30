@@ -361,10 +361,10 @@ function vMercado(t) {
 function vZonas(t) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
 	const jugados = LG.partidosJugados(peleas);
-	const llave = jugados.filter((m) => m.f > LG.FECHAS_ZONA);
+	const llave = jugados.filter((m) => m.f > LG.FECHAS_TABLA);
 	const playoffs = llave.length ? `<div class="mo-panel"><h3>Eliminatoria</h3>${llave.slice().sort((x, y) => y.f - x.f || x.g - y.g).map((m) => `<div class="mo-row"><span><small class="mo-dim">${LG.nombreFecha(m.f)}</small><br>${chip(t, m.a)} <b>${m.wa} - ${m.wb}</b> ${chip(t, m.b)}</span></div>`).join("")}</div>` : "";
-	return `${playoffs}<div class="mo-grupos" data-testid="liga-zonas">${[0, 1].map((z) => `<div class="mo-panel mo-tabla"><h3>ZONA ${"AB"[z]}</h3><table><thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>Peleas</th><th>PTS</th></tr></thead><tbody>
-		${LG.tablaZona(peleas, z).map((x, i) => `<tr class="${i < LG.CLASIFICAN ? "pasa" : ""}"><td>${i + 1}</td><td>${chip(t, x.e)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td>${x.gf}-${x.gc}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div>`).join("")}</div>`;
+	return `${playoffs}<div class="mo-grupos" data-testid="liga-zonas"><div class="mo-panel mo-tabla"><h3>TABLA</h3><table><thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>Peleas</th><th>PTS</th></tr></thead><tbody>
+		${LG.tabla(peleas).map((x, i) => `<tr class="${i < LG.CLASIFICAN ? "pasa" : ""}"><td>${i + 1}</td><td>${chip(t, x.e)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td>${x.gf}-${x.gc}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div></div>`;
 }
 // Lo que cobra cada club al terminar la Liga (se usa en el mercado de la edición siguiente).
 function vPremios(t) {
@@ -389,7 +389,7 @@ function vEquipos(t) {
 			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${rol} · T${esc(j.t)}${nota}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
-		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)} · zona ${"AB"[Math.floor(i / LG.EQUIPOS_POR_ZONA)]}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${tit.map((k) => fila(k, "Titular")).join("")}${banco.map((k) => fila(k, "Suplente")).join("")}</div>`;
+		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${tit.map((k) => fila(k, "Titular")).join("")}${banco.map((k) => fila(k, "Suplente")).join("")}</div>`;
 	}).join("")}</div>`;
 }
 
