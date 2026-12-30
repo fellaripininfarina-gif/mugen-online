@@ -309,3 +309,10 @@ test("el que llegó en este mercado no se transfiere", () => {
 	const mk = { dia: 3, mov: [{ d: 1, tipo: "compra", res: "ok", k: "a" }, { d: 1, tipo: "compra", res: "no", k: "b" }] };
 	assert.ok(LG.recienLlegado(mk, "a") && !LG.recienLlegado(mk, "b"));
 });
+
+test("una operación se puede cancelar y recién otro día se vuelve a investigar", () => {
+	const mk = { dia: 2, neg: { "0:a": { yo: 0, k: "a", estado: "contrato", d: 1 } }, eq: [], mov: [] };
+	assert.ok(LG.cancelar(mk, 0, "a").ok);
+	assert.match(LG.investigar(mk, [], 0, "a").texto, /cancelaste hoy/);
+	assert.ok(!LG.cancelar(mk, 0, "a").ok);
+});

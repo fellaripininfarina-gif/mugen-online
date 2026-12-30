@@ -757,7 +757,8 @@ function valorSecreto(mk, o, j, yo) {
 }
 export function investigar(mk, libres, yo, k) {
 	const no = (texto) => ({ ok: false, texto }), id = clavePase(yo, k), antes = mk.neg?.[id];
-	if (antes && antes.estado !== "roto" && antes.estado !== "hecho") return no("Ya lo estás averiguando.");
+	if (antes && !["roto", "hecho", "cancelado"].includes(antes.estado)) return no("Ya lo estás averiguando.");
+	if (antes?.estado === "cancelado" && antes.d === mk.dia) return no("La cancelaste hoy: probá otro día.");
 	if (antes?.estado === "roto" && antes.d === mk.dia) return no("La negociación se cayó hoy: probá otro día.");
 	const o = duenioDe(mk, k), d = mk.dia || 1;
 	if (o === yo) return no("Ya es de tu club.");
@@ -773,6 +774,22 @@ export function investigar(mk, libres, yo, k) {
 	(mk.neg ||= {})[id] = { yo, k, id: j.id, o: o < 0 ? null : o, d, estado: "investigando", intentos: 0, ...(o < 0 ? { ficha: j, acordado: j.p } : { precio }) };
 	mk.mov.push({ d, tipo: "consulta", e: yo, o: o < 0 ? null : o, k, id: j.id, m: 0, res: "info" });
 	return { ok: true, texto: "Averiguando: mañana te contestan." };
+}
+// Bajarse de un negocio propio, sin costo. Ese jugador se puede volver a investigar otro día.
+export function cancelar(mk, yo, k) {
+	const n = mk.neg?.[clavePase(yo, k)];
+	if (!n || ["hecho", "cancelado"].includes(n.estado)) return { ok: false, texto: "No hay negociación abierta." };
+	n.estado = "cancelado"; n.d = mk.dia || 1;
+	return { ok: true, texto: "Operación cancelada." };
+}
+// Retirar una oferta entre amigos en la que se está esperando al otro.
+export function retirarOferta(mk, yo, n) {
+	const op = mk.ofertas?.[n];
+	if (!op || (op.o !== yo && op.e !== yo)) return { ok: false, texto: "" };
+	mk.ofertas.splice(n, 1);
+	const { para, ...base } = op;
+	mk.mov.push({ ...base, res: "rechazado" });
+	return { ok: true, texto: "Operación cancelada." };
 }
 // Lo que ya se sabe de un jugador averiguado.
 export function informe(mk, n) {
