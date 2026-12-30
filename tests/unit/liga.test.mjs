@@ -5,7 +5,7 @@ import * as CA from "../../web/lobby/campeonato.js";
 import { clave } from "../../web/lobby/ranking.js";
 
 const semilla = (n) => () => (n = (n * 48271) % 2147483647) / 2147483647;
-const chars = Array.from({ length: 260 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, tier: ["S", "1", "2", "3", "4", "5"][i % 6], serie: `S${i % 30}`, vida: 1000, ataque: 100, defensa: 100 }));
+const chars = Array.from({ length: 420 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, tier: ["S", "1", "2", "3", "4", "5"][i % 6], serie: `S${i % 30}`, vida: 1000, ataque: 100, defensa: 100 }));
 
 const cerrar = (t, rng, decide = () => true) => { let n = 0; while (t.mk) { CA.resolverLiga(t, decide(), chars, rng); assert.ok(++n < 400); } return n; };
 
@@ -17,7 +17,7 @@ test("mercado: se autoriza de a uno, sin romper cupos ni plata, y lo rechazado n
 		cerrar(t, rng);
 		const todos = t.eq.flatMap((e) => e.c.map((j) => j.k));
 		assert.equal(new Set(todos).size, todos.length);
-		assert.ok(t.eq.every((e) => e.din >= 0 && e.c.length <= 10 && e.c.length >= 5), "cupos y plata");
+		assert.ok(t.eq.every((e) => e.din >= 0 && e.c.length <= LG.CUPO && e.c.length >= 5), "cupos y plata");
 		for (const m of t.mov) if (m.res === "ok") tipos.add(m.tipo + (m.pct ? "%" : "") + (m.opc ? "+opc" : ""));
 		assert.equal(t.partidos.length, 50);
 	}
@@ -158,7 +158,7 @@ test("la nota de los rounds ganados pesa en el precio", () => {
 test("el último del ranking vale menos y no se puede vender caro", () => {
 	const stats = Object.fromEntries(chars.map((c, i) => [clave(c), { pos: i + 1, indice: 0 }]));
 	const f = LG.fichas(chars, clave, stats);
-	const ultimo = f.get(clave(chars[258])), sin = LG.fichas(chars, clave).get(clave(chars[258]));
+	const ultimo = f.get(clave(chars[418])), sin = LG.fichas(chars, clave).get(clave(chars[418]));
 	assert.ok(ultimo.cola && ultimo.p <= sin.p / 2 + 1);
 	for (let s = 1; s <= 4; s++) {
 		const rng = semilla(s), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats, rng });
@@ -180,7 +180,7 @@ test("mi club: no compra solo, decido las ventas, fichar y liberar, y elijo los 
 		assert.ok(++n < 400);
 	}
 	assert.ok(t.mk, "no se cierra solo");
-	assert.equal(yo().c.length, 10);
+	assert.equal(yo().c.length, LG.CUPO);
 	const libres = CA.libresLiga(t, chars), ocupados = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k)));
 	const libre = libres.filter((j) => !ocupados.has(j.k)).sort((a, b) => a.p - b.p)[0];
 	assert.equal(LG.ofertar(mk, libres, { k: libre.k, tipo: "libre" }).ok, false); // plantel lleno

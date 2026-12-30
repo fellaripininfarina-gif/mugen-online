@@ -1,13 +1,13 @@
 // SHONEN RIVALS — LIGA SHONEN. Módulo puro (sin DOM ni red).
-// 20 clubes de hasta 10 personajes (5 titulares y el resto suplentes), todos en una sola tabla. Los planteles se
+// 20 clubes de hasta 15 personajes (5 titulares y el resto suplentes), todos en una sola tabla. Los planteles se
 // conservan de una temporada a la otra. Antes de cada temporada hay un mercado en ShonenCoin: el presidente de cada
 // club propone y el dueño de la liga (el usuario) autoriza o rechaza cada movimiento. 38 fechas todos contra todos, ida y vuelta: sale
 // campeón el primero de la tabla (no hay eliminatoria). Cada partido son 5 peleas uno contra uno.
 // La fecha n se guarda en torneos/liga<edición>f<n>: `lp` = peleas (JSON); la 1.ª y la 20.ª además `mer` = equipos y mercado
 // (JSON). Hay mercado antes de empezar y al terminar la primera vuelta (el del final es el de la temporada siguiente).
 export const NOMBRE_LIGA = "LIGA SHONEN", MONEDA = "ShonenCoin";
-export const CUPO = 10, MINIMO = 5, CADA_SUELDO = 10;
-export const EQUIPOS = 20, PLANTEL = 10, TITULARES = 5, FECHAS_IDA = 19, FECHAS = 38, DIAS = 7;
+export const CUPO = 15, MINIMO = 5, CADA_SUELDO = 10;
+export const EQUIPOS = 20, PLANTEL = 15, TITULARES = 5, FECHAS_IDA = 19, FECHAS = 38, DIAS = 7;
 export const FECHAS_MERCADO = [1, FECHAS_IDA + 1];
 export const nombreFecha = (f) => `FECHA ${f}`;
 
@@ -241,7 +241,7 @@ export function proponer(mk, libres, rng = Math.random) {
 		const baja = e.c.length >= CUPO ? { baja: flojo.k, bajaId: flojo.id } : {};
 		// un jugador le sirve si es mejor que su quinto titular
 		const quinto = e.c.map((x) => gusto(e, x)).sort((a, b) => b - a)[TITULARES - 1] ?? 0;
-		const piso = e.c.length < 8 ? -Infinity : Math.max(gusto(e, flojo), CLUBES[e.n][3] === "apostador" ? 0 : quinto);
+		const piso = e.c.length < 12 ? -Infinity : Math.max(gusto(e, flojo), CLUBES[e.n][3] === "apostador" ? 0 : quinto);
 		// de vez en cuando un presidente se manda una fuera de norma: el dueño tiene que frenarla
 		const trampa = rng() < 0.07;
 		const caja = Math.max(0, e.din - masaSalarial(e));
