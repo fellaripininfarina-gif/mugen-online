@@ -318,6 +318,13 @@ async function nuevaLiga() {
 const miIdx = (t) => equiposLiga(t).findIndex((e) => e.n === t.mio);
 // operaciones que tenés que decidir vos como socio de tu club
 const esDeMiClub = (t, m) => !!m && t.mk?.mio != null && (m.tuyo === "vende" || (m.e === t.mk.mio && (m.tipo === "rescision" || m.tipo === "ejercer")));
+// Los 5 del rival de tu club no se ven hasta que arranca la fecha (pedido del usuario: si no, sería muy fácil).
+// Devuelve el lado del rival a tapar ("a" o "b") en esa pelea, o null.
+function tapado(t, p) {
+	if (t.tipo !== "liga" || t.mio == null || t.mk || t.partidos.some((x) => x.gan !== null)) return null;
+	const i = miIdx(t);
+	return p.ea === i ? "b" : p.eb === i ? "a" : null;
+}
 function vMiClub(t) {
 	const i = miIdx(t), e = equiposLiga(t)[i], c = club(t, i), peleas = [...t.previas, ...CA.peleasLiga(t)];
 	const empezo = !t.mk && t.partidos.some((p) => p.gan !== null);
@@ -332,7 +339,7 @@ function vMiClub(t) {
 	const juego = t.partidos.filter((p) => p.ea === i || p.eb === i);
 	if (!juego.length) return `<div class="mo-panel" data-testid="mi-club">${cabeza}</div>`;
 	const mio = juego[0].ea === i ? "a" : "b", otro = mio === "a" ? "b" : "a", rival = juego[0].ea === i ? juego[0].eb : juego[0].ea;
-	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> vs ${esc(t.part[p[otro]].nombre)} <small class="mo-dim">T${esc(t.part[p[otro]].tier)}</small>${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
+	const cruces = juego.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[mio]].nombre)}</b> vs ${tapado(t, p) ? "❓" : `${esc(t.part[p[otro]].nombre)} <small class="mo-dim">T${esc(t.part[p[otro]].tier)}</small>`}${p.gan === null ? "" : p.gan === p[mio] ? " ✅" : " ❌"}</span></div>`).join("");
 	const sel = S.sel || juego.map((p) => t.part[p[mio]].clave);
 	const elegir = empezo || t.fase === "fin" ? "" : `<p class="mo-dim">Tocá para sacar o poner. El número es el orden: el 1 pelea contra el 1 del rival.</p>${e.c.map((j) => { const n = sel.indexOf(j.k); return `<button class="mo-row mo-elegir ${n >= 0 ? "on" : ""}" data-act="mi-sel" data-id="${esc(j.k)}" data-testid="mi-sel">${cara(j.k, j.id)}${info(j)}<b>${n >= 0 ? n + 1 : "—"}</b></button>`; }).join("")}
 		<div class="mo-inline"><button class="mo-btn primary" data-act="mi-ok" data-testid="mi-ok" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div>`;
@@ -445,7 +452,7 @@ function vFecha(t) {
 	const juegos = [...new Set(t.partidos.map((p) => p.g))];
 	return `<div class="mo-grupos" data-testid="liga-fecha">${juegos.map((g) => {
 		const ps = t.partidos.filter((p) => p.g === g), gan = (p, lado) => p.gan !== null && p.gan === p[lado];
-		return `<div class="mo-panel"><h3>${chip(t, ps[0].ea)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${chip(t, ps[0].eb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${esc(t.part[p.a].nombre)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${esc(t.part[p.b].nombre)}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
+		return `<div class="mo-panel"><h3>${chip(t, ps[0].ea)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${chip(t, ps[0].eb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${tapado(t, p) === "a" ? "❓" : esc(t.part[p.a].nombre)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${tapado(t, p) === "b" ? "❓" : esc(t.part[p.b].nombre)}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
 	}).join("")}</div>`;
 }
 function vEquipos(t) {
@@ -923,15 +930,18 @@ function vCruce(t, pc, a, b) {
 }
 
 function vProximo(t, pc) {
+	const tapar = pc.i != null && !!tapado(t, t.partidos[pc.i]);
 	const { a, b, clasico, lider, local } = CA.peleadores(t, pc);
 	const lado = (p) => `<div class="mo-next-in">${foto(p)}<div><b>${esc(p.nombre)}</b><br>${p.serie ? `<span class="mo-serie" data-testid="tr-serie">${esc(p.serie)}</span><br>` : ""}${tierBadge(p, true)} <span class="mo-dim">vida ${p.vida} · ataque ${p.ataque} · defensa ${p.defensa}</span></div></div>`;
 	const auto = t.auto && S.auto > 0 ? `<p class="mo-dim" data-testid="tr-auto-cuenta">Próximo combate en ${S.auto} s…</p>` : "";
-	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${local === 0 ? `<p class="mo-dim" data-testid="tr-local">🏠 Local: ${esc(a.nombre)} (sube un tier y suma +10)</p>` : ""}${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
-	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${vCruce(t, pc, a, b)}${auto}
-	<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
+	const botones = `<div class="mo-inline"><button class="mo-btn primary big" data-act="tr-ver" data-testid="tr-ver">VER COMBATE</button>
 	<button class="mo-btn" data-act="tr-sim" data-testid="tr-sim">Simular combate</button>
 	${t.auto ? `<button class="mo-btn" data-act="tr-auto-stop" data-testid="tr-auto-stop">Parar</button>` : `<button class="mo-btn" data-act="tr-auto" data-testid="tr-auto">Ver todos seguidos</button>`}
-	<button class="mo-btn ghost" data-act="tr-sim-todo" data-testid="tr-sim-todo">Simular lo que falta</button></div>
+	<button class="mo-btn ghost" data-act="tr-sim-todo" data-testid="tr-sim-todo">Simular lo que falta</button></div>`;
+	if (tapar) return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>Tu partido · el rival es sorpresa ❓</h3><p class="mo-dim">Elegí tus 5 en MI CLUB antes de arrancar: los del rival se ven recién cuando empieza.</p>${auto}${botones}</div>`;
+	return `<div class="mo-panel mo-next" data-testid="tr-next"><h3>${esc(pc.etiqueta)} · próximo combate</h3>${local === 0 ? `<p class="mo-dim" data-testid="tr-local">🏠 Local: ${esc(a.nombre)} (sube un tier y suma +10)</p>` : ""}${clasico ? `<p class="mo-clasico" data-testid="tr-clasico">🔥 CLÁSICO 🔥</p><p class="mo-dim">Los dos juegan de local${lider === null ? "" : ` · ${esc([a, b][lider].nombre)} suma +5 por llevar más puntos`}</p>` : ""}
+	<div class="mo-teams small">${lado(a)}<div class="mo-vs">VS</div>${lado(b)}</div>${vCruce(t, pc, a, b)}${auto}
+	${botones}
 	<p class="mo-dim">Simular = la misma pelea, a alta velocidad y sin sonido.</p></div>`;
 }
 
