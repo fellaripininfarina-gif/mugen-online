@@ -242,13 +242,14 @@ test("Mundial: id por jornada y guarda peleas, sorteo y campeón", async () => {
   await assertSucceeds(update(ref(db("u1")), sube("mundial1j9", { tipo: "mundial", size: 2, total: 4, mj: "[]", md: "{}", camp: "Naruto" })));
 });
 
-test("liga de a dos: la sala la cambian solo sus dos integrantes", async () => {
+test("liga con amigos: la sala la cambian solo sus integrantes", async () => {
   const sala = (extra = {}) => ({ h: "u1", estado: "{}", ...extra });
   await assertFails(set(ref(db("u2"), "salas/abc123"), sala()));
   await assertSucceeds(set(ref(db("u1"), "salas/abc123"), sala()));
   await assertSucceeds(set(ref(db("u2"), "salas/abc123"), sala({ g: "u2" })));
   await assertSucceeds(set(ref(db("u1"), "salas/abc123"), sala({ g: "u2", estado: "{\"x\":1}" })));
   await assertFails(set(ref(db("u3"), "salas/abc123"), sala({ g: "u3" })));
+  await assertSucceeds(set(ref(db("u3"), "salas/abc123"), sala({ g: "u2", p3: "u3" })));
   await assertFails(set(ref(db("u2"), "salas/abc123"), sala({ g: "u2", h: "u2" })));
 });
 

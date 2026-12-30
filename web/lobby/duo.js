@@ -1,36 +1,43 @@
-// Liga Shonen de a dos (pedido del usuario): dos personas, cada una con su club, en la misma liga. Cada una decide el
-// mercado y los 5 de su club; los demás presidentes resuelven solos. Cada paso (empezar, pasar de día, jugar la fecha)
-// sale cuando los dos aprietan. Lógica pura: el estado es un objeto que se guarda como texto en salas/<código>.
+// Liga Shonen con amigos (pedido del usuario): de 2 a 6 personas en la misma liga, cada una con su club o varias juntas
+// en el mismo. Cada club decide su
+// mercado y sus 5; los demás presidentes resuelven solos. Cada paso (empezar, pasar de día, jugar la fecha)
+// sale cuando aprietan todos. Lógica pura: el estado es un objeto que se guarda como texto en salas/<código>.
 import * as CA from "./campeonato.js";
 import * as LG from "./liga.js";
 
 const LETRAS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const nuevoCodigo = (rng = Math.random) => Array.from({ length: 6 }, () => LETRAS[Math.floor(rng() * LETRAS.length)]).join("");
-export const ROLES = ["h", "g"]; // h = quien invita, g = el invitado
+export const ROLES = ["h", "g", "p3", "p4", "p5", "p6"]; // hasta 6 personas; h = quien invita
 export const DIAS_DUO = 15;
-// Mismo club = cooperativo: deciden juntos y cada movimiento lo tiene que autorizar el otro.
-export const esCoop = (s) => s.jug.g != null && s.jug.h.club != null && s.jug.h.club === s.jug.g.club;
-const clubes = (s) => [...new Set(ROLES.map((r) => s.jug[r].club))];
+export const enSala = (s) => ROLES.filter((r) => s.jug[r]);
+// En un club entran como mucho 2 (pedido del usuario): los dos deciden juntos y cada movimiento lo autoriza el otro.
+export const MAX_POR_CLUB = 2;
+export const socios = (s, rol) => enSala(s).filter((r) => r !== rol && s.jug[r].club != null && s.jug[r].club === s.jug[rol].club);
+export const esCoop = (s, rol) => socios(s, rol).length > 0;
+const clubes = (s) => [...new Set(enSala(s).map((r) => s.jug[r].club))];
+export const nombres = (s, roles) => roles.map((r) => s.jug[r].nombre).join(", ");
 export const rolDe = (s, uid) => ROLES.find((r) => s?.jug?.[r]?.uid === uid) || null;
-export const otro = (rol) => (rol === "h" ? "g" : "h");
 
 export function crearSala({ codigo, uid, nombre, stats = {} }) {
-	return { v: 1, codigo, jug: { h: { uid, nombre, club: null }, g: null }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, stats, aviso: "" };
+	return { v: 1, codigo, jug: { h: { uid, nombre, club: null } }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, prop: [], stats, aviso: "" };
 }
 export function unirse(s, uid, nombre) {
 	if (rolDe(s, uid)) return true;
-	if (s.jug.g) return false;
-	s.jug.g = { uid, nombre, club: null };
+	const libre = ROLES.find((r) => !s.jug[r]);
+	if (!libre || s.fase !== "sala") return false;
+	s.jug[libre] = { uid, nombre, club: null };
+	s.listo = {};
 	return true;
 }
 export function elegirClub(s, rol, n) {
 	if (s.fase !== "sala" || !LG.CLUBES[n]) return false;
+	if (enSala(s).filter((r) => r !== rol && s.jug[r].club === n).length >= MAX_POR_CLUB) return false;
 	s.jug[rol].club = n;
 	delete s.listo[rol];
 	return true;
 }
 export const indiceClub = (s, rol) => (s.t?.mk?.eq || s.t?.eq || []).findIndex((e) => e.n === s.jug[rol]?.club);
-export const rolDelIndice = (s, i) => ROLES.find((r) => indiceClub(s, r) === i) || null;
+export const rolDelIndice = (s, i) => enSala(s).find((r) => indiceClub(s, r) === i) || null;
 
 // Los pedidos de los clubes sin persona se resuelven solos (se autoriza lo que está en norma).
 function correrSolos(s, chars, rng) {
@@ -60,20 +67,20 @@ function jugar(s, chars, rng) {
 }
 // Por qué todavía no se puede avanzar (o "" si se puede).
 export function traba(s) {
-	if (!s.jug.g) return "Falta que entre tu amigo.";
-	if (ROLES.some((r) => s.jug[r].club == null)) return "Los dos tienen que elegir club.";
+	if (enSala(s).length < 2) return "Falta que entre al menos un amigo.";
+	if (enSala(s).some((r) => s.jug[r].club == null)) return "Todos tienen que elegir club.";
 	const p = s.t?.mk?.pend;
 	if (s.fase === "mercado" && s.prop?.length) return "Falta autorizar un movimiento del club.";
-	if (s.fase === "mercado" && p) return `Falta que ${esCoop(s) ? "el club" : s.jug[rolDelIndice(s, p.para)]?.nombre || "alguien"} conteste un pedido.`;
+	if (s.fase === "mercado" && p) return `Falta que ${nombres(s, enSala(s).filter((r) => indiceClub(s, r) === p.para)) || "alguien"} conteste un pedido.`;
 	if (s.fase === "mercado" && s.t.mk.ofertas?.length) return `Falta que ${s.jug[rolDelIndice(s, s.t.mk.ofertas[0].o)]?.nombre} conteste una oferta.`;
 	return "";
 }
-// Aprieto el botón. Cuando apretaron los dos, se avanza un paso.
+// Aprieto el botón. Cuando apretaron todos, se avanza un paso.
 export function listo(s, rol, chars, rng = Math.random) {
 	if (traba(s)) return false;
 	if (s.listo[rol]) { delete s.listo[rol]; return false; }
 	s.listo[rol] = true;
-	if (!s.listo[otro(rol)]) return false;
+	if (enSala(s).some((r) => !s.listo[r])) return false;
 	s.listo = {};
 	if (s.fase === "sala" || s.fase === "fecha") nuevaFecha(s, chars, rng);
 	else if (s.fase === "previa") jugar(s, chars, rng);
@@ -108,11 +115,11 @@ const JUGADAS = {
 };
 export function jugada(s, rol, nombre, datos, texto, chars, rng = Math.random) {
 	if (s.fase !== "mercado" || !JUGADAS[nombre]) return nada("El mercado está cerrado.");
-	if (esCoop(s)) {
+	if (esCoop(s, rol)) {
 		if (s.prop.some((p) => p.nombre === nombre && p.datos.k === datos.k)) return nada("Eso ya está esperando autorización.");
-		s.prop.push({ por: rol, nombre, datos, texto });
+		s.prop.push({ por: rol, nombre, datos, texto, club: s.jug[rol].club, si: [] });
 		s.listo = {};
-		return { ok: true, texto: `Falta que ${s.jug[otro(rol)].nombre} lo autorice.` };
+		return { ok: true, texto: `Falta que autorice: ${nombres(s, socios(s, rol))}.` };
 	}
 	const r = JUGADAS[nombre](s, indiceClub(s, rol), datos, chars, rng);
 	if (r.ok) s.listo = {};
@@ -120,10 +127,14 @@ export function jugada(s, rol, nombre, datos, texto, chars, rng = Math.random) {
 }
 export function autorizar(s, rol, n, si, chars, rng = Math.random) {
 	const p = s.prop?.[n];
-	if (!p || p.por === rol || s.fase !== "mercado") return nada();
-	s.prop.splice(n, 1);
+	if (!p || p.por === rol || p.club !== s.jug[rol].club || p.si.includes(rol) || s.fase !== "mercado") return nada();
 	s.listo = {};
-	return si ? JUGADAS[p.nombre](s, indiceClub(s, rol), p.datos, chars, rng) : { ok: true, texto: "No se autorizó." };
+	if (!si) { s.prop.splice(n, 1); return { ok: true, texto: "No se autorizó." }; }
+	p.si.push(rol);
+	const faltan = socios(s, p.por).filter((r) => !p.si.includes(r));
+	if (faltan.length) return { ok: true, texto: `Falta que autorice: ${nombres(s, faltan)}.` };
+	s.prop.splice(n, 1);
+	return JUGADAS[p.nombre](s, indiceClub(s, rol), p.datos, chars, rng);
 }
 // Averiguar no mueve nada: lo hace cualquiera de los dos.
 export function investigar(s, rol, k, chars) {

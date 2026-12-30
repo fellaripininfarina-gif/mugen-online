@@ -14,8 +14,7 @@ test("liga de a dos: sala, clubes, mercado por días, los 5 y la fecha cuando ap
 	let s = DUO.crearSala({ codigo: "abc123", uid: "u1", nombre: "Yo" });
 	assert.equal(DUO.listo(s, "h", chars, rng), false);
 	assert.ok(DUO.unirse(s, "u2", "Amigo"));
-	assert.ok(!DUO.unirse(s, "u3", "Otro"));
-	assert.ok(DUO.elegirClub(s, "h", 0));
+		assert.ok(DUO.elegirClub(s, "h", 0));
 	assert.ok(DUO.elegirClub(s, "g", 3));
 	assert.equal(DUO.listo(s, "h", chars, rng), false);
 	assert.ok(DUO.listo(s, "g", chars, rng));
@@ -101,7 +100,7 @@ test("rivales: se le oferta al club del amigo y decide él", () => {
 
 test("cooperativo: el mismo club y cada movimiento lo autoriza el otro", () => {
 	const { s, rng, dia } = mercado("abc126", 17, 2, 2);
-	assert.ok(DUO.esCoop(s));
+	assert.ok(DUO.esCoop(s, "h"));
 	assert.equal(s.t.mk.mios.length, 1);
 	const h = DUO.indiceClub(s, "h"), k = s.t.mk.eq[h].c.at(-1).k, n = s.t.mk.eq[h].c.length;
 	assert.match(DUO.jugada(s, "h", "liberar", { k }, "Liberar", chars, rng).texto, /autorice/);
@@ -112,4 +111,20 @@ test("cooperativo: el mismo club y cada movimiento lo autoriza el otro", () => {
 	assert.equal(s.t.mk.eq[h].c.length, n - 1);
 	for (let d = 0; d < DUO.DIAS_DUO; d++) dia();
 	assert.equal(s.fase, "previa");
+});
+
+test("hasta 6 jugadores; en un club entran 2 y la fecha sale cuando aprietan todos", () => {
+	const rng = semilla(23), s = DUO.crearSala({ codigo: "abc127", uid: "u1", nombre: "A" });
+	for (let i = 2; i <= 6; i++) assert.ok(DUO.unirse(s, "u" + i, "J" + i));
+	assert.ok(!DUO.unirse(s, "u7", "de más"));
+	const roles = DUO.enSala(s);
+	assert.ok(DUO.elegirClub(s, roles[0], 0) && DUO.elegirClub(s, roles[1], 0));
+	assert.ok(!DUO.elegirClub(s, roles[2], 0), "en un club no entran 3");
+	roles.slice(2).forEach((r, i) => assert.ok(DUO.elegirClub(s, r, i + 1)));
+	for (const r of roles.slice(0, 5)) DUO.listo(s, r, chars, rng);
+	assert.equal(s.fase, "sala");
+	DUO.listo(s, roles[5], chars, rng);
+	assert.equal(s.fase, "mercado");
+	assert.equal(s.t.mk.mios.length, 5);
+	assert.ok(!DUO.unirse(s, "u9", "tarde"));
 });

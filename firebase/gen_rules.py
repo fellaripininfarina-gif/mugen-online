@@ -272,18 +272,17 @@ def del_invitado(nodo):
 
 
 def salas_rules():
-    # Liga de a dos: la leen con cuenta los que tienen el código; la cambian solo sus dos integrantes (el segundo
-    # lugar lo toma el primero que entra con el link).
+    # Liga con amigos (hasta 6): la leen con cuenta los que tienen el código; la cambian solo sus integrantes, y quien
+    # entra con el link toma un lugar libre. Los lugares tomados no cambian de dueño.
+    lugares = ("h", "g", "p3", "p4", "p5", "p6")
+    soy = " || ".join(f"data.child('{x}').val() === {ME}" for x in lugares)
+    entro = " || ".join(f"(!data.child('{x}').exists() && newData.child('{x}').val() === {ME})" for x in lugares[1:])
     return {
         "$code": {
             ".read": AUTH,
-            ".write": (
-                f"{AUTH} && newData.exists() && (data.exists() ? (data.child('h').val() === {ME} || data.child('g').val() === {ME} || "
-                f"(!data.child('g').exists() && newData.child('g').val() === {ME})) : newData.child('h').val() === {ME})"
-            ),
+            ".write": f"{AUTH} && newData.exists() && (data.exists() ? ({soy} || {entro}) : newData.child('h').val() === {ME})",
             ".validate": "$code.matches(/^[a-z0-9]{6}$/) && newData.hasChildren(['h', 'estado'])",
-            "h": {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"},
-            "g": {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"},
+            **{x: {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"} for x in lugares},
             "estado": {".validate": "newData.isString() && newData.val().length <= 3000000"},
             "$other": {".validate": False},
         }
