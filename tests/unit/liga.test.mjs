@@ -65,11 +65,11 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 		const estado = LG.estadoLiga(torneos);
 		assert.equal(estado.fecha, f);
 		const t = CA.crearLiga({ chars, estado, rng });
-		if (f === 20) {
-			// mercado de mitad de temporada: se abre de nuevo, sin cambiar el orden de la tabla ni regalar plata
-			assert.ok(t.mk && t.mk.mitad === 20);
+		if (f === 11 || f === 20) {
+			// mercados de la temporada (tras 10 fechas y a mitad): se abre de nuevo, sin cambiar el orden de la tabla ni regalar plata
+			assert.ok(t.mk && t.mk.mitad === f);
 			assert.deepEqual(t.mk.eq.map((e) => e.n), estado.eq.map((e) => e.n));
-			assert.deepEqual(t.mk.eq.map((e) => e.din), estado.eq.map((e) => LG.saldo(e, 20)));
+			assert.deepEqual(t.mk.eq.map((e) => e.din), estado.eq.map((e) => LG.saldo(e, f)));
 		} else assert.equal(!!t.mk, f === 1);
 		cerrar(t, rng);
 		assert.equal(t.partidos.length, 50);

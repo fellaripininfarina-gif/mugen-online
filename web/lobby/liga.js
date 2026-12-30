@@ -8,7 +8,9 @@
 export const NOMBRE_LIGA = "LIGA SHONEN", MONEDA = "ShonenCoin";
 export const CUPO = 15, MINIMO = 5, CADA_SUELDO = 10;
 export const EQUIPOS = 20, PLANTEL = 15, TITULARES = 5, FECHAS_IDA = 19, FECHAS = 38, DIAS = 7;
-export const FECHAS_MERCADO = [1, FECHAS_IDA + 1];
+// Mercados (pedido del usuario): al empezar, uno corto de 7 días tras 10 fechas y el de la mitad (fecha 20).
+export const FECHA_MERCADO_CORTO = 11;
+export const FECHAS_MERCADO = [1, FECHA_MERCADO_CORTO, FECHAS_IDA + 1];
 export const nombreFecha = (f) => `FECHA ${f}`;
 
 // Personalidades de mercado: `ganas` = cuántas veces por día sale a buscar; `gasto` = parte de su plata que arriesga
@@ -737,13 +739,13 @@ export function estadoLiga(torneos) {
 		bajos = [...estadoJugadores(jugadas, FECHAS)].filter(([, s]) => s.mal).map(([k]) => k);
 		for (const x of jugadas) { const k = x.wa > x.wb ? x.ka : x.kb; triunfos[k] = (triunfos[k] || 0) + 1; }
 	}
-	// al terminar la primera vuelta vuelve a abrirse el mercado
-	if (fecha === FECHAS_IDA + 1) {
+	// durante la temporada el mercado vuelve a abrirse (tras 10 fechas y al terminar la primera vuelta)
+	if (fecha > 1 && FECHAS_MERCADO.includes(fecha)) {
 		const jugadas = hechas.flatMap((x) => leer(x.lp, []));
 		previo = mer.eq || null;
 		for (const x of jugadas) { const k = x.wa > x.wb ? x.ka : x.kb; triunfos[k] = (triunfos[k] || 0) + 1; }
-		flojos = [...estadoJugadores(jugadas, FECHAS_IDA)].filter(([, s]) => s.muyMal).map(([k]) => k);
-		bajos = [...estadoJugadores(jugadas, FECHAS_IDA)].filter(([, s]) => s.mal).map(([k]) => k);
+		flojos = [...estadoJugadores(jugadas, fecha - 1)].filter(([, s]) => s.muyMal).map(([k]) => k);
+		bajos = [...estadoJugadores(jugadas, fecha - 1)].filter(([, s]) => s.mal).map(([k]) => k);
 	}
 	return { edicion, fecha, premios, previo, triunfos, flojos, bajos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
 }

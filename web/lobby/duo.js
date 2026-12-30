@@ -53,7 +53,7 @@ function ponerCinco(s, chars, rng) {
 }
 function nuevaFecha(s, chars, rng) {
 	const estado = LG.estadoLiga(s.hist);
-	s.t = CA.crearLiga({ chars, estado, stats: s.stats, porDias: true, mios: clubes(s), dias: DIAS_DUO, rng, palabras: s.acuerdos });
+	s.t = CA.crearLiga({ chars, estado, stats: s.stats, porDias: true, mios: clubes(s), dias: estado.fecha === LG.FECHA_MERCADO_CORTO ? LG.DIAS : DIAS_DUO, rng, palabras: s.acuerdos });
 	if (s.t.mk) delete s.acuerdos;
 	s.prop = [];
 	if (s.t.mk) { s.fase = "mercado"; correrSolos(s, chars, rng); }
