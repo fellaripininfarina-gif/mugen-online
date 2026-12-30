@@ -206,6 +206,14 @@ export function etiquetar(s, rol, k, et) {
 	ponerCapitanes(s);
 	return { ok: true, texto: "" };
 }
+// El apodo que le pone cada uno a un jugador de su plantel (vacío = sacarlo).
+export function apodar(s, rol, k, texto) {
+	const n = s.jug[rol].club;
+	if (!planteles(s).find((x) => x.n === n)?.c.some((j) => j.k === k)) return { ok: false, texto: "No es de tu plantel." };
+	const apodo = String(texto || "").replace(/\s+/g, " ").trim().slice(0, 24), mios = ((s.apodos ||= {})[n] ||= {});
+	if (apodo) mios[k] = apodo; else delete mios[k];
+	return { ok: true, texto: apodo ? `Ahora le dicen «${apodo}».` : "Apodo sacado." };
+}
 // ---- los 5 ----
 export function cinco(s, rol, claves, chars, rng = Math.random) {
 	if (s.fase !== "previa") return { ok: false, texto: "Ahora no se puede cambiar." };

@@ -152,3 +152,12 @@ test("etiquetas: un solo capitán, que pasa a serlo del club", () => {
 	assert.deepEqual(s.etiq[3], {});
 	assert.ok(!DUO.etiquetar(s, "h", "z", "titular").ok);
 });
+
+test("apodos: solo a los propios, y vacío lo saca", () => {
+	const s = { jug: { h: { club: 1 } }, t: { eq: [{ n: 1, c: [{ k: "a" }] }] } };
+	DUO.apodar(s, "h", "a", "  El   Rayo ");
+	assert.equal(s.apodos[1].a, "El Rayo");
+	DUO.apodar(s, "h", "a", "");
+	assert.deepEqual(s.apodos[1], {});
+	assert.ok(!DUO.apodar(s, "h", "z", "x").ok);
+});

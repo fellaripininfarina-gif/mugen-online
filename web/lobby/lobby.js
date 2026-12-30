@@ -489,7 +489,7 @@ function vNoticias(t) {
 	const peleas = t.mk ? t.previas || [] : [...t.previas, ...CA.peleasLiga(t)];
 	const tiers = new Map((t.mk?.eq || t.eq).flatMap((e) => e.c.map((j) => [j.k, j.t])));
 	const lista = noticias(peleas, {
-		nombre: (k) => porClave(k)?.name || k,
+		nombre: (k) => (S.screen === "duo" && apodoDe(k)) || porClave(k)?.name || k,
 		club: (i) => LG.CLUBES[(t.eq || t.mk.eq)[i].n][0],
 		tier: (k) => tiers.get(k),
 		puntero: (p) => (p.length ? LG.tabla(p)[0]?.e : null),
@@ -1514,7 +1514,8 @@ function vDuo() {
 	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${salir}`);
 }
 const etiquetaDe = (k) => Object.values(S.sala?.etiq || {}).map((m) => m[k]).find(Boolean);
-const infoDuo = (j, st) => { const x = st.get(j.k), et = etiquetaDe(j.k); return `<span><b>${esc(jugadorLiga(j.k, j.id)?.name || j.k)}</b>${et ? ` <span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}<br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br>${transforma(jugadorLiga(j.k, j.id))}<br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
+const apodoDe = (k) => Object.values(S.sala?.apodos || {}).map((m) => m[k]).find(Boolean);
+const infoDuo = (j, st) => { const x = st.get(j.k), et = etiquetaDe(j.k); return `<span><b>${esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k)}</b>${apodoDe(j.k) ? ` <small class="mo-dim">(${esc(jugadorLiga(j.k, j.id)?.name || j.k)})</small>` : ""}${et ? ` <span class="mo-etq">${DUO.ETIQUETAS[et]}</span>` : ""}<br><small class="mo-dim">${tierJug(j, jugadorLiga(j.k, j.id), LG.penaDe(x))}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small><br>${transforma(jugadorLiga(j.k, j.id))}<br><small>${x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado"}</small></span>`; };
 const nombreJ = (k, id) => esc(jugadorLiga(k, id)?.name || k);
 const campo = (id, extra = "") => `data-pase="${esc(id)}" value="${esc(S.pase?.[id] ?? extra)}"`;
 // Una negociación abierta: lo que se sabe del jugador y el paso que sigue.
@@ -1592,7 +1593,7 @@ function vPrecioPropio(mk, mio, j) {
 // Mi plantel con las etiquetas de cada uno (se puede en cualquier momento de la liga).
 function vEtiquetas(t, mio) {
 	const e = (t.mk?.eq || t.eq)[mio], st = LG.estadoJugadores(t.previas, t.jornada - 1);
-	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}" data-testid="duo-etiquetas"><h3>Etiquetas de tu plantel</h3><p class="mo-dim">Tocá una para ponerla y de nuevo para sacarla. El capitán vale de verdad.</p>${e.c.map((j) => { const et = etiquetaDe(j.k); return `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<div class="mo-inline">${Object.entries(DUO.ETIQUETAS).map(([k, n]) => `<button class="mo-page ${et === k ? "on" : ""}" data-act="duo-etq" data-id="${esc(j.k)}:${k}" data-testid="duo-etq-${k}">${n}</button>`).join("")}</div></div>`; }).join("")}</div>`;
+	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}" data-testid="duo-etiquetas"><h3>Etiquetas de tu plantel</h3><p class="mo-dim">Tocá una para ponerla y de nuevo para sacarla. El capitán vale de verdad.</p>${e.c.map((j) => { const et = etiquetaDe(j.k); return `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<div class="mo-inline">${Object.entries(DUO.ETIQUETAS).map(([k, n]) => `<button class="mo-page ${et === k ? "on" : ""}" data-act="duo-etq" data-id="${esc(j.k)}:${k}" data-testid="duo-etq-${k}">${n}</button>`).join("")}</div><div class="mo-inline"><input class="mo-input mo-oferta" maxlength="24" aria-label="Apodo" placeholder="Apodo" ${campo("ap" + j.k, apodoDe(j.k) || "")}><button class="mo-btn" data-act="duo-apodo" data-id="${esc(j.k)}" data-testid="duo-apodo">✏️ Guardar apodo</button></div></div>`; }).join("")}</div>`;
 }
 // Las tarjetas de jugadores (libres de hoy o de otros clubes), ya filtradas y ordenadas.
 function vListaDuo(t, mio) {
@@ -1632,7 +1633,7 @@ function vDuoPartido(s, rol, mio) {
 	if (!filas.length) return "";
 	const rival = lado === "a" ? filas[0].eb : filas[0].ea, jugado = s.fase === "fecha";
 	const botones = (g) => `<div class="mo-inline"><button class="mo-btn" data-act="duo-pelea" data-id="${g}:0" data-testid="duo-ver">👀 Ver combate</button><button class="mo-btn primary" data-act="duo-pelea" data-id="${g}:1" data-testid="duo-sim">⚡ Simular combate</button></div>`;
-	const cruces = filas.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(t.part[p[lado]].nombre)}</b> ${tierBadge(t.part[p[lado]], true)} · ${jugado ? `${esc(t.part[p[el]].nombre)} ${tierBadge(t.part[p[el]], true)} ${p.gan === p[lado] ? "✅" : "❌"}` : "❓"}</span></div>`).join("");
+	const cruces = filas.map((p, n) => `<div class="mo-row"><span>${n + 1}. <b>${esc(apodoDe(t.part[p[lado]].clave) || t.part[p[lado]].nombre)}</b> ${tierBadge(t.part[p[lado]], true)} · ${jugado ? `${esc(t.part[p[el]].nombre)} ${tierBadge(t.part[p[el]], true)} ${p.gan === p[lado] ? "✅" : "❌"}` : "❓"}</span></div>`).join("");
 	if (jugado) return `<div class="mo-panel"><h3>${chip(t, mio)} ${filas.filter((p) => p.gan === p[lado]).length} - ${filas.filter((p) => p.gan === p[el]).length} ${chip(t, rival)}</h3>${cruces}${s.res?.[filas[0].g] ? botones(filas[0].g) : ""}</div>${vUltimoPremio(t)}`;
 	if (s.fase === "pelea") {
 		const mia = filas[0].g, falta = DUO.pendientes(s);
@@ -1656,6 +1657,7 @@ const accionesDuo = (id) => ({
 	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),
 	"duo-listo": () => jugadaDuo((s, rol) => { DUO.listo(s, rol, S.roster.chars); }),
 	"duo-tab": () => { S.duoTab = id; render(); },
+	"duo-apodo": () => { const texto = S.pase?.["ap" + id]; if (texto === undefined) return; delete S.pase["ap" + id]; jugadaDuo((s, rol) => DUO.apodar(s, rol, id, texto)); },
 	"duo-etq": () => { const i = id.lastIndexOf(":"), k = id.slice(0, i), et = id.slice(i + 1); jugadaDuo((s, rol) => DUO.etiquetar(s, rol, k, et)); },
 	"duo-mc-sub": () => { S.mcSub = id; S.mcN = 0; S.rescindir = null; render(); },
 	"duo-mc-tier": () => { S.mcTier = id; S.mcN = 0; render(); },
