@@ -162,6 +162,20 @@ test("apodos: solo a los propios, y vacío lo saca", () => {
 	assert.ok(!DUO.apodar(s, "h", "z", "x").ok);
 });
 
+test("acuerdos de palabra: el jugador se queda con el mejor contrato", () => {
+	const rng = semilla(11), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0, 1], dias: DUO.DIAS_DUO, rng });
+	const libre = CA.libresLiga(t, chars).find((j) => !t.mk.eq.some((e) => e.c.some((x) => x.k === j.k)));
+	const s = { fase: "previa", stats: {}, jug: { h: { club: 0 }, i: { club: 1 } }, t: { eq: t.mk.eq, edicion: t.edicion } };
+	const oferta = (rol, sueldo, anios = 2) => DUO.contactar(s, rol, libre.k, { sueldo, lugar: "titular", anios }, chars);
+	assert.ok(oferta("h", 900).ok);
+	assert.ok(!oferta("i", 900).ok);
+	assert.ok(oferta("i", 901).ok);
+	assert.equal(s.acuerdos[libre.k].n, 1);
+	assert.deepEqual(s.acuerdos[libre.k].perdio, [0]);
+	assert.ok(oferta("h", 901, 3).ok);
+	assert.deepEqual(s.acuerdos[libre.k].perdio, [1]);
+});
+
 test("acuerdos de palabra: se contacta fuera del mercado y entran al abrirlo", () => {
 	const rng = semilla(11), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0], dias: DUO.DIAS_DUO, rng });
 	const eq = t.mk.eq, libre = CA.libresLiga(t, chars).find((j) => !eq.some((e) => e.c.some((x) => x.k === j.k)));

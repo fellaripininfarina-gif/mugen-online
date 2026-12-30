@@ -1607,7 +1607,8 @@ function vAcuerdos(s, t, mio) {
 	const n = t.eq[mio].n, mios = Object.entries(s.acuerdos || {}).filter(([, a]) => a.n === n);
 	const nom = (k, id) => jugadorLiga(k, id)?.name || k;
 	const hechos = mios.map(([k, a]) => `<div class="mo-row">${cara(k, a.id)}<span><b>${esc(nom(k, a.id))}</b><br><small class="mo-dim">${coin(a.sueldo)} · ${LG.ROLES_CONTRATO[a.rol][0]} · ${a.anios} temporada${a.anios > 1 ? "s" : ""}</small></span><button class="mo-btn ghost" data-act="duo-soltar" data-id="${esc(k)}">✖ Deshacer</button></div>`).join("");
-	return `<div class="mo-panel" data-testid="duo-acuerdos"><h3>🤝 Acuerdos de palabra (${mios.length}/${LG.MAX_PALABRAS})</h3><p class="mo-dim">Si el jugador acepta, al abrir el mercado nadie más se lo puede llevar y firma por lo acordado. Si es de otro club, igual hay que arreglar el pase.</p>${hechos}
+	const idos = Object.entries(s.acuerdos || {}).filter(([, a]) => a.perdio?.includes(n)).map(([k, a]) => `<p>🔁 <b>${esc(nom(k, a.id))}</b> eligió un contrato mejor de ${esc(LG.CLUBES[a.n][0])}.</p>`).join("");
+	return `<div class="mo-panel" data-testid="duo-acuerdos"><h3>🤝 Acuerdos de palabra (${mios.length}/${LG.MAX_PALABRAS})</h3><p class="mo-dim">Si varios lo quieren, se queda con el que mejor le paga (si pagan igual, mejor lugar y más temporadas). Al abrir el mercado firma por lo acordado. Si es de otro club, igual hay que arreglar el pase.</p>${hechos}${idos}
 	<input class="mo-input" data-buscar="ac" placeholder="Buscar personaje o serie para contactar" value="${esc(S.acQ || "")}"><div data-ac>${vBuscados(s, t, mio)}</div></div>`;
 }
 function vBuscados(s, t, mio) {
@@ -1622,7 +1623,7 @@ function vBuscados(s, t, mio) {
 		<label class="mo-dim">Lugar<select class="mo-input" data-pase="${esc("acr" + j.k)}">${Object.entries(LG.ROLES_CONTRATO).map(([k, [nombre]]) => `<option value="${k}" ${k === (S.pase?.["acr" + j.k] ?? "titular") ? "selected" : ""}>${nombre}</option>`).join("")}</select></label>
 		<label class="mo-dim">Temporadas<select class="mo-input" data-pase="${esc("aca" + j.k)}">${[1, 2, 3].map((a) => `<option ${String(a) === String(S.pase?.["aca" + j.k] ?? 2) ? "selected" : ""}>${a}</option>`).join("")}</select></label>
 		<button class="mo-btn primary" data-act="duo-palabra" data-id="${esc(j.k)}" data-testid="duo-palabra">🤝 Proponerle</button></div>`;
-		return `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(c?.name || j.k)}</b><br><small class="mo-dim">${tierJug(j, c)} · ${esc(j.s || "")} · ${o == null ? "libre" : esc(club(t, o).nombre)}</small><br>${transforma(c)}</span>${dado ? `<small>${dado.n === t.eq[mio].n ? "🤝 Apalabrado" : "Ya dio su palabra"}</small>` : `<button class="mo-btn" data-act="duo-contactar" data-id="${esc(j.k)}" data-testid="duo-contactar">📞 Contactar</button>`}${abierto && !dado ? form : ""}</div>`;
+		return `<div class="mo-row">${cara(j.k, j.id)}<span><b>${esc(c?.name || j.k)}</b><br><small class="mo-dim">${tierJug(j, c)} · ${esc(j.s || "")} · ${o == null ? "libre" : esc(club(t, o).nombre)}</small><br>${transforma(c)}</span>${dado?.n === t.eq[mio].n ? `<small>🤝 Apalabrado</small>` : `<button class="mo-btn" data-act="duo-contactar" data-id="${esc(j.k)}" data-testid="duo-contactar">${dado ? "💰 Mejorar la oferta de otro" : "📞 Contactar"}</button>`}${abierto && dado?.n !== t.eq[mio].n ? form : ""}</div>`;
 	}).join("") || `<p class="mo-dim">No hay ninguno con ese nombre.</p>`;
 }
 // Las tarjetas de jugadores (libres de hoy o de otros clubes), ya filtradas y ordenadas.

@@ -217,6 +217,9 @@ export function apodar(s, rol, k, texto) {
 }
 // ---- acuerdos de palabra para el próximo mercado ----
 // Entre mercado y mercado se habla con el jugador: si acepta el contrato, queda apalabrado con ese club.
+// Con dos ofertas, el jugador elige: la que paga más; si pagan igual, mejor lugar y después más temporadas.
+const ORDEN_LUGAR = Object.keys(LG.ROLES_CONTRATO);
+export const mejorContrato = (a, b) => (a.sueldo - b.sueldo || ORDEN_LUGAR.indexOf(b.rol) - ORDEN_LUGAR.indexOf(a.rol) || a.anios - b.anios) > 0;
 export function contactar(s, rol, k, { sueldo, lugar, anios }, chars) {
 	const no = (texto) => ({ ok: false, texto }), t = s.t;
 	if (!["previa", "fecha", "pelea"].includes(s.fase) || !t?.eq) return no("Con el mercado abierto se negocia directamente.");
@@ -227,12 +230,17 @@ export function contactar(s, rol, k, { sueldo, lugar, anios }, chars) {
 	const j = duenio ? duenio.c.find((x) => x.k === k) : CA.libresLiga({ ...t, stats: s.stats }, chars).find((x) => x.k === k);
 	if (!j) return no("No se puede contactar.");
 	const todos = (s.acuerdos ||= {});
-	if (todos[k] && todos[k].n !== n) return no("Ya le dio su palabra a otro club.");
-	if (!todos[k] && Object.values(todos).filter((x) => x.n === n).length >= LG.MAX_PALABRAS) return no(`Como mucho ${LG.MAX_PALABRAS} acuerdos: soltá uno.`);
+	const antes = todos[k], rival = antes && antes.n !== n ? antes : null;
+	if (antes?.n !== n && Object.values(todos).filter((x) => x.n === n).length >= LG.MAX_PALABRAS) return no(`Como mucho ${LG.MAX_PALABRAS} acuerdos: soltá uno.`);
 	const pide = LG.pretension({ edicion: t.edicion }, k, j, lugar, a);
 	if (paga < pide) return no(`El jugador: «Por eso quiero ${pide} 🪙 de contrato».`);
-	todos[k] = { n, id: j.id, sueldo: paga, rol: lugar, anios: a };
-	return { ok: true, texto: "¡Te dio su palabra! Aparece en tus negocios cuando abra el mercado." };
+	const nuevo = { n, id: j.id, sueldo: paga, rol: lugar, anios: a };
+	if (rival && !mejorContrato(nuevo, rival)) return no("El jugador: «Ya tengo una oferta mejor o igual. Mejorala».");
+	// al que le ganaron la pulseada le queda anotado
+	const perdio = (antes?.perdio || []).filter((x) => x !== n);
+	if (rival) perdio.push(rival.n);
+	todos[k] = { ...nuevo, ...(perdio.length ? { perdio } : {}) };
+	return { ok: true, texto: rival ? "¡Elige tu contrato! Ahora te dio su palabra a vos." : "¡Te dio su palabra! Aparece en tus negocios cuando abra el mercado." };
 }
 export function soltarPalabra(s, rol, k) {
 	if (s.acuerdos?.[k]?.n !== s.jug[rol].club) return { ok: false, texto: "" };
