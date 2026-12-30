@@ -105,7 +105,7 @@ export function traba(s) {
 	const p = s.t?.mk?.pend;
 	if (s.fase === "mercado" && s.prop?.length) return "Falta autorizar un movimiento del club.";
 	if (s.fase === "mercado" && p) return `Falta que ${nombres(s, enSala(s).filter((r) => indiceClub(s, r) === p.para)) || "alguien"} conteste un pedido.`;
-	if (s.fase === "mercado" && s.t.mk.ofertas?.length) return `Falta que ${s.jug[rolDelIndice(s, s.t.mk.ofertas[0].o)]?.nombre} conteste una oferta.`;
+	if (s.fase === "mercado" && s.t.mk.ofertas?.length) return `Falta que ${s.jug[rolDelIndice(s, s.t.mk.ofertas[0].para ?? s.t.mk.ofertas[0].o)]?.nombre} conteste una oferta.`;
 	return "";
 }
 // Aprieto el botón. Cuando apretaron todos, se avanza un paso.
@@ -145,6 +145,7 @@ const JUGADAS = {
 	// oferta al club del amigo (rivales): la contesta él
 	ofertar: (s, yo, oferta, chars) => (s.t.mk.mios.includes(s.t.mk.eq.findIndex((e) => e.c.some((j) => j.k === oferta.k))) ? LG.ofertar(s.t.mk, CA.libresLiga(s.t, chars), yo, oferta) : nada("Primero hay que investigarlo.")),
 	contestarOferta: (s, yo, { n, si }) => LG.contestarOferta(s.t.mk, yo, n, si),
+	contraofertar: (s, yo, { n, monto }) => LG.contraofertar(s.t.mk, yo, n, monto),
 };
 export function jugada(s, rol, nombre, datos, texto, chars, rng = Math.random) {
 	if (s.fase !== "mercado" || !JUGADAS[nombre]) return nada("El mercado está cerrado.");

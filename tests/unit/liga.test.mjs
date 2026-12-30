@@ -268,3 +268,18 @@ test("por un ídolo se puede ofertar y con una cifra muy alta lo sueltan", () =>
 	LG.ofrecerPase(mk, 0, "a", vale);
 	assert.equal(n.estado, "contrato");
 });
+
+test("entre amigos se puede contraofertar y acepta el que tiene la palabra", () => {
+	const jug = (k) => ({ k, id: k, p: 100, sal: 5, t: "1" });
+	const club = (n, din, ks) => ({ n, din, c: ks.map(jug) });
+	const mk = { eq: [club(0, 350, ["x", "y", "z", "w", "v", "u"]), club(1, 350, ["a", "b", "c", "d", "e", "f"])], mios: [0, 1], mov: [], tocados: [], ventas: {}, ofertas: [{ d: 1, tipo: "compra", e: 0, o: 1, k: "a", id: "a", m: 200, charla: [{ q: 0, t: "Ofrecemos 200." }] }] };
+	assert.ok(LG.contraofertar(mk, 1, 0, 500).ok);
+	assert.ok(!LG.contestarOferta(mk, 1, 0, true).ok, "ya no le toca");
+	assert.match(LG.contestarOferta(mk, 0, 0, true).texto, /No se puede/);
+	assert.equal(mk.ofertas.length, 1);
+	assert.ok(LG.contraofertar(mk, 0, 0, 300).ok);
+	assert.ok(LG.contestarOferta(mk, 1, 0, true).ok);
+	assert.equal(mk.eq[0].din, 50);
+	assert.equal(mk.eq[1].din, 650);
+	assert.ok(mk.eq[0].c.some((j) => j.k === "a"));
+});

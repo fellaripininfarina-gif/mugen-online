@@ -522,14 +522,32 @@ export function liberar(mk, yo, k) {
 	if (mk.eq[yo].din < paga) return { ok: false, texto: `Para rescindir hay que pagar ${paga} y hay ${mk.eq[yo].din} en caja.` };
 	return hacer(mk, { d, tipo: "rescision", e: yo, o: null, k, id: j.id, m: 0 }) ? { ok: true, texto: `Contrato rescindido: se pagaron ${paga} 🪙.` } : { ok: false, texto: "No está en norma." };
 }
-// Contestar la oferta que mandó la otra persona.
+// Contestar la oferta de la otra persona. Contesta `para`: al principio el dueño del jugador y, si hubo
+// contraoferta, el que quedó con la palabra.
 export function contestarOferta(mk, yo, n, si) {
 	const op = mk.ofertas?.[n];
-	if (!op || op.o !== yo) return { ok: false, texto: "" };
+	if (!op || (op.para ?? op.o) !== yo) return { ok: false, texto: "" };
+	const { para, ...base } = op;
+	if (!si) { mk.ofertas.splice(n, 1); mk.mov.push({ ...base, res: "rechazado" }); return { ok: true, texto: "Rechazada." }; }
+	if (!mk.eq[op.o].c.some((j) => j.k === op.k)) { mk.ofertas.splice(n, 1); return { ok: true, texto: "Llegó tarde: ya no está en ese club." }; }
+	const trato = { ...base, charla: [...op.charla, { q: yo, t: "Trato hecho." }] };
+	const falla = normas(mk, trato).find((x) => !x.ok);
+	// si no se puede, la oferta queda: todavía se puede pedir otra cifra o rechazar
+	if (falla || !hacer(mk, trato)) return { ok: false, texto: `No se puede: ${falla?.texto || "no está en norma"}.` };
 	mk.ofertas.splice(n, 1);
-	const ok = si && enNorma(mk, op) && mk.eq[yo].c.some((j) => j.k === op.k) && hacer(mk, { ...op, charla: [...op.charla, { q: yo, t: "Trato hecho." }] });
-	if (!ok) mk.mov.push({ ...op, res: "rechazado" });
-	return { ok, texto: ok ? "Vendido." : si ? "No está en norma." : "Rechazada." };
+	return { ok: true, texto: yo === op.o ? "Vendido." : "Comprado." };
+}
+// Proponer otra cifra: la palabra pasa al otro, las veces que haga falta.
+export function contraofertar(mk, yo, n, monto) {
+	const op = mk.ofertas?.[n], m = Math.floor(+monto || 0), no = (texto) => ({ ok: false, texto });
+	if (!op || (op.para ?? op.o) !== yo) return no("");
+	if (m < 1) return no("Poné un monto.");
+	if (m === op.m) return no("Es la misma cifra: aceptala o poné otra.");
+	if (yo === op.e && m > mk.eq[yo].din) return no(`No tenés esa plata: hay ${mk.eq[yo].din} en caja.`);
+	op.charla.push({ q: yo, t: yo === op.o ? `Queremos ${m} 🪙.` : `Te ofrecemos ${m} 🪙.` });
+	op.m = m;
+	op.para = yo === op.o ? op.e : op.o;
+	return { ok: true, texto: "Contraoferta enviada: decide el otro presidente." };
 }
 
 // El capitán: el más longevo del club; a igual antigüedad, el ídolo; después el más regular (más peleas ganadas).

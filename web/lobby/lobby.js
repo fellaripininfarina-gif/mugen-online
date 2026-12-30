@@ -1522,11 +1522,21 @@ const MC_PAGINA = 24;
 const zDe = (j) => !!jugadorLiga(j.k, j.id)?.z;
 const pasaTier = (j, f) => !f || (f === "Z" ? zDe(j) : zDe(j) ? false : f === "4" ? !["S", "1", "2", "3"].includes(j.t) : j.t === f);
 const negociosDe = (mk, mio) => Object.values(mk.neg || {}).filter((n) => n.yo === mio && n.estado !== "hecho" && !(n.estado === "roto" && n.d < mk.dia)).reverse();
+// Una oferta entre amigos: la contesta `para` (aceptar, rechazar o pedir otra cifra); el otro espera.
+function vOferta(t, o, n, mio) {
+	if (o.o !== mio && o.e !== mio) return "";
+	const vendo = o.o === mio, otro = chip(t, vendo ? o.e : o.o), por = o.tipo === "prestamo" ? "el préstamo de" : "";
+	const caja = `<div class="mo-panel mo-mov mo-pedido" data-testid="duo-trato" style="--reg:${club(t, vendo ? o.e : o.o).color}">`, charla = o.charla.length > 1 ? vCharla(t, o) : "";
+	if ((o.para ?? o.o) !== mio) return `${caja}<p class="mo-dim">⏳ Esperando que ${otro} conteste por ${coin(o.m)}:</p>${cara(o.k, o.id)}${charla}</div>`;
+	const texto = vendo ? `${otro} te ofrece ${coin(o.m)} por ${por}:` : `${otro} pide ${coin(o.m)} por ${por}:`;
+	return `${caja}<p>${texto}</p>${cara(o.k, o.id)}${charla}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-oferta" data-id="si:${n}" data-testid="duo-oferta-si">✔ Aceptar</button><button class="mo-btn" data-act="duo-oferta" data-id="no:${n}">✖ Rechazar</button></div>
+	<div class="mo-inline"><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu contraoferta" placeholder="Otra cifra" ${campo("co" + o.k)}><button class="mo-btn" data-act="duo-contra" data-id="${n}" data-testid="duo-contra">💰 ${vendo ? "Pedir esto" : "Ofrecer esto"}</button></div></div>`;
+}
 function vDuoMercado(s, rol, mio) {
 	const t = s.t, mk = t.mk, e = mk.eq[mio], p = mk.pend;
 	const autoriza = (s.prop || []).map((x, n) => x.club !== s.jug[rol].club ? "" : `<div class="mo-panel mo-mov mo-pedido" data-testid="duo-prop"><p><b>${esc(s.jug[x.por].nombre)}</b> quiere: ${esc(x.texto)}</p>${x.por === rol || x.si.includes(rol) ? `<p class="mo-dim">⏳ Falta que autorice: ${esc(DUO.nombres(s, DUO.socios(s, x.por).filter((r) => !x.si.includes(r))))}.</p>` : `<div class="mo-inline"><button class="mo-btn primary" data-act="duo-autorizar" data-id="si:${n}" data-testid="duo-autorizar">✔ Autorizar</button><button class="mo-btn" data-act="duo-autorizar" data-id="no:${n}">✖ No</button></div>`}</div>`).join("");
 	const pedido = p && p.para === mio ? vPedido(t) : "";
-	const ofertas = (mk.ofertas || []).map((o, n) => o.o !== mio ? "" : `<div class="mo-panel mo-mov mo-pedido"><p>${chip(t, o.e)} te ofrece ${coin(o.m)} ${o.tipo === "prestamo" ? "por el préstamo de" : "por"}:</p>${cara(o.k, o.id)}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-oferta" data-id="si:${n}" data-testid="duo-oferta-si">✔ Aceptar</button><button class="mo-btn" data-act="duo-oferta" data-id="no:${n}">✖ Rechazar</button></div></div>`).join("");
+	const ofertas = (mk.ofertas || []).map((o, n) => vOferta(t, o, n, mio)).join("");
 	const negs = negociosDe(mk, mio), sub = S.mcSub || "libres";
 	const resumen = `<div class="mo-mc-resumen" style="--reg:${club(t, mio).color}" data-testid="duo-resumen">${chip(t, mio)}<span><small>Caja</small>${coin(e.din)}</span><span><small>Plantel</small><b>${e.c.length}/${LG.CUPO}</b></span></div>`;
 	const tabs = [["libres", "🛒 Libres de hoy"], ["otros", "🔎 Otros clubes"], ["negs", `🤝 Mis negocios${negs.length ? ` (${negs.length})` : ""}`], ["plantel", "👕 Mi plantel"]];
@@ -1616,6 +1626,7 @@ const accionesDuo = (id) => ({
 		S.rescindir = null;
 		jugadaDuo((s, rol) => DUO.jugada(s, rol, "liberar", { k: id }, `rescindirle el contrato a ${nombreDe(s, id)}`, S.roster.chars));
 	},
+	"duo-contra": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (!o) return; const monto = valorPase("co" + o.k); delete S.pase?.["co" + o.k]; jugadaDuo((s, rol) => DUO.jugada(s, rol, "contraofertar", { n: +id, k: "oferta" + id, monto }, `contraofertar ${monto} 🪙 por ${nombreDe(s, o.k)}`, S.roster.chars)); },
 	"duo-oferta": () => { const [si, n] = id.split(":"); jugadaDuo((s, rol) => DUO.jugada(s, rol, "contestarOferta", { n: +n, k: "oferta" + n, si: si === "si" }, `${si === "si" ? "aceptar" : "rechazar"} la oferta por ${nombreDe(s, s.t.mk.ofertas?.[+n]?.k)}`, S.roster.chars)); },
 	"duo-autorizar": () => { const [si, n] = id.split(":"); jugadaDuo((s, rol) => DUO.autorizar(s, rol, +n, si === "si", S.roster.chars)); },
 	"duo-sel": () => {
