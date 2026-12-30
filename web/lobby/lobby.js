@@ -1666,7 +1666,7 @@ function vNegociacion(t, n, est) {
 	let paso = "";
 	if (est.txt.startsWith("✍️")) {
 		const rolSel = S.pase?.["rol" + n.k] ?? n.palabra?.rol ?? "rotacion", anios = S.pase?.["an" + n.k] ?? String(n.palabra?.anios ?? 2);
-		paso = `${n.o == null ? `<p>Piden ${coin(n.acordado)} por el pase: podés ofrecer otra cifra.</p><label class="mo-dim">Tu oferta por el pase<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-pase-libre" ${campo("pa" + n.k, n.acordado)}></label>` : `<p>El pase sale ${coin(n.acordado)}</p>`}
+		paso = `<p class="mo-dim">Te quedan ${LG.TOPE_SALARIOS - LG.masaSalarial(e)} 🪙 para sueldos.</p>${n.o == null ? `<p>Piden ${coin(n.acordado)} por el pase: podés ofrecer otra cifra.</p><label class="mo-dim">Tu oferta por el pase<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-pase-libre" ${campo("pa" + n.k, n.acordado)}></label>` : `<p>El pase sale ${coin(n.acordado)}</p>`}
 		<div class="mo-neg-form"><label>Sueldo<input class="mo-input" type="number" inputmode="numeric" ${campo("su" + n.k, n.palabra?.sueldo ?? sueldoSugerido(n, mk))}></label>
 		<label>Lugar<select class="mo-input" data-pase="${esc("rol" + n.k)}">${Object.entries(LG.ROLES_CONTRATO).map(([k, [nom]]) => `<option value="${k}" ${k === rolSel ? "selected" : ""}>${nom}</option>`).join("")}</select></label>
 		<label>Temporadas<select class="mo-input" data-pase="${esc("an" + n.k)}">${[1, 2, 3].map((a) => `<option ${String(a) === String(anios) ? "selected" : ""}>${a}</option>`).join("")}</select></label></div>
@@ -1705,14 +1705,13 @@ function vDuoMercado(s, rol, mio) {
 	const pedido = p && p.para === mio ? vPedido(t) : "";
 	const ofertas = (mk.ofertas || []).map((o, n) => vOferta(t, o, n, mio)).join("");
 	const negs = negociosDe(mk, mio), sub = S.mcSub || "libres";
-	const resumen = `<div class="mo-mc-resumen" style="--reg:${club(t, mio).color}" data-testid="duo-resumen">${chip(t, mio)}<span><small>Caja</small>${coin(e.din)}</span><span><small>Plantel</small><b>${e.c.length}/${LG.CUPO}</b></span></div>`;
+	const resumen = `<div class="mo-mc-resumen" style="--reg:${club(t, mio).color}" data-testid="duo-resumen">${chip(t, mio)}<span><small>Caja</small>${coin(e.din)}</span><span><small>Plantel</small><b>${e.c.length}/${LG.CUPO}</b></span><span><small>Libre para sueldos</small><b class="${LG.TOPE_SALARIOS - LG.masaSalarial(e) < 0 ? "mo-mal" : ""}">${LG.TOPE_SALARIOS - LG.masaSalarial(e)}</b></span></div>`;
 	const tabs = [["libres", "🛒 Libres de hoy"], ["otros", "🔎 Otros clubes"], ["negs", `🤝 Mis negocios${negs.length ? ` (${negs.length})` : ""}`], ["plantel", "👕 Mi plantel"]];
 	const barra = `<div class="mo-mc-tabs" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${sub === k ? "on" : ""}" data-act="duo-mc-sub" data-id="${k}" data-testid="duo-mc-${k}">${n}</button>`).join("")}</div>`;
 	let cuerpo;
 	if (sub === "negs") cuerpo = vNegocios(t, negs);
 	else if (sub === "plantel") {
-		const st = LG.estadoJugadores([...t.previas], t.jornada - 1);
-		cuerpo = `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}">${e.c.map((j) => `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<button class="mo-btn ${S.rescindir === j.k ? "primary" : "ghost"}" data-act="duo-liberar" data-id="${esc(j.k)}" data-testid="duo-liberar">${S.rescindir === j.k ? "¿Seguro? Pagar" : "Rescindir"} ${LG.rescision(j)} 🪙</button>${LG.recienLlegado(mk, j.k) ? `<small class="mo-dim">🔒 Llegó en este mercado: no se transfiere hasta el próximo.</small>` : j.prest ? "" : vPrecioPropio(mk, mio, j)}</div>`).join("")}</div>`;
+		cuerpo = vMiPlantel(t, mio);
 	} else {
 		const filtro = S.mcTier || "", orden = S.mcOrden || "caros";
 		cuerpo = `<div class="mo-mc-filtros"><input class="mo-input" data-buscar="mc" placeholder="Buscar personaje o serie" value="${esc(S.mcQ || "")}">
@@ -1721,6 +1720,25 @@ function vDuoMercado(s, rol, mio) {
 		<div data-mc>${vListaDuo(t, mio)}</div>`;
 	}
 	return `${autoriza}${pedido}${ofertas}${resumen}${barra}${cuerpo}`;
+}
+// Mi plantel en el mercado: cuánto queda para sueldos y una tarjeta por jugador, del que más cobra al que menos.
+function vMiPlantel(t, mio) {
+	const mk = t.mk, e = mk.eq[mio], st = LG.estadoJugadores([...t.previas], t.jornada - 1);
+	const masa = LG.masaSalarial(e), libre = LG.TOPE_SALARIOS - masa;
+	const tope = `<div class="mo-panel mo-sueldos ${libre < 0 ? "mal" : ""}" data-testid="duo-sueldos">
+		<p>${libre < 0 ? `⚠️ Te pasaste del tope por <b>${-libre}</b>` : `Te quedan <b>${libre}</b> para sueldos`}</p>
+		<div class="mo-barra"><i style="width:${Math.min(100, Math.round((masa / LG.TOPE_SALARIOS) * 100))}%"></i></div>
+		<small>Pagás ${masa} de ${LG.TOPE_SALARIOS} 🪙 · se cobra cada ${LG.CADA_SUELDO} fechas</small></div>`;
+	const tarjeta = (j) => {
+		const c = jugadorLiga(j.k, j.id), x = st.get(j.k), quedan = j.hasta != null ? j.hasta - mk.edicion + 1 : 0;
+		const fisico = x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado";
+		const datos = [fisico, ...(x?.pj ? [`Ganó ${x.pg} de ${x.pj}`] : []), ...(LG.ROLES_CONTRATO[j.rol] ? [LG.ROLES_CONTRATO[j.rol][0]] : []), ...(quedan > 0 ? [`${quedan} temporada${quedan > 1 ? "s" : ""} de contrato`] : [])];
+		return `<div class="mo-panel mo-neg"><div class="mo-neg-cab">${foto(c)}<span class="mo-neg-quien"><b>${esc(apodoDe(j.k) || c?.name || j.k)}</b> ${tierJug(j, c, LG.penaDe(x))}<small>${apodoDe(j.k) ? esc(c?.name || j.k) : ""}</small></span><span class="mo-sueldo"><b>${LG.salarioDe(j)} 🪙</b><small>sueldo</small></span></div>
+			<p class="mo-neg-datos">${datos.map(esc).join(" · ")}</p>${c?.formas?.length ? `<p class="mo-neg-datos">${transforma(c)}</p>` : ""}
+			${LG.recienLlegado(mk, j.k) ? `<p class="mo-neg-datos">🔒 Llegó en este mercado: no se transfiere hasta el próximo.</p>` : j.prest ? "" : vPrecioPropio(mk, mio, j)}
+			<button class="${S.rescindir === j.k ? "mo-btn primary mo-neg-ancho" : "mo-neg-x"}" data-act="duo-liberar" data-id="${esc(j.k)}" data-testid="duo-liberar">${S.rescindir === j.k ? "¿Seguro? Pagar" : "✂️ Rescindir por"} ${LG.rescision(j)} 🪙</button></div>`;
+	};
+	return `${tope}<div class="mo-negs">${[...e.c].sort((a, b) => LG.salarioDe(b) - LG.salarioDe(a)).map(tarjeta).join("")}</div>`;
 }
 // El precio que le ponés a uno tuyo.
 function vPrecioPropio(mk, mio, j) {
