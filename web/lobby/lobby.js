@@ -147,12 +147,14 @@ async function restaurar() {
 		localStorage.setItem(KEY_RESPALDO, String(r.t));
 	} catch (e) { console.error(e); }
 }
+// que siempre pregunte qué cuenta usar
+const proveedorGoogle = () => { const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; };
 const errorGoogle = (e) => (/popup-closed|cancelled-popup/.test(e.code || "") ? "" : /popup-blocked|disallowed|web-storage|operation-not-supported/.test(`${e.code} ${e.message}`) ? "No se pudo abrir Google. Abrí el juego directamente en Chrome o Safari." : humanError(e));
 // La ventana de Google tiene que abrirse en el mismo toque: nada de esperas antes.
 async function guardarCuenta() {
 	S.cuentaMsg = "";
 	try {
-		await linkWithPopup(auth.currentUser, new GoogleAuthProvider());
+		await linkWithPopup(auth.currentUser, proveedorGoogle());
 		respaldar();
 		S.cuentaMsg = "✔ Cuenta guardada. Ya la podés recuperar en cualquier celu.";
 	} catch (e) {
@@ -162,11 +164,12 @@ async function guardarCuenta() {
 	}
 	render();
 }
-// Entrar a una cuenta ya guardada (celu nuevo): lo local es de la cuenta anterior, así que se trae el de la otra.
+// Entrar a una cuenta ya guardada. No se borra nada de este navegador: si la otra cuenta tiene su copia, la reemplaza
+// (restaurar); si no tiene, el torneo en curso sigue y pasa a esa cuenta.
 async function entrarConGoogle(credencial) {
 	try {
-		if (credencial) await signInWithCredential(auth, credencial); else await signInWithPopup(auth, new GoogleAuthProvider());
-		for (const k of [KEY_TORNEO, KEY_SALA, KEY_RESPALDO, KEY_PELEA, KEY_PELEA_DUO]) localStorage.removeItem(k);
+		if (credencial) await signInWithCredential(auth, credencial); else await signInWithPopup(auth, proveedorGoogle());
+		for (const k of [KEY_RESPALDO, KEY_PELEA, KEY_PELEA_DUO]) localStorage.removeItem(k);
 		location.reload();
 	} catch (e) { console.error(e); S.cuentaMsg = errorGoogle(e); render(); }
 }
