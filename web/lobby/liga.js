@@ -1015,7 +1015,9 @@ export function pretension(mk, k, j, rol, anios) {
 	const quiere = 1 + Math.floor(azarFijo("anios" + k) * 3), base = salarioDe(j) * (0.9 + 0.4 * azarFijo(mk.edicion + "sal" + k));
 	return topeSueldo(j, Math.max(1, Math.round(base * ROLES_CONTRATO[rol][1] * (1 + 0.08 * Math.abs(anios - quiere)))));
 }
-export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
+// Por un libre se puede ofrecer menos de lo que sale (pedido del usuario): hay un mínimo secreto, entre 75 % y 95 %.
+export const minimoLibre = (mk, k, precio) => Math.max(1, Math.ceil(precio * (0.75 + 0.2 * azarFijo(mk.edicion + "libre" + k))));
+export function contratar(mk, yo, k, { sueldo: paga, rol, anios, pase }) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
 	const listo = n && (n.estado === "contrato" || (n.estado === "investigando" && n.o == null && informe(mk, n).listo));
 	if (!listo) return no("Primero hay que arreglar el pase.");
@@ -1025,7 +1027,18 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 	if (o && recienLlegado(mk, k)) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: RECIEN }; }
 	if (!j || (o && o.c.length <= MINIMO) || (!o && duenioDe(mk, k) >= 0)) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Llegaste tarde: ya no está disponible." }; }
 	if (e.c.length >= CUPO) return no(`Plantel completo (${CUPO}): liberá a uno primero.`);
-	if (e.din < n.acordado) return no(`No alcanza: el pase es ${n.acordado} y tenés ${e.din}.`);
+	let precio = n.acordado;
+	if (!o && pase != null && pase !== "") {
+		const m = Math.floor(+pase || 0);
+		if (m < 1) return no("Poné cuánto ofrecés por el pase.");
+		if (m < minimoLibre(mk, k, n.acordado)) {
+			n.intentos++;
+			if (n.intentos >= 5) { n.estado = "roto"; n.d = mk.dia || 1; return { ok: true, texto: "Se cansaron de las ofertas bajas: se cayó." }; }
+			return { ok: true, texto: `Por ${m} 🪙 no aceptan: probá con un poco más.` };
+		}
+		precio = Math.min(m, n.acordado);
+	}
+	if (e.din < precio) return no(`No alcanza: el pase es ${precio} y tenés ${e.din}.`);
 	if (s > (esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX)) return no(`El sueldo máximo es ${esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX}.`);
 	if (masaSalarial(e) + topeSueldo(j, s) > TOPE_SALARIOS) return no(`Te pasás del tope de salarios (${TOPE_SALARIOS}): hoy pagás ${masaSalarial(e)}. Vendé o rescindí a uno primero.`);
 	const quinto = e.c.map(fuerza).sort((x, y) => y - x)[TITULARES - 1] ?? 0;
@@ -1051,10 +1064,10 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios }) {
 		firmado = { ...j };
 		if (queda) firmado.pct = { n: o.n, v: queda }; else delete firmado.pct;
 	}
-	e.din -= n.acordado;
+	e.din -= precio;
 	e.c.push({ ...firmado, sal: topeSueldo(j, s), rol, hasta: mk.edicion + a - 1, desde: mk.edicion });
 	n.estado = "hecho";
-	mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: n.acordado, res: "ok", ...(queda ? { pct: queda } : {}), ...(j.b ? { bomba: j.b } : {}), charla: [{ q: yo, t: `Firmó por ${a} temporada${a > 1 ? "s" : ""} como ${ROLES_CONTRATO[rol][0].toLowerCase()}: ${s} 🪙 de contrato.` }] });
+	mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: precio, res: "ok", ...(queda ? { pct: queda } : {}), ...(j.b ? { bomba: j.b } : {}), charla: [{ q: yo, t: `Firmó por ${a} temporada${a > 1 ? "s" : ""} como ${ROLES_CONTRATO[rol][0].toLowerCase()}: ${s} 🪙 de contrato.` }] });
 	if (!mk.tocados.includes(k)) mk.tocados.push(k);
-	return { ok: true, texto: `¡Fichado! Se paga ${n.acordado} 🪙.` };
+	return { ok: true, texto: `¡Fichado! Se paga ${precio} 🪙.` };
 }
