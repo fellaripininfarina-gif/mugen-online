@@ -91,6 +91,7 @@ type tierState struct {
 	level   int    // forma actual (0 = base)
 	curada  int    // forma más alta por la que ya se curó en esta ronda
 	forms   []tierForm
+	topeSube int // cuánto pueden subir las formas (menos que todas si llega rebajado: cansado)
 	orig    tierStats // valores del archivo MUGEN original
 	origSet bool
 }
@@ -199,6 +200,15 @@ func tierRaise(t string, n int) string {
 	return loadTiers().Orden[i]
 }
 
+// tierTope: cuántos tiers pueden subir las formas de quien pelea con `tier`. Si es menor que su tier de
+// siempre, solo lo que ese tier tenía de margen hasta S; si no, sin límite.
+func tierTope(d *tierCharDef, tier string) int {
+	if d == nil || tierIndex(d.Tier) < 0 || tierIndex(tier) <= tierIndex(d.Tier) {
+		return 100
+	}
+	return max(0, tierIndex(d.Tier)-tierIndex("S"))
+}
+
 // tierDefFor devuelve tier base y formas del jugador (tier "" = pendiente).
 func tierDefFor(playerNo int, def string) (string, []tierFormDef) {
 	cfg := loadTiers()
@@ -289,6 +299,9 @@ func applyTierStats(c *Char) {
 	}
 	tier, forms := tierDefFor(tierSlot(c), gi.def)
 	ts.base, ts.eff, ts.home, ts.cur, ts.level, ts.forms = tier, tier, false, tier, 0, nil
+	// Cansado o rebajado (-tier más bajo que el suyo): las formas solo suben lo que subirían estando
+	// entero. Uno que ya es S no recupera el S transformándose.
+	ts.topeSube = tierTope(loadTiers().chars[charTierID(gi.def)], tier)
 	st := ts.orig
 	if tier != "" {
 		st = loadTiers().Tiers[tier]
@@ -447,6 +460,7 @@ func tierFormsTick() {
 		for k := 0; k < level; k++ {
 			up += ts.forms[k].def.Sube
 		}
+		up = min(up, ts.topeSube)
 		newTier := tierRaise(ts.eff, up)
 		oldSt, newSt := tierStatsFor(ts.cur, ts.home), tierStatsFor(newTier, ts.home)
 		oldMax, oldLife := c.lifeMax, c.life
