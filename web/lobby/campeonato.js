@@ -288,7 +288,7 @@ export function cuentaRanking(t) {
 	}
 	return { d: total, cl: historial, nombres, pend: null };
 }
-export const peleasRegional = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ r: p.g, a: p.ta, b: p.tb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.des ? { des: true } : {}) }));
+export const peleasRegional = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ r: p.g, a: p.ta, b: p.tb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, pm: 1, ...marcaCapitan(t, p), ...(p.des ? { des: true } : {}) }));
 // ¿El participante `i` pelea este combate como capitán? (solo Liga Regional y Liga Shonen, y no en desempates)
 function capitanEn(t, p, i) {
 	if (p.des || (t.tipo !== "regional" && t.tipo !== "liga") || t.jornada === "oro") return false;
@@ -494,7 +494,7 @@ export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = n
 	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas };
 	if (porDias && mios) t.humanos = mios;
 	if (nueva) {
-		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
+		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, sube: estado.sube, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
 		if (porDias) t.mk.porDias = true;
 		t.stats = stats; t.estrellas = estado.estrellas || {};
 		const dados = Object.entries(palabras || {});
@@ -569,7 +569,7 @@ function armarLiga(t, chars, rng) {
 		lugar.set(j.k, i);
 		return i;
 	};
-	LG.cruces(t.jornada).forEach(([ea, eb], g) => {
+	LG.cruces(t.jornada, t.eq.length).forEach(([ea, eb], g) => {
 		const [ta, tb] = LG.alineaciones(t.jornada, ea, eb, t.eq, t.previas, st).map((lista, lado) => {
 			const e = t.eq[[ea, eb][lado]], mia = t.mias?.[e.n];
 			return mia ? mia.map((k) => ({ j: e.c.find((x) => x.k === k), infiltrado: !!st.get(k)?.fuera })) : lista;

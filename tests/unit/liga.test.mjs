@@ -346,3 +346,32 @@ test("un ídolo en mal momento deja de ser intransferible", () => {
 	assert.ok(antes.length >= 2);
 	assert.deepEqual(despues, antes.slice(1));
 });
+
+test("segunda división: 40 clubes, cobro por partido, ascensos y descensos", () => {
+	const muchos = Array.from({ length: 503 }, (_, i) => ({ id: `b${i}`, name: `B${i}`, tier: ["S", "1", "2", "3", "4", "5"][i % 6], serie: `S${i % 30}`, vida: 1000, ataque: 100, defensa: 100 }));
+	const clave = (c) => c.name;
+	const mk = LG.abrirMercado({ chars: muchos, clave, rng: () => 0.5 });
+	assert.equal(mk.eq.length, 40);
+	assert.ok(mk.eq.slice(20).every((e) => e.c.length === LG.PLANTEL_B && e.c.every((j) => !["S", "1"].includes(j.t))));
+	assert.equal(new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k))).size, 20 * 15 + 20 * 8);
+	assert.ok(Math.max(...mk.eq.slice(20).map((e) => e.din)) < Math.max(...mk.eq.slice(0, 20).map((e) => e.din)));
+	assert.equal(LG.cruces(1, 40).length, 20);
+	const eq = mk.eq.map((e) => ({ ...e }));
+	const peleas = [{ f: 38, g: 0, ea: 0, eb: 1, wa: 2, wb: 0, pm: 1 }, { f: 38, g: 10, ea: 20, eb: 21, wa: 2, wb: 1, pm: 1 }, { f: 37, g: 1, ea: 2, eb: 3, wa: 2, wb: 0 }];
+	LG.cobrarPartidos(eq, peleas, 1);
+	assert.deepEqual([eq[0].gan, eq[1].gan, eq[20].gan, eq[21].gan, eq[2].gan], [15, 5, 8, 3, undefined]);
+	const sube = LG.ascensos(mk.eq, peleas);
+	const nueva = LG.abrirMercado({ chars: muchos, clave, previo: mk.eq, sube, edicion: 2, rng: () => 0.5 });
+	const primera = new Set(nueva.eq.slice(0, 20).map((e) => e.n));
+	assert.equal(nueva.eq.length, 40);
+	assert.ok(sube.suben.every((n) => primera.has(n)) && sube.bajan.every((n) => !primera.has(n)));
+	// una liga vieja, sin B, la estrena en la temporada nueva
+	const vieja = LG.abrirMercado({ chars: muchos, clave, previo: mk.eq.slice(0, 20), edicion: 2, rng: () => 0.5 });
+	assert.equal(vieja.eq.length, 40);
+});
+
+test("sueldos: el mercado de mitad de temporada no los descuenta dos veces", () => {
+	const e = { din: 80, pag: 2, c: [{ k: "a", p: 200, sal: 10 }] };
+	assert.equal(LG.saldo(e, 12), 80);
+	assert.equal(LG.saldo(e, 21), 70);
+});

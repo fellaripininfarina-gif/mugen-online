@@ -18,14 +18,22 @@ const clubes = (s) => [...new Set(enSala(s).map((r) => s.jug[r].club))];
 export const nombres = (s, roles) => roles.map((r) => s.jug[r].nombre).join(", ");
 export const rolDe = (s, uid) => ROLES.find((r) => s?.jug?.[r]?.uid === uid) || null;
 
-export function crearSala({ codigo, uid, nombre, stats = {} }) {
-	return { v: 1, codigo, jug: { h: { uid, nombre, club: null } }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, prop: [], stats, aviso: "" };
+// El club de cada persona sale sorteado al entrar (pedido del usuario), de Primera o de la B. Para jugar juntos, uno
+// puede pasarse al club del otro.
+function sortearClub(jug, rng) {
+	const tomados = new Set(Object.values(jug).map((j) => j.club)), libres = LG.CLUBES.map((_, n) => n).filter((n) => !tomados.has(n));
+	return libres[Math.floor(rng() * libres.length)];
 }
-export function unirse(s, uid, nombre) {
+export function crearSala({ codigo, uid, nombre, stats = {}, rng = Math.random }) {
+	const club = sortearClub({}, rng);
+	return { v: 1, codigo, jug: { h: { uid, nombre, club, sorteado: club } }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, prop: [], stats, aviso: "" };
+}
+export function unirse(s, uid, nombre, rng = Math.random) {
 	if (rolDe(s, uid)) return true;
 	const libre = ROLES.find((r) => !s.jug[r]);
 	if (!libre || s.fase !== "sala") return false;
-	s.jug[libre] = { uid, nombre, club: null };
+	const club = sortearClub(s.jug, rng);
+	s.jug[libre] = { uid, nombre, club, sorteado: club };
 	s.listo = {};
 	return true;
 }

@@ -31,12 +31,28 @@ export const CLUBES = [
 	["Argentinos Juniors", "🐞", "#ff7b72", "cantera"], ["Platense", "🦑", "#c9a27a", "apostador"], ["Independiente", "😈", "#ff4040", "apostador"], ["Racing Club", "🎓", "#7cc4ff", "galactico"],
 	["Talleres", "🛠️", "#6f8cff", "negociante"], ["Belgrano", "🏴‍☠️", "#8fd3ff", "hincha"], ["San Lorenzo", "🐦‍⬛", "#8f9cff", "hincha"], ["Huracán", "🎈", "#f4f4f4", "analista"],
 	["Estudiantes", "🦁", "#ff8a8a", "analista"], ["Gimnasia", "🐺", "#9db8d8", "negociante"], ["Vélez Sarsfield", "🏰", "#b9c8ff", "negociante"], ["Tigre", "🐯", "#f0c24b", "analista"],
+	// Segunda división (números 20 a 39), los 20 que pasó el usuario.
+	["Instituto", "🔺", "#ff5c5c", "cantera"], ["Quilmes", "🍺", "#9fc5ff", "hincha"], ["Atlético de Rafaela", "🥛", "#8fe3ff", "ahorrador"], ["Ferro Carril Oeste", "🚂", "#4fd08a", "analista"],
+	["Chacarita Juniors", "⚰️", "#ff7a7a", "apostador"], ["San Martín de Tucumán", "😇", "#ff6b6b", "hincha"], ["Godoy Cruz", "🍇", "#6fa8ff", "negociante"], ["All Boys", "🤍", "#e8e8e8", "cantera"],
+	["Nueva Chicago", "🐂", "#5fd36a", "apostador"], ["Temperley", "🌀", "#9ad1ff", "ahorrador"], ["Los Andes", "🏔️", "#ff8f6b", "analista"], ["Chaco Forever", "🦓", "#d0d0d0", "apostador"],
+	["Almirante Brown", "⛵", "#ffe066", "negociante"], ["Deportivo Morón", "🐓", "#ff9a9a", "cantera"], ["Deportivo Madryn", "🐋", "#f7d354", "ahorrador"], ["Independiente Rivadavia", "🔵", "#5b8cff", "galactico"],
+	["Estudiantes de Río Cuarto", "🦌", "#7fdcff", "negociante"], ["Gimnasia y Esgrima de Mendoza", "🤺", "#e0e0e0", "analista"], ["Barracas Central", "🛢️", "#ff6a6a", "galactico"], ["Aldosivi", "🦈", "#4fe0a0", "hincha"],
 ];
-export const clasicoDe = (n) => (n < 18 ? n ^ 1 : null);
+// Clásicos de la segunda división (por número de club).
+const CLASICOS_B = [[27, 28], [29, 30], [32, 33], [26, 37]];
+export const clasicoDe = (n) => (n < 18 ? n ^ 1 : CLASICOS_B.find((c) => c.includes(n))?.find((x) => x !== n) ?? null);
 export const esClasicoClub = (a, b) => clasicoDe(a) === b;
 
 export const PRESIDENTES = ["Gonzalo Belloso", "Ignacio Boero", "Matías Mariotto", "Nicolás Russo", "Juan Román Riquelme", "Stefano Di Carlo", "José Alonso", "Luis Spahn",
 	"Cristian Malaspina", "Gastón Arcieri", "Luciano Nakis", "Diego Milito", "Andrés Fassi", "Luis Fabián Artime", "Marcelo Culotta", "Abel Poza", "Juan Sebastián Verón", "Carlos Anacleto", "Nelson Pugliese", "Martín Suárez"];
+for (let n = PRESIDENTES.length; n < CLUBES.length; n++) PRESIDENTES.push(`Presidente de ${CLUBES[n][0]}`);
+// ---- divisiones (pedido del usuario) ----
+// Las posiciones 0 a 19 del plantel de la liga son de Primera y las 20 a 39 de la B (el número de club no cambia al
+// ascender o descender). La B tiene planteles más chicos, la mitad de presupuesto y de premios, y cobra menos por partido.
+export const PLANTEL_B = 8, DESCENSOS = 2;
+export const GANA = [15, 8], PIERDE = [5, 3]; // monedas por partido jugado: [Primera, B]
+export const divisionDe = (i) => (i >= 20 ? 1 : 0);
+export const NOMBRE_DIVISION = ["PRIMERA", "SEGUNDA DIVISIÓN"];
 const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
 export const BASE_Z = 250; // los de tier Z son los más caros (pedido del usuario)
@@ -65,7 +81,22 @@ export const masaSalarial = (e) => e.c.reduce((n, j) => n + (j.sal ?? sueldo(j.p
 export const SUELDOS_RESCISION = 2;
 export const rescision = (j) => SUELDOS_RESCISION * (j?.sal ?? sueldo(j?.p || 0));
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
-export const saldo = (e, fecha) => e.din - pagosHechos(fecha) * masaSalarial(e);
+// `gan` = lo cobrado por partidos desde el último mercado; `pag` = sueldos ya descontados de `din` en ese mercado.
+export const saldo = (e, fecha) => e.din + (e.gan || 0) - (pagosHechos(fecha) - (e.pag || 0)) * masaSalarial(e);
+// Suma a cada club lo que cobró por los partidos jugados desde la fecha `desde` (15 el que gana y 5 el que pierde en
+// Primera). Las peleas jugadas antes de que existiera esta regla no tienen la marca `pm` y no pagan.
+export function cobrarPartidos(eq, peleas, desde = 1) {
+	for (const e of eq) delete e.gan;
+	for (const m of partidosJugados(peleas.filter((x) => x.pm && x.f >= desde))) {
+		const d = divisionDe(m.a), a = m.wa > m.wb;
+		for (const [i, gano] of [[m.a, a], [m.b, !a]]) if (eq[i]) eq[i].gan = (eq[i].gan || 0) + (gano ? GANA : PIERDE)[d];
+	}
+}
+// Los que bajan y los que suben al terminar la temporada (números de club); null si no hubo dos divisiones.
+export function ascensos(eq, peleas) {
+	if (!eq || eq.length <= 20 || !partidosJugados(peleas).some((m) => m.f === FECHAS)) return null;
+	return { bajan: tabla(peleas, 0).slice(-DESCENSOS).map((x) => eq[x.e].n), suben: tabla(peleas, 1).slice(0, DESCENSOS).map((x) => eq[x.e].n) };
+}
 
 // ---- sueldos adeudados (pedido del usuario; solo clubes manejados por personas) ----
 // Si la caja no alcanza, la falta recae primero en los sueldos más altos. A cada uno se le puede deber hasta 3: con más,
@@ -93,7 +124,10 @@ export const PREMIOS_LIGA = { campeon: 300, sub: 200, tercero: 150, semi: 120, c
 export function premiosLiga(eq, peleas) {
 	const out = {};
 	if (!eq || !partidosJugados(peleas).some((m) => m.f === FECHAS)) return out;
-	tabla(peleas).slice(0, 16).forEach((x, i) => { out[eq[x.e].n] = PREMIOS_LIGA[i === 0 ? "campeon" : i === 1 ? "sub" : i === 2 ? "tercero" : i < 4 ? "semi" : i < 8 ? "cuartos" : "octavos"]; });
+	// la segunda división cobra la mitad
+	for (const d of eq.length > 20 ? [0, 1] : [0]) tabla(peleas, d).slice(0, 16).forEach((x, i) => {
+		out[eq[x.e].n] = PREMIOS_LIGA[i === 0 ? "campeon" : i === 1 ? "sub" : i === 2 ? "tercero" : i < 4 ? "semi" : i < 8 ? "cuartos" : "octavos"] / (d + 1);
+	});
 	return out;
 }
 
@@ -160,7 +194,8 @@ function sumar(peleas, tierDe) {
 const primero = (lista, ...campos) => lista.slice().sort((a, b) => { for (const c of campos) { const d = c(b) - c(a); if (d) return d; } return a.k.localeCompare(b.k); })[0] || null;
 const PTS = (s) => s.pts, DIF = (s) => s.rg - s.rp, RG_ = (s) => s.rg, PJ = (s) => s.fechas.size, GAN = (s) => s.g;
 // `hasta` = última fecha terminada.
-export function galardones(peleas, hasta, tierDe = () => null) {
+export function galardones(todas, hasta, tierDe = () => null) {
+	const peleas = todas.filter((x) => !(x.ea >= 20)); // los premios individuales son de Primera
 	const mejor = (desde, fin) => primero(sumar(peleas.filter((x) => x.f >= desde && x.f <= fin), tierDe), PTS, DIF, RG_, GAN);
 	const fechas = Array.from({ length: hasta }, (_, i) => ({ f: i + 1, mejor: mejor(i + 1, i + 1) }));
 	const meses = [];
@@ -229,24 +264,49 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 };
 
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
-export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], bajos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, dias = DIAS, rng = Math.random }) {
+export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], bajos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, dias = DIAS, sube = null, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng, estrellas);
 	let eq;
 	const cola = [];
+	// Hay segunda división si alcanzan los personajes. Sus planteles salen al azar entre los que no son tier S, 1 ni Z.
+	const hayB = todas.size >= EQUIPOS * (PLANTEL + PLANTEL_B);
+	const humildes = (lista) => [...lista].sort((a, b) => ["S", "1"].includes(a.t) - ["S", "1"].includes(b.t));
+	const presu = (e, i) => Math.round(presupuesto(e.c.filter((j) => j.t === "S" && !j.prest).length) / (divisionDe(i) + 1));
+	const fundarB = (libres) => {
+		const lista = humildes(azar(libres, rng));
+		return azar(CLUBES.map((_, n) => n).slice(EQUIPOS), rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL_B, (i + 1) * PLANTEL_B) }));
+	};
 	if (!previo) {
 		if (todas.size < EQUIPOS * PLANTEL) throw new Error("No hay suficientes personajes para la " + NOMBRE_LIGA);
-		const lista = azar([...todas.values()], rng);
-		eq = azar(CLUBES.map((_, n) => n), rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL, (i + 1) * PLANTEL) }));
-		for (const e of eq) { e.pre = 0; e.din = e.ini = presupuesto(e.c.filter((j) => j.t === "S").length); }
+		const segunda = hayB ? fundarB([...todas.values()]) : [], usados = new Set(segunda.flatMap((e) => e.c.map((j) => j.k)));
+		const lista = azar([...todas.values()].filter((j) => !usados.has(j.k)), rng);
+		eq = [...azar(CLUBES.map((_, n) => n).slice(0, EQUIPOS), rng).map((n, i) => ({ n, c: lista.slice(i * PLANTEL, (i + 1) * PLANTEL) })), ...segunda];
+		eq.forEach((e, i) => { e.pre = 0; e.din = e.ini = presu(e, i); });
 	} else {
 		// a mitad de temporada (`mitad` = fecha) no cambia el orden de la tabla, ni hay presupuesto, premios ni préstamos que vencen
-		eq = (mitad ? previo : azar(previo, rng)).map((e) => ({
+		// al empezar la temporada: ascensos y descensos, y se mezcla cada división por separado
+		let orden = previo;
+		if (!mitad) {
+			const a = previo.slice(0, EQUIPOS), b = previo.slice(EQUIPOS);
+			sube?.bajan.forEach((n, i) => {
+				const x = porNumero(a, n), y = porNumero(b, sube.suben[i]);
+				if (x >= 0 && y >= 0) [a[x], b[y]] = [b[y], a[x]];
+			});
+			orden = [...azar(a, rng), ...azar(b, rng)];
+		}
+		eq = orden.map((e) => ({
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
 			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
-			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
+			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini, pag: pagosHechos(mitad) } : {}), idolos: [...(e.idolos || [])],
 		}));
-		if (!mitad) for (const e of eq) { e.din += presupuesto(e.c.filter((j) => j.t === "S" && !j.prest).length) + e.pre; e.ini = e.din; }
+		// la liga que no tenía segunda división la estrena en la temporada nueva
+		if (!mitad && eq.length === EQUIPOS && hayB) {
+			const usados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
+			const nueva = fundarB([...todas.values()].filter((j) => !usados.has(j.k)));
+			if (nueva.every((e) => e.c.length >= MINIMO)) eq.push(...nueva.map((e) => ({ ...e, din: 0, pre: 0, idolos: [] })));
+		}
+		if (!mitad) eq.forEach((e, i) => { e.din += presu(e, i) + e.pre; e.ini = e.din; });
 		if (!mitad) for (const e of eq) for (const j of e.c.filter((x) => x.prest)) {
 			if (j.prest.opc) cola.push({ d: 1, tipo: "ejercer", e: eq.indexOf(e), o: porNumero(eq, j.prest.de), k: j.k, id: j.id, m: j.prest.opc });
 			else volver(eq, e, j);
@@ -268,7 +328,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		}
 	});
 	const turnos = [];
-	for (let d = 1; d <= dias; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < (perfilDe(eq[i]).ganas * DIAS) / dias) turnos.push([d, i]);
+	for (let d = 1; d <= dias; d++) for (const i of azar(eq.map((_, i) => i), rng)) if (rng() < (perfilDe(eq[i]).ganas * DIAS) / dias / (divisionDe(i) + 1)) turnos.push([d, i]);
 	return { eq, turnos, cola, pend: null, mov: [], tocados: [], triunfos, ventas: {}, edicion, ...(dias !== DIAS ? { dias } : {}), ...(mitad ? { mitad } : {}), ...(mios ? { mios: mios.map((n) => porNumero(eq, n)) } : {}) };
 }
 
@@ -612,11 +672,12 @@ export const ordenarPlanteles = (eq) => { for (const e of eq) e.c.sort((a, b) =>
 
 // ---- calendario ----
 // Fechas 1 a 19: la ida (método del círculo, pares de posiciones 0..19). Fechas 20 a 38: la vuelta, al revés.
-export function cruzarTodos(fecha) {
+export function cruzarTodos(fecha, total = EQUIPOS) {
 	const resto = Array.from({ length: EQUIPOS - 1 }, (_, i) => i + 1), j = (fecha - 1) % (EQUIPOS - 1);
 	const o = [0, ...resto.slice(j), ...resto.slice(0, j)];
 	const ida = Array.from({ length: EQUIPOS / 2 }, (_, i) => (j % 2 ? [o[EQUIPOS - 1 - i], o[i]] : [o[i], o[EQUIPOS - 1 - i]]));
-	return fecha > FECHAS_IDA ? ida.map(([a, b]) => [b, a]) : ida;
+	const dia = fecha > FECHAS_IDA ? ida.map(([a, b]) => [b, a]) : ida;
+	return total > EQUIPOS ? [...dia, ...dia.map(([a, b]) => [a + EQUIPOS, b + EQUIPOS])] : dia;
 }
 
 // Partidos ya jugados: [{ f, g, a, b, wa, wb, ra, rb }] (wa/wb = peleas ganadas; ra/rb = rounds).
@@ -635,11 +696,11 @@ export function partidosJugados(peleas) {
 }
 
 // La tabla única: 3 puntos por partido ganado; después peleas y rounds de diferencia.
-export function tabla(peleas) {
-	const filas = Array.from({ length: EQUIPOS }, (_, e) => ({ e, pj: 0, g: 0, p: 0, gf: 0, gc: 0, rf: 0, rc: 0, pts: 0 }));
-	for (const m of partidosJugados(peleas)) {
+export function tabla(peleas, div = 0) {
+	const filas = Array.from({ length: EQUIPOS }, (_, i) => ({ e: i + div * EQUIPOS, pj: 0, g: 0, p: 0, gf: 0, gc: 0, rf: 0, rc: 0, pts: 0 }));
+	for (const m of partidosJugados(peleas).filter((x) => divisionDe(x.a) === div)) {
 		for (const [e, w, l, rw, rl, cap] of [[m.a, m.wa, m.wb, m.ra, m.rb, m.ca], [m.b, m.wb, m.wa, m.rb, m.ra, m.cb]]) {
-			const f = filas[e];
+			const f = filas[e - div * EQUIPOS];
 			f.pj++; f.gf += w; f.gc += l; f.rf += rw; f.rc += rl;
 			if (w > l) { f.g++; f.pts += 3; } else f.p++;
 			if (cap) f.pts += 1;
@@ -649,7 +710,7 @@ export function tabla(peleas) {
 }
 
 // Los partidos de una fecha: [[equipo, equipo]] (índices 0..19).
-export const cruces = (fecha) => cruzarTodos(fecha);
+export const cruces = (fecha, total) => cruzarTodos(fecha, total);
 
 // ---- cansancio, lesiones y rendimiento (reglas del usuario) ----
 // Cada partido seguido es un tier menos (con una fecha de descanso queda nuevo) y más riesgo de lesión; la lesión de
@@ -700,7 +761,7 @@ const nivel = (j, s) => Math.max(0, TIER_ORDEN.indexOf(tierCon(j.t, penaDe(s))))
 export function importancia(fecha, ea, eb, eq, peleas) {
 	if (esClasicoClub(eq[ea].n, eq[eb].n)) return true;
 	if (fecha < 6) return false;
-	const orden = tabla(peleas).map((x) => x.e), a = orden.indexOf(ea), b = orden.indexOf(eb);
+	const orden = tabla(peleas, divisionDe(ea)).map((x) => x.e), a = orden.indexOf(ea), b = orden.indexOf(eb);
 	return (Math.abs(a - b) <= 3 && Math.min(a, b) < 10) || (fecha >= 30 && Math.min(a, b) < 4);
 }
 
@@ -721,12 +782,20 @@ export function alineaciones(fecha, ea, eb, eq, peleas, st = estadoJugadores(pel
 	const importante = importancia(fecha, ea, eb, eq, peleas);
 	const poder = (i) => alineacion(eq[i], st).reduce((n, x) => n + nivel(x.j, st.get(x.j.k)), 0) / TITULARES;
 	return [[ea, eb], [eb, ea]].map(([yo, rival]) => {
-		const sigue = fecha < FECHAS && cruces(fecha + 1).find((c) => c.includes(yo))?.find((i) => i !== yo);
+		const sigue = fecha < FECHAS && cruces(fecha + 1, eq.length).find((c) => c.includes(yo))?.find((i) => i !== yo);
 		const guardar = !importante && (poder(rival) - poder(yo) >= 1.5 || (sigue !== false && sigue !== undefined && esClasicoClub(eq[yo].n, eq[sigue].n)));
 		return alineacion(eq[yo], st, { importante, guardar });
 	});
 }
 
+// Pone al día los planteles guardados en el último mercado: sueldos ya pagados y plata de los partidos desde entonces.
+function preparar(eq, fechas, peleas) {
+	let f = 0;
+	fechas.forEach((x, i) => { if (x?.mer) f = i + 1; });
+	// los mercados de mitad de temporada ya traían los sueldos descontados (antes se descontaban dos veces)
+	if (f > 1) for (const e of eq) e.pag ??= pagosHechos(f);
+	cobrarPartidos(eq, peleas, f || 1);
+}
 const leer = (x, def) => { try { return JSON.parse(x) ?? def; } catch { return def; } };
 
 // Lo próximo de la Liga: { edicion, fecha, eq, mov, peleas }. Se juega cuando el usuario quiere (pedido suyo).
@@ -748,17 +817,20 @@ export function estadoLiga(torneos) {
 	const hechas = Array.from({ length: fecha - 1 }, (_, i) => todos[`liga${edicion}f${i + 1}`]);
 	// el último mercado de la temporada es el que vale
 	const mer = leer([...hechas].reverse().find((x) => x?.mer)?.mer, {});
-	let premios = {}, previo = null, flojos = [], bajos = [];
+	let premios = {}, previo = null, flojos = [], bajos = [], sube = null;
 	const triunfos = {};
 	if (fecha === 1 && edicion > 1) {
 		const antes = Array.from({ length: FECHAS }, (_, i) => todos[`liga${edicion - 1}f${i + 1}`]);
 		previo = leer([...antes].reverse().find((x) => x?.mer)?.mer, {}).eq || null;
 		const jugadas = antes.flatMap((t) => leer(t?.lp, []));
 		premios = premiosLiga(previo, jugadas);
+		sube = ascensos(previo, jugadas);
+		if (previo) preparar(previo, antes, jugadas);
 		flojos = [...estadoJugadores(jugadas, FECHAS)].filter(([, s]) => s.muyMal).map(([k]) => k);
 		bajos = [...estadoJugadores(jugadas, FECHAS)].filter(([, s]) => s.mal).map(([k]) => k);
 		for (const x of jugadas) { const k = x.wa > x.wb ? x.ka : x.kb; triunfos[k] = (triunfos[k] || 0) + 1; }
 	}
+	if (mer.eq) preparar(mer.eq, hechas, hechas.flatMap((x) => leer(x.lp, [])));
 	// durante la temporada el mercado vuelve a abrirse (tras 10 fechas y al terminar la primera vuelta)
 	if (fecha > 1 && FECHAS_MERCADO.includes(fecha)) {
 		const jugadas = hechas.flatMap((x) => leer(x.lp, []));
@@ -767,7 +839,7 @@ export function estadoLiga(torneos) {
 		flojos = [...estadoJugadores(jugadas, fecha - 1)].filter(([, s]) => s.muyMal).map(([k]) => k);
 		bajos = [...estadoJugadores(jugadas, fecha - 1)].filter(([, s]) => s.mal).map(([k]) => k);
 	}
-	return { edicion, fecha, premios, previo, triunfos, flojos, bajos, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
+	return { edicion, fecha, premios, previo, triunfos, flojos, bajos, sube, eq: mer.eq || null, mov: mer.mov || [], peleas: hechas.flatMap((t) => leer(t.lp, [])) };
 }
 
 // ---- pases de los clubes con persona (pedido del usuario) ----

@@ -111,7 +111,7 @@ def torneos_rules():
             "porNombre": {".validate": "newData.isString() && newData.val().length <= 20"},
             "pend": {".validate": "newData.isString() && newData.val().length <= 60000"},
             "mitad": {".validate": "newData.val() === 1 || newData.val() === 2"},
-            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val().matches(/^(liga|duo)$/) && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() >= 2 && newData.val() <= 300) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
+            "size": {".validate": "newData.isNumber() && (newData.val() === 16 || (newData.parent().child('tipo').val() === 'regional' && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'super' && newData.val() >= 2 && newData.val() <= 100) || (newData.parent().child('tipo').val().matches(/^(liga|duo)$/) && newData.val() >= 2 && newData.val() <= 200) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() >= 2 && newData.val() <= 300) || (newData.parent().child('tipo').val() === 'arcade' && newData.val() >= 2 && newData.val() <= 7) || (newData.parent().child('tipo').val() === 'poder' && newData.val() >= 2 && (newData.val() < 16 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 64))))"},
             "total": {".validate": "newData.isNumber() && newData.val() >= 0 && (newData.val() <= 170 || ($tid.matches(/^copa[0-9]+$/) && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'super' && newData.val() <= 400) || (newData.parent().child('tipo').val() === 'regional' && newData.val() <= 2000) || (newData.parent().child('tipo').val().matches(/^(liga|duo)$/) && newData.val() <= 500) || (newData.parent().child('tipo').val() === 'mundial' && newData.val() <= 1500))"},
             "campeon": {
                 ".validate": "newData.hasChildren(['clave', 'nombre'])",
@@ -151,8 +151,8 @@ def torneos_rules():
                            "clave": {".validate": f"newData.isString() && newData.val().matches({CLAVE})"},
                            "$other": {".validate": False}}},
             # Liga Shonen: equipos y mercado (fecha 1) y peleas de la fecha, como texto
-            "mer": {".validate": "newData.isString() && newData.val().length <= 100000"},
-            "lp": {".validate": "newData.isString() && newData.val().length <= 30000"},
+            "mer": {".validate": "newData.isString() && newData.val().length <= 300000"},
+            "lp": {".validate": "newData.isString() && newData.val().length <= 80000"},
             # Mundial: peleas, sorteo y anime campeón
             "mj": {".validate": "newData.isString() && newData.val().length <= 40000"},
             "md": {".validate": "newData.isString() && newData.val().length <= 10000"},
@@ -283,7 +283,7 @@ def salas_rules():
             ".write": f"{AUTH} && newData.exists() && (data.exists() ? ({soy} || {entro}) : newData.child('h').val() === {ME})",
             ".validate": "$code.matches(/^[a-z0-9]{6}$/) && newData.hasChildren(['h', 'estado'])",
             **{x: {".validate": "newData.isString() && (!data.exists() || data.val() === newData.val())"} for x in lugares},
-            "estado": {".validate": "newData.isString() && newData.val().length <= 3000000"},
+            "estado": {".validate": "newData.isString() && newData.val().length <= 10000000"},
             "$other": {".validate": False},
         }
     }
