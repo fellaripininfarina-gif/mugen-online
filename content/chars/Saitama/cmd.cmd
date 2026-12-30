@@ -476,7 +476,7 @@ trigger2 = (((p2bodydist x = [10, 24]) && (p2bodydist y = [-10, 5]) && (enemynea
 value = 112
 [state > ai - power charge]
 type = changestate
-triggerall = (roundstate = 2) && (ailevel) && (ctrl) && (pos y = 0) && (!numexplod(115)) && ((helper(30990), fvar(8) < 1) || power < powermax)
+triggerall = (roundstate = 2) && (ailevel) && (ctrl) && (pos y = 0) && (!numexplod(115)) && (power < powermax)
 triggerall = ((!numhelper(1350)) && (!numhelper(99500)) && (!numhelper(80015)))
 trigger1 = (((p2bodydist x = [60 - (random % 30), 500]) || (p2bodydist y = [-120, -80])) && (random < (ailevel * 1)))
 trigger1 = (enemynear, movetype != a) && (enemynear, stateno != [2500, 4999])
@@ -5034,6 +5034,7 @@ type = changestate
 triggerall = (time >= 20)
 trigger1 = !ailevel && command != "hold_s"
 trigger2 = (helper(30990), fvar(8) = 1) && (power >= powermax)
+trigger3 = ailevel && (power >= powermax || p2bodydist x < 60)
 value = 116
 
 [statedef 116]
