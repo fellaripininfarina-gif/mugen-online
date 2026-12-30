@@ -247,10 +247,29 @@ export function soltarPalabra(s, rol, k) {
 	delete s.acuerdos[k];
 	return { ok: true, texto: "Acuerdo deshecho." };
 }
+// ---- arreglar con el que no cobró ----
+export function arreglo(s, rol, k, monto, chars, rng = Math.random) {
+	const t = s.t, i = indiceClub(s, rol);
+	if (!t?.eq || t.mk || i < 0) return { ok: false, texto: "Ahora no se puede." };
+	t.humanos = clubes(s);
+	const r = LG.arreglar(t.eq[i], k, monto, t.jornada, t.edicion);
+	if (!r.ok) return r;
+	// queda guardado junto con los planteles del último mercado
+	for (let f = t.jornada; f >= 1; f--) {
+		const h = s.hist[`liga${t.edicion}f${f}`];
+		if (!h?.mer) continue;
+		const mer = JSON.parse(h.mer), e = mer.eq.find((x) => x.n === t.eq[i].n), j = e?.c.find((x) => x.k === k);
+		if (j) { j.arreglo = t.edicion; e.deuda = t.eq[i].deuda; h.mer = JSON.stringify(mer); }
+		break;
+	}
+	if (s.fase === "previa") { CA.rearmar(t, chars, rng); ponerCinco(s, chars, rng); }
+	return r;
+}
 // ---- los 5 ----
 export function cinco(s, rol, claves, chars, rng = Math.random) {
 	if (s.fase !== "previa") return { ok: false, texto: "Ahora no se puede cambiar." };
 	const n = s.jug[rol].club;
+	s.t.humanos = clubes(s);
 	try { CA.elegirCinco(s.t, n, claves, chars, rng); } catch (e) { return { ok: false, texto: e.message }; }
 	s.cinco[n] = claves;
 	delete s.listo[rol];

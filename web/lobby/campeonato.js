@@ -492,6 +492,7 @@ export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = n
 	const { edicion, fecha } = estado;
 	const nueva = !estado.eq || LG.FECHAS_MERCADO.includes(fecha), mitad = fecha > 1 ? fecha : 0;
 	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas };
+	if (porDias && mios) t.humanos = mios;
 	if (nueva) {
 		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
 		if (porDias) t.mk.porDias = true;
@@ -531,13 +532,26 @@ export function pasarDiaLiga(t, chars, rng = Math.random) { LG.pasarDia(t.mk); p
 export const libresLiga = (t, chars) => [...LG.fichas(chars, clave, t.stats, () => 0, t.estrellas).values()];
 export function cerrarLiga(t, chars, rng = Math.random) { if (t.mk && !t.mk.pend) cerrarMercado(t, chars, rng); }
 // Los 5 de un club manejado por una persona (número de club), en el orden en que los eligió. Antes de la primera pelea.
+// Cómo llega cada uno a la fecha. En los clubes con persona, el que no cobró cuenta como que no está.
+export function estadoFecha(t) {
+	const st = LG.estadoJugadores(t.previas, t.jornada - 1);
+	for (const e of t.eq || []) if (t.humanos?.includes(e.n))
+		for (const j of LG.impagos(e, t.jornada, t.edicion)) st.set(j.k, { c: 0, pj: 0, pg: 0, ...st.get(j.k), fuera: 1, impago: true });
+	return st;
+}
+// Vuelve a armar la fecha (cambió quién puede jugar y todavía no se peleó nada).
+export function rearmar(t, chars, rng = Math.random) {
+	if (t.mk || t.partidos.some((p) => p.gan !== null)) return;
+	t.part = []; t.partidos = [];
+	armarLiga(t, chars, rng);
+}
 export function elegirCinco(t, n, claves, chars, rng = Math.random) {
 	if (t.mk || t.partidos.some((p) => p.gan !== null)) throw new Error("La fecha ya empezó");
-	const e = t.eq.find((x) => x.n === n), st = LG.estadoJugadores(t.previas, t.jornada - 1);
+	const e = t.eq.find((x) => x.n === n), st = estadoFecha(t);
 	const sanos = e.c.filter((j) => !st.get(j.k)?.fuera).length;
 	const elegidos = claves.map((k) => e.c.find((j) => j.k === k)).filter(Boolean);
 	if (elegidos.length !== LG.TITULARES || new Set(claves).size !== LG.TITULARES) throw new Error("Tienen que ser 5 distintos");
-	if (elegidos.filter((j) => st.get(j.k)?.fuera).length > Math.max(0, LG.TITULARES - sanos)) throw new Error("Hay un lesionado y te quedan sanos");
+	if (elegidos.filter((j) => st.get(j.k)?.fuera).length > Math.max(0, LG.TITULARES - sanos)) throw new Error("Pusiste un lesionado o sin cobrar y tenés otros disponibles");
 	(t.mias ||= {})[n] = claves; t.part = []; t.partidos = [];
 	armarLiga(t, chars, rng);
 }
@@ -552,7 +566,7 @@ function cerrarMercado(t, chars, rng) {
 }
 function armarLiga(t, chars, rng) {
 	for (const e of t.eq) e.cap ||= LG.capitan(e);
-	const lugar = new Map(), st = LG.estadoJugadores(t.previas, t.jornada - 1);
+	const lugar = new Map(), st = estadoFecha(t);
 	const anotar = ({ j, infiltrado }) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);
 		let c = chars.find((x) => x.id === j.id && clave(x) === j.k) || chars.find((x) => clave(x) === j.k);

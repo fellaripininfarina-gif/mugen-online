@@ -185,3 +185,16 @@ test("acuerdos de palabra: se contacta fuera del mercado y entran al abrirlo", (
 	const nuevo = CA.crearLiga({ chars, estado: LG.estadoLiga({}), stats: {}, porDias: true, mios: [0], dias: DUO.DIAS_DUO, rng, palabras: s.acuerdos });
 	assert.ok(Object.values(nuevo.mk.neg).some((n) => n.k === libre.k && n.palabra));
 });
+
+test("sueldos impagos: no juega hasta que se arregla y el extra se cobra la temporada siguiente", () => {
+	const jug = (k, sal) => ({ k, id: k, t: "3", p: sal * 20, sal, r: 0, s: "" });
+	const e = { n: 0, din: 12, c: [jug("a", 10), jug("b", 5), jug("c", 4), jug("d", 3), jug("f", 2), jug("g", 1)] };
+	assert.deepEqual(LG.impagos(e, 1, 1).map((j) => j.k), ["a", "b"]);
+	const pide = LG.exigencia(1, e.c[0]);
+	assert.ok(!LG.arreglar(e, "a", pide - 1, 1, 1).ok);
+	assert.ok(LG.arreglar(e, "a", pide, 1, 1).ok);
+	assert.deepEqual(LG.impagos(e, 1, 1).map((j) => j.k), ["b"]);
+	assert.equal(e.deuda, pide);
+	const st = CA.estadoFecha({ previas: [], jornada: 1, edicion: 1, eq: [e], humanos: [0] });
+	assert.ok(st.get("b").impago && !st.get("a"));
+});
