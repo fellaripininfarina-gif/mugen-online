@@ -45,6 +45,13 @@ const datos = (c) => ({
 	vida: c.vida, ataque: c.ataque, defensa: c.defensa, retrato: c.retrato || null,
 });
 
+// Liga Shonen: baja `pena` tiers (cansancio, mal rendimiento, infiltrado); cada tier son 5 de ataque y defensa.
+export function cansar(d, pena) {
+	const n = LG.TIER_ORDEN.indexOf(d.tier), baja = n < 0 ? 0 : Math.min(pena, LG.TIER_ORDEN.length - 1 - n);
+	if (!baja) return d;
+	return Object.assign(d, { pena: baja, tier: LG.TIER_ORDEN[n + baja], z: false, ataque: d.ataque - 5 * baja, defensa: d.defensa - 5 * baja });
+}
+
 // Puntos de ranking de un combate: [puntosA, puntosB] según los rounds ganados por cada lado.
 export function puntosCombate(wa, wb, fase = "grupos") {
 	const [gana, barrido, conRound] = PUNTOS[fase];
@@ -456,10 +463,10 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 // Liga Shonen: una fecha. `estado` = LG.estadoLiga(); en la fecha 1 primero hay mercado y los partidos se arman al cerrarlo.
 export function crearLiga({ chars, estado, stats = {}, rng = Math.random }) {
 	const { edicion, fecha } = estado;
-	const nueva = !estado.eq;
+	const nueva = !estado.eq || LG.FECHAS_MERCADO.includes(fecha), mitad = fecha > 1 ? fecha : 0;
 	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas };
 	if (nueva) {
-		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, edicion, estrellas: estado.estrellas, rng });
+		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, edicion, estrellas: estado.estrellas, mitad, rng });
 		t.stats = stats; t.estrellas = estado.estrellas || {};
 		proponerLiga(t, chars, rng);
 		if (!t.mk.pend) cerrarMercado(t, chars, rng);
@@ -478,6 +485,8 @@ export function resolverLiga(t, aprobar, chars, rng = Math.random) {
 }
 function cerrarMercado(t, chars, rng) {
 	LG.ordenarPlanteles(t.mk.eq);
+	// a mitad de temporada: lo que queda en caja es después de los sueldos ya pagados
+	if (t.mk.mitad) for (const e of t.mk.eq) e.din += LG.pagosHechos(t.mk.mitad) * LG.masaSalarial(e);
 	LG.ponerCapitanes(t.mk.eq, t.mk.triunfos);
 	t.eq = t.mk.eq; t.mov = t.mk.mov;
 	delete t.mk; delete t.stats; delete t.estrellas;
@@ -485,23 +494,28 @@ function cerrarMercado(t, chars, rng) {
 }
 function armarLiga(t, chars, rng) {
 	for (const e of t.eq) e.cap ||= LG.capitan(e);
-	const lugar = new Map();
-	const anotar = (j) => {
+	const lugar = new Map(), st = LG.estadoJugadores(t.previas, t.jornada - 1);
+	const anotar = ({ j, infiltrado }) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);
 		let c = chars.find((x) => x.id === j.id && clave(x) === j.k) || chars.find((x) => clave(x) === j.k);
 		if (!c) { const otros = chars.filter((x) => !lugar.has(clave(x)) && x.serie === j.s); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
-		const i = t.part.push({ ...datos(c), sorteo: rng() }) - 1;
+		const i = t.part.push({ ...cansar(datos(c), LG.penaDe(st.get(j.k)) + (infiltrado ? LG.PENA_INFILTRADO : 0)), sorteo: rng() }) - 1;
 		lugar.set(j.k, i);
 		return i;
 	};
-	LG.cruces(t.jornada, t.previas).forEach(([ea, eb], g) => {
-		const [ta, tb] = [ea, eb].map((e) => LG.titulares(t.eq[e], e, t.previas).tit.map((k) => t.eq[e].c.find((j) => j.k === k)));
-		for (let n = 0; n < LG.TITULARES; n++) t.partidos.push({ g, j: n, ea, eb, a: anotar(ta[n]), b: anotar(tb[n]), wa: null, wb: null, gan: null });
+	LG.cruces(t.jornada).forEach(([ea, eb], g) => {
+		const [ta, tb] = LG.alineaciones(t.jornada, ea, eb, t.eq, t.previas, st);
+		// la lesión ya queda decidida al armar la fecha (se conoce recién después de la pelea)
+		const lesion = (x) => (rng() < LG.riesgoLesion(st.get(x.j.k)?.c || 0) ? LG.gravedad(rng) : 0);
+		for (let n = 0; n < LG.TITULARES; n++) {
+			const la = lesion(ta[n]), lb = lesion(tb[n]);
+			t.partidos.push({ g, j: n, ea, eb, a: anotar(ta[n]), b: anotar(tb[n]), wa: null, wb: null, gan: null, ...(la ? { la } : {}), ...(lb ? { lb } : {}) });
+		}
 	});
 	t.size = t.part.length;
 }
 // Las peleas de esta fecha (lo que se guarda en `lp`), y con las anteriores para las tablas.
-export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p) }));
+export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.la ? { la: p.la } : {}), ...(p.lb ? { lb: p.lb } : {}) }));
 
 // Mundial de Animes: una jornada. `estado` = MU.estadoMundial().
 export function crearMundial({ chars, estado, rng = Math.random }) {
@@ -541,7 +555,7 @@ export function campeonMundial(t) {
 
 // En un clásico los dos juegan de local (suben un tier y suman +10) y el que lleva más puntos en el
 // torneo suma además +5 (empatados: ninguno). Devuelve los dos como van a pelear y quién tiene el +5.
-export const ORDEN_TIERS = ["S", "1", "2", "3", "4", "5"];
+export const ORDEN_TIERS = ["S", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 export const BONUS_LOCAL = 10, BONUS_CLASICO = 5, PASO_TIER = 5;
 // Liga Regional (ida y vuelta): en cada combate hay un solo local, el primero; la vuelta invierte el cruce,
 // así que en la revancha le toca al otro. El Regional Dorado no tiene local.

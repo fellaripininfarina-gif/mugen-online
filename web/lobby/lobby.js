@@ -87,7 +87,7 @@ const ponerAlDia = (t) => {
 	for (const p of (t && t.part) || []) {
 		let c = charDe(p.id);
 		if (!c && p.clave && (c = porClave(p.clave))) Object.assign(p, { id: c.id, nombre: c.name }); // se sacó esa versión: pelea otra del mismo personaje
-		if (c) Object.assign(p, { tier: c.tier ?? null, z: !!c.z, vida: c.vida, ataque: c.ataque, defensa: c.defensa });
+		if (c) { Object.assign(p, { tier: c.tier ?? null, z: !!c.z, vida: c.vida, ataque: c.ataque, defensa: c.defensa }); if (p.pena) CA.cansar(p, p.pena); }
 	}
 	return t;
 };
@@ -195,7 +195,7 @@ function vNuevo() {
 	${s ? tarjeta("tr-super", "menu-super", `🌟 ${SU.NOMBRE_SUPER}`, `Edición ${s.edicion} · jornada ${s.jornada} de ${SU.CALENDARIO.length}: ${SU.RONDAS[s.jornada - 1].toLowerCase()}${s.habilitada ? "" : ` · faltan ${s.faltan} torneo${s.faltan > 1 ? "s" : ""}`}`, libre && s.habilitada) : ""}
 	${g && g.fecha !== "mundial" ? tarjeta("tr-regional", "menu-regional", `🗺️ ${RG.NOMBRE_REGIONAL}`, `Clasificación al Mundial · edición ${g.edicion} · fecha ${g.fecha} de ${RG.FECHAS}${g.habilitada ? `: ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length} regiones, ${(g.eq ? RG.regionesDe(g.eq) : RG.REGIONES).length * 3} combates` : ` · faltan ${g.faltan} torneo${g.faltan > 1 ? "s" : ""}`}`, libre && g.habilitada) : ""}
 	${S.mundial ? tarjeta("tr-mundial", "menu-mundial", `🌍 ${MU.NOMBRE_MUNDIAL}`, `${MU.nombreJornada(S.mundial.jornada).toLowerCase()} · ${MU.PARTIDOS_POR_JORNADA[S.mundial.jornada - 1]} partidos${S.mundial.habilitada ? "" : ` · faltan ${S.mundial.faltan} torneo${S.mundial.faltan > 1 ? "s" : ""}`}`, libre && S.mundial.habilitada) : ""}
-	${S.liga ? tarjeta("tr-liga", "menu-liga", `🏆 ${LG.NOMBRE_LIGA}`, `Edición ${S.liga.edicion} · ${S.liga.fecha === 1 ? "mercado de pases y fecha 1" : LG.nombreFecha(S.liga.fecha).toLowerCase()}${S.liga.habilitada ? "" : " · falta 1 torneo normal"}`, libre && S.liga.habilitada) : ""}
+	${S.liga ? tarjeta("tr-liga", "menu-liga", `🏆 ${LG.NOMBRE_LIGA}`, `Edición ${S.liga.edicion} · ${LG.FECHAS_MERCADO.includes(S.liga.fecha) ? `mercado de pases y fecha ${S.liga.fecha}` : LG.nombreFecha(S.liga.fecha).toLowerCase()}${S.liga.habilitada ? "" : " · falta 1 torneo normal"}`, libre && S.liga.habilitada) : ""}
 	${empate ? tarjeta("tr-poder", "menu-poder", `🏅 DEFINIR: ${PD.DESEMPATES[empate.premio]}`, `${empate.empatados.length} empatados: mata-mata`, libre) : ""}
 	</div>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
@@ -291,7 +291,7 @@ function vCruces(t) {
 	return `<div class="mo-grupos" data-testid="mundial-cruces">${juegos.map((g) => {
 		const ps = t.partidos.filter((p) => p.g === g), gan = (p, lado) => p.gan !== null && p.gan === p[lado];
 		const titulo = t.jornada === 9 ? `<small class="mo-dim">${g ? "FINAL" : "Tercer puesto"}</small><br>` : "";
-		return `<div class="mo-panel"><h3>${titulo}${anime(ps[0].sa)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${anime(ps[0].sb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${esc(t.part[p.a].nombre)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${esc(t.part[p.b].nombre)}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
+		return `<div class="mo-panel"><h3>${titulo}${anime(ps[0].sa)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${anime(ps[0].sb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${esc(t.part[p.a].nombre)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${esc(t.part[p.b].nombre)}${gan(p, "b") ? " ✅" : ""}${p.gan === null ? "" : [[p.a, p.la], [p.b, p.lb]].filter(([, g]) => g).map(([x, g]) => `<br><small class="mo-mal">🚑 ${esc(t.part[x].nombre)}: lesión grado ${g}, afuera ${LG.fechasFuera(g)} fechas</small>`).join("")}</span></div>`).join("")}</div>`;
 	}).join("")}</div>`;
 }
 function vZonasMundial(t) {
@@ -323,11 +323,12 @@ const jugadorLiga = (k, id) => S.roster.chars.find((c) => c.id === id) || porCla
 const chip = (t, i) => { const c = club(t, i); return `<b class="mo-club" style="--reg:${c.color}">${c.icono} ${esc(c.nombre)}</b>`; };
 const cara = (k, id) => { const c = jugadorLiga(k, id); return `<span class="mo-fichado">${foto(c)}<span>${esc(c?.name || k)}</span></span>`; };
 const coin = (n) => `<b class="mo-coin">${n} 🪙</b>`;
-const TIPOS_OP = { libre: "✍️ Fichaje de un jugador libre", compra: "🤝 Compra", prestamo: "🔁 Préstamo", ejercer: "📝 Opción de compra" };
+const TIPOS_OP = { libre: "✍️ Fichaje de un jugador libre", compra: "🤝 Compra", prestamo: "🔁 Préstamo", ejercer: "📝 Opción de compra", rescision: "✂️ Rescisión de contrato" };
 const tipoOp = (m) => m.tipo === "prestamo" && m.opc ? "🔁 Préstamo con opción de compra" : m.tipo === "compra" && m.pct ? `🤝 Compra del ${100 - m.pct}% del pase` : TIPOS_OP[m.tipo];
 // Lo que se firma, en palabras.
 function detalle(t, m) {
 	const nombre = (k, id) => esc(jugadorLiga(k, id)?.name || k);
+	if (m.tipo === "rescision") return `<p>${chip(t, m.e)} lo deja libre</p>`;
 	const l = [m.tipo === "libre" ? `Se paga ${coin(m.m)}` : m.tipo === "compra" ? `${chip(t, m.e)} le paga ${coin(m.m)} a ${chip(t, m.o)}` : m.tipo === "ejercer" ? `${chip(t, m.e)} quiere quedárselo pagando ${coin(m.m)} a ${chip(t, m.o)}` : `Cedido por ${chip(t, m.o)} por una temporada · cargo ${coin(m.m)}`];
 	if (m.pct) l.push(`${chip(t, m.o)} se queda con el ${m.pct}% de la próxima venta`);
 	if (m.tipo === "prestamo" && m.opc) l.push(`Opción de compra al terminar: ${coin(m.opc)}`);
@@ -338,9 +339,9 @@ const vBomba = (b) => b?.length ? `<p class="mo-bomba" data-testid="bomba">💣 
 // La charla entre presidentes, mensaje por mensaje.
 const vCharla = (t, m, animar) => m.charla ? `<div class="mo-charla">${m.charla.map((x, i) => `<div class="mo-globo ${x.q === m.e ? "izq" : "der"}" ${animar ? `style="animation-delay:${i * 0.45}s"` : ""}><small>${esc(club(t, x.q).presi)} · ${esc(club(t, x.q).nombre)}</small>${esc(x.t)}</div>`).join("")}</div>` : "";
 function vPedido(t) {
-	const m = t.mk.pend, c = club(t, m.e), j = m.j || t.mk.eq[m.tipo === "ejercer" ? m.e : m.o].c.find((x) => x.k === m.k);
+	const m = t.mk.pend, c = club(t, m.e), j = m.j || t.mk.eq[m.tipo === "ejercer" || m.tipo === "rescision" ? m.e : m.o].c.find((x) => x.k === m.k);
 	const reglas = LG.normas(t.mk, m), ok = reglas.every((x) => x.ok);
-	const pedido = m.tipo === "ejercer" ? "quiero usar la opción de compra" : m.tipo === "prestamo" ? "quiero pedirlo prestado" : "quiero ficharlo";
+	const pedido = m.tipo === "rescision" ? "quiero rescindirle el contrato" : m.tipo === "ejercer" ? "quiero usar la opción de compra" : m.tipo === "prestamo" ? "quiero pedirlo prestado" : "quiero ficharlo";
 	return `<div class="mo-panel mo-mov mo-pedido" data-testid="liga-pedido" style="--reg:${c.color}"><p class="mo-dim">Día ${m.d} de ${LG.DIAS} · ${tipoOp(m)}</p>
 	<p>👔 <b>${esc(c.presi)}</b>, presidente de ${chip(t, m.e)}:</p><p>«Jefe, ${pedido}. ¿Me autoriza?»</p>
 	${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m, true)}<p class="mo-dim">«${esc(m.por || "")}»</p><p class="mo-dim">Tier ${esc(j.t)} · vale ${coin(j.p)} · contrato ${coin(j.sal)} cada ${LG.CADA_SUELDO} fechas</p>
@@ -360,11 +361,8 @@ function vMercado(t) {
 }
 function vZonas(t) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
-	const jugados = LG.partidosJugados(peleas);
-	const llave = jugados.filter((m) => m.f > LG.FECHAS_TABLA);
-	const playoffs = llave.length ? `<div class="mo-panel"><h3>Eliminatoria</h3>${llave.slice().sort((x, y) => y.f - x.f || x.g - y.g).map((m) => `<div class="mo-row"><span><small class="mo-dim">${LG.nombreFecha(m.f)}</small><br>${chip(t, m.a)} <b>${m.wa} - ${m.wb}</b> ${chip(t, m.b)}</span></div>`).join("")}</div>` : "";
-	return `${playoffs}<div class="mo-grupos" data-testid="liga-zonas"><div class="mo-panel mo-tabla"><h3>TABLA</h3><table><thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>Peleas</th><th>PTS</th></tr></thead><tbody>
-		${LG.tabla(peleas).map((x, i) => `<tr class="${i < LG.CLASIFICAN ? "pasa" : ""}"><td>${i + 1}</td><td>${chip(t, x.e)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td>${x.gf}-${x.gc}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div></div>`;
+	return `<div class="mo-grupos" data-testid="liga-zonas"><div class="mo-panel mo-tabla"><h3>TABLA</h3><table><thead><tr><th></th><th>Equipo</th><th>PJ</th><th>G</th><th>P</th><th>Peleas</th><th>PTS</th></tr></thead><tbody>
+		${LG.tabla(peleas).map((x, i) => `<tr class="${i === 0 ? "pasa" : ""}"><td>${i + 1}</td><td>${chip(t, x.e)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.p}</td><td>${x.gf}-${x.gc}</td><td><b>${x.pts}</b></td></tr>`).join("")}</tbody></table></div></div>`;
 }
 // Lo que cobra cada club al terminar la Liga (se usa en el mercado de la edición siguiente).
 function vPremios(t) {
@@ -381,15 +379,18 @@ function vFecha(t) {
 }
 function vEquipos(t) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
+	// cómo llegan: con la fecha terminada, para la próxima; si no, para la que se está jugando
+	const hasta = t.fase === "fin" ? t.jornada : t.jornada - 1, st = LG.estadoJugadores(peleas, hasta);
 	return `<div class="mo-grupos" data-testid="liga-equipos">${equiposLiga(t).map((e, i) => {
-		const c = club(t, i), { tit, banco } = LG.titulares(e, i, peleas);
-		const fila = (k, rol) => {
-			const j = e.c.find((x) => x.k === k);
+		const c = club(t, i);
+		const fila = (j) => {
+			const k = j.k, s = st.get(k), pena = LG.penaDe(s);
+			const salud = s?.fuera ? `🚑 lesionado (grado ${s.g}): afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}` : "💪 descansado";
 			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
-			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${rol} · T${esc(j.t)}${nota}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
+			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">T${esc(j.t)}${pena ? ` → T${esc(LG.tierCon(j.t, pena))}` : ""}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${j.sal ?? LG.sueldo(j.p)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
-		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${tit.map((k) => fila(k, "Titular")).join("")}${banco.map((k) => fila(k, "Suplente")).join("")}</div>`;
+		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
 	}).join("")}</div>`;
 }
 
@@ -424,8 +425,8 @@ function textoFinArcade(t) {
 
 function textoFinLiga(t) {
 	if (t.jornada < LG.FECHAS) return "¡Terminó la fecha!";
-	const p = t.partidos.filter((x) => x.gan !== null), a = p.filter((x) => x.gan === x.a).length;
-	return `¡${LG.CLUBES[t.eq[a * 2 > p.length ? p[0].ea : p[0].eb].n][0]} es campeón de la ${LG.NOMBRE_LIGA}!`;
+	const primero = LG.tabla([...t.previas, ...CA.peleasLiga(t)])[0].e;
+	return `¡${LG.CLUBES[t.eq[primero].n][0]} es campeón de la ${LG.NOMBRE_LIGA}!`;
 }
 
 function textoFinMundial(t) {
@@ -462,6 +463,9 @@ function verCombate(rapido = false) {
 	const clasico = CA.peleadores(t, pc);
 	if (clasico.clasico) argv.push("-clasico", String(clasico.lider === null ? 0 : clasico.lider + 1));
 	if (CA.esLigaRegional(t)) argv.push("-local", "1");
+	// el que llega cansado o en mal momento pelea con el tier bajado
+	if (a.pena) argv.push("-tier1", a.tier);
+	if (b.pena) argv.push("-tier2", b.tier);
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...(rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
@@ -546,7 +550,7 @@ async function subirRanking() {
 			...(t.tipo === "arcade" ? { puesto: t.puesto } : {}),
 			...(t.tipo === "super" ? { sig: t.sig } : {}),
 			...(t.tipo === "mundial" ? { mj: JSON.stringify(CA.peleasMundial(t)), ...(t.nuevo ? { md: JSON.stringify(t.nuevo) } : {}), ...(CA.campeonMundial(t) ? { camp: CA.campeonMundial(t) } : {}) } : {}),
-			...(t.tipo === "liga" ? { lp: JSON.stringify(CA.peleasLiga(t)), ...(t.jornada === 1 ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) } : {}),
+			...(t.tipo === "liga" ? { lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) } : {}),
 			...(t.tipo === "regional" ? { pel: CA.peleasRegional(t), ...(t.jornada === 1 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) } : {}),
 			...(t.tipo === "poder" || t.tipo === "classic" || t.tipo === "arcade" || t.tipo === "super" || t.tipo === "regional" || t.tipo === "liga" || t.tipo === "mundial" ? {} : { // el Classic no entra en la cuenta de los 10
 				res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),

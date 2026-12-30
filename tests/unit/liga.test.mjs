@@ -17,7 +17,7 @@ test("mercado: se autoriza de a uno, sin romper cupos ni plata, y lo rechazado n
 		cerrar(t, rng);
 		const todos = t.eq.flatMap((e) => e.c.map((j) => j.k));
 		assert.equal(new Set(todos).size, todos.length);
-		assert.ok(t.eq.every((e) => e.din >= 0 && e.c.length <= 10 && e.c.length >= 8), "cupos y plata");
+		assert.ok(t.eq.every((e) => e.din >= 0 && e.c.length <= 10 && e.c.length >= 5), "cupos y plata");
 		for (const m of t.mov) if (m.res === "ok") tipos.add(m.tipo + (m.pct ? "%" : "") + (m.opc ? "+opc" : ""));
 		assert.equal(t.partidos.length, 50);
 	}
@@ -48,26 +48,32 @@ test("si el dueño rechaza todo, los planteles no cambian", () => {
 
 test("más tier S, menos presupuesto", () => assert.ok(LG.presupuesto(0) > LG.presupuesto(1) && LG.presupuesto(1) > LG.presupuesto(3)));
 
-test("19 fechas: los 20 todos contra todos una vez", () => {
-	const vistos = new Set();
-	for (let f = 1; f <= LG.FECHAS_TABLA; f++) {
-		const c = LG.cruces(f, []);
-		assert.equal(c.length, 10);
+test("38 fechas: todos contra todos, ida y vuelta", () => {
+	const vistos = new Map();
+	for (let f = 1; f <= LG.FECHAS; f++) {
+		const c = LG.cruces(f);
 		assert.equal(new Set(c.flat()).size, 20);
-		for (const [a, b] of c) vistos.add([a, b].sort((x, y) => x - y).join("-"));
+		for (const [a, b] of c) vistos.set(`${a}-${b}`, (vistos.get(`${a}-${b}`) || 0) + 1);
 	}
-	assert.equal(vistos.size, 190);
+	assert.equal(vistos.size, 380); // cada cruce una vez de cada lado
+	assert.ok([...vistos.values()].every((n) => n === 1));
 });
 
-test("una temporada completa: 23 fechas y queda un campeón", () => {
+test("una temporada completa: 38 fechas y queda un campeón", () => {
 	const rng = semilla(7), torneos = {};
 	for (let f = 1; f <= LG.FECHAS; f++) {
 		const estado = LG.estadoLiga(torneos);
 		assert.equal(estado.fecha, f);
 		assert.ok(estado.habilitada);
 		const t = CA.crearLiga({ chars, estado, rng });
+		if (f === 20) {
+			// mercado de mitad de temporada: se abre de nuevo, sin cambiar el orden de la tabla ni regalar plata
+			assert.ok(t.mk && t.mk.mitad === 20);
+			assert.deepEqual(t.mk.eq.map((e) => e.n), estado.eq.map((e) => e.n));
+			assert.deepEqual(t.mk.eq.map((e) => e.din), estado.eq.map((e) => LG.saldo(e, 20)));
+		} else assert.equal(!!t.mk, f === 1);
 		cerrar(t, rng);
-		assert.equal(t.partidos.length, (f <= 19 ? 10 : [8, 4, 2, 1][f - 20]) * 5);
+		assert.equal(t.partidos.length, 50);
 		CA.simularTodo(t, rng);
 		assert.equal(t.fase, "fin");
 		assert.ok(CA.deltasRanking(t));
@@ -75,7 +81,7 @@ test("una temporada completa: 23 fechas y queda un campeón", () => {
 		assert.ok(t.size <= 100);
 		assert.ok(JSON.stringify({ eq: t.eq, mov: t.mov }).length < 100000);
 		assert.ok(JSON.stringify(CA.peleasLiga(t)).length < 30000);
-		torneos[t.id] = { tipo: "liga", fecha: f * 10, lp: JSON.stringify(CA.peleasLiga(t)), ...(f === 1 ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
+		torneos[t.id] = { tipo: "liga", fecha: f * 10, lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(f) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
 		assert.equal(LG.estadoLiga(torneos).habilitada, false);
 		torneos[`n${f}`] = { tipo: "normal", fecha: f * 10 + 1 };
 	}
@@ -91,4 +97,53 @@ test("una temporada completa: 23 fechas y queda un campeón", () => {
 	assert.ok(fin.filter((k) => ahora.has(k)).length > fin.length * 0.95);
 	cerrar(t2, rng);
 	assert.equal(t2.partidos.length, 50);
+});
+
+test("cansancio: un tier por partido seguido, una fecha de descanso lo deja nuevo", () => {
+	const p = (f, extra = {}) => ({ f, ka: "a", kb: "b", wa: 2, wb: 0, ...extra });
+	assert.equal(LG.estadoJugadores([p(1), p(2), p(3)], 3).get("a").c, 3);
+	assert.equal(LG.estadoJugadores([p(1), p(2)], 3).get("a").c, 0);
+	assert.equal(LG.tierCon("4", 3), "7");
+	assert.equal(LG.tierCon("5", 40), "10");
+});
+
+test("lesiones: gravedad 1 son 2 fechas y gravedad 5 son 10; el mal rendimiento queda toda la temporada", () => {
+	assert.equal(LG.fechasFuera(1), 2); assert.equal(LG.fechasFuera(5), 10);
+	const lesion = [{ f: 1, ka: "a", kb: "b", wa: 0, wb: 2, la: 1 }];
+	assert.equal(LG.estadoJugadores(lesion, 1).get("a").fuera, 2);
+	assert.equal(LG.estadoJugadores(lesion, 2).get("a").fuera, 1);
+	assert.equal(LG.estadoJugadores(lesion, 3).get("a").fuera, 0);
+	const malas = [1, 2, 3, 4, 5].map((f) => ({ f, ka: "a", kb: "b", wa: 0, wb: 2 }));
+	const s = LG.estadoJugadores(malas, 9).get("a");
+	assert.ok(s.mal && s.muyMal && s.c === 0);
+	assert.ok(!LG.estadoJugadores(malas, 9).get("b").mal);
+	let n = 0; const rng = semilla(11);
+	for (let i = 0; i < 4000; i++) { const g = LG.gravedad(rng); assert.ok(g >= 1 && g <= 5); n += g === 1; }
+	assert.ok(n > 1500 && n < 2100);
+});
+
+test("alineación: 5 distintos, sin lesionados si hay sanos; descansa al cansado si el partido no pesa", () => {
+	const c = Array.from({ length: 7 }, (_, i) => ({ k: `k${i}`, t: i ? "3" : "S", p: 100, r: 0 }));
+	const st = new Map([["k0", { c: 2, fuera: 0 }], ["k1", { c: 0, fuera: 4 }]]);
+	const con = (importante) => LG.alineacion({ n: 0, c }, st, { importante }).map((x) => x.j.k);
+	assert.ok(con(true).includes("k0") && !con(true).includes("k1"));
+	assert.ok(!con(false).includes("k0"));
+	assert.equal(new Set(con(true)).size, 5);
+	const cortos = LG.alineacion({ n: 0, c: c.slice(0, 5) }, st, {});
+	assert.equal(cortos.length, 5);
+	assert.ok(cortos.find((x) => x.j.k === "k1").infiltrado);
+});
+
+test("al muy flojo le pueden rescindir el contrato, sin bajar de 5", () => {
+	const rng = semilla(5), t = CA.crearLiga({ chars, estado: LG.estadoLiga({}), rng });
+	cerrar(t, rng);
+	const flojos = t.eq.map((e) => e.c.at(-1).k);
+	const mk = LG.abrirMercado({ chars, clave, previo: t.eq, flojos, rng });
+	const rescisiones = mk.cola.filter((x) => x.tipo === "rescision");
+	assert.ok(rescisiones.length > 5);
+	while (mk.cola[0]?.tipo !== "rescision") { mk.pend = mk.cola.shift(); LG.resolver(mk, false); }
+	mk.pend = mk.cola.shift();
+	const antes = mk.eq[mk.pend.e].c.length, club = mk.pend.e;
+	assert.ok(LG.resolver(mk, true));
+	assert.equal(mk.eq[club].c.length, antes - 1);
 });
