@@ -59,8 +59,9 @@ export const presupuesto = (cuantosS) => Math.max(100, 400 - 50 * cuantosS);
 // Contrato: lo que gana cada jugador y se le paga cada 4 fechas (fechas 1, 5, 9 y 13).
 export const sueldo = (p) => Math.max(1, Math.round(p / 20));
 export const masaSalarial = (e) => e.c.reduce((n, j) => n + (j.sal ?? sueldo(j.p)), 0);
-// Rescindir un contrato cuesta un sueldo (pedido del usuario).
-export const rescision = (j) => j?.sal ?? sueldo(j?.p || 0);
+// Rescindir un contrato cuesta dos sueldos (pedido del usuario: que se pague, y algo más que uno).
+export const SUELDOS_RESCISION = 2;
+export const rescision = (j) => SUELDOS_RESCISION * (j?.sal ?? sueldo(j?.p || 0));
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO) + 1;
 export const saldo = (e, fecha) => e.din - pagosHechos(fecha) * masaSalarial(e);
 

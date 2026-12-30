@@ -408,7 +408,7 @@ const tipoOp = (m) => m.tipo === "prestamo" && m.opc ? "🔁 Préstamo con opci�
 // Lo que se firma, en palabras.
 function detalle(t, m) {
 	const nombre = (k, id) => esc(jugadorLiga(k, id)?.name || k);
-	if (m.tipo === "rescision") return `<p>${chip(t, m.e)} le rescinde el contrato pagando un sueldo</p>`;
+	if (m.tipo === "rescision") return `<p>${chip(t, m.e)} le rescinde el contrato pagando ${LG.SUELDOS_RESCISION} sueldos</p>`;
 	const l = [m.tipo === "libre" ? `Se paga ${coin(m.m)}` : m.tipo === "compra" ? `${chip(t, m.e)} le paga ${coin(m.m)} a ${chip(t, m.o)}` : m.tipo === "ejercer" ? `${chip(t, m.e)} quiere quedárselo pagando ${coin(m.m)} a ${chip(t, m.o)}` : `Cedido por ${chip(t, m.o)} por una temporada · cargo ${coin(m.m)}`];
 	if (m.pct) l.push(`${chip(t, m.o)} se queda con el ${m.pct}% de la próxima venta`);
 	if (m.tipo === "prestamo" && m.opc) l.push(`Opción de compra al terminar: ${coin(m.opc)}`);
