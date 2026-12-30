@@ -534,7 +534,7 @@ function vEquipos(t, mio = 0) {
 			const k = j.k, s = st.get(k), pena = LG.penaDe(s);
 			const salud = s?.fuera ? `🚑 lesionado (grado ${s.g}): afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}` : s?.c ? `😮‍💨 ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}` : "💪 descansado";
 			const nota = `${j.b ? " · 💣 " + j.b.map(esc).join(", ") : ""}${e.cap === k ? " · Ⓒ capitán" : ""}${LG.esIdolo(e, k) ? " · ⭐ intransferible" : ""}${j.prest ? ` · a préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : ""}${j.pct ? ` · ${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : ""}`;
-			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(k, j.id), pena)}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${LG.salarioDe(j)}</small></span></div>`;
+			return `<div class="mo-row">${cara(k, j.id)}<span><small class="mo-dim">${tierJug(j, jugadorLiga(k, j.id), pena)}${s?.pj ? ` · ganó ${s.pg} de ${s.pj}` : ""}${s?.mal ? " · 📉 mal momento" : ""}${s?.bien ? " · 📈 en alza (+1 tier descansado)" : ""}${vNota(j.n)}${nota}</small><br><small>${salud}</small><br>${coin(j.p)} <small class="mo-dim">contrato ${LG.salarioDe(j)}</small></span></div>`;
 		};
 		const caja = t.mk ? e.din : LG.saldo(e, t.jornada);
 		return `<div class="mo-panel mo-equipo" style="--reg:${c.color}"><h3>${c.icono} ${esc(c.nombre)}</h3><p class="mo-dim">👔 ${esc(c.presi)} · ${c.perfil.nombre}: ${c.perfil.lema}.<br>Caja: ${coin(caja)}${e.pre ? ` (cobró ${e.pre} de premio)` : ""} · sueldos ${LG.masaSalarial(e)} de ${LG.TOPE_SALARIOS}${LG.excedido(e) ? " ⚠️" : ""} cada ${LG.CADA_SUELDO} fechas</p>${e.c.map(fila).join("")}</div>`;
@@ -1766,7 +1766,7 @@ function vPrecioPropio(mk, mio, j) {
 }
 // Mi plantel con las etiquetas de cada uno (se puede en cualquier momento de la liga).
 function vEtiquetas(t, mio) {
-	const e = (t.mk?.eq || t.eq)[mio], st = LG.estadoJugadores(t.previas, t.jornada - 1);
+	const e = (t.mk?.eq || t.eq)[mio], st = t.fase === "fin" && !t.mk ? LG.estadoJugadores([...t.previas, ...CA.peleasLiga(t)], t.jornada) : LG.estadoJugadores(t.previas, t.jornada - 1);
 	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}" data-testid="duo-etiquetas"><h3>Etiquetas de tu plantel</h3><p class="mo-dim">Tocá una para ponerla y de nuevo para sacarla. El capitán vale de verdad.</p>${e.c.map((j) => { const et = etiquetaDe(j.k); return `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<div class="mo-inline">${Object.entries(DUO.ETIQUETAS).map(([k, n]) => `<button class="mo-page ${et === k ? "on" : ""}" data-act="duo-etq" data-id="${esc(j.k)}:${k}" data-testid="duo-etq-${k}">${n}</button>`).join("")}</div><div class="mo-inline"><input class="mo-input mo-oferta" maxlength="24" aria-label="Apodo" placeholder="Apodo" ${campo("ap" + j.k, apodoDe(j.k) || "")}><button class="mo-btn" data-act="duo-apodo" data-id="${esc(j.k)}" data-testid="duo-apodo">✏️ Guardar apodo</button></div></div>`; }).join("")}</div>`;
 }
 // Acuerdos de palabra: fuera del mercado se contacta a cualquier jugador para el próximo.
