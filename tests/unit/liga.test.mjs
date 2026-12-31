@@ -92,7 +92,10 @@ test("una temporada completa: 38 fechas y queda un campeón", () => {
 	// la temporada siguiente conserva los planteles
 	const fin = sig.previo.flatMap((e) => e.c.map((j) => j.k));
 	const ahora = new Set(t2.mk.eq.flatMap((e) => e.c.map((j) => j.k)));
-	assert.ok(fin.filter((k) => ahora.has(k)).length > fin.length * 0.95);
+	const idos = new Set(fin.filter((k) => !ahora.has(k))); console.log("RET", JSON.stringify(t2.mk.mov.filter((m) => idos.has(m.k)).reduce((r, m) => ((r[m.tipo + " " + m.res] = (r[m.tipo + " " + m.res] || 0) + 1), r), {})), idos.size, t2.mk.mov.length);
+	// (salvo los que un club del juego vende para volver al tope de sueldos)
+	const vendidos = new Set(t2.mk.mov.filter((m) => m.tipo === "tope").map((m) => m.k));
+	assert.ok(fin.filter((k) => ahora.has(k) || vendidos.has(k)).length > fin.length * 0.95);
 	cerrar(t2, rng);
 	assert.equal(t2.partidos.length, 50);
 });
@@ -368,7 +371,7 @@ test("segunda división: 40 clubes, cobro por partido, ascensos y descensos", ()
 	const eq = mk.eq.map((e) => ({ ...e }));
 	const peleas = [{ f: 38, g: 0, ea: 0, eb: 1, wa: 2, wb: 0, pm: 1 }, { f: 38, g: 10, ea: 20, eb: 21, wa: 2, wb: 1, pm: 1 }, { f: 37, g: 1, ea: 2, eb: 3, wa: 2, wb: 0 }];
 	LG.cobrarPartidos(eq, peleas, 1);
-	assert.deepEqual([eq[0].gan, eq[1].gan, eq[20].gan, eq[21].gan, eq[2].gan], [15, 5, 8, 3, undefined]);
+	assert.deepEqual([eq[0].gan, eq[1].gan, eq[20].gan, eq[21].gan, eq[2].gan], [15, 5, 8, 3, 15]);
 	const sube = LG.ascensos(mk.eq, peleas);
 	const nueva = LG.abrirMercado({ chars: muchos, clave, previo: mk.eq, sube, edicion: 2, rng: () => 0.5 });
 	const primera = new Set(nueva.eq.slice(0, 20).map((e) => e.n));

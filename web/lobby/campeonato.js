@@ -499,9 +499,10 @@ export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = n
 		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, sube: estado.sube, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
 		if (porDias) t.mk.porDias = true;
 		const caja = t.mk.eq.map((e) => e.din), movs = t.mk.mov.length;
-		LG.venderExcedentes(t.mk, estado.eq ? t.humanos || mios || [] : [], LG.TOPE_SALARIOS - LG.MARGEN_SALARIOS);
+		const fundada = !estado.eq && !estado.previo; // una temporada nueva no es fundar: a las personas no se les vende nada
+		LG.venderExcedentes(t.mk, fundada ? [] : t.humanos || mios || [], LG.TOPE_SALARIOS - LG.MARGEN_SALARIOS);
 		// al fundar la liga los planteles nacen ya dentro del tope: no es una venta
-		if (!estado.eq) { t.mk.eq.forEach((e, i) => { e.din = caja[i]; }); t.mk.mov.length = movs; }
+		if (fundada) { t.mk.eq.forEach((e, i) => { e.din = caja[i]; }); t.mk.mov.length = movs; }
 		t.stats = stats; t.estrellas = estado.estrellas || {};
 		const dados = Object.entries(palabras || {});
 		if (dados.length) {

@@ -105,10 +105,10 @@ export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO);
 // `gan` = lo cobrado por partidos desde el último mercado.
 export const saldo = (e, fecha) => e.din + (e.gan || 0) - pagosHechos(fecha) * masaSalarial(e);
 // Suma a cada club lo que cobró por los partidos jugados desde la fecha `desde` (15 el que gana y 5 el que pierde en
-// Primera). Las peleas jugadas antes de que existiera esta regla no tienen la marca `pm` y no pagan.
+// Primera). Cuenta todo partido jugado desde entonces (antes pedía una marca que la Liga no ponía y nadie cobraba).
 export function cobrarPartidos(eq, peleas, desde = 1) {
 	for (const e of eq) delete e.gan;
-	for (const m of partidosJugados(peleas.filter((x) => x.pm && x.f >= desde))) {
+	for (const m of partidosJugados(peleas.filter((x) => x.f >= desde))) {
 		const d = divisionDe(m.a), a = m.wa > m.wb;
 		for (const [i, gano] of [[m.a, a], [m.b, !a]]) if (eq[i]) eq[i].gan = (eq[i].gan || 0) + (gano ? GANA : PIERDE)[d];
 	}

@@ -347,3 +347,11 @@ test("inyección: 200 monedas una sola vez por temporada", () => {
 	s.t.mk.edicion++; // temporada nueva
 	assert.ok(DUO.jugada(s, "h", "inyeccion", {}, "", chars).ok);
 });
+
+test("los partidos de la liga se cobran: las peleas que se guardan alcanzan para pagar", () => {
+	const eq = [{ din: 0 }, { din: 0 }];
+	const t = { jornada: 2, part: [{ clave: "a", id: "a" }, { clave: "b", id: "b" }], eq: [{ n: 0, c: [] }, { n: 1, c: [] }], partidos: [{ g: 1, a: 0, b: 1, ea: 0, eb: 1, gan: 0, wa: 1, wb: 0 }] };
+	LG.cobrarPartidos(eq, CA.peleasLiga(t));
+	assert.equal(eq[0].gan, LG.GANA[0]);
+	assert.equal(eq[1].gan, LG.PIERDE[0]);
+});
