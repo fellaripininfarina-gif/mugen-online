@@ -3,7 +3,7 @@
 //   node entreno.mjs pelear <plan.json> <parte> <partes> <resultados.json>
 //   node entreno.mjs juntar <estado.json> <dir de resultados>
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
-import { ajustar } from "../../web/lobby/niveles.js";
+import { ajustar, clavesGim } from "../../web/lobby/niveles.js";
 import { clave } from "../../web/lobby/ranking.js";
 import { conPC, cruces, juntar, referencias, semilla } from "../../web/lobby/entreno.js";
 import { firebaseConfig } from "../../web/lobby/firebase-config.js";
@@ -28,9 +28,10 @@ if (modo === "plan") {
 	const { niveles, clasicos, gimpc } = await delJuego();
 	estado = conPC(semilla(estado, chars, clave, clasicos, gimpc), gimpc, referencias(chars, clave, niveles, clasicos));
 	ajustar(chars, clave, niveles, clasicos, estado.p);
-	const plan = cruces(chars, clave, estado, 1500);
+	const claves = clavesGim(chars, clave), kg = (c) => claves.get(c.id);
+	const plan = cruces(chars, kg, estado, 1500);
 	writeFileSync(planF, JSON.stringify(plan));
-	const listos = Object.values(estado.p || {}).filter((x) => x.listo).length, total = new Set(chars.map(clave)).size;
+	const listos = Object.values(estado.p || {}).filter((x) => x.listo).length, total = new Set(chars.map(kg)).size;
 	console.log(`${plan.length} cruces preparados; ${listos} de ${total} personajes ya tienen su tier confirmado; ${estado.total || 0} peleas hechas antes`);
 } else if (modo === "juntar") {
 	const [estadoF, dir] = args;

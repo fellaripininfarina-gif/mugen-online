@@ -1,7 +1,7 @@
-import { ajustar, tierDe } from "../../web/lobby/niveles.js";
+import { ajustar, clavesGim, tierDe } from "../../web/lobby/niveles.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cruceAbierto, juntar, peleasJuego, semilla, TANDA } from "../../web/lobby/entreno.js";
+import { referencias, cruceAbierto, juntar, peleasJuego, semilla, TANDA } from "../../web/lobby/entreno.js";
 
 const par = (g, extra) => ({ a: "a", b: "b", ka: "a", kb: "b", ta: "3", tb: "3", g, ...extra });
 const chars = [{ id: "a", tier: 3 }, { id: "b", tier: 3 }], clave = (c) => c.id;
@@ -107,4 +107,15 @@ test("el que sigue bajando no queda calificado por el tope de tandas; el que va 
 	let v = {};
 	for (const [t, g] of [["3", false], ["4", true], ["3", false], ["4", true], ["3", false]]) v = juntar(v, tanda(t, g));
 	assert.ok(v.p.a.listo);
+});
+
+test("cada versión de una tarjeta se prueba por separado", () => {
+	const cs = [{ id: "g1", grupo: "g", tier: "3" }, { id: "g2", grupo: "g", tier: "3" }, { id: "b", tier: "3" }];
+	const cl = (c) => c.grupo || c.id, ref = referencias(cs, cl, null, null);
+	assert.equal(clavesGim(cs, cl).get("b"), "b");
+	const e = juntar({}, Array.from({ length: TANDA }, () => ({ a: "g1", b: "b", ka: "g", kb: "b", ta: "3", tb: "3", g: 2 })), ref);
+	assert.equal(e.p["g--g1"].d, -1);
+	assert.equal(e.p["g--g2"], undefined);
+	ajustar(cs, cl, null, null, e.p);
+	assert.deepEqual([tierDe(cs[0]), tierDe(cs[1])], ["4", "3"]);
 });

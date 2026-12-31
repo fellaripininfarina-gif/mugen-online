@@ -244,7 +244,12 @@ async function subirNiveles(t, cl, antes) {
 		const partida = NV.estadoDe(k, null, antes, base);
 		try { await runTransaction(ref(db, `niveles/${k}`), (x) => (x ? undefined : { ...partida, ult: t.id })); } catch (e) { console.error(e); }
 	}
-	for (const x of EN.peleasJuego(cl, (k) => hoy.get(k), (k) => ids.get(k) || k, auth.currentUser.uid)) {
+	// pelea por pelea, para saber qué versión fue; la última fecha de la Regional suma todo junto y no lo trae
+	for (const p of t.part) ids.set(p.clave, p.id);
+	const junto = t.tipo === "regional" && t.mitad && !t.partidos.some((p) => p.sim);
+	const tierId = new Map(S.roster.chars.map((c) => [c.id, NV.tierDe(c)]));
+	const peleas = junto ? EN.peleasJuego(cl, (k) => hoy.get(k), (k) => ids.get(k) || k, auth.currentUser.uid) : EN.peleasPartidos(t, (id) => tierId.get(id), auth.currentUser.uid);
+	for (const x of peleas) {
 		try { await D.set(D.push(ref(db, "gimpc")), x); } catch (e) { console.error(e); break; }
 	}
 }
@@ -1058,7 +1063,7 @@ function charCard(c) {
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
-	${S.gimnasio?.[RK.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ Prueba de tier (gimnasio, torneos y ligas): ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.${S.gimnasio[RK.clave(c)].listo ? " ✅ Tier de pelea confirmado." : ""}</p>` : ""}
+	${S.gimnasio?.[claveGim(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ Prueba de tier (gimnasio, torneos y ligas): ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.${S.gimnasio[RK.clave(c)].listo ? " ✅ Tier de pelea confirmado." : ""}</p>` : ""}
 	${c.ajuste ? `<p data-testid="char-ajuste">${c.ajuste > 0 ? "⬆️ Subió" : "⬇️ Bajó"} por su rendimiento (antes era tier ${esc(c.base.tier)}).</p>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div>
 	${c.sprite ? `<div class="mo-cc-sprite" data-testid="char-sprite"><img src="${esc(c.sprite)}" alt="Sprite de ${esc(c.name)}"></div>` : ""}</aside>`;
@@ -1067,11 +1072,12 @@ function charCard(c) {
 const llano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Marca de los que ya terminaron la prueba del gimnasio (pedido del usuario)
-const calificado = (c) => !!S.gimnasio?.[RK.clave(c)]?.listo;
+const claveGim = (c) => (S._kg?.de === S.roster.chars ? S._kg : (S._kg = { de: S.roster.chars, m: NV.clavesGim(S.roster.chars, RK.clave) })).m.get(c.id);
+const calificado = (c) => !!S.gimnasio?.[claveGim(c)]?.listo;
 const marcaCalif = (si) => (si ? `<i class="mo-calif" data-testid="calificado" title="Su tier de pelea ya está confirmado">✔ CALIFICADO</i>` : "");
 
 function vPersonajes() {
-	const califs = new Set(S.roster.chars.filter(calificado).map((c) => RK.clave(c))).size;
+	const califs = new Set(S.roster.chars.filter(calificado).map(claveGim)).size;
 	return `<section class="mo-panel mo-pjs" data-testid="personajes"><h2>Personajes <em data-testid="pj-cuenta">${S.roster.chars.length}</em></h2>
 	${califs ? `<p class="mo-dim"><i class="mo-calif">✔ CALIFICADO</i> = ya terminó su prueba en el gimnasio (${califs} por ahora).</p>` : ""}
 	<input type="search" class="mo-buscar" data-buscar="pj" data-testid="pj-buscar" placeholder="Buscar personaje o serie…" autocomplete="off" value="${esc(S.pjQ || "")}">

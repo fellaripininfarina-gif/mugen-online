@@ -1,6 +1,6 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { ajustar, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE, tierDe as tierReal } from "./niveles.js";
+import { ajustar, clavesGim, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE, tierDe as tierReal } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
@@ -46,14 +46,18 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 export function referencias(chars, clave, niveles, clasicos) {
 	const copia = chars.map((c) => ({ ...c }));
 	ajustar(copia, clave, niveles, clasicos);
-	return new Map(copia.map((c) => [c.id, tierReal(c)]));
+	const out = new Map(copia.map((c) => [c.id, tierReal(c)]));
+	out.k = clavesGim(chars, clave); // para saber qué versión peleó
+	return out;
 }
 const corrido = (tier, d) => ORDEN[Math.max(0, Math.min(ORDEN.length - 1, ORDEN.indexOf(tier) - d))];
 
 export function juntar(estado, resultados, ref = null) {
 	const p = { ...(estado.p || {}) }, fallas = { ...(estado.fallas || {}) };
 	let total = estado.total || 0;
-	for (const r of resultados) {
+	for (let r of resultados) {
+		// se cuenta por versión: la que peleó se sabe por su id (lo guardado trae la clave de la tarjeta)
+		if (ref?.k) r = { ...r, ka: ref.k.get(r.a) ?? r.ka, kb: ref.k.get(r.b) ?? r.kb };
 		// «probar de nuevo» (pedido del usuario): no es una pelea; saca la marca y arranca otra tanda en el mismo tier
 		if (r.o) {
 			const a = p[r.ka];
@@ -162,6 +166,18 @@ export function peleasJuego(cl, tierDe, idDe, u) {
 			if (!ORDEN.includes(ta) || !ORDEN.includes(tb)) continue;
 			for (let i = 0; i < (x.v || 0); i++) out.push({ a: idDe(ka), b: idDe(kb), ka, kb, ta, tb, g: 1, u, r: 1 });
 		}
+	return out;
+}
+// Lo mismo, pelea por pelea de un torneo, así se sabe qué versión peleó.
+export function peleasPartidos(t, tierDe, u) {
+	const out = [];
+	for (const m of [...t.partidos.filter((p) => !p.des && !p.sim), ...t.llave.flat()]) {
+		if (m.gan === null || m.gan === undefined) continue;
+		const g = t.part[m.gan], p = t.part[m.gan === m.a ? m.b : m.a];
+		const ta = String(tierDe(g.id)), tb = String(tierDe(p.id));
+		if (g.id === p.id || !ORDEN.includes(ta) || !ORDEN.includes(tb)) continue;
+		out.push({ a: g.id, b: p.id, ka: g.clave, kb: p.clave, ta, tb, g: 1, u, r: 1 });
+	}
 	return out;
 }
 // Una sola vez: lo que se había peleado en torneos y ligas sin llegar a revisarse (menos de una tanda) entra en la
