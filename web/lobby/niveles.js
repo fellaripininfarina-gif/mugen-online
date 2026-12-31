@@ -38,12 +38,13 @@ export function tiersBase(chars, clave) {
 const mover = (tier, d) => { const i = ORDEN.indexOf(String(tier)); return i < 0 ? tier : ORDEN[Math.max(0, Math.min(ORDEN.length - 1, i - d))]; };
 export const estadoDe = (k, guardados, clasicos, base) => guardados?.[k] || revisar(null, rendimiento(base.get(k), clasicos?.[k], (r) => base.get(r)));
 // Deja cada personaje del juego con su tier de hoy (se puede volver a llamar: parte siempre del original).
-export function ajustar(chars, clave, guardados, clasicos) {
+// `gimnasio` = lo medido por las peleas del servidor (entreno.js): se suma a lo del juego.
+export function ajustar(chars, clave, guardados, clasicos, gimnasio) {
 	const base = tiersBase(chars, clave);
 	for (const c of chars) {
 		c.base ||= { tier: c.tier, ataque: c.ataque, defensa: c.defensa, formas: c.formas };
 		const b = c.base, i = ORDEN.indexOf(String(b.tier));
-		const d = i < 0 ? 0 : estadoDe(clave(c), guardados, clasicos, base).d;
+		const d = i < 0 ? 0 : Math.max(-TOPE, Math.min(TOPE, estadoDe(clave(c), guardados, clasicos, base).d + (gimnasio?.[clave(c)]?.d || 0)));
 		const tier = mover(b.tier, d), subio = i < 0 ? 0 : i - ORDEN.indexOf(String(tier));
 		Object.assign(c, { tier, ajuste: subio, ataque: b.ataque + 5 * subio, defensa: b.defensa + 5 * subio });
 		if (b.formas) c.formas = b.formas.map((f) => ({ ...f, tier: mover(f.tier, subio) }));

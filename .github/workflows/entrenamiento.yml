@@ -1,0 +1,100 @@
+name: Gimnasio de personajes
+# Peleas de verdad (motor, IA contra IA) que corren solas para medir a los personajes. No tocan torneos ni
+# ligas: guardan el resultado en la rama `datos`, y el juego la lee para subir o bajar tiers.
+on:
+  schedule:
+    - cron: "0 7 * * *" # 4 de la mañana en Argentina
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: Minutos de pelea por parte
+        default: "85"
+concurrency:
+  group: gimnasio
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            web/lobby
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Armar los cruces
+        run: |
+          git fetch -q --depth 1 origin datos && git show origin/datos:entreno.json > estado.json || echo '{}' > estado.json
+          node tests/e2e/entreno.mjs plan estado.json plan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+          retention-days: 3
+  pelear:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            web/lobby
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Pelear
+        env:
+          MINUTOS: ${{ github.event.inputs.minutos || '85' }}
+        run: node tests/e2e/entreno.mjs pelear plan.json ${{ matrix.parte }} 8 resultados-${{ matrix.parte }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-${{ matrix.parte }}
+          path: resultados-${{ matrix.parte }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+  juntar:
+    needs: pelear
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            web/lobby
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: resultados-*
+          path: resultados
+      - name: Guardar en la rama datos
+        run: |
+          if git fetch -q --depth 1 origin datos; then git worktree add -q ../datos origin/datos
+          else git worktree add -q --detach ../datos && git -C ../datos checkout -q --orphan datos && git -C ../datos rm -rqf . ; fi
+          node tests/e2e/entreno.mjs juntar ../datos/entreno.json resultados
+          cd ../datos
+          git config user.name "gimnasio" && git config user.email "actions@users.noreply.github.com"
+          git add entreno.json && git commit -qm "Gimnasio: resultados del día" && git push -q origin HEAD:refs/heads/datos

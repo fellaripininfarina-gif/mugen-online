@@ -38,6 +38,10 @@ Vida 1000 para todos. Ataque y defensa: tier 5 = 100, y +5 por cada tier hacia a
 
 Permanente y para todo el juego (`web/lobby/niveles.js`): cada 10 peleas un personaje se compara con lo esperado por el tier de sus rivales; si rinde 25 puntos arriba sube un tier y 25 abajo baja uno (de S a 5). Se guarda en `niveles/<clave>`; sin entrada vale la revisión del historial `clasicos/`. Se aplica sobre `tiers.json` al cargar (ataque/defensa y formas incluidas) y el motor lo recibe con `-tier{n}`. Las peleas de invitados con mundo aparte no cuentan, ni las calculadas sin motor (partidos entre clubes del juego en la liga con amigos, `sim` en el partido; pedido: rendimiento real). Todas las versiones de un personaje se mueven juntas.
 
+## Gimnasio (pedido del usuario, 31/12)
+
+Peleas reales 1 contra 1 a un round que corren solas en GitHub Actions (`.github/workflows/entrenamiento.yml`, de madrugada o a mano; `tests/e2e/entreno.mjs`, lógica en `web/lobby/entreno.js`). No tocan torneos, ligas ni Firebase: guardan en la rama `datos` (`entreno.json`) y el juego la lee y la suma a `niveles/` para subir o bajar tiers. No correrlo sin parar (es para medir el balance, con un tope diario).
+
 ## Daño parejo por tier (siempre que entra un personaje con tier)
 
 Revisar que el daño base de sus golpes sea parecido al de la mayoría: `python3 build/dano_tier.py` (informe) y, si se pasa mucho, `python3 build/dano_tier.py --aplicar <Carpeta>` (baja, nunca sube; ver `docs/TIERS.md`). Anotarlo en el `CAMBIOS.md` del personaje y en novedades.
