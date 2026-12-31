@@ -483,10 +483,10 @@ function galardonesDe(t) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
 	return LG.galardones(peleas, !t.mk && t.fase === "fin" ? t.jornada : t.jornada - 1, tierDe);
 }
-function premiado(t, titulo, s, dato) {
+function premiado(t, titulo, s, dato, grande = false) {
 	if (!s) return "";
 	const j = equiposLiga(t).flatMap((e) => e.c).find((x) => x.k === s.k), c = jugadorLiga(s.k, j?.id);
-	return `<div class="mo-row"><span class="mo-fichado">${c ? foto(c) : ""}</span><span><small class="mo-dim">${esc(titulo)}</small><br><b>${esc(c?.name || s.k)}</b><br><small>${chip(t, s.e)} · ${esc(dato)}</small></span></div>`;
+	return `<div class="${grande ? "mo-panel mo-pr-grande" : "mo-pr-fila"}">${c ? foto(c) : ""}<div><small class="mo-dim">${esc(titulo)}</small><b>${esc(c?.name || s.k)}</b><small>${chip(t, s.e)}</small><small class="mo-pr-dato">${esc(dato)}</small></div></div>`;
 }
 const marcaDe = (s) => (s ? `ganó ${s.g} de ${s.pj} · rounds ${s.rg}-${s.rp}` : "");
 function vUltimoPremio(t) {
@@ -500,10 +500,13 @@ function vBeast(t, g) {
 	return `<div class="mo-panel mo-champ" data-testid="liga-beast"><h2>🦍 THE BEAST</h2>${premiado(t, "The Beast: el mejor de la temporada", F.beast, marcaDe(F.beast))}${premiado(t, "Más rounds ganados", F.rounds, `${F.rounds.rg} rounds`)}${premiado(t, "El que más participó", F.participa, `${F.participa.pj} peleas`)}<div class="mo-row"><span><small class="mo-dim">Equipo con menos rounds perdidos</small><br>${chip(t, F.defensa.e)} · ${F.defensa.rp}</span></div></div>`;
 }
 function vGalardones(t) {
-	const g = galardonesDe(t);
-	return `<div data-testid="liga-galardones">${vBeast(t, g)}
-		<div class="mo-panel"><h3>📅 Personaje del mes</h3>${g.meses.slice().reverse().map((m) => premiado(t, `Mes ${m.m} · fechas ${m.desde} a ${m.hasta}${m.cerrado ? "" : " (va puntero)"}`, m.mejor, marcaDe(m.mejor))).join("") || `<p class="mo-dim">Todavía no terminó ninguna fecha.</p>`}</div>
-		<div class="mo-panel"><h3>⭐ Personaje de la fecha</h3>${g.fechas.slice().reverse().map((f) => premiado(t, `Fecha ${f.f}`, f.mejor, marcaDe(f.mejor))).join("") || `<p class="mo-dim">Todavía no terminó ninguna fecha.</p>`}</div></div>`;
+	const g = galardonesDe(t), f = g.fechas.at(-1), m = g.meses.at(-1);
+	if (!f) return `<div data-testid="liga-galardones"><p class="mo-dim">Todavía no terminó ninguna fecha.</p>${vBeast(t, g)}</div>`;
+	// arriba los dos premios del momento, grandes; abajo el historial en filas cortas
+	const antes = g.fechas.slice(0, -1).reverse().map((x) => premiado(t, `Fecha ${x.f}`, x.mejor, marcaDe(x.mejor))).join("");
+	const meses = g.meses.slice(0, -1).reverse().map((x) => premiado(t, `Mes ${x.m}`, x.mejor, marcaDe(x.mejor))).join("");
+	return `<div data-testid="liga-galardones">${g.final ? vBeast(t, g) : ""}<div class="mo-grupos">${premiado(t, `⭐ Personaje de la fecha ${f.f}`, f.mejor, marcaDe(f.mejor), true)}${premiado(t, `📅 Mes ${m.m} (fechas ${m.desde} a ${m.hasta})${m.cerrado ? "" : " · va puntero"}`, m.mejor, marcaDe(m.mejor), true)}</div>
+		${antes ? `<div class="mo-panel mo-pr-lista"><h3>⭐ Fechas anteriores</h3>${antes}</div>` : ""}${meses ? `<div class="mo-panel mo-pr-lista"><h3>📅 Meses anteriores</h3>${meses}</div>` : ""}${g.final ? "" : vBeast(t, g)}</div>`;
 }
 // Las noticias de la última fecha jugada (se ven entre fecha y fecha).
 function vNoticias(t) {
@@ -518,13 +521,28 @@ function vNoticias(t) {
 	if (!lista.length) return "";
 	return `<div class="mo-panel" data-testid="liga-noticias"><h3>📰 Noticias de la fecha ${Math.max(...peleas.map((x) => x.f))}</h3>${lista.map((n) => `<div class="mo-row"><span>${n.icono} ${esc(n.texto)}</span></div>`).join("")}</div>`;
 }
+// La fecha: un marcador por partido (el tuyo primero) con la figura; duelo por duelo se abre aparte.
 function vFecha(t) {
-	const juegos = [...new Set(t.partidos.map((p) => p.g))];
-	return `<div class="mo-grupos" data-testid="liga-fecha">${juegos.map((g) => {
-		const ps = t.partidos.filter((p) => p.g === g), gan = (p, lado) => p.gan !== null && p.gan === p[lado];
-		const division = g === 10 && equiposLiga(t).length > 20 ? `<h3 class="mo-dim">SEGUNDA DIVISIÓN</h3>` : "";
-		return `${division}<div class="mo-panel"><h3>${chip(t, ps[0].ea)} ${ps.filter((p) => gan(p, "a")).length} - ${ps.filter((p) => gan(p, "b")).length} ${chip(t, ps[0].eb)}</h3>${ps.map((p) => `<div class="mo-row"><span>${gan(p, "a") ? "✅ " : ""}${esc(t.part[p.a].nombre)} ${tierBadge(t.part[p.a], true)} <b>${p.gan === null ? "vs" : `${p.wa}-${p.wb}`}</b> ${esc(t.part[p.b].nombre)} ${tierBadge(t.part[p.b], true)}${gan(p, "b") ? " ✅" : ""}</span></div>`).join("")}</div>`;
-	}).join("")}</div>`;
+	const yo = S.screen === "duo" ? DUO.rolDe(S.sala, S.uid) : null;
+	const mio = (i) => !!yo && duenos(equiposLiga(t)[i].n).includes(yo);
+	const partidos = [...new Set(t.partidos.map((p) => p.g))].map((g) => ({ g, ps: t.partidos.filter((p) => p.g === g) }));
+	const conB = equiposLiga(t).length > 20;
+	const tarjeta = ({ ps }) => {
+		const { ea, eb } = ps[0], gan = (p, lado) => p.gan !== null && p.gan === p[lado];
+		const a = ps.filter((p) => gan(p, "a")).length, b = ps.filter((p) => gan(p, "b")).length, jugado = a + b > 0;
+		const propio = mio(ea) || mio(eb);
+		// la figura: el que más duelos ganó en el partido
+		const cuenta = new Map();
+		for (const p of ps) if (p.gan !== null) cuenta.set(p.gan, (cuenta.get(p.gan) || 0) + 1);
+		const [fig, n] = [...cuenta].sort((x, y) => y[1] - x[1])[0] || [];
+		const lado = (i, pts, otro) => `<span class="mo-pa-club ${jugado && pts > otro ? "gano" : ""}">${chip(t, i)}</span>`;
+		return `<div class="mo-panel mo-pa ${propio ? "mio" : ""}" data-testid="liga-partido"><div class="mo-pa-marcador">${lado(ea, a, b)}<b>${jugado ? `${a} - ${b}` : "vs"}</b>${lado(eb, b, a)}</div>
+			${fig != null ? `<p class="mo-pa-figura">🌟 Figura: <b>${esc(t.part[fig].nombre)}</b> (ganó ${n})</p>` : ""}
+			<details ${propio ? "open" : ""}><summary>Ver duelo por duelo</summary>${vDuelos(t, ps, "a", "b")}</details></div>`;
+	};
+	const bloque = (lista) => `<div class="mo-grupos">${[...lista].sort((x, y) => Number(mio(y.ps[0].ea) || mio(y.ps[0].eb)) - Number(mio(x.ps[0].ea) || mio(x.ps[0].eb))).map(tarjeta).join("")}</div>`;
+	const primera = partidos.filter((x) => !conB || x.g < 10), segunda = conB ? partidos.filter((x) => x.g >= 10) : [];
+	return `<div data-testid="liga-fecha">${bloque(primera)}${segunda.length ? `<h3 class="mo-dim">SEGUNDA DIVISIÓN</h3>${bloque(segunda)}` : ""}</div>`;
 }
 function vEquipos(t, mio = 0) {
 	const peleas = [...t.previas, ...CA.peleasLiga(t)];
@@ -1957,8 +1975,8 @@ function vFicha(t, mio, rival, jugado) {
 }
 // El partido jugado, duelo por duelo: el que gana sigue en cancha.
 function vDuelos(t, filas, lado, el) {
-	const quien = (p, l) => { const x = t.part[p[l]], c = jugadorLiga(x.lk || x.clave, x.id); return `<span class="mo-du-quien ${p.gan === p[l] ? "gano" : "perdio"}">${foto(c)}<b>${esc(apodoDe(x.lk || x.clave) || c?.name || x.clave)}</b>${tierBadge(x, true)}</span>`; };
-	return filas.map((p, n) => `<div class="mo-duelo" data-testid="duelo">${quien(p, lado)}<span class="mo-du-medio"><small>Duelo ${n + 1}</small>${p.gan === p[lado] ? "✅ ◀" : "▶ ✅"}</span>${quien(p, el)}</div>`).join("");
+	const quien = (p, l) => { const x = t.part[p[l]], c = jugadorLiga(x.lk || x.clave, x.id); return `<span class="mo-du-quien ${p.gan === null ? "" : p.gan === p[l] ? "gano" : "perdio"}">${foto(c)}<b>${esc(apodoDe(x.lk || x.clave) || c?.name || x.clave)}</b>${tierBadge(x, true)}</span>`; };
+	return filas.map((p, n) => `<div class="mo-duelo" data-testid="duelo">${quien(p, lado)}<span class="mo-du-medio"><small>Duelo ${n + 1}</small>${p.gan === null ? "vs" : p.gan === p[lado] ? "✅ ◀" : "▶ ✅"}</span>${quien(p, el)}</div>`).join("");
 }
 function vDuoPartido(s, rol, mio) {
 	const t = s.t, { filas, lado } = mioYRival(t, mio), el = lado === "a" ? "b" : "a";
