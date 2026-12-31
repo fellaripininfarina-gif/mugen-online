@@ -1,4 +1,4 @@
-# Temporal: compila el motor de una rama de prueba, sin publicar nada.
+# Temporal: compila el motor de una rama de prueba y prueba el botón CAMBIO, sin publicar nada.
 name: Compilar motor (prueba)
 on:
   push:
@@ -6,18 +6,38 @@ on:
 permissions:
   contents: read
 jobs:
-  compilar:
+  probar:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            build
+            web
+            engine
+            tests/e2e
+            content/data
+            content/font
+            content/chars/SaitamaV2
+            content/chars/ThorIW
+            content/chars/Saitama
+            content/chars/SonicBlack
+            content/chars/Yuta
+            content/chars/Tiamat
+            content/chars/Coby
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
           cache-dependency-path: engine/go.sum
-      - run: cd engine && GOEXPERIMENT=arenas GOOS=js GOARCH=wasm go build -trimpath -o ../ikemen.wasm ./src
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: motor
-          path: ikemen.wasm
-          retention-days: 1
+          node-version: "22"
+      - name: Compilar y armar
+        run: |
+          (cd engine && GOEXPERIMENT=arenas GOOS=js GOARCH=wasm go build -trimpath -o ../web/ikemen.wasm ./src)
+          MUGEN_NO_OPTIMIZE=1 bash build/wasm.sh --shell-only
+      - name: Pelear
+        run: |
+          node web/dev-server.mjs 8080 &
+          cd tests/e2e && npm install && npx playwright install --with-deps chromium && node cambios.e2e.mjs
