@@ -1814,10 +1814,20 @@ function vPrecioPropio(mk, mio, j) {
 	const m = LG.precioFijado(mk, mio, j.k);
 	return `<div class="mo-mc-precio"><small class="mo-dim">${m ? `Tu precio: ${coin(m)}` : `Precio del juego: ${coin(j.p)}`}</small><input class="mo-input mo-oferta" type="number" inputmode="numeric" aria-label="Tu precio" placeholder="Tu precio" ${campo("pp" + j.k, m || "")}><button class="mo-btn" data-act="duo-mi-precio" data-id="${esc(j.k)}" data-testid="duo-mi-precio">🏷️ Fijar</button></div>`;
 }
-// Mi plantel con las etiquetas de cada uno (se puede en cualquier momento de la liga).
+// Mi plantel con las etiquetas de cada uno (se puede en cualquier momento de la liga): una tarjeta por jugador.
 function vEtiquetas(t, mio) {
 	const e = (t.mk?.eq || t.eq)[mio], st = t.fase === "fin" && !t.mk ? LG.estadoJugadores([...t.previas, ...CA.peleasLiga(t)], t.jornada) : LG.estadoJugadores(t.previas, t.jornada - 1);
-	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}" data-testid="duo-etiquetas"><h3>Etiquetas de tu plantel</h3><p class="mo-dim">Tocá una para ponerla y de nuevo para sacarla. El capitán vale de verdad.</p>${e.c.map((j) => { const et = etiquetaDe(j.k); return `<div class="mo-row">${cara(j.k, j.id)}${infoDuo(j, st)}<div class="mo-inline">${Object.entries(DUO.ETIQUETAS).map(([k, n]) => `<button class="mo-page ${et === k ? "on" : ""}" data-act="duo-etq" data-id="${esc(j.k)}:${k}" data-testid="duo-etq-${k}">${n}</button>`).join("")}</div><div class="mo-inline"><input class="mo-input mo-oferta" maxlength="24" aria-label="Apodo" placeholder="Apodo" ${campo("ap" + j.k, apodoDe(j.k) || "")}><button class="mo-btn" data-act="duo-apodo" data-id="${esc(j.k)}" data-testid="duo-apodo">✏️ Guardar apodo</button></div></div>`; }).join("")}</div>`;
+	const nombre = (j) => apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k;
+	const orden = [...e.c].sort((a, b) => LG.salarioDe(b) - LG.salarioDe(a));
+	const resumen = Object.entries(DUO.ETIQUETAS).map(([k, n]) => { const quienes = orden.filter((j) => etiquetaDe(j.k) === k); return `<div class="mo-row"><b>${n}</b><span>${quienes.map((j) => esc(nombre(j))).join(", ") || `<small class="mo-dim">nadie</small>`}</span></div>`; }).join("");
+	const tarjeta = (j) => {
+		const c = jugadorLiga(j.k, j.id), x = st.get(j.k), et = etiquetaDe(j.k);
+		const fisico = x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima` : "💪 descansado";
+		return `<div class="mo-panel mo-et ${et || ""}" data-testid="duo-et-jugador"><div class="mo-et-cab">${foto(c)}<div><b>${esc(nombre(j))}</b>${apodoDe(j.k) ? `<small class="mo-dim">${esc(c?.name || j.k)}</small>` : ""}<span>${tierJug(j, c, LG.penaDe(x))}</span><small class="mo-dim">${fisico}${x?.pj ? ` · ganó ${x.pg} de ${x.pj}` : ""}</small></div></div>
+			<div class="mo-et-bots">${Object.entries(DUO.ETIQUETAS).map(([k, n]) => `<button class="mo-page ${et === k ? "on" : ""}" data-act="duo-etq" data-id="${esc(j.k)}:${k}" data-testid="duo-etq-${k}">${n}</button>`).join("")}</div>
+			<div class="mo-et-apodo"><input class="mo-input" maxlength="24" aria-label="Apodo" placeholder="Ponerle un apodo" ${campo("ap" + j.k, apodoDe(j.k) || "")}><button class="mo-btn" data-act="duo-apodo" data-id="${esc(j.k)}" data-testid="duo-apodo" aria-label="Guardar apodo">✏️ Guardar</button></div></div>`;
+	};
+	return `<div data-testid="duo-etiquetas"><div class="mo-panel mo-et-resumen" style="--reg:${club(t, mio).color}"><h3>🏷️ Así está tu plantel</h3>${resumen}<p class="mo-dim">Tocá una etiqueta para ponerla y de nuevo para sacarla. El capitán vale de verdad.</p></div><div class="mo-negs">${orden.map(tarjeta).join("")}</div></div>`;
 }
 // Acuerdos de palabra: fuera del mercado se contacta a cualquier jugador para el próximo.
 function vAcuerdos(s, t, mio) {
