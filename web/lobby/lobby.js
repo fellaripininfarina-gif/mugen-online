@@ -227,7 +227,7 @@ async function cargarNiveles() {
 			const estado = await (await fetch(EN.URL_ENTRENO, { signal: AbortSignal.timeout(4000) })).json();
 			// lo peleado en la compu que todavía no juntó el servidor
 			const pc = await get(estado.pc ? query(ref(db, "gimpc"), D.orderByKey(), D.startAfter(estado.pc)) : ref(db, "gimpc")).then((x) => x.val()).catch(() => null);
-			S.gimnasio = EN.conPC(EN.semilla(estado, S.roster.chars, RK.clave, n.val(), c.val()), pc).p;
+			S.gimnasio = EN.conPC(EN.semilla(estado, S.roster.chars, RK.clave, c.val(), pc), pc).p;
 		} catch { /* sin datos */ }
 		NV.ajustar(S.roster.chars, RK.clave, n.val(), c.val(), S.gimnasio);
 		ponerAlDia(S.t);

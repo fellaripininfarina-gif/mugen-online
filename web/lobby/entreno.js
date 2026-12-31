@@ -1,6 +1,6 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { esperado, estadoDe, revisar, tiersBase, ORDEN } from "./niveles.js";
+import { esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
@@ -49,16 +49,22 @@ export function juntar(estado, resultados) {
 			if (antes?.listo) continue; // confirmado: su tier queda fijo para siempre (pedido del usuario)
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			// gt: ganadas de la tanda en curso (para mostrarla)
-			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt: (antes?.gt || 0) + (gano ? 1 : 0) };
-			if (antes?.sin) x.sin = true;
+			const gt = (antes?.gt ?? (antes?.v ? 0 : antes?.g || 0)) + (gano ? 1 : 0);
+			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
+			if (antes?.ult) x.ult = antes.ult;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
-				const cambio = nuevo.d - (antes?.d || 0);
+				const jugadas = (antes?.n || 0) + 1;
+				let cambio = nuevo.d - (antes?.d || 0);
+				// sin una sola ganada baja sí o sí (y con todas ganadas sube), por fuertes que fueran los rivales
+				// (pedido del usuario)
+				const forzado = gt === 0 ? -1 : gt >= jugadas ? 1 : 0;
+				if (forzado && Math.sign(cambio) !== forzado) { x.d = Math.max(-TOPE, Math.min(TOPE, (antes?.d || 0) + forzado)); cambio = x.d - (antes?.d || 0); }
 				x.v += 1;
+				x.ult = { g: gt, n: jugadas }; // cómo le fue en la prueba que se cerró
 				x.gt = 0;
 				// ya no hay más arriba (o más abajo): queda ahí
 				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
 				if (tope) x.d = antes?.d || 0;
-				delete x.sin;
 				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
 			}
 			p[k] = x;
@@ -110,15 +116,24 @@ export function peleasJuego(cl, tierDe, idDe, u) {
 		}
 	return out;
 }
-// Una sola vez: lo que ya se había peleado en torneos y ligas sin llegar a revisarse entra en la tanda. `sin`: de
-// esas no se sabe cuántas se ganaron, así que la tarjeta no muestra el marcador hasta la tanda siguiente.
-export function semilla(estado, chars, clave, niveles, clasicos) {
+// Una sola vez: lo que se había peleado en torneos y ligas sin llegar a revisarse (menos de una tanda) entra en la
+// tanda, con sus ganadas de verdad. Sale del historial `clasicos` menos lo que ya está en `gimpc` como pelea real
+// (`r`), así no se cuenta dos veces.
+export function semilla(estado, chars, clave, clasicos, pc) {
 	if (estado.sem) return estado;
-	const base = tiersBase(chars, clave), p = { ...(estado.p || {}) };
-	for (const k of new Set([...Object.keys(niveles || {}), ...Object.keys(clasicos || {})])) {
-		const j = estadoDe(k, niveles, clasicos, base), antes = p[k];
-		if (!j.n || antes?.listo) continue;
-		p[k] = { d: antes?.d || 0, v: antes?.v || 0, g: antes?.g || 0, n: (antes?.n || 0) + j.n, s: (antes?.s || 0) + j.s, pj: (antes?.pj || 0) + j.n, sin: true };
+	const base = tiersBase(chars, clave), p = { ...(estado.p || {}) }, h = structuredClone(clasicos || {});
+	for (const x of Object.values(pc || {})) {
+		if (!x.r) continue;
+		const [w, l] = x.g === 1 ? [x.ka, x.kb] : [x.kb, x.ka];
+		if (h[w]?.[l]) h[w][l].v = (h[w][l].v || 0) - 1;
+		if (h[l]?.[w]) h[l][w].d = (h[l][w].d || 0) - 1;
+	}
+	for (const [k, rivales] of Object.entries(h)) {
+		const antes = p[k];
+		const { n, s } = rendimiento(base.get(k), rivales, (r) => base.get(r));
+		if (n <= 0 || n >= TANDA || antes?.listo) continue;
+		const g = Object.entries(rivales).reduce((t, [r, x]) => t + (base.get(r) ? Math.max(0, x.v || 0) : 0), 0);
+		p[k] = { d: antes?.d || 0, v: antes?.v || 0, n: (antes?.n || 0) + n, s: Math.round(((antes?.s || 0) + s) * 100) / 100, pj: (antes?.pj || 0) + n, g: (antes?.g || 0) + g, gt: (antes?.gt ?? antes?.g ?? 0) + g };
 	}
 	return { ...estado, p, sem: true };
 }

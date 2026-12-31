@@ -34,7 +34,7 @@ async function cargar() {
 	const get = async (n) => (await D.get(D.ref(db, n))).val();
 	const [niveles, clasicos, pc] = await Promise.all([get("niveles"), get("clasicos"), get("gimpc").catch(() => null)]);
 	try { estado = await (await fetch(EN.URL_ENTRENO, { cache: "no-store", signal: AbortSignal.timeout(8000) })).json(); } catch { estado = {}; }
-	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, niveles, clasicos), pc);
+	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, clasicos, pc), pc);
 	cargar.tiers = () => NV.ajustar(chars, RK.clave, niveles, clasicos, estado.p);
 	cargar.tiers();
 	for (const c of chars) { const k = RK.clave(c); (porClave.get(k) || porClave.set(k, []).get(k)).push(c); }
@@ -51,16 +51,21 @@ const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="
 // Pocos datos y distintos a la vista (pedido del usuario): si cambió de tier, la barra de la prueba y ganadas/perdidas.
 const avance = (k) => {
 	const x = estado.p?.[k], n = x?.n || 0;
-	const ganadas = x?.sin ? undefined : x?.v ? x.gt : x?.g; // de la prueba en curso, no de todas
+	// calificado: se ve como en PERSONAJES, en verde y con cómo le fue en la prueba que lo confirmó
+	if (x?.listo) {
+		const u = x.ult || { g: x.g || 0, n: x.pj || 0 };
+		return `<i class="mo-calif">✔ CALIFICADO</i><span class="gim-marca"><i class="si">✔ ${u.g}</i><i class="no">✖ ${u.n - u.g}</i></span>`;
+	}
+	const ganadas = x?.gt ?? (x?.v ? 0 : x?.g); // de la prueba en curso, no de todas
 	const cambio = !x?.v ? "" : x.d > 0 ? '<span class="gim-cambio sube">⬆ SUBIÓ</span>' : x.d < 0 ? '<span class="gim-cambio baja">⬇ BAJÓ</span>' : '<span class="gim-cambio">DE NUEVO</span>';
-	const marcador = ganadas === undefined && n ? "" : `<span class="gim-marca"><i class="si">✔ ${ganadas || 0}</i><i class="no">✖ ${n - (ganadas || 0)}</i></span>`;
+	const marcador = `<span class="gim-marca"><i class="si">✔ ${ganadas || 0}</i><i class="no">✖ ${n - (ganadas || 0)}</i></span>`;
 	return `${cambio}<span class="gim-barra"><em style="width:${Math.min(100, (100 * n) / EN.TANDA)}%"></em><u>${Math.min(n, EN.TANDA)} de ${EN.TANDA}</u></span>${marcador}`;
 };
 
 // Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
 function grilla() {
 	const q = $("buscar").value.trim().toLowerCase();
-	const claves = [...porClave.keys()].filter((k) => !estado.p?.[k]?.listo && (ver !== "elegidos" || elegidos.has(k))
+	const claves = [...porClave.keys()].filter((k) => (ver !== "elegidos" || elegidos.has(k))
 		&& (!q || `${nombreDe(k)} ${porClave.get(k).map((c) => c.name).join(" ")} ${serieDe(k)}`.toLowerCase().includes(q)))
 		.sort((a, b) => (serieDe(a) || "~").localeCompare(serieDe(b) || "~", "es") || nombreDe(a).localeCompare(nombreDe(b), "es"));
 	let antes = null;
@@ -73,14 +78,14 @@ function grilla() {
 	pintar();
 }
 function pintar() {
-	// los calificados salen de la lista y de los elegidos (pedido del usuario)
+	// los calificados se ven en verde y no se pueden elegir (pedido del usuario)
 	const listos = [...porClave.keys()].filter((k) => estado.p?.[k]?.listo);
 	for (const k of listos) elegidos.delete(k);
-	$("listos").textContent = listos.length ? `✅ ${listos.length} ya calificados (no aparecen; se ven en PERSONAJES).` : "";
+	$("listos").textContent = listos.length ? `✅ ${listos.length} ya calificados (en verde; no vuelven a entrenar).` : "";
 	for (const b of $("lista").querySelectorAll("button[data-k]")) {
 		const k = b.dataset.k;
 		b.classList.toggle("on", elegidos.has(k));
-		if (estado.p?.[k]?.listo) { b.remove(); continue; }
+		b.classList.toggle("calif", !!estado.p?.[k]?.listo);
 		b.querySelector("small").innerHTML = avance(k);
 	}
 	$("entrenar").hidden = corriendo;
@@ -187,7 +192,7 @@ for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
 };
 $("lista").onclick = (e) => {
 	const k = e.target.closest("button")?.dataset.k;
-	if (!k) return;
+	if (!k || estado.p?.[k]?.listo) return;
 	elegidos.has(k) ? elegidos.delete(k) : elegidos.add(k);
 	anotar(); pintar();
 };

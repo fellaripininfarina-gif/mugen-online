@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { juntar, peleasJuego, semilla, TANDA } from "../../web/lobby/entreno.js";
 
 const par = (g, extra) => ({ a: "a", b: "b", ka: "a", kb: "b", ta: "3", tb: "3", g, ...extra });
+const chars = [{ id: "a", tier: 3 }, { id: "b", tier: 3 }], clave = (c) => c.id;
 
 test("una pelea por cada victoria, sin las de personajes sin tier", () => {
 	const cl = { a: { b: { v: 2, d: 1 }, x: { v: 1, d: 0 } }, b: { a: { v: 1, d: 2 } } };
@@ -16,9 +17,19 @@ test("el tier confirmado queda fijo, también para torneos y ligas", () => {
 	assert.equal(x.p.a.d, 0);
 	assert.ok(x.p.a.listo);
 });
-test("lo jugado antes entra una sola vez", () => {
-	const chars = [{ id: "a", tier: 3 }, { id: "b", tier: 3 }], clave = (c) => c.id;
-	const e = semilla({}, chars, clave, { a: { d: 0, n: 4, s: 1 } }, null);
-	assert.equal(e.p.a.n, 4);
-	assert.equal(semilla(e, chars, clave, { a: { d: 0, n: 9, s: 1 } }, null).p.a.n, 4);
+test("sin ninguna ganada baja aunque los rivales sean mucho más fuertes", () => {
+	const x = juntar({}, Array.from({ length: TANDA }, () => par(2, { ta: "5", tb: "S" })));
+	assert.equal(x.p.a.d, 0); // ya está abajo de todo: queda ahí
+	const y = juntar({}, Array.from({ length: TANDA }, () => par(2, { ta: "3", tb: "S" })));
+	assert.equal(y.p.a.d, -1);
+	assert.ok(!y.p.a.listo);
+	assert.deepEqual(y.p.a.ult, { g: 0, n: TANDA });
+});
+test("lo jugado antes entra una sola vez y con sus ganadas", () => {
+	const cl = { a: { b: { v: 3, d: 1 } } };
+	const e = semilla({}, chars, clave, cl, null);
+	assert.deepEqual([e.p.a.n, e.p.a.gt, e.p.a.g], [4, 3, 3]);
+	assert.equal(semilla(e, chars, clave, { a: { b: { v: 8, d: 0 } } }, null).p.a.n, 4);
+	// lo que ya está anotado como pelea real no se vuelve a sumar
+	assert.equal(semilla({}, chars, clave, cl, { x: par(1, { r: 1 }) }).p.a.n, 3);
 });

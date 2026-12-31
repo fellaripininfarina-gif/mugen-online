@@ -26,7 +26,7 @@ if (modo === "plan") {
 	let estado = leer(estadoF, {});
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
 	const { niveles, clasicos, gimpc } = await delJuego();
-	estado = conPC(semilla(estado, chars, clave, niveles, clasicos), gimpc);
+	estado = conPC(semilla(estado, chars, clave, clasicos, gimpc), gimpc);
 	ajustar(chars, clave, niveles, clasicos, estado.p);
 	const plan = cruces(chars, clave, estado, 1500);
 	writeFileSync(planF, JSON.stringify(plan));
@@ -36,10 +36,10 @@ if (modo === "plan") {
 	const [estadoF, dir] = args;
 	const res = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).flatMap((f) => leer(`${dir}/${f}`, []));
 	const antes = leer(estadoF, {});
-	const { gimpc, niveles, clasicos } = await delJuego().catch(() => ({}));
+	const { gimpc, clasicos } = await delJuego().catch(() => ({}));
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
 	// sin datos del juego no se siembra: se hace en la próxima
-	const previo = niveles === undefined ? antes : semilla(antes, chars, clave, niveles, clasicos);
+	const previo = clasicos === undefined ? antes : semilla(antes, chars, clave, clasicos, gimpc);
 	const nuevo = { ...juntar(conPC(previo, gimpc), res), ult: new Date().toISOString() };
 	writeFileSync(estadoF, JSON.stringify(nuevo));
 	const cambiados = Object.entries(nuevo.p).filter(([k, x]) => x.d !== (antes.p?.[k]?.d || 0)).map(([k, x]) => `${k} ${x.d > 0 ? "+" : ""}${x.d}`);
