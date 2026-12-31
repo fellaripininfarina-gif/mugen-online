@@ -908,26 +908,34 @@ export function importancia(fecha, ea, eb, eq, peleas) {
 	return (Math.abs(a - b) <= 3 && Math.min(a, b) < 10) || (fecha >= 30 && Math.min(a, b) < 4);
 }
 
-// Los 5 que manda un club a un partido (5 distintos), de mejor a peor. En un partido importante va con todo; si no,
-// cuida a los cansados y, si le sobra o se le viene algo pesado, guarda a las figuras. Un lesionado solo entra
-// (infiltrado) si no llega a 5 sanos.
-export function alineacion(equipo, st, { importante = true, guardar = false } = {}) {
-	const s = (j) => st?.get(j.k);
-	const puntaje = (j) => -10 * nivel(j, s(j)) + fuerza(j) / 1000 + (equipo.cap === j.k && importante ? 4 : 0)
-		- (importante ? 4 : 14) * (s(j)?.c || 0) - (guardar && ["S", "1"].includes(j.t) ? 25 : 0) - ((s(j)?.c || 0) >= MAX_SEGUIDOS ? 1000 : 0);
+// Los 5 que manda un club a un partido (5 distintos), de mejor a peor. Pedido del usuario: que no revienten a sus
+// jugadores. En un partido importante van los titulares e indiscutidos aunque tengan algo de cansancio (nunca si se
+// lesionaría seguro); si no, descansa el que viene jugando. `facil`: además guarda a las 2 figuras. `guardar` (rival muy
+// superior o clásico a la vista): guarda a todos los S y 1. Un lesionado solo entra (infiltrado) si no llega a 5 sanos.
+export function alineacion(equipo, st, { importante = true, guardar = false, facil = false } = {}) {
+	const s = (j) => st?.get(j.k), c = (j) => s(j)?.c || 0;
+	const base = (j) => -10 * nivel(j, s(j)) + fuerza(j) / 1000;
+	const reservados = new Set(facil ? equipo.c.filter((j) => !s(j)?.fuera).sort((a, b) => base(b) - base(a)).slice(0, 2).map((j) => j.k) : []);
+	const fijo = (j) => (equipo.cap === j.k ? 4 : 0) + (esIdolo(equipo, j.k) || j.rol === "figura" || j.rol === "titular" ? 6 : 0);
+	const puntaje = (j) => base(j) + (importante ? fijo(j) : 0)
+		- (importante ? 4 : 40) * c(j)
+		- (guardar && ["S", "1"].includes(j.t) ? 25 : 0) - (reservados.has(j.k) ? 25 : 0) - (c(j) >= MAX_SEGUIDOS ? 1000 : 0);
 	const sanos = equipo.c.filter((j) => !s(j)?.fuera).sort((a, b) => puntaje(b) - puntaje(a)).slice(0, TITULARES);
 	const rotos = equipo.c.filter((j) => s(j)?.fuera).sort((a, b) => s(a).fuera - s(b).fuera).slice(0, TITULARES - sanos.length);
 	return [...sanos.map((j) => ({ j, infiltrado: false })), ...rotos.map((j) => ({ j, infiltrado: true }))]
 		.sort((a, b) => nivel(a.j, s(a.j)) - nivel(b.j, s(b.j)) || fuerza(b.j) - fuerza(a.j));
 }
+// El nivel medio de sus 5 mejores de hoy (menor = más fuerte; es la posición en TIER_ORDEN).
+export const poderDe = (equipo, st) => alineacion(equipo, st).reduce((n, x) => n + nivel(x.j, st.get(x.j.k)), 0) / TITULARES;
 // Las dos alineaciones de un partido.
 export function alineaciones(fecha, ea, eb, eq, peleas, st = estadoJugadores(peleas, fecha - 1)) {
 	const importante = importancia(fecha, ea, eb, eq, peleas);
-	const poder = (i) => alineacion(eq[i], st).reduce((n, x) => n + nivel(x.j, st.get(x.j.k)), 0) / TITULARES;
+	const poder = (i) => poderDe(eq[i], st);
 	return [[ea, eb], [eb, ea]].map(([yo, rival]) => {
 		const sigue = fecha < FECHAS && cruces(fecha + 1, eq.length).find((c) => c.includes(yo))?.find((i) => i !== yo);
-		const guardar = !importante && (poder(rival) - poder(yo) >= 1.5 || (sigue !== false && sigue !== undefined && esClasicoClub(eq[yo].n, eq[sigue].n)));
-		return alineacion(eq[yo], st, { importante, guardar });
+		const guardar = !importante && (poder(rival) - poder(yo) <= -1.5 || (sigue !== false && sigue !== undefined && esClasicoClub(eq[yo].n, eq[sigue].n)));
+		const facil = !importante && poder(rival) - poder(yo) >= 1;
+		return alineacion(eq[yo], st, { importante, guardar, facil });
 	});
 }
 
