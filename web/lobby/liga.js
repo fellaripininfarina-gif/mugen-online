@@ -955,7 +955,8 @@ function preparar(eq, fechas, peleas) {
 	let f = 0;
 	fechas.forEach((x, i) => { if (x?.mer) f = i + 1; });
 	for (const e of eq) for (const j of e.c) if (j.sal != null) j.sal = topeSueldo(j, j.sal);
-	cobrarPartidos(eq, peleas, f || 1);
+	// un mercado guardado sin `pg` es de cuando no se cobraban los partidos: se paga todo lo de la temporada, una vez
+	cobrarPartidos(eq, peleas, f && leer(fechas[f - 1].mer, {}).pg ? f : 1);
 }
 const leer = (x, def) => { try { return JSON.parse(x) ?? def; } catch { return def; } };
 

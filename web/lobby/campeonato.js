@@ -493,7 +493,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = null, dias, palabras = null, rng = Math.random }) {
 	const { edicion, fecha } = estado;
 	const nueva = !estado.eq || LG.FECHAS_MERCADO.includes(fecha), mitad = fecha > 1 ? fecha : 0;
-	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas, banco3: true };
+	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, pg: 1, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas, banco3: true };
 	if (porDias && mios) t.humanos = mios;
 	if (nueva) {
 		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, sube: estado.sube, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });

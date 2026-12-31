@@ -815,7 +815,7 @@ async function subirRanking() {
 			...(t.tipo === "arcade" ? { puesto: t.puesto } : {}),
 			...(t.tipo === "super" ? { sig: t.sig } : {}),
 			...(t.tipo === "mundial" ? { mj: JSON.stringify(CA.peleasMundial(t)), ...(t.nuevo ? { md: JSON.stringify(t.nuevo) } : {}), ...(CA.campeonMundial(t) ? { camp: CA.campeonMundial(t) } : {}) } : {}),
-			...(t.tipo === "liga" ? { lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) } : {}),
+			...(t.tipo === "liga" ? { lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov, pg: t.pg }) } : {}) } : {}),
 			...(t.tipo === "regional" ? { pel: CA.peleasRegional(t), ...(t.mitad ? { mitad: t.mitad } : {}), ...(t.jornada === 1 && t.mitad !== 2 ? { eq: t.eq, ver: t.ver } : {}), ...(t.lid ? { lid: t.lid } : {}) } : {}),
 			...(t.tipo === "poder" || t.tipo === "classic" || t.tipo === "arcade" || t.tipo === "super" || t.tipo === "regional" || t.tipo === "liga" || t.tipo === "mundial" ? {} : { // el Classic no entra en la cuenta de los 10
 				res: Object.fromEntries(Object.entries(d).map(([k, x]) => [k, PD.puntajeTorneo(x)])),
@@ -1474,7 +1474,7 @@ function seguirSala() {
 		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
 		else {
 			const antes = S.sala;
-			try { S.sala = sinQuitados(JSON.parse(v.estado), S.roster.chars); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
+			try { S.sala = DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars)); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
 			if (S.screen === "duo") avisarPaso(antes, S.sala);
 		}
 		if (S.sala && DUO.rolDe(S.sala, S.uid)) anotarLiga(code, resumenLiga(S.sala));
@@ -1505,7 +1505,7 @@ async function jugadaDuo(hacer) {
 	try {
 		await runTransaction(salaRef(S.salaCode), (v) => {
 			if (!v) return v;
-			const s = sinQuitados(JSON.parse(v.estado), S.roster.chars);
+			const s = DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars));
 			r = hacer(s, DUO.rolDe(s, S.uid));
 			return { ...Object.fromEntries(DUO.enSala(s).map((r) => [r, s.jug[r].uid])), estado: JSON.stringify(s) };
 		}, { applyLocally: false });

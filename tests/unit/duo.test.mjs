@@ -355,3 +355,13 @@ test("los partidos de la liga se cobran: las peleas que se guardan alcanzan para
 	assert.equal(eq[0].gan, LG.GANA[0]);
 	assert.equal(eq[1].gan, LG.PIERDE[0]);
 });
+
+test("plata atrasada: en un mercado abierto entra una sola vez; en una fecha se ve cobrada", () => {
+	const lp = JSON.stringify([{ f: 1, g: 0, ea: 0, eb: 1, wa: 1, wb: 0 }]);
+	const s = { t: { edicion: 1, jornada: 11, mk: { eq: [{ din: 100 }, { din: 100 }] } }, hist: { liga1f1: { lp } } };
+	DUO.pagarAtrasados(s); DUO.pagarAtrasados(s);
+	assert.deepEqual(s.t.mk.eq.map((e) => e.din), [115, 105]);
+	const f = { t: { edicion: 1, jornada: 2, eq: [{ din: 100 }, { din: 100 }] }, hist: s.hist };
+	DUO.pagarAtrasados(f); DUO.pagarAtrasados(f);
+	assert.deepEqual(f.t.eq.map((e) => [e.din, e.gan]), [[100, 15], [100, 5]]);
+});

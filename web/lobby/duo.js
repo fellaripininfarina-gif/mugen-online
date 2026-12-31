@@ -139,8 +139,23 @@ function cerrarFecha(s, chars, rng) {
 			for (const p of t.partidos) if (p.g === g) p.sim = true; // calculada sin pelear: no mide el rendimiento
 		}
 	}
-	s.hist[claveFecha(t)] = { tipo: "liga", lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
+	s.hist[claveFecha(t)] = { tipo: "liga", lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov, pg: t.pg }) } : {}) };
 	s.fase = "fecha";
+}
+// Reparte lo que no se cobró por partidos (pedido del usuario) en la fecha que ya está armada: en un mercado abierto
+// entra a la caja; si no, se ve como cobrado y queda firme en el próximo mercado (`preparar` en liga.js).
+export function pagarAtrasados(s) {
+	const t = s?.t;
+	if (!t || t.pg || (!t.eq && !t.mk)) return s;
+	const peleas = [];
+	for (let f = 1; f <= LG.FECHAS; f++) { const x = s.hist?.[`liga${t.edicion}f${f}`]; if (x?.lp) peleas.push(...JSON.parse(x.lp)); }
+	if (t.mk) {
+		const eq = t.mk.eq;
+		LG.cobrarPartidos(eq, peleas.filter((m) => m.f < t.jornada), 1);
+		for (const e of eq) { e.din += e.gan || 0; delete e.gan; }
+		t.pg = 1;
+	} else LG.cobrarPartidos(t.eq, peleas, 1);
+	return s;
 }
 // Por qué todavía no se puede avanzar (o "" si se puede).
 export function traba(s) {
