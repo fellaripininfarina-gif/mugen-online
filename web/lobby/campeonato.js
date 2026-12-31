@@ -491,7 +491,7 @@ export function registrarCombate(t, pc, { wa, wb, ganador = null, grados = null 
 export function crearLiga({ chars, estado, stats = {}, porDias = false, mios = null, dias, palabras = null, rng = Math.random }) {
 	const { edicion, fecha } = estado;
 	const nueva = !estado.eq || LG.FECHAS_MERCADO.includes(fecha), mitad = fecha > 1 ? fecha : 0;
-	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas };
+	const t = { v: 2, id: `liga${edicion}f${fecha}`, tipo: "liga", nombre: LG.NOMBRE_LIGA, edicion, jornada: fecha, size: 0, creado: Date.now(), part: [], grupos: [], partidos: [], llave: [], fase: "grupos", campeon: null, sub: null, auto: false, enviado: false, eq: estado.eq, mov: estado.mov, previas: estado.peleas, banco3: true };
 	if (porDias && mios) t.humanos = mios;
 	if (nueva) {
 		t.mk = LG.abrirMercado({ chars, clave, stats, previo: estado.previo, premios: estado.premios, triunfos: estado.triunfos, flojos: estado.flojos, bajos: estado.bajos, sube: estado.sube, edicion, estrellas: estado.estrellas, mitad, mios, dias, rng });
@@ -581,15 +581,34 @@ function participante(chars, j, pena, ocupados, rng) {
 }
 // Los suplentes que pueden entrar con el botón CAMBIO (lado "a" o "b" del partido): los 4 mejores que no
 // están entre los 5, ni lesionados, ni al límite de partidos seguidos. Siempre da lo mismo para el mismo partido.
-export const SUPLENTES = 1; // el motor no admite más de 12 en la lista (-p11 y -p12)
+// Desde que cada uno elige su banco (`t.banco3`, fechas nuevas): 3 suplentes y hasta 2 cambios; antes, 1 y 1.
+export const suplentesDe = (t) => (t.banco3 ? 3 : 1);
+export const cambiosDe = (t) => (t.banco3 ? 2 : 1);
+// Los que pueden ir al banco del club `n`: los que no están entre sus 5, sanos y descansados.
+function disponibles(t, e, juegan) {
+	const st = estadoFecha(t);
+	return e.c.filter((j) => { const x = st.get(j.k); return !juegan.has(j.k) && !x?.fuera && !LG.sinDescanso(j, x) && (x?.c || 0) < LG.MAX_SEGUIDOS; });
+}
+// El banco que eligió la persona para la fecha (hasta 3). Antes de la primera pelea.
+export function elegirBanco(t, n, claves) {
+	if (!t.banco3) throw new Error("El banco se elige a partir de la próxima fecha");
+	if (t.mk || t.partidos.some((p) => p.gan !== null)) throw new Error("La fecha ya empezó");
+	const i = t.eq.findIndex((x) => x.n === n), filas = t.partidos.filter((p) => p.ea === i || p.eb === i);
+	const juegan = new Set(filas.map((p) => t.part[p[p.ea === i ? "a" : "b"]]).map((p) => p.lk || p.clave));
+	const sirven = new Set(disponibles(t, t.eq[i], juegan).map((j) => j.k));
+	if (claves.length > suplentesDe(t) || new Set(claves).size !== claves.length || claves.some((k) => !sirven.has(k))) throw new Error("Ese no puede ir al banco");
+	(t.bancos ||= {})[n] = claves;
+}
 export function bancoDe(t, i, lado, chars) {
 	const g = t.partidos[i].g, filas = t.partidos.filter((p) => p.g === g);
 	const e = t.eq[filas[0][lado === "a" ? "ea" : "eb"]], st = estadoFecha(t);
 	const juegan = new Set(filas.map((p) => t.part[p[lado]]).map((p) => p.lk || p.clave));
-	return e.c.filter((j) => { const x = st.get(j.k); return !juegan.has(j.k) && !x?.fuera && !LG.sinDescanso(j, x) && (x?.c || 0) < LG.MAX_SEGUIDOS; })
+	// si la persona no eligió, van los mejores
+	const elegidos = t.bancos?.[e.n];
+	return disponibles(t, e, juegan).filter((j) => !elegidos?.length || elegidos.includes(j.k))
 		.map((j) => ({ j, pena: LG.penaDe(st.get(j.k)) }))
 		.sort((a, b) => LG.TIER_ORDEN.indexOf(LG.tierCon(a.j.t, a.pena)) - LG.TIER_ORDEN.indexOf(LG.tierCon(b.j.t, b.pena)) || a.j.k.localeCompare(b.j.k))
-		.slice(0, SUPLENTES)
+		.slice(0, suplentesDe(t))
 		.map(({ j, pena }) => {
 			// la lesión, decidida de antemano como la de los titulares
 			let h = 0;
@@ -777,7 +796,7 @@ export function registrarEquipos(t, pc, duelos, chars = null) {
 	const quien = (lado, puesto, o) => {
 		const u = usados[lado];
 		if (u.has(puesto)) return u.get(puesto).i;
-		if ([...u.values()].some((x) => x.o === o) || (o >= LG.TITULARES && [...u.values()].some((x) => x.o >= LG.TITULARES))) throw new Error("Cambio no permitido");
+		if ([...u.values()].some((x) => x.o === o) || (o >= LG.TITULARES && [...u.values()].filter((x) => x.o >= LG.TITULARES).length >= cambiosDe(t))) throw new Error("Cambio no permitido");
 		let i = eq[lado][o];
 		if (o >= LG.TITULARES) {
 			const p = chars && (bancos[lado] ||= bancoDe(t, pc.i, lado, chars))[o - LG.TITULARES];

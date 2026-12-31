@@ -339,6 +339,13 @@ export function soltarPalabra(s, rol, k) {
 	delete s.acuerdos[k];
 	return { ok: true, texto: "Acuerdo deshecho." };
 }
+// ---- el banco ----
+export function banco(s, rol, claves) {
+	if (s.fase !== "previa") return { ok: false, texto: "Ahora no se puede cambiar." };
+	try { CA.elegirBanco(s.t, s.jug[rol].club, claves); } catch (e) { return { ok: false, texto: e.message }; }
+	delete s.listo[rol];
+	return { ok: true, texto: "Banco anotado." };
+}
 // ---- los 5 ----
 export function cinco(s, rol, claves, chars, rng = Math.random) {
 	if (s.fase !== "previa") return { ok: false, texto: "Ahora no se puede cambiar." };

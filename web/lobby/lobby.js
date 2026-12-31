@@ -1596,7 +1596,7 @@ function peleaDuo(g, rapido) {
 	lanzarMotor(t, pc, [...argv, ...argvVelocidad(rapido)], rapido, KEY_PELEA_DUO, { code: s.codigo, g, argv, semilla: s.semilla, grabar: !hecho, res: null }, banco);
 	if (base !== pc) {
 		const lista = lado ? base.equipos.b : base.equipos.a;
-		mostrarCambios({ lado, jugadores: lista.map((i) => { const p = conBanco.part[i]; return { nombre: apodoDe(p.lk || p.clave) || p.nombre, tier: letraTier(p), foto: porClave(p.clave) && jugadorLiga(p.lk || p.clave, p.id)?.retrato }; }) });
+		mostrarCambios({ lado, max: CA.cambiosDe(t), jugadores: lista.map((i) => { const p = conBanco.part[i]; return { nombre: apodoDe(p.lk || p.clave) || p.nombre, tier: letraTier(p), foto: porClave(p.clave) && jugadorLiga(p.lk || p.clave, p.id)?.retrato }; }) });
 	}
 }
 // Los dos equipos de una pelea ya jugada, sacados de sus argumentos (-p1 -p3… y -p2 -p4…).
@@ -2057,10 +2057,25 @@ function vDuoPartido(s, rol, mio) {
 	const plantel = [...e.c].sort((a, b) => orden(a) - orden(b)).map((j) => cartaDuo(j, st, sel.indexOf(j.k))).join("");
 	const riesgo = sel.map((k) => e.c.find((j) => j.k === k)).filter((j) => j && LG.sinDescanso(j, st.get(j.k))).map((j) => esc(apodoDe(j.k) || jugadorLiga(j.k, j.id)?.name || j.k));
 	const alerta = riesgo.length ? `<p class="mo-contra" data-testid="duo-alerta">🟥 ${riesgo.join(", ")} no descansó: si pelea, queda suspendido 3 fechas por cada rival que voltee.</p>` : "";
-	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${tira(elegidos, true)}${alerta}<p data-testid="duo-cinco">${sel.length === LG.TITULARES ? "✔ Estos 5 juegan." : `⚠️ Elegiste ${sel.length} de ${LG.TITULARES}: completalos para que se guarden.`}</p><p class="mo-dim">Tocá un personaje para ponerlo o sacarlo. El número es el orden de entrada. Máximo 3 fechas seguidas (tier Z: nunca 2).</p><div class="mo-plantel">${plantel}</div></div>${vFicha(t, mio, rival, false)}`;
+	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${tira(elegidos, true)}${alerta}<p data-testid="duo-cinco">${sel.length === LG.TITULARES ? "✔ Estos 5 juegan." : `⚠️ Elegiste ${sel.length} de ${LG.TITULARES}: completalos para que se guarden.`}</p><p class="mo-dim">Tocá un personaje para ponerlo o sacarlo. El número es el orden de entrada. Máximo 3 fechas seguidas (tier Z: nunca 2).</p><div class="mo-plantel">${plantel}</div></div>${t.banco3 ? vBanco(t, e, sel, st) : ""}${vFicha(t, mio, rival, false)}`;
 }
 const nombreDe = (s, k) => (k ? jugadorLiga(k, s.t.mk.eq.flatMap((e) => e.c).find((j) => j.k === k)?.id)?.name || k : "");
 const valorPase = (id) => document.querySelector(`[data-pase="${CSS.escape(id)}"]`)?.value;
+// El banco de suplentes: 3 que pueden entrar con el botón CAMBIO.
+function vBanco(t, e, sel, st) {
+	const banco = S.banco || t.bancos?.[e.n] || [];
+	const pueden = e.c.filter((j) => { const x = st.get(j.k); return !sel.includes(j.k) && !x?.fuera && !LG.sinDescanso(j, x) && (x?.c || 0) < LG.MAX_SEGUIDOS; });
+	const cartas = pueden.map((j) => cartaDuo(j, st, banco.indexOf(j.k)).replaceAll("duo-sel", "duo-banco")).join("");
+	const n = banco.filter((k) => pueden.some((j) => j.k === k)).length, tres = CA.suplentesDe(t);
+	return `<div class="mo-panel" data-testid="duo-banco-panel"><h3>🪑 Banco de suplentes: ${n} de ${tres}</h3><p class="mo-dim">Elegí hasta ${tres}. Durante tu partido podés hacer hasta ${CA.cambiosDe(t)} cambios. Si no elegís ninguno, van los mejores que te queden.</p><div class="mo-plantel">${cartas}</div></div>`;
+}
+async function guardarBanco(banco) {
+	while (S.busyDuo) await new Promise((r) => setTimeout(r, 200));
+	if (S.banco !== banco) return; // ya cambió: se guarda el último
+	let ok = false;
+	await jugadaDuo((x, rol) => { const r = DUO.banco(x, rol, banco); ok = r.ok; return r; });
+	if (ok && S.banco === banco) { S.banco = null; render(); }
+}
 // Si no se pudo guardar, la selección queda en pantalla con el motivo.
 async function guardarCinco(sel) {
 	while (S.busyDuo) await new Promise((r) => setTimeout(r, 200));
@@ -2076,13 +2091,13 @@ const accionesDuo = (id) => ({
 		"solo-club": () => guard(() => crearSolo(+id)),
 	"duo-unirse": () => guard(unirseDuo),
 	"duo-salir": () => { S.salaOff?.(); S.salaOff = null; olvidarLiga(S.salaCode); guardarSala(null); render(); },
-	"duo-lista": () => { S.salaOff?.(); S.salaOff = null; S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(null); render(); },
+	"duo-lista": () => { S.salaOff?.(); S.salaOff = null; S.duoTab = "partido"; S.sel = S.banco = null; S.msg = ""; guardarSala(null); render(); },
 	"duo-borrar": () => {
 		if (S.borrarLiga !== id) { S.borrarLiga = id; return render(); }
 		S.borrarLiga = null;
 		borrarLiga(id);
 	},
-	"duo-abrir": () => { S.duoTab = "partido"; S.sel = null; S.msg = ""; guardarSala(id); seguirSala(); render(); },
+	"duo-abrir": () => { S.duoTab = "partido"; S.sel = S.banco = null; S.msg = ""; guardarSala(id); seguirSala(); render(); },
 	"duo-copiar": () => { const l = linkDuo(); (navigator.share ? navigator.share({ title: "Shonen Rivals", url: l }) : navigator.clipboard.writeText(l)).then(() => toast("Link listo")).catch(() => {}); },
 	"duo-club": () => jugadaDuo((s, rol) => { DUO.elegirClub(s, rol, +id); }),
 	"duo-listo": () => jugadaDuo((s, rol) => { DUO.listo(s, rol, S.roster.chars); }),
@@ -2123,6 +2138,14 @@ const accionesDuo = (id) => ({
 	"duo-contra": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (!o) return; const monto = valorPase("co" + o.k); delete S.pase?.["co" + o.k]; jugadaDuo((s, rol) => DUO.jugada(s, rol, "contraofertar", { n: +id, k: "oferta" + id, monto }, `contraofertar ${monto} 🪙 por ${nombreDe(s, o.k)}`, S.roster.chars)); },
 	"duo-oferta": () => { const [si, n] = id.split(":"); jugadaDuo((s, rol) => DUO.jugada(s, rol, "contestarOferta", { n: +n, k: "oferta" + n, si: si === "si" }, `${si === "si" ? "aceptar" : "rechazar"} la oferta por ${nombreDe(s, s.t.mk.ofertas?.[+n]?.k)}`, S.roster.chars)); },
 	"duo-autorizar": () => { const [si, n] = id.split(":"); jugadaDuo((s, rol) => DUO.autorizar(s, rol, +n, si === "si", S.roster.chars)); },
+	"duo-banco": () => {
+		const s = S.sala, mio = DUO.indiceClub(s, DUO.rolDe(s, S.uid)), e = s.t.eq[mio];
+		const usados = new Set(S.sel || mioYRival(s.t, mio).filas.map((p) => s.t.part[p[mioYRival(s.t, mio).lado]]).map((p) => p.lk || p.clave));
+		const banco = (S.banco || s.t.bancos?.[e.n] || []).filter((k) => !usados.has(k)), n = banco.indexOf(id);
+		if (n >= 0) banco.splice(n, 1); else if (banco.length < CA.suplentesDe(s.t)) banco.push(id);
+		S.banco = banco; render();
+		guardarBanco(banco);
+	},
 	"duo-sel": () => {
 		const s = S.sala, { filas, lado } = mioYRival(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid)));
 		const sel = [...(S.sel || filas.map((p) => s.t.part[p[lado]].lk || s.t.part[p[lado]].clave))], n = sel.indexOf(id);
