@@ -21,7 +21,8 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 	const cerca = (a, k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
 	const out = [];
 	while (out.length < cuantos && faltan.size) {
-		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
+		// primero los que están por terminar (pedido del usuario: estaban todos en 9 de 10)
+		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
 		while (libres.length && out.length < cuantos) {
 			const a = version(libres.shift());
 			const veces = vecesDe(estado, clave(a));
@@ -132,15 +133,16 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	const n = (k) => estado.p?.[k]?.n || 0;
 	const primero = (lista, peso) => lista.map((k) => [k, peso(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0]?.[0];
 	const faltan = vivos.filter((k) => !estado.p?.[k]?.listo), mios = faltan.filter((k) => elegidos.has(k));
-	const ka = mios.length ? primero(mios, (k) => -n(k)) : primero(faltan, n);
+	// pedido del usuario: primero los que marcó, y de esos el que está más cerca de terminar
+	const ka = primero(mios.length ? mios : faltan, n);
 	if (ka === undefined) return null;
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const a = version(ka);
 	const cerca = (k) => k !== ka && Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
 	// Rota los rivales (pedido del usuario: eran siempre los mismos): primero los que menos veces le tocaron; entre
-	// esos, uno que también esté en prueba, mejor si no lo eligió.
+	// esos, uno que también esté en prueba, mejor si es otro de los marcados (así avanzan dos de los suyos).
 	const veces = vecesDe(estado, ka);
-	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + (elegidos.has(k) ? 0 : 100) + n(k));
+	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + (elegidos.has(k) ? 100 : 0) + n(k));
 	const kb = primero(vivos.filter(cerca), peso) ?? primero(vivos.filter((k) => k !== ka), peso);
 	if (kb === undefined) return null;
 	const b = version(kb);
