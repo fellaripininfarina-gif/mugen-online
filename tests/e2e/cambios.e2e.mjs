@@ -7,7 +7,7 @@ const A = ["SaitamaV2", "ThorIW", "Saitama", "SonicBlack", "Yuta", "Tiamat"], B 
 const argv = ["-tmode1", "2", "-tmode2", "2", "-titulares", "5"];
 A.forEach((c, m) => argv.push(`-p${2 * m + 1}`, c, `-p${2 * m + 1}.ai`, "8", `-tier${2 * m + 1}`, "S"));
 B.forEach((c, m) => argv.push(`-p${2 * m + 2}`, c, `-p${2 * m + 2}.ai`, "8", `-tier${2 * m + 2}`, "10"));
-argv.push("-time", "30", "-seed", "1234", "-nosound", "-speedtest", "16");
+argv.push("-s", "stages/stage0-720.def", "-time", "30", "-seed", "1234", "-nosound", "-speedtest", "16");
 const browser = await chromium.launch({ args: ARGS });
 async function pelea(nombre, extra, cambio) {
 	const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
