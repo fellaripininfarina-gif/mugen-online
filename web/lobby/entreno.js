@@ -6,7 +6,7 @@ export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
 // Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
 export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
-export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
+export const VUELTAS = 5; // si desde la quinta tanda sube y baja (cambia de sentido), se deja como está
 export const SUBE = 7, MINIMO = 4; // ganadas de una tanda: desde SUBE sube, hasta MINIMO baja (pedido del usuario)
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
@@ -21,12 +21,17 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 	const cerca = (a, k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
 	const out = [];
 	while (out.length < cuantos && faltan.size) {
-		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
+		// primero los que están por terminar (pedido del usuario: estaban todos en 9 de 10)
+		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
 		while (libres.length && out.length < cuantos) {
 			const a = version(libres.shift());
-			let i = libres.findIndex((k) => cerca(a, k)), kb = i < 0 ? null : libres.splice(i, 1)[0];
+			const veces = vecesDe(estado, clave(a));
+			const posibles = libres.filter((k) => cerca(a, k)).sort((x, y) => veces(x) - veces(y));
+			let kb = posibles.length && !veces(posibles[0]) ? libres.splice(libres.indexOf(posibles[0]), 1)[0] : null;
 			// sin otro pendiente de su nivel, hace de rival uno ya confirmado (a él no le cuenta)
-			if (kb === null) { const otros = vivos.filter((k) => k !== clave(a) && cerca(a, k)); kb = otros[Math.floor(azar() * otros.length)] ?? libres.shift() ?? vivos.find((k) => k !== clave(a)); }
+			if (kb === null) { const otros = vivos.filter((k) => k !== clave(a) && cerca(a, k));
+				const menos = Math.min(...otros.map(veces)), nuevos = otros.filter((k) => veces(k) === menos);
+				kb = nuevos[Math.floor(azar() * nuevos.length)] ?? libres.shift() ?? vivos.find((k) => k !== clave(a)); }
 			if (kb === undefined) return out;
 			const b = version(kb);
 			for (const k of [clave(a), clave(b)]) if (faltan.has(k)) { if (faltan.get(k) <= 1) faltan.delete(k); else faltan.set(k, faltan.get(k) - 1); }
@@ -83,6 +88,8 @@ export function juntar(estado, resultados, ref = null) {
 			const gt = (antes?.gt ?? (antes?.v ? 0 : antes?.g || 0)) + (gano ? 1 : 0);
 			const x = { ...nuevo, ...(antes?.salio ? { salio: antes.salio } : {}), pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
 			if (antes?.ult) x.ult = antes.ult;
+			if (antes?.dir) x.dir = antes.dir;
+			x.riv = [...(antes?.riv || []), id === r.a ? r.kb : r.ka].slice(-TANDA); // últimos rivales, para rotarlos
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
 				// se decide solo por las ganadas (pedido del usuario): 7 o más sube, 4 o menos baja, 5 y 6 se queda
@@ -95,7 +102,9 @@ export function juntar(estado, resultados, ref = null) {
 				// ya no hay más arriba (o más abajo): queda ahí
 				const tope = (cambio > 0 && mio === "Z") || (cambio < 0 && mio === "6");
 				if (tope) x.d = antes?.d || 0;
-				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
+				// el tope de tandas es solo para el que va y viene: el que sigue bajando (o subiendo) se prueba hasta el final
+				if (!cambio || tope || (x.v >= VUELTAS && antes?.dir === -cambio)) x.listo = true;
+				if (cambio) x.dir = cambio;
 				// el tier que deja: las peleas viejas anotadas ahí ya no lo devuelven
 				if (cambio && !tope) x.salio = [...(antes?.salio || []), antes?.d || 0];
 			}
@@ -113,6 +122,9 @@ export function conPC(estado, peleas, ref = null) {
 	return { ...juntar(estado, nuevas.map((k) => peleas[k]), ref), pc: nuevas[nuevas.length - 1] };
 }
 
+// cuántas veces le tocó `k` como rival a `ka` en sus últimas peleas
+const vecesDe = (estado, ka) => (k) => (estado.p?.[ka]?.riv || []).reduce((t, x) => t + (x === k), 0);
+
 // Modo compu «probar también los que no elegí» (pedido del usuario): pelea uno de los elegidos contra uno que no
 // eligió, así avanzan los dos. De los demás va primero el que más peleas lleva, para que vayan terminando. Sin
 // elegidos pendientes, siguen todos.
@@ -124,13 +136,17 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	const n = (k) => estado.p?.[k]?.n || 0;
 	const primero = (lista, peso) => lista.map((k) => [k, peso(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0]?.[0];
 	const faltan = vivos.filter((k) => !estado.p?.[k]?.listo), mios = faltan.filter((k) => elegidos.has(k));
-	const ka = mios.length ? primero(mios, (k) => -n(k)) : primero(faltan, n);
+	// pedido del usuario: primero los que marcó, y de esos el que está más cerca de terminar
+	const ka = primero(mios.length ? mios : faltan, n);
 	if (ka === undefined) return null;
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const a = version(ka);
 	const cerca = (k) => k !== ka && Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
-	const kb = primero(faltan.filter((k) => cerca(k) && !elegidos.has(k)), n) ?? primero(faltan.filter(cerca), n)
-		?? primero(vivos.filter(cerca), () => 0) ?? primero(vivos.filter((k) => k !== ka), () => 0);
+	// Rota los rivales (pedido del usuario: eran siempre los mismos): primero los que menos veces le tocaron; entre
+	// esos, cualquiera que también esté en prueba, marcado o no (pedido del usuario).
+	const veces = vecesDe(estado, ka);
+	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + n(k));
+	const kb = primero(vivos.filter(cerca), peso) ?? primero(vivos.filter((k) => k !== ka), peso);
 	if (kb === undefined) return null;
 	const b = version(kb);
 	return { a: a.id, b: b.id, ka, kb, ta: tierReal(a), tb: tierReal(b) };

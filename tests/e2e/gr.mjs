@@ -30,3 +30,4 @@ console.log("GR en-Z-o-T6 " + chars.filter((c) => c.zg || c.tier === "6").map((c
 const K = Object.keys(fin.p).find((k) => /accel/.test(k));
 console.log("GR ACC estado " + K + " " + JSON.stringify(fin.p[K]) + " guardado " + JSON.stringify(estado.p?.[K]) + " niveles " + JSON.stringify(niveles?.[K]));
 for (const key of Object.keys(pc).sort()) { const x = pc[key]; if (x.ka !== K && x.kb !== K) continue; const a = x.ka === K; console.log(`GR ACC pelea ${x.r ? "juego" : "gim"} ${x.o ? "REPETIR" : ""} tier ${a ? x.ta : x.tb} vs ${a ? x.kb : x.ka}(${a ? x.tb : x.ta}) ${x.g === null ? "nula" : (x.g === (a ? 1 : 2) ? "GANA" : "pierde")}`); }
+console.log("GR fin-v2");
