@@ -17,6 +17,55 @@ const app = initializeApp(firebaseConfig);
 const auth = A.getAuth(app);
 const db = D.getDatabase(app);
 let chars = [], estado = {}, corriendo = false, candado = null;
+// Entre varios (pedido del usuario): cada uno ve con nombre lo que está calificando otro y no se pisan.
+let ajenos = {}, desfase = 0, miNombre = "Jugador", desde = 0, enCurso = [], siguiente = null, referencia = null;
+const misEnvios = new Set();
+const VIVO = 200000; // sin señales en este tiempo, se libera (la pestaña escondida late como mucho una vez por minuto)
+const ahora = () => Date.now() + desfase;
+// personaje -> nombre de quien lo tiene; si lo pedimos los dos, gana el que empezó antes
+function ocupados() {
+	const out = new Map();
+	for (const [u, x] of Object.entries(ajenos).sort((a, b) => a[1].d - b[1].d)) {
+		if (u === auth.currentUser?.uid || ahora() - x.t > VIVO || (corriendo && x.d > desde)) continue;
+		for (const k of String(x.k || "").split(",")) if (k && !out.has(k)) out.set(k, x.n || "Otro jugador");
+	}
+	return out;
+}
+function avisar() {
+	if (PRUEBA || !corriendo) return;
+	const k = [...new Set([...enCurso, ...pendientes()])].join(",").slice(0, 20000);
+	D.set(D.ref(db, `gimsel/${auth.currentUser.uid}`), { n: miNombre.slice(0, 30), k, d: desde, t: D.serverTimestamp() }).catch((e) => console.error(e));
+}
+function soltar() {
+	if (!PRUEBA && auth.currentUser) D.remove(D.ref(db, `gimsel/${auth.currentUser.uid}`)).catch(() => {});
+}
+// lo que pelean los demás se ve al momento, sin recargar
+function escuchar() {
+	const uid = auth.currentUser.uid;
+	D.onValue(D.ref(db, ".info/serverTimeOffset"), (s) => { desfase = s.val() || 0; });
+	D.onValue(D.ref(db, "gimsel"), (s) => { ajenos = s.val() || {}; pintar(); }, (e) => console.error(e));
+	const base = D.ref(db, "gimpc");
+	D.onChildAdded(estado.pc ? D.query(base, D.orderByKey(), D.startAfter(estado.pc)) : base, (s) => {
+		if (misEnvios.has(s.key) || (estado.pc && s.key <= estado.pc)) return;
+		estado = { ...EN.juntar(estado, [s.val()], referencia), pc: estado.pc };
+		cargar.tiers(); pintar();
+	}, (e) => console.error(e));
+	D.get(D.ref(db, `users/${uid}/name`)).then((s) => { if (s.val()) miNombre = String(s.val()); }).catch(() => {});
+	setInterval(() => { avisar(); pintar(); }, 30000);
+}
+// Arma el próximo cruce sin los que está calificando otro.
+function planear(base) {
+	const no = ocupados(), libres = chars.filter((c) => !no.has(RK.clave(c)));
+	const mios = new Set([...elegidos].filter((k) => porClave.has(k) && !base.p?.[k]?.listo && !no.has(k)));
+	return otros ? EN.cruceAbierto(libres, RK.clave, base, mios) : mios.size ? EN.cruces(libres, RK.clave, base, 1, Math.random, mios)[0] || null : null;
+}
+// el cruce que se adelantó sirve si nada cambió mientras tanto
+function sirve(y) {
+	if (!y) return false;
+	const no = ocupados(), tier = (id) => NV.tierDe(chars.find((c) => c.id === id));
+	return !no.has(y.ka) && !no.has(y.kb) && !estado.p?.[y.ka]?.listo && tier(y.a) === y.ta && tier(y.b) === y.tb
+		&& (elegidos.has(y.ka) || !pendientes().some((k) => !no.has(k)));
+}
 const elegidos = new Set(leer().sel || []);
 const porClave = new Map(); // clave -> versiones
 let otros = leer().otros !== false; // probar también los que no eligió (pedido del usuario)
@@ -34,10 +83,12 @@ async function cargar() {
 	const get = async (n) => (await D.get(D.ref(db, n))).val();
 	const [niveles, clasicos, pc] = await Promise.all([get("niveles"), get("clasicos"), get("gimpc").catch(() => null)]);
 	try { estado = await (await fetch(EN.URL_ENTRENO, { cache: "no-store", signal: AbortSignal.timeout(8000) })).json(); } catch { estado = {}; }
-	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, clasicos, pc), pc, EN.referencias(chars, RK.clave, niveles, clasicos));
+	referencia = EN.referencias(chars, RK.clave, niveles, clasicos);
+	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, clasicos, pc), pc, referencia);
 	cargar.tiers = () => NV.ajustar(chars, RK.clave, niveles, clasicos, estado.p);
 	cargar.tiers();
 	for (const c of chars) { const k = RK.clave(c); (porClave.get(k) || porClave.set(k, []).get(k)).push(c); }
+	if (!PRUEBA) escuchar();
 	return true;
 }
 
@@ -50,6 +101,10 @@ const insignia = (c) => (c.tier ? `<span class="mo-tier sm t-${esc(c.z ? "Z" : c
 const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
 // Pocos datos y distintos a la vista (pedido del usuario): si cambió de tier, la barra de la prueba y ganadas/perdidas.
 const avance = (k) => {
+	const quien = ocupados().get(k);
+	return (quien ? `<i class="gim-de">🔒 ${esc(quien)}</i>` : "") + progreso(k);
+};
+const progreso = (k) => {
 	const x = estado.p?.[k], n = x?.n || 0;
 	// calificado: se ve como en PERSONAJES, en verde y con cómo le fue en la prueba que lo confirmó
 	if (x?.listo) {
@@ -107,7 +162,7 @@ document.addEventListener("visibilitychange", despierta);
 // golpe y ocupa varios segundos todo su proceso; con `noopener` la ventana tiene el suyo. Se hablan por un canal.
 const canal = new BroadcastChannel("mugen-gimnasio");
 let espera = null, visto = 0; // pelea en curso y último aviso de la ventana
-const mandar = () => { if (espera) canal.postMessage({ t: "pelea", id: espera.id, x: espera.x }); };
+const mandar = () => { if (espera) canal.postMessage({ t: "pelea", id: espera.id, x: espera.x, luego: siguiente ? [siguiente.a, siguiente.b] : [] }); };
 canal.onmessage = (e) => {
 	const m = e.data;
 	visto = Date.now();
@@ -142,13 +197,15 @@ function registrar(texto) {
 }
 
 async function entrenar() {
-	corriendo = true; anotar(); pintar(); despierta();
+	corriendo = true; desde = ahora(); anotar(); pintar(); despierta();
+	if (!PRUEBA) D.onDisconnect(D.ref(db, `gimsel/${auth.currentUser.uid}`)).remove().catch(() => {});
 	let fallidas = 0;
 	while (corriendo) {
 		cargar.tiers();
-		const mios = new Set(pendientes());
-		const x = otros ? EN.cruceAbierto(chars, RK.clave, estado, mios) : mios.size ? EN.cruces(chars, RK.clave, estado, 1, Math.random, mios)[0] : null;
-		if (!x) { $("estado").textContent = otros ? "Listo: ya quedaron todos calificados." : "Listo: los elegidos ya quedaron calificados."; break; }
+		const x = sirve(siguiente) ? siguiente : planear(estado);
+		if (!x) { $("estado").textContent = pendientes().some((k) => ocupados().has(k)) ? "Lo que elegiste lo está calificando otro jugador." : otros ? "Listo: ya quedaron todos calificados." : "Listo: los elegidos ya quedaron calificados."; break; }
+		enCurso = [x.ka, x.kb]; avisar();
+		siguiente = planear(EN.juntar(estado, [{ ...x, g: 1 }])); // para ir bajando sus personajes mientras pelean estos
 		$("estado").textContent = `Peleando: ${nombre(x.a)} contra ${nombre(x.b)}. Faltan confirmar ${pendientes().length} elegidos.`;
 		enfrente(x);
 		const g = await pelear(x);
@@ -160,7 +217,9 @@ async function entrenar() {
 		} else {
 			fallidas = 0;
 			if (g && !PRUEBA) {
-				try { await D.set(D.push(D.ref(db, "gimpc")), { a: x.a, b: x.b, ka: x.ka, kb: x.kb, ta: x.ta, tb: x.tb, g, u: auth.currentUser.uid }); }
+				const nuevo = D.push(D.ref(db, "gimpc"));
+				misEnvios.add(nuevo.key);
+				try { await D.set(nuevo, { a: x.a, b: x.b, ka: x.ka, kb: x.kb, ta: x.ta, tb: x.tb, g, u: auth.currentUser.uid }); }
 				catch (e) { console.error(e); $("estado").textContent = "No se pudo guardar la pelea. Revisá la conexión y probá de nuevo."; break; }
 			}
 			registrar(g ? `${nombre(g === 1 ? x.a : x.b)} le ganó a ${nombre(g === 1 ? x.b : x.a)}` : `${nombre(x.a)} y ${nombre(x.b)} empataron`);
@@ -172,6 +231,7 @@ async function entrenar() {
 function parar() {
 	corriendo = false; anotar();
 	cortar?.();
+	soltar(); enCurso = []; siguiente = null;
 	canal.postMessage({ t: "cerrar" });
 	enfrente(null);
 	candado?.release().catch(() => {});
@@ -196,7 +256,9 @@ async function repetir(k) {
 	const c = porClave.get(k)[0];
 	const x = { a: c.id, b: c.id, ka: k, kb: k, ta: NV.tierDe(c), tb: NV.tierDe(c), g: 1, o: 1 };
 	if (!PRUEBA) {
-		try { await D.set(D.push(D.ref(db, "gimpc")), { ...x, u: auth.currentUser.uid }); }
+		const nuevo = D.push(D.ref(db, "gimpc"));
+		misEnvios.add(nuevo.key);
+		try { await D.set(nuevo, { ...x, u: auth.currentUser.uid }); }
 		catch (e) { console.error(e); $("estado").textContent = "No se pudo guardar. Revisá la conexión y probá de nuevo."; return; }
 	}
 	estado = EN.juntar(estado, [x]);

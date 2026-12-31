@@ -303,6 +303,22 @@ def gimpc_rules():
     }
 
 
+def gimsel_rules():
+    # Quién está calificando qué en el gimnasio (nombre y claves): cada uno escribe lo suyo
+    return {
+        ".read": AUTH,
+        "$uid": {
+            ".write": f"{AUTH} && $uid === {ME}",
+            ".validate": "newData.hasChildren(['n', 'k', 'd', 't'])",
+            "n": {".validate": "newData.isString() && newData.val().length <= 30"},
+            "k": {".validate": "newData.isString() && newData.val().length <= 20000"},
+            "d": {".validate": "newData.isNumber()"},
+            "t": {".validate": "newData.isNumber() && newData.val() <= now"},
+            "$other": {".validate": False},
+        },
+    }
+
+
 def del_invitado(nodo):
     """Las mismas reglas para el mundo de un invitado (mundos/<uid>): solo escribe su dueño y `root` es su mundo."""
     if isinstance(nodo, dict):
@@ -387,6 +403,7 @@ def rules():
             "etiquetas": etiquetas_rules(),
             "niveles": niveles_rules(),
             "gimpc": gimpc_rules(),
+            "gimsel": gimsel_rules(),
             "mundos": {"$uid": del_invitado(propio)},
             "salas": salas_rules(),
             "codigos": codigos_rules(),

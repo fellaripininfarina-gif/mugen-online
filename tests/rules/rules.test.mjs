@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test, before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { ref, set, update, get, increment } from "firebase/database";
+import { ref, set, update, get, increment, serverTimestamp } from "firebase/database";
 
 let env;
 const db = (uid) => env.authenticatedContext(uid).database();
@@ -294,6 +294,9 @@ test("gimpc: cada pelea se anota una vez y a nombre propio", async () => {
   const x = { a: "goku", b: "vegeta", ka: "goku", kb: "vegeta", ta: "3", tb: "3", g: 1, u: "u1" };
   await assertSucceeds(set(ref(db("u1"), "gimpc/p1"), x));
   await assertSucceeds(set(ref(db("u1"), "gimpc/p4"), { ...x, r: 1 })); // pelea de torneo o liga
+  const yo = { n: "Ana", k: "goku,vegeta", d: Date.now() - 1000, t: serverTimestamp() };
+  await assertSucceeds(set(ref(db("u1"), "gimsel/u1"), yo));
+  await assertFails(set(ref(db("u2"), "gimsel/u1"), yo));
   await assertSucceeds(set(ref(db("u1"), "gimpc/p5"), { ...x, o: 1 })); // probar de nuevo
   await assertFails(set(ref(db("u1"), "gimpc/p1"), { ...x, g: 2 }));
   await assertFails(set(ref(db("u2"), "gimpc/p2"), x));

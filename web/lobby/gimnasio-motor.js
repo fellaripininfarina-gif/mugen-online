@@ -26,7 +26,7 @@ const olvidar = (w) => { for (const [id, x] of pendiente) if (x.de === w) pendie
 
 // Una pelea en un recuadro nuevo (el motor no se puede reiniciar sin recargar). Devuelve 1, 2, 0 o null.
 let cortar = null;
-function pelear(x) {
+function pelear(x, luego = []) {
 	return new Promise((listo) => {
 		const f = document.createElement("iframe");
 		let tope = 0;
@@ -42,6 +42,8 @@ function pelear(x) {
 				sinFrenos(w);
 				w.__mugenOnEngineExit = () => { const r = w.__mugenMatchResult; const g = r ? r.winner : null; enWorker(() => fin(g === 0 ? 1 : g === 1 ? 2 : g === null ? null : 0), 0); };
 				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta === "Z" ? "S" : x.ta, "-tier2", x.tb === "Z" ? "S" : x.tb, "-speedtest", "8", "-nosound"]);
+				// mientras pelean estos, se van bajando los personajes de la pelea que sigue (pedido del usuario: menos espera)
+				if (luego.length) w.__mugenPrecache?.(luego);
 			};
 			enWorker(mirar, 500);
 		};
@@ -60,7 +62,7 @@ canal.onmessage = async (e) => {
 	cortar?.();
 	actual = m.id;
 	$("aviso").hidden = true;
-	const g = await pelear(m.x);
+	const g = await pelear(m.x, m.luego);
 	if (actual !== m.id || recargando) return;
 	// recargar cada tanto para soltar memoria; la que sigue se vuelve a pedir sola con "listo"
 	if (++hechas >= CADA_RECARGA) recargando = true;
