@@ -43,7 +43,7 @@ export function nombreRonda(nPartidos) {
 }
 
 const datos = (c) => ({
-	id: c.id, nombre: c.name, ent: c.grupo || c.name, clave: clave(c), serie: c.serie || null, tier: c.tier ?? null, z: !!c.z,
+	id: c.id, nombre: c.name, ent: c.grupo || c.name, clave: clave(c), serie: c.serie || null, tier: c.tier ?? null, z: !!c.z, ...(c.ajuste ? { aj: c.ajuste } : {}),
 	vida: c.vida, ataque: c.ataque, defensa: c.defensa, retrato: c.retrato || null,
 });
 
@@ -601,6 +601,8 @@ export function bancoDe(t, i, lado, chars) {
 }
 function armarLiga(t, chars, rng) {
 	for (const e of t.eq) e.cap ||= LG.capitan(e);
+	// el tier de cada uno puede haber cambiado por su rendimiento desde que se lo fichó
+	for (const e of t.eq) for (const j of e.c) { const c = chars.find((x) => x.id === j.id); if (c?.tier != null) j.t = String(c.tier); }
 	const lugar = new Map(), st = estadoFecha(t);
 	const anotar = ({ j, infiltrado }) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);

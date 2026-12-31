@@ -201,9 +201,9 @@ test("los premios de la liga pesan en el ranking", async () => {
 	assert.equal(RK.indice(LG.premiosRanking(torneos).a), 4 * 2 + 6);
 });
 
-test("el que va muy bien sube un tier en la Liga y en el Regional", () => {
+test("el que va muy bien queda marcado en alza", () => {
 	const peleas = [1, 2, 3, 4, 5].map((f) => ({ f, ka: "p3", kb: "p4", wa: 2, wb: 0 }));
-	assert.equal(LG.penaDe({ ...LG.estadoJugadores(peleas, 5).get("p3"), c: 0 }), -1);
+	assert.equal(LG.penaDe({ ...LG.estadoJugadores(peleas, 5).get("p3"), c: 0 }), 0); // en la Liga solo pesa el cansancio; el tier cambia en niveles.js
 	assert.equal(LG.tierCon("3", -1), "2");
 	assert.equal(LG.tierCon("S", -1), "S");
 	const torneos = Object.fromEntries(peleas.map((x) => [`liga1f${x.f}`, { lp: JSON.stringify([x]) }]));

@@ -261,6 +261,28 @@ def clasicos_rules():
     }
 
 
+def niveles_rules():
+    # Cuánto subió o bajó cada personaje por rendimiento: niveles/<personaje> = {d, n, s, ult}; de a un escalón
+    torneo = "root.child('torneos').child(newData.child('ult').val())"
+    return {
+        ".read": AUTH,
+        "$k": {
+            ".write": f"{AUTH} && newData.exists()",
+            ".validate": (
+                f"$k.matches({CLAVE}) && newData.hasChildren(['d', 'n', 's', 'ult']) && "
+                f"{torneo}.child('por').val() === {ME} && {torneo}.child('part').child($k).val() === true && "
+                "newData.child('d').val() <= (data.exists() ? data.child('d').val() + 1 : 2) && "
+                "newData.child('d').val() >= (data.exists() ? data.child('d').val() - 1 : -2)"
+            ),
+            "d": {".validate": "newData.isNumber() && newData.val() >= -5 && newData.val() <= 5"},
+            "n": {".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 10"},
+            "s": {".validate": "newData.isNumber() && newData.val() >= -10 && newData.val() <= 10"},
+            "ult": {".validate": "newData.isString()"},
+            "$other": {".validate": False},
+        },
+    }
+
+
 def del_invitado(nodo):
     """Las mismas reglas para el mundo de un invitado (mundos/<uid>): solo escribe su dueño y `root` es su mundo."""
     if isinstance(nodo, dict):
@@ -317,7 +339,7 @@ def respaldo_rules():
 
 
 def rules():
-    propio = {"torneos": torneos_rules(), "ranking": ranking_rules(), "oro": oro_rules(), "clasicos": clasicos_rules(), "etiquetas": etiquetas_rules()}
+    propio = {"torneos": torneos_rules(), "ranking": ranking_rules(), "oro": oro_rules(), "clasicos": clasicos_rules(), "etiquetas": etiquetas_rules(), "niveles": niveles_rules()}
     return {
         "rules": {
             ".read": False,

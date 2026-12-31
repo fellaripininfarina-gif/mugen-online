@@ -5,6 +5,7 @@ import * as AR from "./arcade.js";
 import * as SU from "./super.js";
 import * as RG from "./regional.js";
 import * as LG from "./liga.js";
+import * as NV from "./niveles.js";
 import { capitanDe } from "./capitanes.js";
 import * as MU from "./mundial.js";
 import { agrupar } from "./grupos.js";
@@ -97,7 +98,7 @@ const ponerAlDia = (t) => {
 	for (const p of (t && t.part) || []) {
 		let c = charDe(p.id);
 		if (!c && p.clave && (c = porClave(p.clave))) Object.assign(p, { id: c.id, nombre: c.name }); // se sacó esa versión: pelea otra del mismo personaje
-		if (c) { Object.assign(p, { tier: c.tier ?? null, z: !!c.z, vida: c.vida, ataque: c.ataque, defensa: c.defensa }); if (p.pena) CA.cansar(p, p.pena); }
+		if (c) { Object.assign(p, { tier: c.tier ?? null, z: !!c.z, aj: c.ajuste || 0, vida: c.vida, ataque: c.ataque, defensa: c.defensa }); if (p.pena) CA.cansar(p, p.pena); }
 	}
 	return t;
 };
@@ -210,12 +211,34 @@ const borrarTerminado = () => { if (S.t && S.t.fase === "fin" && S.t.enviado) { 
 const btnCancelar = (testid) => `<button class="mo-btn ghost" data-act="tr-abandon" data-testid="${testid}">Cancelar torneo</button>`;
 const guardarTorneo = (t) => { try { if (t) localStorage.setItem(KEY_TORNEO, JSON.stringify(t)); else localStorage.removeItem(KEY_TORNEO); } catch { /* sin almacenamiento */ } respaldar(); };
 
+// Los tiers de hoy (según rendimiento). Valen para todos: se leen de la raíz, también los invitados.
+async function cargarNiveles() {
+	try {
+		const [n, c] = await Promise.all([get(ref(db, "niveles")), get(ref(db, "clasicos"))]);
+		NV.ajustar(S.roster.chars, CA.clave, n.val(), c.val());
+		ponerAlDia(S.t);
+	} catch (e) { console.error(e); }
+}
+// Anota cómo rindieron en este torneo. `antes` = el historial sin estas peleas.
+async function subirNiveles(t, cl, antes) {
+	const base = NV.tiersBase(S.roster.chars, CA.clave), hoy = new Map();
+	for (const c of S.roster.chars) if (!hoy.has(CA.clave(c))) hoy.set(CA.clave(c), String(c.tier));
+	for (const [k, rivales] of Object.entries(cl)) {
+		const peleo = t.part?.find((p) => p.clave === k);
+		const nuevo = NV.rendimiento(String(peleo?.tier ?? hoy.get(k)), rivales, (r) => hoy.get(r));
+		if (!nuevo.n) continue;
+		const partida = NV.estadoDe(k, null, antes, base);
+		try { await runTransaction(ref(db, `niveles/${k}`), (x) => (x?.ult === t.id ? undefined : { ...NV.revisar(x || partida, nuevo), ult: t.id })); } catch (e) { console.error(e); }
+	}
+}
+
 // Campeones que esperan el Shonen de Oro (se vuelve a leer cada vez que se entra al menú).
 async function cargarOro() {
 	if (S._oroCargando) return;
 	S._oroCargando = true;
+	await cargarNiveles();
 	try { S.oro = CA.campeonesPendientes((await get(rref("oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(rref("torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.alza = LG.enAlza(todos); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
+	try { const todos = (await get(rref("torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -314,7 +337,7 @@ async function nuevaJornada() {
 async function nuevoRegional() {
 	await cargarOro();
 	if (!S.regional?.habilitada) fail("Todavía no toca fecha de la Liga Regional.");
-	S.t = CA.crearRegional({ chars: S.roster.chars, estado: S.regional, alza: S.alza });
+	S.t = CA.crearRegional({ chars: S.roster.chars, estado: S.regional });
 	S.tab = S.t.jornada === "oro" ? "llave" : "tablas"; S.auto = 0; S.msg = "";
 	guardarTorneo(S.t);
 	S.screen = "torneo";
@@ -615,7 +638,7 @@ function argvEquipos(t, pc) {
 	[pc.equipos.a, pc.equipos.b].forEach((lista, lado) => lista.forEach((idx, m) => {
 		const p = t.part[idx], n = 2 * m + lado + 1;
 		argv.push(`-p${n}`, p.id, `-p${n}.ai`, String(NIVEL_IA));
-		if (p.pena) argv.push(`-tier${n}`, p.tier);
+		if (p.pena || p.aj) argv.push(`-tier${n}`, p.tier);
 	}));
 	pc.equipos.a.forEach((a, m) => pc.equipos.b.forEach((b, k) => {
 		const c = CA.peleadores(t, { a, b });
@@ -680,8 +703,8 @@ function verCombate(rapido = false) {
 	if (clasico.clasico) argv.push("-clasico", String(clasico.lider === null ? 0 : clasico.lider + 1));
 	if (CA.esLigaRegional(t)) argv.push("-local", "1");
 	// el que llega cansado o en mal momento pelea con el tier bajado
-	if (uno && a.pena) argv.push("-tier1", a.tier);
-	if (uno && b.pena) argv.push("-tier2", b.tier);
+	if (uno && (a.pena || a.aj)) argv.push("-tier1", a.tier);
+	if (uno && (b.pena || b.aj)) argv.push("-tier2", b.tier);
 	// la velocidad se indica siempre, así "ver combate" no hereda la de "simular"
 	argv.push(...argvVelocidad(rapido));
 	if (SIN_MOTOR) { window.__mugenTorneoArgv = argv; toast("Combate: " + argv.join(" ")); return; }
@@ -828,7 +851,11 @@ async function subirClasicos(t, cl) {
 			up[`clasicos/${k}/${r}/d`] = increment(x.d);
 		}
 	if (!Object.keys(up).length) return;
-	try { await update(rref(""), up); } catch (e) { console.error(e); }
+	try {
+		const antes = S.profile?.mundo ? null : (await get(ref(db, "clasicos"))).val();
+		await update(rref(""), up);
+		if (!S.profile?.mundo) await subirNiveles(t, cl, antes); // lo de un mundo aparte no cambia los tiers de todos
+	} catch (e) { console.error(e); }
 }
 
 // Las etiquetas de las series se calculan una vez por corte (16, 36, 56… torneos) y quedan guardadas.
@@ -1011,6 +1038,7 @@ function charCard(c) {
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
+	${c.ajuste ? `<p data-testid="char-ajuste">${c.ajuste > 0 ? "⬆️ Subió" : "⬇️ Bajó"} por su rendimiento (antes era tier ${esc(c.base.tier)}).</p>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div>
 	${c.sprite ? `<div class="mo-cc-sprite" data-testid="char-sprite"><img src="${esc(c.sprite)}" alt="Sprite de ${esc(c.name)}"></div>` : ""}</aside>`;
 }

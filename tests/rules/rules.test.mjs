@@ -280,3 +280,12 @@ test("respaldo: solo su dueño lo lee y lo escribe", async () => {
   await assertFails(set(ref(db("u2"), "respaldo/u1"), { t: 2 }));
   await assertFails(get(ref(db("u2"), "respaldo/u1")));
 });
+
+test("niveles: de a un escalón y solo con un torneo propio donde peleó", async () => {
+  await assertSucceeds(update(ref(db("u1")), subida("u1", "tn1", { goku: fila(), vegeta: fila() })));
+  await assertFails(set(ref(db("u1"), "niveles/naruto"), { d: 1, n: 0, s: 0, ult: "tn1" }));
+  await assertFails(set(ref(db("u2"), "niveles/goku"), { d: 1, n: 0, s: 0, ult: "tn1" }));
+  await assertSucceeds(set(ref(db("u1"), "niveles/goku"), { d: 1, n: 3, s: 0.5, ult: "tn1" }));
+  await assertFails(set(ref(db("u1"), "niveles/goku"), { d: 3, n: 0, s: 0, ult: "tn1" }));
+  await assertSucceeds(set(ref(db("u1"), "niveles/goku"), { d: 0, n: 0, s: 0, ult: "tn1" }));
+});

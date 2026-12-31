@@ -901,7 +901,7 @@ export function estadoJugadores(peleas, hasta) {
 	return out;
 }
 // Cuántos tiers abajo pelea (sin contar lo que no puede bajar más).
-export const penaDe = (s) => (s?.c || 0) + (s?.mal ? 1 : 0) - (s?.bien && !s.c ? 1 : 0); // negativa = sube; en alza solo descansado: el que peleó baja igual (pedido del usuario)
+export const penaDe = (s) => s?.c || 0; // solo el cansancio: subir o bajar por rendimiento es permanente (niveles.js)
 export const tierCon = (tier, pena) => { const n = TIER_ORDEN.indexOf(tier); return n < 0 ? tier : TIER_ORDEN[Math.max(0, Math.min(TIER_ORDEN.length - 1, n + pena))]; };
 const nivel = (j, s) => Math.max(0, TIER_ORDEN.indexOf(tierCon(j.t, penaDe(s))));
 
