@@ -1,4 +1,12 @@
 export default {
+"garpprime":"Así que vos sos {r}. Vení, mocoso.|Ya te di un puñetazo de amor.|¡Ja, ja! Buen golpe. Me despertaste.|Empate. Dame un descanso y galletas.|¡Puño de justicia!|Un viejo como yo todavía aguanta.|{r}, atajá esta bola de cañón.",
+"thorfinn":"No quiero pelear, {r}. Pero no voy a huir.|Ya terminó. No hacía falta más.|Me ganaste. Me levanto igual.|Empate. Dejémoslo acá si querés.|No tengo enemigos.|Todavía puedo aguantar otro golpe.|{r}, hablemos después.",
+"ohmatokita":"{r}... a ver si sos fuerte.|Ya te gané. Buena pelea.|Me ganaste. La próxima es mía.|Empate. Todavía no terminé.|Estilo Niko.|El corazón me late más fuerte.|Vení con todo, {r}.",
+"afrosamurai":"...{r}. Correte del camino.|Ya pasaste por mi filo.|Me ganaste. No voy a olvidarlo.|Empate. El camino sigue.|La banda número uno me espera.|No me detengo por nadie.|Desenvainá, {r}.",
+"ranma":"¡Ey, {r}! ¡No me vas a ganar!|¡Ya te gané, fue re fácil!|¡Me ganaste de casualidad!|Empate. ¡Otra, otra!|¡Estilo Saotome, todo vale!|Mientras no me caiga agua fría, voy bien.|{r}, ni se te ocurra tirarme agua.",
+"inuyasha":"¡Eh, {r}! ¿Venís a buscar pelea?|¡Ya te corté una vez!|¡Tsk! No te agrandes.|Empate. ¡Esto no se queda así!|¡Viento cortante!|Con Colmillo de Acero no me frena nadie.|¡Apartate, {r}, o te saco yo!",
+"seelkadoom":"Llegaste a mi territorio, {r}.|Tu energía ya es mía.|Interesante. No lo había calculado.|Empate. Subo de fase.|Todavía no viste mi forma final.|La oscuridad me alimenta.|{r}, no hay escapatoria.",
+"haoasakura":"Qué pequeño se te ve, {r}.|Ya vi tu corazón, y perdió.|Me sorprendiste. Me gusta.|Empate. Tenemos tiempo de sobra.|Espíritu del Fuego, vení.|He esperado mil años.|{r}, puedo oír lo que pensás.",
 "yogiri":"...{r}. Mejor no intentes nada.|Te avisé. No escuchaste.|Me ganaste. Qué raro... me dio sueño.|Empate. ¿Podemos terminar rápido?|Muere. ...Es solo una forma de decir.|Si hay intención de matar, la siento.|{r}, no quiero usar esto con vos.",
 "karasu":"El cuervo ya te eligió, {r}.|Ya caíste en mi bandada.|Me ganaste... el cuervo vuelve.|Empate. Las plumas siguen cayendo.|Mirá bien: no soy el que creés.|Mi sombra no se rinde.|{r}, no apartes la vista.",
 "zamasu":"Un mortal como vos, {r}... qué falta de respeto.|Ya fuiste juzgado una vez.|Me venciste... una injusticia del universo.|Empate. Los dioses no empatan.|Mi justicia es absoluta.|Este cuerpo no puede perder.|{r}, arrodillate ante un dios.",

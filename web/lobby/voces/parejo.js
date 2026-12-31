@@ -522,6 +522,14 @@ emi|Parece que estamos igualados.
 tien|Mismo nivel. Gana el que entrenó más.
 ging|Igualados. Así da gusto.
 kaiseryamato|¡Somos parejos! ¡Vamos con todo!
+garpprime|¡Parejos! ¡Ja, ja, a ver esos puños!
+thorfinn|Estamos iguales. No hace falta lastimarse de más.
+ohmatokita|Mismo nivel. Así me gusta.
+afrosamurai|Iguales. El filo decide.
+ranma|¿Parejos? ¡Ni en broma, yo gano!
+inuyasha|¿Iguales? ¡Eso lo vamos a ver!
+seelkadoom|Niveles equivalentes. Por ahora.
+haoasakura|Parejos en poder, no en paciencia.
 commeson|Iguales. Pronto voy a ser más.
 eris|¿Iguales? ¡Ya vas a ver!
 alucardjus|Un rival a mi altura. Qué placer.

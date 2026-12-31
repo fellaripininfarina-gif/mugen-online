@@ -11,7 +11,7 @@ export const CLASICOS = [
 	// Bleach
 	["ichigo", "ulquiorra"], ["ichigo", "grimmjow"], ["ichigo", "aizen"], ["ichigo", "byakuya"], ["yhwach", "ichibei"],
 	// MonsterVerse
-	["natsu", "acnologia"], ["gohan", "cell"], ["sukuna", "kashimo"], ["itadori", "junpei"], ["choso", "itadori"], ["whitebeard", "roger"], ["eustasskid", "trafalgarlaw"], ["kingkong", "godzilla"], ["goku", "jiren"],
+	["natsu", "acnologia"], ["gohan", "cell"], ["sukuna", "kashimo"], ["itadori", "junpei"], ["choso", "itadori"], ["whitebeard", "roger"], ["garpprime", "roger"], ["eustasskid", "trafalgarlaw"], ["kingkong", "godzilla"], ["goku", "jiren"],
 	// Jujutsu Kaisen
 	["gojo", "sukuna"], ["toji", "dagon"], ["itadori", "mahito"], ["gojo", "toji"], ["gojo", "geto"], ["yuta", "geto"], ["sukuna", "mahoraga"],
 	// Demon Slayer

@@ -1,5 +1,6 @@
 // Saludos propios de cada clásico: "a|b": [lo que dice a, lo que contesta b].
 export default {
+"garpprime|roger":["Roger. Todavía tengo ganas de atraparte.","¡Garp! ¡Ja, ja! Vení a intentarlo, viejo amigo."],
 "goku|beerus":["¡Señor Beerus! ¿Una peleíta antes de la siesta?","Si me aburrís, destruyo tu planeta, Goku."],
 "beerus|champa":["Champa, volviste a engordar.","¡Mirá quién habla, flacucho! ¡Hoy te gano yo!"],
 "goku|zamasu":["Zamasu... No te voy a dejar lastimar a nadie más.","Son Goku. El pecado de los mortales tiene tu cara."],
