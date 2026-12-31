@@ -1,0 +1,28 @@
+name: Prueba de personajes nuevos
+on:
+  push:
+    branches: [prueba13]
+jobs:
+  pelear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tests
+            web/lobby
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar Playwright
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Pelear
+        run: |
+          node -e '
+          const p=[["YamatoXyubo","GarpPrime"],["Thorfinn","OhmaTokita"],["AfroSamurai","Ranma"],["RobinOnigashima","GohanSSJ2"],["Inuyasha","ShishioPM"],["Seelkadoom","HaoAsakura"],["SasukeNZC","YamatoXyubo"]];
+          require("fs").writeFileSync("plan.json",JSON.stringify(p.map(([a,b])=>({a,b,ta:"3",tb:"3"}))))'
+          node tests/e2e/entreno.mjs pelear plan.json 0 1 res.json
