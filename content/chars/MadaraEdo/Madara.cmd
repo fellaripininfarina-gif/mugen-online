@@ -433,6 +433,85 @@ time = 1
 
 ; 不要删除下面这行。语法标准要求CMD文件必须包括这行。
 [Statedef -1]
+; SHONEN: la IA ahora ataca por su cuenta (antes solo apretaba botones al azar)
+[State -1, IA remate]
+type = ChangeState
+value = 1400
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = power >= 3000
+triggerall = numhelper(1420) = 0
+triggerall = p2bodydist x < 200
+trigger1 = random < 40
+
+[State -1, IA meteoro]
+type = ChangeState
+value = 2200
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = power >= 2000
+triggerall = numhelper(2231) = 0
+triggerall = p2bodydist x > 100
+trigger1 = random < 15
+
+[State -1, IA fuego]
+type = ChangeState
+value = 1000
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = power >= 1000
+triggerall = p2bodydist x > 90
+trigger1 = random < 25
+
+[State -1, IA golpe 1]
+type = ChangeState
+value = 200
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = p2bodydist x < 50
+triggerall = abs(p2dist y) < 60
+trigger1 = random < 90
+
+[State -1, IA golpe 2]
+type = ChangeState
+value = 300
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = p2bodydist x < 55
+triggerall = abs(p2dist y) < 60
+trigger1 = random < 80
+
+[State -1, IA golpe 3]
+type = ChangeState
+value = 400
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = p2bodydist x < 70
+triggerall = abs(p2dist y) < 60
+trigger1 = random < 70
+
+[State -1, IA frenar]
+type = ChangeState
+value = 0
+triggerall = ailevel > 0 && stateno = 100
+trigger1 = p2bodydist x < 25
+
+[State -1, IA correr]
+type = ChangeState
+value = 100
+triggerall = ailevel > 0 && roundstate = 2 && numenemy
+triggerall = ctrl && statetype != A
+triggerall = enemynear, alive
+triggerall = p2bodydist x > 70
+triggerall = stateno != 100
+trigger1 = random < 80
+
 
 ;===========================================================================
 ;---------------------------------------------------------------------------
