@@ -1502,7 +1502,16 @@ function entrarPorLink() {
 	seguirSala();
 }
 // Cambia la sala sin pisar lo que hizo el otro: la transacción vuelve a aplicar la jugada sobre lo último.
-async function jugadaDuo(hacer) {
+// lo que te contestan queda anotado en la liga (pedido del usuario: el cartel flotante se va y no se recuerda)
+function anotarRespuesta(s, k, texto) {
+	if (!texto) return;
+	const lista = ((s.resp ||= {})[S.uid] ||= []);
+	lista.unshift({ k: k || null, x: texto, d: s.t?.mk?.dia ?? null });
+	lista.length = Math.min(lista.length, 12);
+}
+const respuestas = () => S.sala?.resp?.[S.uid] || [];
+const vRespuestas = () => { const l = respuestas().slice(0, 6); return l.length ? `<details class="mo-panel mo-mov" open data-testid="duo-respuestas"><summary><b>💬 Lo que te contestaron</b></summary>${l.map((r) => `<p>${r.d != null ? `<small>Día ${r.d}</small> · ` : ""}${esc(r.x)}</p>`).join("")}</details>` : ""; };
+async function jugadaDuo(hacer, k) {
 	if (!S.salaCode || S.busyDuo) return;
 	S.busyDuo = true; S.msg = ""; render();
 	let r = null;
@@ -1511,6 +1520,7 @@ async function jugadaDuo(hacer) {
 			if (!v) return v;
 			const s = DUO.marcarInyecciones(DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars)));
 			r = hacer(s, DUO.rolDe(s, S.uid));
+			anotarRespuesta(s, k, r?.texto);
 			return { ...Object.fromEntries(DUO.enSala(s).map((r) => [r, s.jug[r].uid])), estado: JSON.stringify(s) };
 		}, { applyLocally: false });
 		S.msg = r?.texto || "";
@@ -1793,6 +1803,8 @@ function vNegociacion(t, n, est) {
 	// cómo le fue se ve siempre, también mientras se negocia o se espera el informe (pedido del usuario)
 	const datos = [...(est.c === "espera" && inf.dias < 1 ? [] : inf.lineas), ...(inf.fuera ? [] : rendimiento(t, n.k)), ...(c?.formas?.length ? [transforma(c)] : [])];
 	if (n.palabra) datos.unshift(`🤝 Te dio su palabra: ${n.palabra.sueldo} 🪙 de contrato`);
+	const ultima = respuestas().find((r) => r.k === n.k);
+	if (ultima) datos.unshift(`💬 ${ultima.x}`);
 	const oferta = (id, valor, accion, texto, clase = "primary", testid = accion) => `<div class="mo-neg-ofe"><input class="mo-input" type="number" inputmode="numeric" aria-label="Tu oferta" placeholder="Tu oferta" ${campo(id + n.k, valor)}><button class="mo-btn ${clase}" data-act="${accion}" data-id="${esc(n.k)}" data-testid="${testid}">${texto}</button></div>`;
 	const opcionCompra = (sugerida) => `<label class="mo-dim">Opción de compra que ofrecés (para quedártelo al terminar)<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-opcion" ${campo("oc" + n.k, sugerida)}></label>`;
 	let paso = "";
@@ -1861,7 +1873,7 @@ function vDuoMercado(s, rol, mio) {
 	}).join("");
 	const inyeccion = DUO.pidioInyeccion(s, mio) ? `<p class="mo-dim" data-testid="duo-inyeccion-usada">💉 Ya usaste la inyección de esta temporada: se devuelve en cuotas junto con los sueldos.</p>`
 		: `<button class="mo-btn mo-neg-ancho" data-act="duo-inyeccion" data-testid="duo-inyeccion">💉 Pedir inyección de ${DUO.INYECCION} 🪙 (1 por temporada)</button><p class="mo-dim">Se devuelve sin interés en ${LG.cuotasDe(s.t.jornada)} cuotas de unas ${Math.round(DUO.INYECCION / LG.cuotasDe(s.t.jornada))} 🪙, con los sueldos.</p>`;
-	return `${autoriza}${pedido}${pujas}${ofertas}${resumen}${inyeccion}${barra}${cuerpo}`;
+	return `${autoriza}${pedido}${pujas}${ofertas}${vRespuestas()}${resumen}${inyeccion}${barra}${cuerpo}`;
 }
 // Mi plantel en el mercado: cuánto queda para sueldos y una tarjeta por jugador, del que más cobra al que menos.
 function vMiPlantel(t, mio) {
@@ -2132,12 +2144,12 @@ const accionesDuo = (id) => ({
 	"duo-mc-venta": () => { S.mcVenta = !S.mcVenta; S.mcN = 0; render(); },
 	"duo-mov-f": () => { S.movF = id; render(); },
 	"duo-mc-mas": () => { S.mcN = (S.mcN || MC_PAGINA) + MC_PAGINA; render(); },
-	"duo-investigar": () => jugadaDuo((s, rol) => DUO.investigar(s, rol, id, S.roster.chars)),
-	"duo-precio": () => { const monto = valorPase("pr" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precio", { k: id, monto, queda }, `ofrecer ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
-	"duo-contrato": () => { const sueldo = valorPase("su" + id), lugar = valorPase("rol" + id), anios = valorPase("an" + id), pase = valorPase("pa" + id); jugadaDuo((s, r) => DUO.jugada(s, r, "contrato", { k: id, sueldo, rol: lugar, anios, pase }, `contratar a ${nombreDe(s, id)}: ${pase ? `${pase} 🪙 por el pase, ` : ""}${sueldo} 🪙 de sueldo, ${LG.ROLES_CONTRATO[lugar]?.[0]}, ${anios} temporada(s)`, S.roster.chars)); },
-	"duo-ofertar": () => { const monto = valorPase("of" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "compra", monto, queda }, `ofertar ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
+	"duo-investigar": () => jugadaDuo((s, rol) => DUO.investigar(s, rol, id, S.roster.chars), id),
+	"duo-precio": () => { const monto = valorPase("pr" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precio", { k: id, monto, queda }, `ofrecer ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars), id); },
+	"duo-contrato": () => { const sueldo = valorPase("su" + id), lugar = valorPase("rol" + id), anios = valorPase("an" + id), pase = valorPase("pa" + id); jugadaDuo((s, r) => DUO.jugada(s, r, "contrato", { k: id, sueldo, rol: lugar, anios, pase }, `contratar a ${nombreDe(s, id)}: ${pase ? `${pase} 🪙 por el pase, ` : ""}${sueldo} 🪙 de sueldo, ${LG.ROLES_CONTRATO[lugar]?.[0]}, ${anios} temporada(s)`, S.roster.chars), id); },
+	"duo-ofertar": () => { const monto = valorPase("of" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "compra", monto, queda }, `ofertar ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars), id); },
 	"duo-inyeccion": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "inyeccion", {}, `pedir la inyección de ${DUO.INYECCION} monedas`, S.roster.chars)),
-	"duo-cancelar": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "cancelar", { k: id }, `cancelar lo de ${nombreDe(s, id)}`, S.roster.chars)),
+	"duo-cancelar": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "cancelar", { k: id }, `cancelar lo de ${nombreDe(s, id)}`, S.roster.chars), id),
 	"duo-retirar": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (o) jugadaDuo((s, rol) => DUO.jugada(s, rol, "retirar", { n: +id, k: "oferta" + id }, `cancelar la oferta por ${nombreDe(s, o.k)}`, S.roster.chars)); },
 	"duo-prestamo": () => { const monto = valorPase("pt" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "prestamo", { k: id, monto, opcion }, `pedir a préstamo a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
 	"duo-ofertar-prestamo": () => { const monto = valorPase("op" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "prestamo", monto, opcion }, `pedir prestado a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
