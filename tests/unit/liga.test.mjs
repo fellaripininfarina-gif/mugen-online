@@ -172,8 +172,8 @@ test("el último del ranking vale menos y no se puede vender caro", () => {
 	}
 });
 
-test("tier Z vale 250 de base; descanso de a un partido y el cuarto seguido lesiona", () => {
-	assert.equal(LG.precio("1", 0, 0, true), 250);
+test("tier Z vale 350 de base; descanso de a un partido y el cuarto seguido lesiona", () => {
+	assert.equal(LG.precio("1", 0, 0, true), 350);
 	const pelea = (f) => ({ f, ka: "x", kb: "y", wa: 2, wb: 0 });
 	const tres = [1, 2, 3].map(pelea);
 	assert.equal(LG.estadoJugadores(tres, 3).get("x").c, 3);

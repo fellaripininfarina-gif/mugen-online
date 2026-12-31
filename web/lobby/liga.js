@@ -63,7 +63,7 @@ export const divisionDe = (i) => (i >= 20 ? 1 : 0);
 export const NOMBRE_DIVISION = ["PRIMERA", "SEGUNDA DIVISIÓN"];
 const BASE = { S: 200, 1: 100, 2: 70, 3: 50, 4: 35, 5: 25 };
 // Precio en ShonenCoin: el tier, lo que rindió (índice del ranking) y su puesto.
-export const BASE_Z = 250; // los de tier Z son los más caros (pedido del usuario)
+export const BASE_Z = 350; // los de tier Z son los más caros: nunca valen menos de esto (pedido del usuario)
 export const precio = (tier, indice = 0, pos = 0, z = false) => (z ? BASE_Z : BASE[tier] || 30) + Math.min(60, Math.floor(Math.max(0, indice) / 4)) + (!pos ? 0 : pos <= 10 ? 40 : pos <= 25 ? 25 : pos <= 50 ? 15 : pos <= 100 ? 8 : 0);
 // La nota de sus rounds ganados: promedio de 0 (puro E) a 6 (puro Z); null con menos de 5 rounds.
 export const LETRAS = ["E", "D", "C", "B", "A", "S", "Z"], MIN_ROUNDS_NOTA = 5, VALOR_NOTA = 7;
@@ -259,7 +259,7 @@ export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = 
 	for (const c of chars) { const k = clave(c); if (!porClave.has(k)) porClave.set(k, []); porClave.get(k).push(c); }
 	const total = Object.keys(stats).length;
 	return new Map([...porClave].map(([k, vs]) => {
-		const c = uno(vs, () => rng(k)), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
+		const c = uno(vs, () => rng(k)), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(c.z ? BASE_Z : 10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
 		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: topeSueldo(c, sueldo(p)), ...(c.z ? { z: 1 } : {}), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(st.pos && total >= 20 && st.pos / total > 0.75 ? { cola: 1 } : {}), ...(b ? { b } : {}) }];
 	}));
 }
