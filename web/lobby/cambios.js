@@ -1,5 +1,5 @@
 // Botón CAMBIO durante el 5 contra 5 de la Liga (pedido del usuario): mientras se mira la pelea se puede
-// cambiar el orden de los que todavía no entraron y meter a UNO del banco. Se aplica cuando termina la
+// cambiar el orden de los que todavía no entraron y meter del banco (1 cambio, o hasta 2 en las fechas con banco elegido). Se aplica cuando termina la
 // pelea en curso (el motor lee window.__mugenCambio y avisa el orden en window.__mugenTurnos).
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 export const TITULARES = 5;
@@ -11,18 +11,18 @@ export const subir = (orden, puesto, pos) => {
 	[o[puesto - 1], o[puesto]] = [o[puesto], o[puesto - 1]];
 	return o;
 };
-// El del banco `quien` ocupa `puesto`; el que sale va al banco. Solo puede haber uno del banco entre los 5.
-export const entrar = (orden, quien, puesto, pos) => {
+// El del banco `quien` ocupa `puesto`; el que sale va al banco. Entre los 5 puede haber hasta `max` del banco.
+export const entrar = (orden, quien, puesto, pos, max = 1) => {
 	const de = orden.indexOf(quien);
 	if (puesto <= pos || puesto >= TITULARES || de < TITULARES) return orden;
 	const o = [...orden];
 	[o[puesto], o[de]] = [o[de], o[puesto]];
-	return o.slice(0, TITULARES).filter((x) => x >= TITULARES).length > 1 ? orden : o;
+	return o.slice(0, TITULARES).filter((x) => x >= TITULARES).length > max ? orden : o;
 };
 
 // ---- botón y panel ----
 // `jugadores[i]` = { nombre, tier, foto } en el orden de sus -p (los 5 y después el banco). `lado` 0 o 1.
-export function mostrarCambios({ lado, jugadores }) {
+export function mostrarCambios({ lado, jugadores, max = 1 }) {
 	if (jugadores.length < 2 || document.getElementById("mugen-cambio")) return;
 	const caja = document.createElement("div");
 	caja.id = "mugen-cambio";
@@ -45,7 +45,7 @@ export function mostrarCambios({ lado, jugadores }) {
 			<h4>En la cancha</h4>${afuera ? "" : fila(orden[pos])}
 			<h4>Vienen (en este orden)</h4>${vienen || "<p>No queda nadie por entrar.</p>"}
 			<h4>Banco</h4>${banco || "<p>No tenés suplentes disponibles.</p>"}
-			<p>${elegido != null ? "Tocá «Sale» en el que reemplaza." : pedido ? "✅ Anotado: se aplica cuando termine esta pelea." : "Se aplica cuando termine la pelea en curso. Podés meter a 1 del banco."}</p></div>` : ""}<button type="button" class="mo-cb-boton" data-testid="cambio-boton">${abierto ? "✖ Cerrar" : "🔁 Cambio"}</button>`;
+			<p>${elegido != null ? "Tocá «Sale» en el que reemplaza." : pedido ? "✅ Anotado: se aplica cuando termine esta pelea." : `Se aplica cuando termine la pelea en curso. Podés hacer ${max === 1 ? "1 cambio" : "hasta " + max + " cambios"} con el banco.`}</p></div>` : ""}<button type="button" class="mo-cb-boton" data-testid="cambio-boton">${abierto ? "✖ Cerrar" : "🔁 Cambio"}</button>`;
 	};
 	const mandar = (nuevo) => {
 		pedido = nuevo;
@@ -62,7 +62,7 @@ export function mostrarCambios({ lado, jugadores }) {
 			const puesto = +b.dataset.sale;
 			// vuelve un titular que estaba en el banco: se intercambian
 			const o = [...orden], de = o.indexOf(elegido);
-			if (elegido < TITULARES) { [o[puesto], o[de]] = [o[de], o[puesto]]; mandar(o); } else mandar(entrar(orden, elegido, puesto, pos));
+			if (elegido < TITULARES) { [o[puesto], o[de]] = [o[de], o[puesto]]; mandar(o); } else mandar(entrar(orden, elegido, puesto, pos, max));
 			elegido = null;
 		}
 		pintar();

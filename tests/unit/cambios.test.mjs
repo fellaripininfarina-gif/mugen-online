@@ -34,3 +34,10 @@ test("cambios: el resultado con un suplente queda anotado a su nombre", () => {
 	assert.equal(filas[1].a, antes);
 	assert.equal(t.part[filas[1].a].clave, banco[0].clave);
 });
+
+test("cambios: con banco elegido entran hasta 2", () => {
+	const o = [0, 1, 2, 3, 4, 5, 6, 7];
+	const uno = entrar(o, 5, 1, 0, 2), dos = entrar(uno, 6, 2, 0, 2);
+	assert.equal(dos.slice(0, 5).filter((x) => x >= 5).length, 2);
+	assert.deepEqual(entrar(dos, 7, 3, 0, 2), dos);
+});

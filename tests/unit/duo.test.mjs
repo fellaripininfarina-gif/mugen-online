@@ -311,3 +311,23 @@ test("descanso: 3 fechas seguidas como mucho, 1 el tier Z, y suspensión por cad
 	const t = { jornada: 5, part: [{ clave: "a", lim: 1 }, { clave: "b" }, { clave: "c" }], partidos: [1, 2].map((i) => ({ g: 0, ea: 0, eb: 1, a: 0, b: i, wa: 1, wb: 0, gan: 0 })) };
 	assert.deepEqual(CA.peleasLiga(t).map((p) => p.sa || 0), [6, 0]);
 });
+
+test("banco: desde las fechas nuevas se eligen 3 suplentes y son los que aparecen en el CAMBIO", () => {
+	const rng = semilla(31), s = DUO.crearSala({ codigo: "abc555", uid: "u1", nombre: "Yo", rng });
+	DUO.unirse(s, "u2", "Amigo"); DUO.elegirClub(s, "h", 0); DUO.elegirClub(s, "g", 3);
+	DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng);
+	for (let n = 0; s.fase === "mercado" && n < 300; n++) {
+		if (s.t.mk.pend) { DUO.jugada(s, DUO.rolDelIndice(s, s.t.mk.pend.para), "responder", { si: false }, "", chars, rng); continue; }
+		DUO.listo(s, "h", chars, rng); DUO.listo(s, "g", chars, rng);
+	}
+	assert.equal(s.t.banco3, true);
+	const i = DUO.indiceClub(s, "g"), e = s.t.eq[i], pc = s.t.partidos.findIndex((p) => p.ea === i || p.eb === i);
+	const lado = s.t.partidos[pc].ea === i ? "a" : "b";
+	const juegan = new Set(s.t.partidos.filter((p) => p.ea === i || p.eb === i).map((p) => s.t.part[p[lado]].clave));
+	const otros = e.c.filter((j) => !juegan.has(j.k)).slice(-3).map((j) => j.k);
+	assert.ok(DUO.banco(s, "g", otros).ok);
+	assert.deepEqual(CA.bancoDe(s.t, pc, lado, chars).map((p) => p.lk || p.clave).sort(), [...otros].sort());
+	assert.ok(!DUO.banco(s, "g", [[...juegan][0]]).ok, "uno de los 5 no puede ir al banco");
+	delete s.t.banco3; delete s.t.bancos; // la fecha que ya estaba armada sigue como antes
+	assert.equal(CA.bancoDe(s.t, pc, lado, chars).length, 1);
+});

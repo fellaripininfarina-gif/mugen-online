@@ -112,7 +112,7 @@ Aparte de la Liga Regional (pedido del usuario). 20 clubes argentinos elegidos p
 
 **Ofertas disputadas** (pedido del usuario, `liga.js` `mk.pujas`/`resolverPujas`): con 2 o más personas el contrato no se firma en el acto, queda ofrecido hasta que pase el día; los demás lo ven, pueden negociar en el momento y lo ganan si pase + sueldo suman más.
 
-**Botón CAMBIO** (pedido del usuario; `web/lobby/cambios.js`, motor `engine/src/cambios.go`): en el 5 contra 5 de la liga con amigos, mirando tu partido la primera vez, se puede cambiar el orden de los que faltan y meter 1 de hasta 4 suplentes (van como `-p11…` con `-titulares 5`); se aplica al terminar el duelo en curso. No está en «Simular» ni en repeticiones; los clubes del juego no lo usan. La repetición se reproduce con `-cambios`.
+**Botón CAMBIO** (pedido del usuario; `web/lobby/cambios.js`, motor `engine/src/cambios.go`): en el 5 contra 5 de la liga con amigos, mirando tu partido la primera vez, se cambia el orden de los que faltan y entra gente del banco. Desde el 31/12 (fechas con `t.banco3`; las ya armadas siguen con 1 suplente automático y 1 cambio) cada persona elige antes de cada partido **3 suplentes** (`elegirBanco`; si no elige, van los mejores) y puede hacer **hasta 2 cambios**. Se aplica al terminar el duelo en curso. No está en «Simular» ni en repeticiones; los clubes del juego no lo usan. La repetición se reproduce con `-cambios`. El motor admite 12 números de jugador: del `-p13` en adelante `main.lua` no les asigna `setCom` (si se toca, probar con el motor real y 3 suplentes).
 
 **Los 5** se guardan solos al completar la selección (pedido del usuario: que no juegue uno que no eligió).
 

@@ -1107,8 +1107,11 @@ function main.f_commandLine()
 			panicError("\nUnable to add character. No such file or directory: " .. v.character .. "\n")
 		end
 		selectChar(v.player, main.t_charDef[v.character:lower()], v.pal)
-		setCom(v.num, v.ai)
-		remapInput(v.num, v.input)
+		-- MUGEN-ONLINE (botón CAMBIO): con banco un lado pasa de los 12 números de jugador; los del banco no necesitan uno
+		if v.num <= 12 then
+			setCom(v.num, v.ai)
+			remapInput(v.num, v.input)
+		end
 		-- fold overrides into loadStart() params (p1.<member>.<field>=...)
 		local member = math.ceil(v.num / 2)
 		for k2, v2 in pairs(v.override) do
