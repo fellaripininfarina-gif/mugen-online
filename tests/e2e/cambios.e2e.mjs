@@ -5,7 +5,7 @@ const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swif
 // cada lado: 5 titulares y 3 suplentes (-p11 a -p16, pasa de los 12 números de jugador del motor)
 const A = ["Coby", "Coby", "Coby", "Coby", "Coby", "Tiamat", "Tiamat", "Tiamat"], B = ["SaitamaV2", "ThorIW", "Saitama", "SonicBlack", "Yuta", "Yuta", "Yuta", "Yuta"];
 const argv = ["-tmode1", "2", "-tmode2", "2", "-titulares", "5"];
-A.forEach((c, m) => argv.push(`-p${2 * m + 1}`, c, `-p${2 * m + 1}.ai`, "8", `-tier${2 * m + 1}`, m >= 5 ? "S" : "10"));
+A.forEach((c, m) => argv.push(`-p${2 * m + 1}`, c, `-p${2 * m + 1}.ai`, "8", `-tier${2 * m + 1}`, "10"));
 B.forEach((c, m) => argv.push(`-p${2 * m + 2}`, c, `-p${2 * m + 2}.ai`, "8", `-tier${2 * m + 2}`, "S"));
 argv.push("-s", "stages/stage0-720.def", "-time", "30", "-seed", "1234", "-nosound", "-speedtest", "16");
 const browser = await chromium.launch({ args: ARGS });
