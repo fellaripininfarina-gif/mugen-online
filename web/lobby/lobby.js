@@ -857,7 +857,8 @@ async function subirClasicos(t, cl) {
 	try {
 		const antes = S.profile?.mundo ? null : (await get(ref(db, "clasicos"))).val();
 		await update(rref(""), up);
-		if (!S.profile?.mundo) await subirNiveles(t, cl, antes); // lo de un mundo aparte no cambia los tiers de todos
+		// los tiers solo se mueven con peleas jugadas en el motor; lo de un mundo aparte no cambia los tiers de todos
+		if (!S.profile?.mundo) await subirNiveles(t, t.partidos?.some((p) => p.sim) ? CA.peleasReales(t) : cl, antes);
 	} catch (e) { console.error(e); }
 }
 

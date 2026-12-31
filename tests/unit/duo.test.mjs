@@ -226,6 +226,12 @@ test("con la mitad o más se sigue sin los que faltan", () => {
 		if (!r.ok) assert.equal(r.texto, "Todavía no está la mitad.");
 	}
 	assert.ok(fechas >= 1, "no avanzó ninguna fecha");
+	// las calculadas sin motor quedan marcadas y no entran en el rendimiento
+	const calc = s.t.partidos.filter((p) => p.sim);
+	if (s.t.partidos.every((p) => p.gan !== null)) {
+		assert.ok(calc.length > 0, "no hay peleas calculadas marcadas");
+		assert.deepEqual(CA.peleasReales({ ...s.t, partidos: calc, llave: [] }), {});
+	}
 	const dos = DUO.crearSala({ codigo: "abc998", uid: "u1", nombre: "Yo" });
 	DUO.unirse(dos, "u2", "Amigo");
 	dos.fase = "fecha"; dos.listo = { h: true };

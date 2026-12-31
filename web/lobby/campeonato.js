@@ -271,6 +271,8 @@ export function crearRegional({ chars, estado, alza = [], rng = Math.random }) {
 // Los resultados de esta fecha con equipos y claves (lo que se guarda en `pel`).
 // Qué se suma al ranking (`d`) y al historial (`cl`) al guardar `t`. En el Regional por mitades no se suma nada hasta
 // que termina: cada mitad deja lo suyo en `pend` y la última suma todo junto.
+// Los cruces de las peleas jugadas de verdad (las calculadas sin motor quedan afuera).
+export const peleasReales = (t) => deltasClasicos({ ...t, partidos: t.partidos.filter((p) => !p.sim) });
 export function cuentaRanking(t) {
 	const d = deltasRanking(t), cl = deltasClasicos(t), nombres = Object.fromEntries(t.part.map((p) => [p.clave, p.ent]));
 	if (t.tipo !== "regional" || t.jornada === "oro" || !t.mitad) return { d, cl, nombres, pend: null };

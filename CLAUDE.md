@@ -36,7 +36,7 @@ Vida 1000 para todos. Ataque y defensa: tier 5 = 100, y +5 por cada tier hacia a
 
 ## Tiers por rendimiento (desde 31/12, pedido del usuario)
 
-Permanente y para todo el juego (`web/lobby/niveles.js`): cada 10 peleas un personaje se compara con lo esperado por el tier de sus rivales; si rinde 25 puntos arriba sube un tier y 25 abajo baja uno (de S a 5). Se guarda en `niveles/<clave>`; sin entrada vale la revisión del historial `clasicos/`. Se aplica sobre `tiers.json` al cargar (ataque/defensa y formas incluidas) y el motor lo recibe con `-tier{n}`. Las peleas de invitados con mundo aparte no cuentan. Todas las versiones de un personaje se mueven juntas.
+Permanente y para todo el juego (`web/lobby/niveles.js`): cada 10 peleas un personaje se compara con lo esperado por el tier de sus rivales; si rinde 25 puntos arriba sube un tier y 25 abajo baja uno (de S a 5). Se guarda en `niveles/<clave>`; sin entrada vale la revisión del historial `clasicos/`. Se aplica sobre `tiers.json` al cargar (ataque/defensa y formas incluidas) y el motor lo recibe con `-tier{n}`. Las peleas de invitados con mundo aparte no cuentan, ni las calculadas sin motor (partidos entre clubes del juego en la liga con amigos, `sim` en el partido; pedido: rendimiento real). Todas las versiones de un personaje se mueven juntas.
 
 ## Daño parejo por tier (siempre que entra un personaje con tier)
 

@@ -132,7 +132,12 @@ function cerrarFecha(s, chars, rng) {
 	const t = s.t;
 	for (let n = 0, pc; (pc = CA.proximoCombate(t)) && n < 500; n++) {
 		const r = s.res[t.partidos[pc.i].g];
-		if (r) CA.registrarEquipos(t, pc, r.duelos, chars); else CA.simularProximo(t, rng);
+		if (r) CA.registrarEquipos(t, pc, r.duelos, chars);
+		else {
+			const g = t.partidos[pc.i].g;
+			CA.simularProximo(t, rng);
+			for (const p of t.partidos) if (p.g === g) p.sim = true; // calculada sin pelear: no mide el rendimiento
+		}
 	}
 	s.hist[claveFecha(t)] = { tipo: "liga", lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
 	s.fase = "fecha";
