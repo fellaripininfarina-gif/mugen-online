@@ -1063,8 +1063,14 @@ function charCard(c) {
 // sin mayúsculas, tildes ni signos: "gojo" encuentra "Gojo (Shinjuku)"
 const llano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+// Marca de los que ya terminaron la prueba del gimnasio (pedido del usuario)
+const calificado = (c) => !!S.gimnasio?.[RK.clave(c)]?.listo;
+const marca = (si) => (si ? `<i class="mo-calif" data-testid="calificado" title="Su tier de pelea ya está confirmado">✔ CALIFICADO</i>` : "");
+
 function vPersonajes() {
+	const califs = new Set(S.roster.chars.filter(calificado).map((c) => RK.clave(c))).size;
 	return `<section class="mo-panel mo-pjs" data-testid="personajes"><h2>Personajes <em data-testid="pj-cuenta">${S.roster.chars.length}</em></h2>
+	${califs ? `<p class="mo-dim"><i class="mo-calif">✔ CALIFICADO</i> = ya terminó su prueba en el gimnasio (${califs} por ahora).</p>` : ""}
 	<input type="search" class="mo-buscar" data-buscar="pj" data-testid="pj-buscar" placeholder="Buscar personaje o serie…" autocomplete="off" value="${esc(S.pjQ || "")}">
 	<div class="mo-selwrap"><div data-pjg style="display:contents">${pjGrilla()}</div>${charCard(charDe(S.pjSel))}</div>
 	<button class="mo-btn ghost" data-go="menu">Volver</button></section>`;
@@ -1072,14 +1078,14 @@ function vPersonajes() {
 
 function pjGrilla() {
 	const img = (c) => (c.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
-	const card = (c) => `<button class="mo-char ${S.pjSel === c.id ? "on" : ""}" data-act="pj-ver" data-id="${esc(c.id)}" data-testid="pj-${esc(c.id)}">${img(c)}${tierBadge(c)}<b>${esc(c.name)}</b></button>`;
+	const card = (c) => `<button class="mo-char ${S.pjSel === c.id ? "on" : ""} ${calificado(c) ? "calif" : ""}" data-act="pj-ver" data-id="${esc(c.id)}" data-testid="pj-${esc(c.id)}">${img(c)}${tierBadge(c)}${marca(calificado(c))}<b>${esc(c.name)}</b></button>`;
 	const items = agrupar(S.roster.chars);
 	// el grupo abierto se despliega en su mismo lugar, así la página no se mueve
 	const tarjeta = (it) => (it.grupo && it.grupo === S.grpOpen
 		? `<div class="mo-grp" data-testid="grp-panel"><div class="mo-grp-top"><button class="mo-back" data-act="grp-close" data-testid="grp-close">\u2715 Cerrar</button><span>Versiones de ${esc(it.grupo)}</span></div>
 		<div class="mo-roster">${it.miembros.map(card).join("")}</div></div>`
 		: it.grupo
-		? `<button class="mo-char" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="pj-grupo-${esc(it.grupo)}">${img(it.miembros[0])}${tierBadge(it.miembros[0])}<i class="mo-count">${it.miembros.length} personajes</i><b>${esc(it.grupo)}</b></button>`
+		? `<button class="mo-char ${it.miembros.every(calificado) ? "calif" : ""}" data-act="grp-open" data-id="${esc(it.grupo)}" data-testid="pj-grupo-${esc(it.grupo)}">${img(it.miembros[0])}${tierBadge(it.miembros[0])}<i class="mo-count">${it.miembros.length} personajes</i>${marca(it.miembros.every(calificado))}<b>${esc(it.grupo)}</b></button>`
 		: card(it.c));
 	let grilla;
 	const q = llano(S.pjQ);
