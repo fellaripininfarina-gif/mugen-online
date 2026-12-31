@@ -97,7 +97,6 @@ halibel|Somos pares. Pelearé sin subestimarte.
 rangiku|Parejos... ¿y si lo dejamos en empate y vamos a tomar algo?
 lisa|Mismo nivel. Apurate, que quiero seguir leyendo.
 ginjokugo|Fuerzas parecidas... la tuya me vendría justa.
-wandenreich|Amenaza equivalente. Se despliega todo.
 maskdemasculine|¡Un rival a mi altura! ¡Más aplausos!
 lille|Que seamos pares no te deja tocarme.
 gojo|¿Parejos? Qué lindo que lo creas.

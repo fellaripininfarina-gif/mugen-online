@@ -6,6 +6,7 @@ import * as SU from "./super.js";
 import * as RG from "./regional.js";
 import * as LG from "./liga.js";
 import * as NV from "./niveles.js";
+import { sinQuitados } from "./quitados.js";
 import { capitanDe } from "./capitanes.js";
 import * as MU from "./mundial.js";
 import { agrupar } from "./grupos.js";
@@ -94,6 +95,8 @@ const charDe = (id) => S.roster.chars.find((c) => c.id === id);
 const porClave = (k) => { const [base, v] = String(k).split("--"); return (v && S.roster.chars.find((c) => String(c.id).toLowerCase() === v)) || S.roster.chars.find((c) => RK.clave(c) === base); };
 // Un torneo guardado conserva los datos de cuando se sorteó: se actualizan tier y estadísticas con los de ahora.
 const ponerAlDia = (t) => {
+	const limpio = t && S.roster.chars.length ? sinQuitados(t, S.roster.chars) : t;
+	if (limpio !== t) { for (const k of Object.keys(t)) delete t[k]; Object.assign(t, limpio); }
 	if (S.roster.chars.length) CA.reemplazarQuitados(t, S.roster.chars); // se quitó un personaje del juego
 	for (const p of (t && t.part) || []) {
 		let c = charDe(p.id);
@@ -238,7 +241,7 @@ async function cargarOro() {
 	S._oroCargando = true;
 	await cargarNiveles();
 	try { S.oro = CA.campeonesPendientes((await get(rref("oro"))).val()); } catch (e) { console.error(e); S.oro = S.oro || []; }
-	try { const todos = (await get(rref("torneos"))).val(); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
+	try { const todos = sinQuitados((await get(rref("torneos"))).val(), S.roster.chars); S.premios = calcular(todos); S.arcade = AR.arcadePendiente(todos, (c) => !!CA.buscarCampeon(S.roster.chars, c)); S.super = SU.jornadaPendiente(todos); S.regional = RG.estadoRegional(todos); S.liga = LG.estadoLiga(todos); S.liga.estrellas = LG.bombas(todos, S.premios, tierDe); S.mundial = MU.estadoMundial(todos, S.regional); } catch (e) { console.error(e); }
 	S._oroCargando = false;
 	if (S.screen === "menu" || S.screen === "nuevo") { S._oroLeido = true; render(); }
 }
@@ -1469,7 +1472,7 @@ function seguirSala() {
 		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
 		else {
 			const antes = S.sala;
-			try { S.sala = JSON.parse(v.estado); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
+			try { S.sala = sinQuitados(JSON.parse(v.estado), S.roster.chars); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
 			if (S.screen === "duo") avisarPaso(antes, S.sala);
 		}
 		if (S.sala && DUO.rolDe(S.sala, S.uid)) anotarLiga(code, resumenLiga(S.sala));
@@ -1500,7 +1503,7 @@ async function jugadaDuo(hacer) {
 	try {
 		await runTransaction(salaRef(S.salaCode), (v) => {
 			if (!v) return v;
-			const s = JSON.parse(v.estado);
+			const s = sinQuitados(JSON.parse(v.estado), S.roster.chars);
 			r = hacer(s, DUO.rolDe(s, S.uid));
 			return { ...Object.fromEntries(DUO.enSala(s).map((r) => [r, s.jug[r].uid])), estado: JSON.stringify(s) };
 		}, { applyLocally: false });
