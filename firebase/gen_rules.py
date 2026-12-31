@@ -365,6 +365,7 @@ def rules():
             "oro": oro_rules(),
             "clasicos": clasicos_rules(),
             "etiquetas": etiquetas_rules(),
+            "niveles": niveles_rules(),
             "mundos": {"$uid": del_invitado(propio)},
             "salas": salas_rules(),
             "codigos": codigos_rules(),
