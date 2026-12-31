@@ -1406,12 +1406,23 @@ function seguirSala() {
 	S.salaOff = onValue(salaRef(code), (snap) => {
 		const v = snap.val();
 		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
-		else { try { S.sala = JSON.parse(v.estado); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; } }
+		else {
+			const antes = S.sala;
+			try { S.sala = JSON.parse(v.estado); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
+			if (S.screen === "duo") avisarPaso(antes, S.sala);
+		}
 		if (S.sala && DUO.rolDe(S.sala, S.uid)) anotarLiga(code, resumenLiga(S.sala));
 		if (S.screen === "duo") render();
 		anotarPeleaDuo();
 		sumarDuo();
 	}, (e) => { S.salaErr = humanError(e); if (S.screen === "duo") render(); });
+}
+// Cuando la liga avanza (porque apretaron todos) se avisa qué pasó, así nadie queda sin saber.
+function avisarPaso(a, s) {
+	if (!a?.t || !s?.t || a.codigo !== s.codigo) return;
+	const dia = s.t.mk?.dia || 1;
+	if (a.fase === s.fase && a.t.jornada === s.t.jornada && (a.t.mk?.dia || 1) === dia) return;
+	toast(s.fase === "mercado" ? (a.fase === "mercado" ? `¡Todos listos! Día ${dia} del mercado.` : "¡Se abrió el mercado de pases!") : s.fase === "previa" ? `¡Todos listos! Armá tu equipo para la fecha ${s.t.jornada}.` : s.fase === "pelea" ? "¡Todos listos! A jugar los partidos." : "Fecha terminada: mirá los resultados.");
 }
 // Al entrar: el link de invitación (?liga=código) o la liga en la que ya estaba.
 function entrarPorLink() {
@@ -1622,11 +1633,14 @@ function vDuo() {
 	if (!rol && s.fase !== "sala" && DUO.enSala(s).length < DUO.ROLES.length) return caja(vEntrarEmpezada(s) + salir);
 	if (!rol) return caja(s.fase !== "sala" || DUO.enSala(s).length >= DUO.ROLES.length ? `<div class="mo-panel"><p>Esa liga está completa.</p>${salir}</div>` : `<div class="mo-panel"><p><b>${esc(s.jug.h.nombre)}</b> te invita a su Liga Shonen.</p><p class="mo-dim">Vas a tener tu propio ranking, que arranca de cero. Las fechas de esta liga suman en el de todos.</p><button class="mo-btn primary big" data-act="duo-unirse" data-testid="duo-unirse">Entrar a la liga</button></div>`);
 	const el = (r) => s.jug[r], juntos = DUO.enSala(s), faltan = juntos.filter((r) => !s.listo[r]);
-	const quien = `<div class="mo-duo-quien">${juntos.map((r) => `<span><b>${esc(el(r).nombre)}</b> ${el(r).club == null ? "sin club" : `${escudo(el(r).club)} ${esc(LG.CLUBES[el(r).club][0])}`} <b data-testid="duo-listo-${r}">${s.listo[r] ? "✔" : ""}</b></span>`).join("")}</div>`;
+	const quien = `<div class="mo-duo-quien">${juntos.map((r) => `<div class="mo-duo-jug ${s.listo[r] ? "listo" : ""}"><span>${el(r).club == null ? "" : escudo(el(r).club)} <b>${esc(el(r).nombre)}</b>${r === rol ? " (vos)" : ""}</span><small>${el(r).club == null ? "sin club" : esc(LG.CLUBES[el(r).club][0])}</small><em data-testid="duo-listo-${r}">${s.listo[r] ? "✔ Listo" : "⏳ Falta"}</em></div>`).join("")}</div>`;
 	const traba = DUO.traba(s), dia = s.t?.mk?.dia || 1;
 	const dias = s.t?.mk?.dias || LG.DIAS;
+	// qué pasa cuando estén todos (pedido del usuario: que se entienda)
+	const pasa = s.fase === "sala" ? "arranca la liga" : s.fase === "previa" ? "se juegan los partidos de la fecha" : s.fase === "fecha" ? "se pasa a la fecha siguiente" : dia < dias ? `pasa el día: llegan las respuestas del día ${dia + 1}` : "se cierra el mercado y vienen los partidos";
+	const listos = juntos.length - faltan.length;
 	const texto = s.fase === "sala" ? "JUGAR" : s.fase === "previa" ? "▶ JUGAR LA FECHA" : s.fase === "fecha" ? "SIGUIENTE FECHA" : s.fase === "pelea" ? "⚔️ Hay peleas por jugar" : dia < dias ? `⏭ Siguiente día (${dia + 1})` : "🔒 Cerrar el mercado";
-	const boton = `<div class="mo-panel mo-duo-barra">${quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${!DUO.puedeApretar(s, rol, S.roster.chars) || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "⏳ Esperando a " + esc(DUO.nombres(s, faltan)) : texto}</button>${vSeguirSin(s, rol)}</div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">Sale cuando aprietan todos.</p>`}</div>`;
+	const boton = `<div class="mo-panel mo-duo-barra">${s.fase === "pelea" ? "" : `<p class="mo-duo-cuenta" data-testid="duo-cuenta"><b>${listos} de ${juntos.length} listos</b> · cuando estén todos, ${pasa}.</p>`}${quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${!DUO.puedeApretar(s, rol, S.roster.chars) || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "✔ Estás listo (tocá para cancelar)" : texto}</button>${vSeguirSin(s, rol)}</div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : `<p class="mo-dim">${s.listo[rol] ? `Ahora se espera a <b>${esc(DUO.nombres(s, faltan))}</b>.` : "Apretá el botón para avisar que estás listo."}</p>`}</div>`;
 	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
 	if (s.fase === "sala") {
 		const invitar = juntos.length >= DUO.ROLES.length ? "" : vPanelInvitar(s, juntos, "Mandales este link. Apretá JUGAR recién cuando estén todos.");
