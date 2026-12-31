@@ -6,7 +6,7 @@ export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
 // Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
 export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
-export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
+export const VUELTAS = 5; // si desde la quinta tanda sube y baja (cambia de sentido), se deja como está
 export const SUBE = 7, MINIMO = 4; // ganadas de una tanda: desde SUBE sube, hasta MINIMO baja (pedido del usuario)
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
@@ -88,6 +88,7 @@ export function juntar(estado, resultados, ref = null) {
 			const gt = (antes?.gt ?? (antes?.v ? 0 : antes?.g || 0)) + (gano ? 1 : 0);
 			const x = { ...nuevo, ...(antes?.salio ? { salio: antes.salio } : {}), pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
 			if (antes?.ult) x.ult = antes.ult;
+			if (antes?.dir) x.dir = antes.dir;
 			x.riv = [...(antes?.riv || []), id === r.a ? r.kb : r.ka].slice(-TANDA); // últimos rivales, para rotarlos
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
@@ -101,7 +102,9 @@ export function juntar(estado, resultados, ref = null) {
 				// ya no hay más arriba (o más abajo): queda ahí
 				const tope = (cambio > 0 && mio === "Z") || (cambio < 0 && mio === "6");
 				if (tope) x.d = antes?.d || 0;
-				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
+				// el tope de tandas es solo para el que va y viene: el que sigue bajando (o subiendo) se prueba hasta el final
+				if (!cambio || tope || (x.v >= VUELTAS && antes?.dir === -cambio)) x.listo = true;
+				if (cambio) x.dir = cambio;
 				// el tier que deja: las peleas viejas anotadas ahí ya no lo devuelven
 				if (cambio && !tope) x.salio = [...(antes?.salio || []), antes?.d || 0];
 			}

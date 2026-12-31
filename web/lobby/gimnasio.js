@@ -133,6 +133,7 @@ function grilla() {
 	pintar();
 }
 function pintar() {
+	cargar.tiers?.();
 	// los calificados se ven en verde; tocándolos se pueden volver a probar (pedido del usuario)
 	const listos = [...porClave.keys()].filter((k) => estado.p?.[k]?.listo);
 	for (const k of listos) elegidos.delete(k);
@@ -142,6 +143,9 @@ function pintar() {
 		b.classList.toggle("on", elegidos.has(k));
 		b.classList.toggle("calif", !!estado.p?.[k]?.listo);
 		b.querySelector("small").innerHTML = avance(k);
+		// la etiqueta de tier tiene que seguir a lo que se va peleando (quedaba la del momento de entrar)
+		const marca = b.querySelector(".mo-tier");
+		if (marca) marca.outerHTML = insignia(porClave.get(k)[0]);
 	}
 	$("entrenar").hidden = corriendo;
 	$("entrenar").textContent = `Entrenar (${pendientes().length}${otros ? " elegidos + otros" : ""})`;

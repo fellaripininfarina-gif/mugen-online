@@ -95,3 +95,16 @@ test("el gimnasio termina primero al marcado que está por llegar a 10", () => {
 	const x = cruceAbierto(lista, clave, e, new Set(["a", "b"]), () => 0.5);
 	assert.deepEqual([x.ka, x.kb], ["b", "c"]);
 });
+
+test("el que sigue bajando no queda calificado por el tope de tandas; el que va y viene sí", () => {
+	const tanda = (ta, gana) => Array.from({ length: 10 }, () => ({ a: "a", b: "b", ka: "a", kb: "b", ta, tb: ta, g: gana ? 1 : 2, r: 1 }));
+	let e = {};
+	for (const t of ["1", "2", "3", "4", "5"]) e = juntar(e, tanda(t, false));
+	assert.equal(e.p.a.d, -5);
+	assert.ok(!e.p.a.listo);
+	e = juntar(e, tanda("6", false));
+	assert.ok(e.p.a.listo);
+	let v = {};
+	for (const [t, g] of [["3", false], ["4", true], ["3", false], ["4", true], ["3", false]]) v = juntar(v, tanda(t, g));
+	assert.ok(v.p.a.listo);
+});
