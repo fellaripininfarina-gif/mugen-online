@@ -34,6 +34,9 @@ const [{ initializeApp }, A, D] = await Promise.all([
 const { getAuth, initializeAuth, signInAnonymously, onAuthStateChanged, browserPopupRedirectResolver, setPersistence, browserLocalPersistence, inMemoryPersistence, GoogleAuthProvider, linkWithPopup, signInWithPopup, signInWithCredential } = A;
 const { getDatabase, ref, get, set, update, query, orderByChild, limitToLast, serverTimestamp, increment, runTransaction, onValue } = D;
 
+// ?motor=1: la página solo presta el motor (la usa gimnasio.html para pelear adentro de un recuadro)
+if (new URLSearchParams(location.search).has("motor")) await new Promise(() => {});
+
 const app = initializeApp(firebaseConfig);
 // ?invitado=1: sesión temporal independiente (para probar con otro perfil en una misma PC)
 const TEMP_SESSION = new URLSearchParams(location.search).has("invitado");
@@ -220,7 +223,12 @@ async function cargarNiveles() {
 	try {
 		const [n, c] = await Promise.all([get(ref(db, "niveles")), get(ref(db, "clasicos"))]);
 		// el gimnasio es un extra: si no se puede leer, el juego sigue igual
-		try { S.gimnasio = (await (await fetch(EN.URL_ENTRENO, { signal: AbortSignal.timeout(4000) })).json()).p; } catch { /* sin datos */ }
+		try {
+			const estado = await (await fetch(EN.URL_ENTRENO, { signal: AbortSignal.timeout(4000) })).json();
+			// lo peleado en la compu que todavía no juntó el servidor
+			const pc = await get(estado.pc ? query(ref(db, "gimpc"), D.orderByKey(), D.startAfter(estado.pc)) : ref(db, "gimpc")).then((x) => x.val()).catch(() => null);
+			S.gimnasio = EN.conPC(estado, pc).p;
+		} catch { /* sin datos */ }
 		NV.ajustar(S.roster.chars, RK.clave, n.val(), c.val(), S.gimnasio);
 		ponerAlDia(S.t);
 	} catch (e) { console.error(e); }
@@ -986,6 +994,7 @@ function vMenu() {
 	<button class="mo-card" data-go="amigos" data-testid="menu-amigos"><b>🤝 AMIGOS</b><span>${S.amigos && Object.keys(S.amigos).length ? `${Object.keys(S.amigos).length} en tu lista` : "Agregalos para invitarlos a tu liga"}</span></button>
 	<button class="mo-card" data-go="duo" data-testid="menu-duo"><b>👥 LIGA CON AMIGOS</b><span>${S.salaCode ? "Seguir la liga con amigos" : "De 2 a 8 jugadores en la misma Liga Shonen"}</span></button>
 	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
+	<a class="mo-card" href="gimnasio.html" data-testid="menu-gimnasio" style="text-decoration:none;color:inherit"><b>🏋️ GIMNASIO</b><span>Para la compu: dejá personajes entrenando solos</span></a>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
 	<button class="mo-card" data-go="settings" data-testid="menu-settings"><b>CONFIGURACIÓN</b><span>Perfil y sonido</span></button>

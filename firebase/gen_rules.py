@@ -283,6 +283,24 @@ def niveles_rules():
     }
 
 
+def gimpc_rules():
+    # Peleas del modo gimnasio (la compu del jugador): gimpc/<push>, se escriben una vez y no se cambian
+    texto = {".validate": "newData.isString() && newData.val().length <= 60"}
+    return {
+        ".read": AUTH,
+        "$id": {
+            ".write": f"{AUTH} && !data.exists()",
+            ".validate": "newData.hasChildren(['a', 'b', 'ka', 'kb', 'ta', 'tb', 'g', 'u'])",
+            "a": texto, "b": texto, "ta": texto, "tb": texto,
+            "ka": {".validate": f"newData.val().matches({CLAVE})"},
+            "kb": {".validate": f"newData.val().matches({CLAVE})"},
+            "g": {".validate": "newData.val() === 1 || newData.val() === 2"},
+            "u": {".validate": f"newData.val() === {ME}"},
+            "$other": {".validate": False},
+        },
+    }
+
+
 def del_invitado(nodo):
     """Las mismas reglas para el mundo de un invitado (mundos/<uid>): solo escribe su dueño y `root` es su mundo."""
     if isinstance(nodo, dict):
@@ -366,6 +384,7 @@ def rules():
             "clasicos": clasicos_rules(),
             "etiquetas": etiquetas_rules(),
             "niveles": niveles_rules(),
+            "gimpc": gimpc_rules(),
             "mundos": {"$uid": del_invitado(propio)},
             "salas": salas_rules(),
             "codigos": codigos_rules(),

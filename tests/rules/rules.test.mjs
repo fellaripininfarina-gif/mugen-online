@@ -289,3 +289,11 @@ test("niveles: de a un escalón y solo con un torneo propio donde peleó", async
   await assertFails(set(ref(db("u1"), "niveles/goku"), { d: 3, n: 0, s: 0, ult: "tn1" }));
   await assertSucceeds(set(ref(db("u1"), "niveles/goku"), { d: 0, n: 0, s: 0, ult: "tn1" }));
 });
+
+test("gimpc: cada pelea se anota una vez y a nombre propio", async () => {
+  const x = { a: "goku", b: "vegeta", ka: "goku", kb: "vegeta", ta: "3", tb: "3", g: 1, u: "u1" };
+  await assertSucceeds(set(ref(db("u1"), "gimpc/p1"), x));
+  await assertFails(set(ref(db("u1"), "gimpc/p1"), { ...x, g: 2 }));
+  await assertFails(set(ref(db("u2"), "gimpc/p2"), x));
+  await assertFails(set(ref(db("u1"), "gimpc/p3"), { ...x, g: 3 }));
+});

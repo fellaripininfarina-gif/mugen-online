@@ -9,13 +9,13 @@ export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
 // lado, y como mucho hasta completar su tanda de 10 (si cambia de tier, la siguiente ya se arma con el nuevo).
-export function cruces(chars, clave, estado, cuantos, azar = Math.random) {
+export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo = null) {
 	const por = new Map();
 	for (const c of chars) { const k = clave(c); (por.get(k) || por.set(k, []).get(k)).push(c); }
 	const sanas = (k) => por.get(k).filter((c) => (estado.fallas?.[c.id] || 0) < FALLAS);
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const vivos = [...por.keys()].filter((k) => sanas(k).length);
-	const faltan = new Map(vivos.filter((k) => !estado.p?.[k]?.listo).map((k) => [k, CADA - (estado.p?.[k]?.n || 0)]));
+	const faltan = new Map(vivos.filter((k) => !estado.p?.[k]?.listo && (!solo || solo.has(k))).map((k) => [k, CADA - (estado.p?.[k]?.n || 0)]));
 	const cerca = (a, k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
 	const out = [];
 	while (out.length < cuantos && faltan.size) {
@@ -59,5 +59,13 @@ export function juntar(estado, resultados) {
 			p[k] = x;
 		}
 	}
-	return { total, p, fallas };
+	return { ...estado, total, p, fallas };
+}
+
+// Las peleas de la compu (modo gimnasio) se guardan sueltas en gimpc/<push>; acá se suman las que todavía no
+// entraron. Las claves de push van en orden de tiempo, así que alcanza con recordar la última sumada (`pc`).
+export function conPC(estado, peleas) {
+	const nuevas = Object.keys(peleas || {}).filter((k) => !estado.pc || k > estado.pc).sort();
+	if (!nuevas.length) return estado;
+	return { ...juntar(estado, nuevas.map((k) => peleas[k])), pc: nuevas[nuevas.length - 1] };
 }

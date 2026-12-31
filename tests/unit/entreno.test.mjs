@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cruces, juntar } from "../../web/lobby/entreno.js";
+import { cruces, juntar, conPC } from "../../web/lobby/entreno.js";
 import { ajustar } from "../../web/lobby/niveles.js";
 
 const clave = (c) => c.clave || c.id;
@@ -32,4 +32,16 @@ test("gimnasio: con el tier confirmado no suma más", () => {
 	const e = juntar({}, Array.from({ length: 10 }, (_, i) => par(i % 2 ? 1 : 2)));
 	assert.ok(e.p.a.listo && e.p.b.listo && e.p.a.d === 0);
 	assert.equal(juntar(e, [par(1)]).p.a.pj, 10);
+});
+
+test("gimnasio en la compu: solo los elegidos y sus peleas se suman una vez", () => {
+	const chars = ["a", "b", "c", "d"].map((id) => ({ id, tier: "3" }));
+	const x = cruces(chars, (c) => c.id, {}, 100, Math.random, new Set(["a"]));
+	assert.equal(x.length, 10);
+	assert.ok(x.every((y) => y.ka === "a"));
+	const pelea = { a: "a", b: "b", ka: "a", kb: "b", ta: "3", tb: "3", g: 1 };
+	const uno = conPC({}, { k2: pelea, k1: pelea });
+	assert.equal(uno.p.a.pj, 2);
+	assert.equal(conPC(uno, { k1: pelea, k2: pelea }).p.a.pj, 2);
+	assert.equal(juntar(uno, [pelea]).pc, "k2");
 });

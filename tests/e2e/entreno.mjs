@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { ajustar } from "../../web/lobby/niveles.js";
 import { clave } from "../../web/lobby/ranking.js";
-import { cruces, juntar } from "../../web/lobby/entreno.js";
+import { conPC, cruces, juntar } from "../../web/lobby/entreno.js";
 import { firebaseConfig } from "../../web/lobby/firebase-config.js";
 
 const BASE = process.env.BASE_URL || "https://mugen-online.pages.dev";
@@ -18,14 +18,15 @@ async function delJuego() {
 	const s = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${firebaseConfig.apiKey}`, { method: "POST", headers: cab, body: '{"returnSecureToken":true}' })).json();
 	if (!s.idToken) throw new Error("no se pudo entrar: " + JSON.stringify(s).slice(0, 200));
 	const get = async (n) => { const r = await fetch(`${firebaseConfig.databaseURL}/${n}.json?auth=${s.idToken}`); if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.json(); };
-	return { niveles: await get("niveles"), clasicos: await get("clasicos") };
+	return { niveles: await get("niveles"), clasicos: await get("clasicos"), gimpc: await get("gimpc").catch(() => null) };
 }
 
 if (modo === "plan") {
 	const [estadoF, planF] = args;
-	const estado = leer(estadoF, {});
+	let estado = leer(estadoF, {});
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
-	const { niveles, clasicos } = await delJuego();
+	const { niveles, clasicos, gimpc } = await delJuego();
+	estado = conPC(estado, gimpc);
 	ajustar(chars, clave, niveles, clasicos, estado.p);
 	const plan = cruces(chars, clave, estado, 1500);
 	writeFileSync(planF, JSON.stringify(plan));
@@ -35,7 +36,8 @@ if (modo === "plan") {
 	const [estadoF, dir] = args;
 	const res = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).flatMap((f) => leer(`${dir}/${f}`, []));
 	const antes = leer(estadoF, {});
-	const nuevo = { ...juntar(antes, res), ult: new Date().toISOString() };
+	const { gimpc } = await delJuego().catch(() => ({}));
+	const nuevo = { ...juntar(conPC(antes, gimpc), res), ult: new Date().toISOString() };
 	writeFileSync(estadoF, JSON.stringify(nuevo));
 	const cambiados = Object.entries(nuevo.p).filter(([k, x]) => x.d !== (antes.p?.[k]?.d || 0)).map(([k, x]) => `${k} ${x.d > 0 ? "+" : ""}${x.d}`);
 	console.log(`${res.length} peleas (${res.filter((r) => r.g === null).length} sin terminar), ${nuevo.total} en total. Cambiaron de tier: ${cambiados.join(", ") || "ninguno"}`);
