@@ -102,8 +102,13 @@ export const SUELDOS_RESCISION = 4;
 export const rescision = (j) => SUELDOS_RESCISION * salarioDe(j);
 // el sueldo se cobra después de jugadas 4 fechas (pedido del usuario): al llegar a la 5, la 9, la 13…
 export const pagosHechos = (fecha) => Math.floor((fecha - 1) / CADA_SUELDO);
+// Inyección de plata (pedido del usuario): se devuelve sin interés, una cuota cada vez que se pagan sueldos, repartida
+// entre los cobros que quedan de la temporada. `e.iny.f` = fecha del mercado en que se pidió.
+export const INYECCION = 200;
+export const cuotasDe = (f) => pagosHechos(FECHAS) - pagosHechos(f);
+export const devuelto = (e, fecha) => (e.iny ? Math.round(INYECCION * Math.min(1, Math.max(0, pagosHechos(fecha) - pagosHechos(e.iny.f)) / cuotasDe(e.iny.f))) : 0);
 // `gan` = lo cobrado por partidos desde el último mercado.
-export const saldo = (e, fecha) => e.din + (e.gan || 0) - pagosHechos(fecha) * masaSalarial(e);
+export const saldo = (e, fecha) => e.din + (e.gan || 0) - pagosHechos(fecha) * masaSalarial(e) - devuelto(e, fecha);
 // Suma a cada club lo que cobró por los partidos jugados desde la fecha `desde` (15 el que gana y 5 el que pierde en
 // Primera). Cuenta todo partido jugado desde entonces (antes pedía una marca que la Liga no ponía y nadie cobraba).
 export function cobrarPartidos(eq, peleas, desde = 1) {
@@ -357,7 +362,7 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
 			c: e.c.map((j) => { const f = fichaDe(j); return { ...j, b: f?.b, z: f ? f.z : j.z, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
-			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
+			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini, ...(e.iny ? { iny: e.iny } : {}) } : {}), idolos: [...(e.idolos || [])],
 		}));
 		// la liga que no tenía segunda división la estrena en la temporada nueva
 		if (!mitad && eq.length === EQUIPOS && hayB) {

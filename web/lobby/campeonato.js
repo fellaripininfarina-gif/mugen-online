@@ -567,7 +567,7 @@ function cerrarMercado(t, chars, rng) {
 	LG.completarPlanteles(t.mk, libresLiga(t, chars), rng);
 	LG.ordenarPlanteles(t.mk.eq);
 	// a mitad de temporada: lo que queda en caja es después de los sueldos ya pagados
-	if (t.mk.mitad) for (const e of t.mk.eq) e.din += LG.pagosHechos(t.mk.mitad) * LG.masaSalarial(e);
+	if (t.mk.mitad) for (const e of t.mk.eq) e.din += LG.pagosHechos(t.mk.mitad) * LG.masaSalarial(e) + LG.devuelto(e, t.mk.mitad);
 	LG.ponerCapitanes(t.mk.eq, t.mk.triunfos);
 	t.eq = t.mk.eq; t.mov = t.mk.mov;
 	delete t.mk; delete t.stats; delete t.estrellas;

@@ -1474,7 +1474,7 @@ function seguirSala() {
 		if (!v) { S.sala = null; S.salaErr = "Esa liga no existe (revisá el link)."; }
 		else {
 			const antes = S.sala;
-			try { S.sala = DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars)); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
+			try { S.sala = DUO.marcarInyecciones(DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars))); S.salaErr = ""; } catch { S.salaErr = "No se pudo leer la liga."; }
 			if (S.screen === "duo") avisarPaso(antes, S.sala);
 		}
 		if (S.sala && DUO.rolDe(S.sala, S.uid)) anotarLiga(code, resumenLiga(S.sala));
@@ -1505,7 +1505,7 @@ async function jugadaDuo(hacer) {
 	try {
 		await runTransaction(salaRef(S.salaCode), (v) => {
 			if (!v) return v;
-			const s = DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars));
+			const s = DUO.marcarInyecciones(DUO.pagarAtrasados(sinQuitados(JSON.parse(v.estado), S.roster.chars)));
 			r = hacer(s, DUO.rolDe(s, S.uid));
 			return { ...Object.fromEntries(DUO.enSala(s).map((r) => [r, s.jug[r].uid])), estado: JSON.stringify(s) };
 		}, { applyLocally: false });
@@ -1854,8 +1854,8 @@ function vDuoMercado(s, rol, mio) {
 		const mia = x.yo === mio, abierto = negociosDe(mk, mio).some((n) => n.k === k && n.estado !== "roto");
 		return `<div class="mo-panel mo-mov mo-pedido" data-testid="duo-puja" style="--reg:${club(t, x.yo).color}"><p>⚔️ ${mia ? "Tu oferta por" : `${chip(t, x.yo)} ofertó por`}:</p>${cara(k, x.id)}<p>${coin(x.precio)} de pase y ${coin(x.sueldo)} de sueldo</p><p class="mo-dim">${mia ? "Si nadie la supera, firma al pasar el día." : `Para quedártelo, pase + sueldo tienen que sumar más de ${x.total}.`}</p>${mia ? "" : abierto ? `<button class="mo-btn" data-act="duo-mc-sub" data-id="negs">🤝 Ir a mis negocios</button>` : `<button class="mo-btn primary" data-act="duo-investigar" data-id="${esc(k)}" data-testid="duo-superar">💰 Quiero superarla</button>`}</div>`;
 	}).join("");
-	const inyeccion = DUO.pidioInyeccion(s, mio) ? `<p class="mo-dim" data-testid="duo-inyeccion-usada">💉 Ya usaste la inyección de esta temporada.</p>`
-		: `<button class="mo-btn mo-neg-ancho" data-act="duo-inyeccion" data-testid="duo-inyeccion">💉 Pedir inyección de ${DUO.INYECCION} 🪙 (1 por temporada)</button>`;
+	const inyeccion = DUO.pidioInyeccion(s, mio) ? `<p class="mo-dim" data-testid="duo-inyeccion-usada">💉 Ya usaste la inyección de esta temporada: se devuelve en cuotas junto con los sueldos.</p>`
+		: `<button class="mo-btn mo-neg-ancho" data-act="duo-inyeccion" data-testid="duo-inyeccion">💉 Pedir inyección de ${DUO.INYECCION} 🪙 (1 por temporada)</button><p class="mo-dim">Se devuelve sin interés en ${LG.cuotasDe(s.t.jornada)} cuotas de unas ${Math.round(DUO.INYECCION / LG.cuotasDe(s.t.jornada))} 🪙, con los sueldos.</p>`;
 	return `${autoriza}${pedido}${pujas}${ofertas}${resumen}${inyeccion}${barra}${cuerpo}`;
 }
 // Mi plantel en el mercado: cuánto queda para sueldos y una tarjeta por jugador, del que más cobra al que menos.

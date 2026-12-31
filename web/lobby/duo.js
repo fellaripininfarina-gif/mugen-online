@@ -157,6 +157,17 @@ export function pagarAtrasados(s) {
 	} else LG.cobrarPartidos(t.eq, peleas, 1);
 	return s;
 }
+// Las inyecciones pedidas antes de que hubiera cuotas también se devuelven.
+export function marcarInyecciones(s) {
+	const t = s?.t;
+	if (!t || !s.iny) return s;
+	const f = t.mk ? t.jornada : Math.max(...LG.FECHAS_MERCADO.filter((x) => x <= t.jornada));
+	const poner = (eq) => { let cambio = false; for (const e of eq || []) if (s.iny[e.n] === t.edicion && !e.iny) { e.iny = { f }; cambio = true; } return cambio; };
+	poner(t.mk?.eq); poner(t.eq);
+	const clave = `liga${t.edicion}f${f}`, x = s.hist?.[clave];
+	if (x?.mer) { const mer = JSON.parse(x.mer); if (poner(mer.eq)) s.hist[clave] = { ...x, mer: JSON.stringify(mer) }; }
+	return s;
+}
 // Por qué todavía no se puede avanzar (o "" si se puede).
 export function traba(s) {
 	if (!s.solo && enSala(s).length < 2) return "Falta que entre al menos un amigo.";
@@ -239,7 +250,7 @@ const sinListo = (s) => { s.listo = {}; };
 const miPedido = (s, rol) => s.fase === "mercado" && s.t.mk.pend && s.t.mk.pend.para === indiceClub(s, rol);
 const nada = (texto = "") => ({ ok: false, texto });
 // Inyección de plata (pedido del usuario): cada técnico la puede pedir una vez por temporada, en un mercado.
-export const INYECCION = 200;
+export const INYECCION = LG.INYECCION;
 export const pidioInyeccion = (s, i) => s.iny?.[s.t.mk.eq[i].n] === s.t.mk.edicion;
 // Las jugadas que mueven plata o jugadores. En cooperativo las tiene que autorizar el otro.
 const JUGADAS = {
@@ -248,8 +259,10 @@ const JUGADAS = {
 		if (!e || pidioInyeccion(s, yo)) return nada("Ya pediste la inyección de esta temporada.");
 		(s.iny ||= {})[e.n] = s.t.mk.edicion;
 		e.din += INYECCION;
+		e.iny = { f: s.t.jornada };
 		s.t.mk.mov.push({ d: s.t.mk.dia || 1, tipo: "inyeccion", e: yo, m: INYECCION, res: "ok" });
-		return { ok: true, texto: `Entraron ${INYECCION} monedas a la caja.` };
+		const n = LG.cuotasDe(s.t.jornada);
+		return { ok: true, texto: `Entraron ${INYECCION} monedas. Se devuelven en ${n} cuotas de unas ${Math.round(INYECCION / n)}, con los sueldos.` };
 	},
 	responder(s, yo, { si }, chars, rng) {
 		if (s.t.mk.pend?.para !== yo) return nada();

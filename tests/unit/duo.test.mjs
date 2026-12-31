@@ -365,3 +365,16 @@ test("plata atrasada: en un mercado abierto entra una sola vez; en una fecha se 
 	DUO.pagarAtrasados(f); DUO.pagarAtrasados(f);
 	assert.deepEqual(f.t.eq.map((e) => [e.din, e.gan]), [[100, 15], [100, 5]]);
 });
+
+test("la inyección se devuelve en cuotas con los sueldos y queda saldada al final", () => {
+	const e = { din: 200, c: [], iny: { f: 1 } };
+	assert.equal(LG.saldo(e, 1), 200);
+	assert.equal(LG.saldo(e, 5), 200 - 22);
+	assert.equal(LG.saldo(e, LG.FECHAS), 0);
+	assert.equal(LG.cuotasDe(11), 7);
+	assert.equal(LG.cuotasDe(20), 5);
+	assert.equal(LG.devuelto({ iny: { f: 20 } }, 21), 40);
+	const { s } = mercado("iny222", 9), yo = DUO.indiceClub(s, "h");
+	DUO.jugada(s, "h", "inyeccion", {}, "", chars);
+	assert.equal(s.t.mk.eq[yo].iny.f, s.t.jornada);
+});
