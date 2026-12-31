@@ -93,5 +93,5 @@ test("el gimnasio termina primero al marcado que está por llegar a 10", () => {
 	const lista = ["a", "b", "c", "d"].map((id) => ({ id, tier: "3" }));
 	const e = { p: { a: { d: 0, n: 2, s: 0 }, b: { d: 0, n: 9, s: 0 }, c: { d: 0, n: 5, s: 0 } } };
 	const x = cruceAbierto(lista, clave, e, new Set(["a", "b"]), () => 0.5);
-	assert.deepEqual([x.ka, x.kb], ["b", "a"]);
+	assert.deepEqual([x.ka, x.kb], ["b", "c"]);
 });

@@ -140,9 +140,9 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	const a = version(ka);
 	const cerca = (k) => k !== ka && Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
 	// Rota los rivales (pedido del usuario: eran siempre los mismos): primero los que menos veces le tocaron; entre
-	// esos, uno que también esté en prueba, mejor si es otro de los marcados (así avanzan dos de los suyos).
+	// esos, cualquiera que también esté en prueba, marcado o no (pedido del usuario).
 	const veces = vecesDe(estado, ka);
-	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + (elegidos.has(k) ? 100 : 0) + n(k));
+	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + n(k));
 	const kb = primero(vivos.filter(cerca), peso) ?? primero(vivos.filter((k) => k !== ka), peso);
 	if (kb === undefined) return null;
 	const b = version(kb);
