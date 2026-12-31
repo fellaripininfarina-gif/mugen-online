@@ -68,12 +68,12 @@ export function juntar(estado, resultados, ref = null) {
 			if (visto !== null) {
 				const distinto = corrido(t0, antes?.d || 0) !== mio;
 				// una pelea vieja en el tier de antes de que una regla nueva lo moviera: no cuenta ni lo devuelve
-				const vieja = distinto && antes?.visto === visto;
+				const vieja = distinto && !!antes?.salio?.includes(visto);
 				if (distinto && !vieja) {
 					antes = { ...antes, d: visto, n: 0, s: 0, gt: 0, v: Math.min(antes?.v || 1, VUELTAS - 1) };
 					delete antes.listo;
 				}
-				antes = { ...antes, d: antes?.d || 0, visto };
+				antes = { ...antes, d: antes?.d || 0 };
 				p[k] = antes;
 				if (vieja) continue;
 			}
@@ -81,7 +81,7 @@ export function juntar(estado, resultados, ref = null) {
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			// gt: ganadas de la tanda en curso (para mostrarla)
 			const gt = (antes?.gt ?? (antes?.v ? 0 : antes?.g || 0)) + (gano ? 1 : 0);
-			const x = { ...nuevo, ...(antes?.visto === undefined ? {} : { visto: antes.visto }), pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
+			const x = { ...nuevo, ...(antes?.salio ? { salio: antes.salio } : {}), pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
 			if (antes?.ult) x.ult = antes.ult;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
@@ -97,6 +97,8 @@ export function juntar(estado, resultados, ref = null) {
 				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
 				if (tope) x.d = antes?.d || 0;
 				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
+				// el tier que deja: las peleas viejas anotadas ahí ya no lo devuelven
+				if (cambio && !tope) x.salio = [...(antes?.salio || []), antes?.d || 0];
 			}
 			p[k] = x;
 		}

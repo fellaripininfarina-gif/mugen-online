@@ -57,3 +57,9 @@ test("con 3 ganadas baja, y una pelea vieja en el tier anterior no lo devuelve",
 	assert.deepEqual([y.p.a.d, y.p.a.n], [-1, 0]);
 	assert.equal(juntar(y, [par(1, { ta: "4", tb: "3" })], ref).p.a.n, 1);
 });
+test("después de bajar, peleas viejas alternadas no lo devuelven al tier que dejó", () => {
+	const ref = new Map([["a", "3"], ["b", "3"]]);
+	const x = juntar({}, Array.from({ length: TANDA }, (_, i) => par(i < 3 ? 1 : 2, { ta: "3", tb: "3" })), ref);
+	const y = juntar(x, [par(2, { ta: "4", tb: "3" }), par(2, { ta: "3", tb: "3" })], ref);
+	assert.deepEqual([y.p.a.d, y.p.a.n], [-1, 1]);
+});
