@@ -46,7 +46,12 @@ const nombreDe = (k) => porClave.get(k)[0].grupo || porClave.get(k)[0].name;
 const serieDe = (k) => porClave.get(k)[0].serie || "";
 const insignia = (c) => (c.tier ? `<span class="mo-tier sm t-${esc(c.z ? "Z" : c.tier)}">${c.z ? "Z" : c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>` : "");
 const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
-const avance = (k) => { const x = estado.p?.[k]; return `${x?.n || 0} de ${EN.TANDA}${x?.pj ? ` · ganó ${x.g}/${x.pj}` : ""}`; };
+const avance = (k) => {
+	const x = estado.p?.[k];
+	// si la tanda anterior le cambió el tier, se dice: si no, parece que ya tendría que haber salido
+	const otra = x?.v ? `${x.d > 0 ? "⬆ Subió" : x.d < 0 ? "⬇ Bajó" : "Cambió"}, ${x.v + 1}ª prueba: ` : "";
+	return `${otra}${x?.n || 0} de ${EN.TANDA}${x?.pj ? ` · ganó ${x.g}/${x.pj}` : ""}`;
+};
 
 // Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
 function grilla() {
