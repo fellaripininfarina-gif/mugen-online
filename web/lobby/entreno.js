@@ -1,21 +1,22 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { CADA, esperado, revisar } from "./niveles.js";
+import { esperado, revisar } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
-// Es una prueba, no una rutina (pedido del usuario): cuando una tanda de 10 confirma su tier, no pelea más.
+// Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
+export const TANDA = 20; // peleas (al mejor de 3 rounds) para decidir
 export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
-// lado, y como mucho hasta completar su tanda de 10 (si cambia de tier, la siguiente ya se arma con el nuevo).
+// lado, y como mucho hasta completar su tanda (si cambia de tier, la siguiente ya se arma con el nuevo).
 export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo = null) {
 	const por = new Map();
 	for (const c of chars) { const k = clave(c); (por.get(k) || por.set(k, []).get(k)).push(c); }
 	const sanas = (k) => por.get(k).filter((c) => (estado.fallas?.[c.id] || 0) < FALLAS);
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const vivos = [...por.keys()].filter((k) => sanas(k).length);
-	const faltan = new Map(vivos.filter((k) => !estado.p?.[k]?.listo && (!solo || solo.has(k))).map((k) => [k, CADA - (estado.p?.[k]?.n || 0)]));
+	const faltan = new Map(vivos.filter((k) => !estado.p?.[k]?.listo && (!solo || solo.has(k))).map((k) => [k, TANDA - (estado.p?.[k]?.n || 0)]));
 	const cerca = (a, k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
 	const out = [];
 	while (out.length < cuantos && faltan.size) {
@@ -46,9 +47,9 @@ export function juntar(estado, resultados) {
 		for (const [k, mio, suyo, gano] of [[r.ka, r.ta, r.tb, r.g === 1], [r.kb, r.tb, r.ta, r.g === 2]]) {
 			const antes = p[k];
 			if (antes?.listo) continue; // confirmado: esta pelea era para probar al otro
-			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) });
+			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0 };
-			if ((antes?.n || 0) + 1 >= CADA) { // se cerró una tanda
+			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const cambio = nuevo.d - (antes?.d || 0);
 				x.v += 1;
 				// ya no hay más arriba (o más abajo): queda ahí

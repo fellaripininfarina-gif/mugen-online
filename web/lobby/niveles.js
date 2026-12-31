@@ -17,9 +17,9 @@ export function rendimiento(mio, rivales, tierDe) {
 	return { n, s };
 }
 // Suma peleas nuevas; al llegar a 10 decide (de a un escalón) y vuelve a contar.
-export function revisar(antes, nuevo) {
+export function revisar(antes, nuevo, cada = CADA) {
 	let d = antes?.d || 0, n = (antes?.n || 0) + nuevo.n, s = (antes?.s || 0) + nuevo.s;
-	if (n >= CADA) {
+	if (n >= cada) {
 		if (s / n >= MARGEN) d = Math.min(TOPE, d + 1);
 		else if (s / n <= -MARGEN) d = Math.max(-TOPE, d - 1);
 		n = 0; s = 0;

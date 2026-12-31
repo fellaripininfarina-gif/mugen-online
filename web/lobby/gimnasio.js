@@ -9,7 +9,7 @@ const [{ initializeApp }, A, D] = await Promise.all([import(`${SDK}/firebase-app
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PRUEBA = new URLSearchParams(location.search).has("nosubir"); // pruebas automáticas: no guarda nada
-const KEY = "mugen-gimnasio", CADA_RECARGA = 20, TOPE_PELEA = 420000;
+const KEY = "mugen-gimnasio", CADA_RECARGA = 20, TOPE_PELEA = 900000;
 const leer = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const anotar = () => { try { localStorage.setItem(KEY, JSON.stringify({ sel: [...elegidos], sigue: corriendo })); } catch { /* */ } };
 
@@ -46,12 +46,12 @@ const nombreDe = (k) => porClave.get(k)[0].grupo || porClave.get(k)[0].name;
 const serieDe = (k) => porClave.get(k)[0].serie || "";
 const insignia = (c) => (c.tier ? `<span class="mo-tier sm t-${esc(c.z ? "Z" : c.tier)}">${c.z ? "Z" : c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>` : "");
 const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
-const avance = (k) => { const x = estado.p?.[k]; return x?.listo ? "✅ confirmado" : `${x?.n || 0} de 10${x?.pj ? ` · ganó ${x.g}/${x.pj}` : ""}`; };
+const avance = (k) => { const x = estado.p?.[k]; return `${x?.n || 0} de ${EN.TANDA}${x?.pj ? ` · ganó ${x.g}/${x.pj}` : ""}`; };
 
 // Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
 function grilla() {
 	const q = $("buscar").value.trim().toLowerCase();
-	const claves = [...porClave.keys()].filter((k) => (ver !== "elegidos" || elegidos.has(k)) && (ver !== "faltan" || !estado.p?.[k]?.listo)
+	const claves = [...porClave.keys()].filter((k) => !estado.p?.[k]?.listo && (ver !== "elegidos" || elegidos.has(k))
 		&& (!q || `${nombreDe(k)} ${porClave.get(k).map((c) => c.name).join(" ")} ${serieDe(k)}`.toLowerCase().includes(q)))
 		.sort((a, b) => (serieDe(a) || "~").localeCompare(serieDe(b) || "~", "es") || nombreDe(a).localeCompare(nombreDe(b), "es"));
 	let antes = null;
@@ -64,10 +64,14 @@ function grilla() {
 	pintar();
 }
 function pintar() {
+	// los calificados salen de la lista y de los elegidos (pedido del usuario)
+	const listos = [...porClave.keys()].filter((k) => estado.p?.[k]?.listo);
+	for (const k of listos) elegidos.delete(k);
+	$("listos").textContent = listos.length ? `✅ ${listos.length} ya calificados (no aparecen; se ven en PERSONAJES).` : "";
 	for (const b of $("lista").querySelectorAll("button[data-k]")) {
 		const k = b.dataset.k;
 		b.classList.toggle("on", elegidos.has(k));
-		b.classList.toggle("listo", !!estado.p?.[k]?.listo);
+		if (estado.p?.[k]?.listo) { b.remove(); continue; }
 		b.querySelector("small").textContent = avance(k);
 	}
 	$("entrenar").hidden = corriendo;
@@ -100,7 +104,7 @@ function pelear(x) {
 				if (!w?.__mugenStartEngine) return;
 				clearInterval(espera);
 				w.__mugenOnEngineExit = () => { const r = w.__mugenMatchResult; const g = r ? r.winner : null; setTimeout(() => fin(g === 0 ? 1 : g === 1 ? 2 : g === null ? null : 0), 0); };
-				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "1", "-tier1", x.ta, "-tier2", x.tb, "-speedtest", "8", "-nosound"]);
+				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta, "-tier2", x.tb, "-speedtest", "8", "-nosound"]);
 			}, 500);
 		};
 		f.src = "./?motor=1";
@@ -122,7 +126,7 @@ async function entrenar() {
 	while (corriendo) {
 		cargar.tiers();
 		const [x] = EN.cruces(chars, RK.clave, estado, 1, Math.random, new Set(pendientes()));
-		if (!x) { $("estado").textContent = "Listo: los elegidos ya tienen su tier confirmado."; break; }
+		if (!x) { $("estado").textContent = "Listo: los elegidos ya quedaron calificados."; break; }
 		$("estado").textContent = `Peleando: ${nombre(x.a)} contra ${nombre(x.b)}. Faltan confirmar ${pendientes().length} elegidos.`;
 		enfrente(x);
 		const g = await pelear(x);
