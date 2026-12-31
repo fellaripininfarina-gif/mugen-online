@@ -1,0 +1,18 @@
+import { chromium } from "playwright";
+const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const p = await b.newPage();
+p.on("pageerror", (e) => console.log("ERROR " + e.message));
+p.on("console", (m) => { if (m.type() === "error") console.log("consola: " + m.text().slice(0, 200)); });
+await p.goto("https://mugen-online.pages.dev/gimnasio.html?nosubir=1");
+await p.locator("#lista button").first().waitFor({ timeout: 90000 });
+console.log("personajes en la lista: " + await p.locator("#lista button").count());
+await p.locator("#lista button").nth(0).click();
+await p.locator("#lista button.on").first().waitFor();
+console.log(await p.locator("#entrenar").textContent());
+await p.locator("#entrenar").click();
+await p.waitForFunction(() => document.querySelectorAll("#registro li").length >= 2, null, { timeout: 900000, polling: 2000 });
+console.log("REGISTRO: " + (await p.locator("#registro li").allTextContents()).join(" | "));
+console.log("ESTADO: " + await p.locator("#estado").textContent());
+await p.locator("#parar").click();
+console.log("PARADO: " + await p.locator("#estado").textContent() + " recuadros=" + await p.locator("#ring iframe").count());
+await b.close();
