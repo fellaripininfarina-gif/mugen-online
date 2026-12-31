@@ -1920,7 +1920,7 @@ function vFicha(t, mio, rival, jugado) {
 	const filas = [["En la tabla", "puesto"], ["Puntos", "puntos"], ["Partidos", "record"], ["Peleas", "peleas"], ["Últimos partidos", "ultimos"], ["Nivel de sus 5 mejores", "fuerza"], ["Disponibles", "disponibles"], ["Cansados", "cansados"], ["Lesionados (fechas que faltan)", "lesionados"], ["Su figura", "figura"], ["Capitán", "capitan"]];
 	const top = (i) => [...t.eq[i].c].sort((x, y) => LG.TIER_ORDEN.indexOf(LG.tierCon(x.t, LG.penaDe(st.get(x.k)))) - LG.TIER_ORDEN.indexOf(LG.tierCon(y.t, LG.penaDe(st.get(y.k)))) || LG.fuerza(y) - LG.fuerza(x))
 		.slice(0, 8).map((j) => { const x = st.get(j.k), c = jugadorLiga(j.k, j.id); return `<div class="mo-fi-jug">${foto(c)}<span>${nombre(j)}<br><small class="mo-dim">${x?.fuera ? `🚑 afuera ${x.fuera}` : x?.c ? `😮‍💨 ${x.c} seguido${x.c > 1 ? "s" : ""}` : "💪 fresco"}${x?.pj ? ` · ganó ${x.pg}/${x.pj}` : ""}</small></span>${tierJug(j, c, LG.penaDe(x))}</div>`; }).join("");
-	return `<div class="mo-panel mo-ficha" data-testid="duo-ficha"><h3>📋 ${jugado ? "Cómo quedaron" : "La previa"}</h3><p class="mo-fi-aviso"><b>${aviso}</b> · ${pronostico}</p>
+	return `<div class="mo-panel mo-previa" data-testid="duo-ficha"><h3>📋 ${jugado ? "Cómo quedaron" : "La previa"}</h3><p class="mo-fi-aviso"><b>${aviso}</b> · ${pronostico}</p>
 		<div class="mo-fi-fila mo-fi-cab"><span>${chip(t, mio)}</span><small></small><span>${chip(t, rival)}</span></div>
 		${filas.map(([titulo, c]) => `<div class="mo-fi-fila"><span>${a[c]}</span><small>${titulo}</small><span>${b[c]}</span></div>`).join("")}
 		<p class="mo-dim">${h ? `Entre ellos esta temporada: ${h}` : "Todavía no se cruzaron esta temporada."}</p></div>
