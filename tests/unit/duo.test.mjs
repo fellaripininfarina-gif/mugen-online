@@ -337,3 +337,13 @@ test("banco: desde las fechas nuevas se eligen 3 suplentes y son los que aparece
 	delete s.t.banco3; delete s.t.bancos; // la fecha que ya estaba armada sigue como antes
 	assert.equal(CA.bancoDe(s.t, pc, lado, chars).length, 1);
 });
+
+test("inyección: 200 monedas una sola vez por temporada", () => {
+	const { s } = mercado("iny111", 7), yo = DUO.indiceClub(s, "h"), antes = s.t.mk.eq[yo].din;
+	assert.ok(DUO.jugada(s, "h", "inyeccion", {}, "", chars).ok);
+	assert.equal(s.t.mk.eq[yo].din, antes + 200);
+	assert.ok(!DUO.jugada(s, "h", "inyeccion", {}, "", chars).ok);
+	assert.equal(s.t.mk.eq[yo].din, antes + 200);
+	s.t.mk.edicion++; // temporada nueva
+	assert.ok(DUO.jugada(s, "h", "inyeccion", {}, "", chars).ok);
+});

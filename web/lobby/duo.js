@@ -223,8 +223,19 @@ const sinListo = (s) => { s.listo = {}; };
 // ---- mercado ----
 const miPedido = (s, rol) => s.fase === "mercado" && s.t.mk.pend && s.t.mk.pend.para === indiceClub(s, rol);
 const nada = (texto = "") => ({ ok: false, texto });
+// Inyección de plata (pedido del usuario): cada técnico la puede pedir una vez por temporada, en un mercado.
+export const INYECCION = 200;
+export const pidioInyeccion = (s, i) => s.iny?.[s.t.mk.eq[i].n] === s.t.mk.edicion;
 // Las jugadas que mueven plata o jugadores. En cooperativo las tiene que autorizar el otro.
 const JUGADAS = {
+	inyeccion(s, yo) {
+		const e = s.t.mk.eq[yo];
+		if (!e || pidioInyeccion(s, yo)) return nada("Ya pediste la inyección de esta temporada.");
+		(s.iny ||= {})[e.n] = s.t.mk.edicion;
+		e.din += INYECCION;
+		s.t.mk.mov.push({ d: s.t.mk.dia || 1, tipo: "inyeccion", e: yo, m: INYECCION, res: "ok" });
+		return { ok: true, texto: `Entraron ${INYECCION} monedas a la caja.` };
+	},
 	responder(s, yo, { si }, chars, rng) {
 		if (s.t.mk.pend?.para !== yo) return nada();
 		CA.resolverLiga(s.t, si, chars, rng);

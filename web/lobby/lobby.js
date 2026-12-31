@@ -482,6 +482,7 @@ function vPedido(t) {
 	<div class="mo-inline"><button class="mo-btn primary big" data-act="mer-si" data-testid="mer-si" ${ok ? "" : "disabled"}>✔ Autorizar</button><button class="mo-btn" data-act="mer-no" data-testid="mer-no">✖ Rechazar</button></div></div>`;
 }
 function vMovimiento(t, m) {
+	if (m.tipo === "inyeccion") return `<div class="mo-panel mo-mov"><p>💉 ${chip(t, m.e)} recibió una inyección de ${coin(m.m)}</p></div>`;
 	if (m.tipo === "tope") return `<div class="mo-panel mo-mov"><p>💸 ${chip(t, m.e)} se pasó del tope de salarios y lo vendió${m.m ? ` por ${coin(m.m)}` : ""}</p>${cara(m.k, m.id)}</div>`;
 	const estado = m.res === "ok" ? "✅ Autorizado" : m.res === "no" ? "❌ No hubo acuerdo" : "⛔ Rechazado por vos";
 	return `<div class="mo-panel mo-mov ${m.res === "ok" ? "" : "no"}"><p>${tipoOp(m)} · ${chip(t, m.e)}</p>${vBomba(m.bomba)}${cara(m.k, m.id)}${vCharla(t, m)}${m.res === "ok" ? detalle(t, m) : ""}<p class="mo-dim">${estado}</p></div>`;
@@ -1853,7 +1854,9 @@ function vDuoMercado(s, rol, mio) {
 		const mia = x.yo === mio, abierto = negociosDe(mk, mio).some((n) => n.k === k && n.estado !== "roto");
 		return `<div class="mo-panel mo-mov mo-pedido" data-testid="duo-puja" style="--reg:${club(t, x.yo).color}"><p>⚔️ ${mia ? "Tu oferta por" : `${chip(t, x.yo)} ofertó por`}:</p>${cara(k, x.id)}<p>${coin(x.precio)} de pase y ${coin(x.sueldo)} de sueldo</p><p class="mo-dim">${mia ? "Si nadie la supera, firma al pasar el día." : `Para quedártelo, pase + sueldo tienen que sumar más de ${x.total}.`}</p>${mia ? "" : abierto ? `<button class="mo-btn" data-act="duo-mc-sub" data-id="negs">🤝 Ir a mis negocios</button>` : `<button class="mo-btn primary" data-act="duo-investigar" data-id="${esc(k)}" data-testid="duo-superar">💰 Quiero superarla</button>`}</div>`;
 	}).join("");
-	return `${autoriza}${pedido}${pujas}${ofertas}${resumen}${barra}${cuerpo}`;
+	const inyeccion = DUO.pidioInyeccion(s, mio) ? `<p class="mo-dim" data-testid="duo-inyeccion-usada">💉 Ya usaste la inyección de esta temporada.</p>`
+		: `<button class="mo-btn mo-neg-ancho" data-act="duo-inyeccion" data-testid="duo-inyeccion">💉 Pedir inyección de ${DUO.INYECCION} 🪙 (1 por temporada)</button>`;
+	return `${autoriza}${pedido}${pujas}${ofertas}${resumen}${inyeccion}${barra}${cuerpo}`;
 }
 // Mi plantel en el mercado: cuánto queda para sueldos y una tarjeta por jugador, del que más cobra al que menos.
 function vMiPlantel(t, mio) {
@@ -1970,6 +1973,7 @@ function fraseMov(t, m) {
 	return ok ? `${e} le compró ${que} a ${o}` : `${e} quiso comprarle ${que} a ${o}`;
 }
 function filaMov(t, m) {
+	if (m.tipo === "inyeccion") return `<div class="mo-mv ok" data-testid="duo-mov"><div class="mo-mv-texto"><p>💉 ${chip(t, m.e)} recibió una inyección de ${coin(m.m)}</p></div></div>`;
 	const [clase, estado] = m.tipo === "consulta" ? ["info", "👀 Solo preguntó"] : m.res === "ok" ? ["ok", "✅ Hecho"] : m.res === "no" ? ["no", "❌ Sin acuerdo"] : m.res === "puja" ? ["info", "⚔️ Ofertó"] : m.res === "superado" ? ["no", "⬆️ Lo superaron"] : ["no", "✖ No se hizo"];
 	const monto = m.m ? `${m.res === "ok" ? "Por" : "Ofrecían"} ${coin(m.m)}${m.opc ? ` · opción de compra: ${coin(m.opc)}` : ""}` : "";
 	return `<div class="mo-mv ${clase}" data-testid="duo-mov">${foto(jugadorLiga(m.k, m.id))}<div class="mo-mv-texto">${vBomba(m.bomba)}<p>${fraseMov(t, m)}</p>${monto ? `<small>${monto}</small>` : ""}${m.charla ? `<details><summary>Ver la charla</summary>${vCharla(t, m)}</details>` : ""}</div><span class="mo-mv-estado">${estado}</span></div>`;
@@ -2127,6 +2131,7 @@ const accionesDuo = (id) => ({
 	"duo-precio": () => { const monto = valorPase("pr" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precio", { k: id, monto, queda }, `ofrecer ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
 	"duo-contrato": () => { const sueldo = valorPase("su" + id), lugar = valorPase("rol" + id), anios = valorPase("an" + id), pase = valorPase("pa" + id); jugadaDuo((s, r) => DUO.jugada(s, r, "contrato", { k: id, sueldo, rol: lugar, anios, pase }, `contratar a ${nombreDe(s, id)}: ${pase ? `${pase} 🪙 por el pase, ` : ""}${sueldo} 🪙 de sueldo, ${LG.ROLES_CONTRATO[lugar]?.[0]}, ${anios} temporada(s)`, S.roster.chars)); },
 	"duo-ofertar": () => { const monto = valorPase("of" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "ofertar", { k: id, tipo: "compra", monto, queda }, `ofertar ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
+	"duo-inyeccion": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "inyeccion", {}, `pedir la inyección de ${DUO.INYECCION} monedas`, S.roster.chars)),
 	"duo-cancelar": () => jugadaDuo((s, rol) => DUO.jugada(s, rol, "cancelar", { k: id }, `cancelar lo de ${nombreDe(s, id)}`, S.roster.chars)),
 	"duo-retirar": () => { const o = S.sala.t.mk.ofertas?.[+id]; if (o) jugadaDuo((s, rol) => DUO.jugada(s, rol, "retirar", { n: +id, k: "oferta" + id }, `cancelar la oferta por ${nombreDe(s, o.k)}`, S.roster.chars)); },
 	"duo-prestamo": () => { const monto = valorPase("pt" + id), opcion = valorPase("oc" + id); jugadaDuo((s, rol) => DUO.jugada(s, rol, "prestamo", { k: id, monto, opcion }, `pedir a préstamo a ${nombreDe(s, id)} por ${monto} 🪙`, S.roster.chars)); },
