@@ -1672,7 +1672,7 @@ function vDuo() {
 	const t = s.t, mio = DUO.indiceClub(s, rol), tab = S.duoTab || "partido";
 	const tabs = [["partido", s.fase === "mercado" ? "MERCADO" : "PARTIDO"], ["movs", "MOVIMIENTOS DEL MERCADO"], ["tablas", "TABLA"], ["equipos", "EQUIPOS"], ["etq", "🏷️ ETIQUETAS"], ...(juntos.length < DUO.ROLES.length ? [["invitar", "➕ INVITAR"]] : []), ...(s.fase !== "mercado" ? [["ac", "🤝 ACUERDOS"]] : []), ...(s.fase === "fecha" ? [["fecha", "FECHA"], ["premios", "PREMIOS"]] : [])];
 	const barra = `<div class="mo-pages" role="tablist">${tabs.map(([k, n]) => `<button class="mo-page ${tab === k ? "on" : ""}" data-act="duo-tab" data-id="${k}" data-testid="duo-tab-${k}">${n}</button>`).join("")}</div>`;
-	const cuerpo = tab === "invitar" && juntos.length < DUO.ROLES.length ? vPanelInvitar(s, juntos, "Puede entrar con la liga empezada: le toca un club de Primera al azar.") : tab === "ac" && s.fase !== "mercado" ? vAcuerdos(s, t, mio) : tab === "etq" ? vEtiquetas(t, mio) : tab === "movs" ? vMovimientos(t) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t, mio) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
+	const cuerpo = tab === "invitar" && juntos.length < DUO.ROLES.length ? vPanelInvitar(s, juntos, "Puede entrar con la liga empezada: le toca un club de Primera al azar.") : tab === "ac" && s.fase !== "mercado" ? vAcuerdos(s, t, mio) : tab === "etq" ? vEtiquetas(t, mio) : tab === "movs" ? vMovimientos(t, mio) : tab === "tablas" ? vZonas(t) : tab === "equipos" ? vEquipos(t, mio) : tab === "fecha" && s.fase === "fecha" ? vFecha(t) : tab === "premios" && s.fase === "fecha" ? vGalardones(t)
 		: s.fase === "mercado" ? vDuoMercado(s, rol, mio) : vImpagos(t, mio) + vDuoPartido(s, rol, mio) + (s.fase !== "pelea" ? vNoticias(t) : "");
 	return caja(`<p class="mo-dim" data-testid="duo-fase">Temporada ${t.edicion} · ${s.fase === "mercado" ? `mercado, día ${dia} de ${dias}` : esc(LG.nombreFecha(t.jornada))}</p>${msg}${boton}${barra}${cuerpo}${otra}${salir}`);
 }
@@ -1871,11 +1871,30 @@ function vListaDuo(t, mio) {
 	const mas = lista.length > (S.mcN || MC_PAGINA) ? `<button class="mo-btn mo-mc-mas" data-act="duo-mc-mas">Ver más (${lista.length - (S.mcN || MC_PAGINA)})</button>` : "";
 	return tarjetas ? `<div class="mo-mc-grid">${tarjetas}</div>${mas}` : `<p class="mo-dim">No hay ninguno con esos filtros.</p>`;
 }
-// Todo lo que pasa en el mercado, de todos los clubes.
-function vMovimientos(t) {
-	const mov = (t.mk?.mov || t.mov || []).slice(-150).reverse();
-	const una = (m) => m.tipo === "consulta" ? `<div class="mo-panel mo-mov">${vBomba(m.bomba)}<p>🔎 ${chip(t, m.e)} preguntó por <b>${nombreJ(m.k, m.id)}</b>${m.o == null ? " (libre)" : ` de ${chip(t, m.o)}`}</p></div>` : vMovimiento(t, m).replace("Rechazado por vos", "No se hizo");
-	return `<div data-testid="duo-movimientos">${mov.map((m, i) => `${i === 0 || mov[i - 1].d !== m.d ? `<h4 class="mo-dia">DÍA ${m.d}</h4>` : ""}${una(m)}`).join("") || `<p class="mo-dim">Todavía no hubo movimientos.</p>`}</div>`;
+// Todo lo que pasa en el mercado, de todos los clubes: una fila por movimiento, en palabras.
+const MOV_FILTROS = [["todo", "Todo", () => true], ["ok", "✅ Hechos", (m) => m.res === "ok"], ["no", "❌ No se hicieron", (m) => m.res === "no" || m.res === "rechazado"], ["info", "👀 Consultas", (m) => m.tipo === "consulta"], ["mio", "⭐ Los míos", (m, mio) => m.e === mio || m.o === mio]];
+function fraseMov(t, m) {
+	const e = chip(t, m.e), o = m.o == null ? "" : chip(t, m.o), j = `<b class="mo-mv-jug">${nombreJ(m.k, m.id)}</b>`, ok = m.res === "ok";
+	if (m.tipo === "consulta") return `${e} preguntó por ${j}${o ? `, de ${o}` : ", que está libre"}`;
+	if (m.tipo === "tope") return `${e} vendió a ${j} porque se pasaba del tope de salarios`;
+	if (m.tipo === "rescision") return ok ? `${e} le rescindió el contrato a ${j}` : `${e} quiso rescindirle el contrato a ${j}`;
+	if (m.tipo === "ejercer") return ok ? `${e} se quedó con ${j}, que tenía a préstamo` : `${e} quiso usar la opción de compra por ${j}`;
+	if (m.tipo === "prestamo") return ok ? `${o} le prestó ${j} a ${e}` : `${e} quiso que ${o} le preste ${j}`;
+	if (m.tipo === "libre") return ok ? `${e} fichó a ${j}, que estaba libre` : `${e} quiso fichar a ${j}, que está libre`;
+	const que = m.pct ? `el ${100 - m.pct}% del pase de ${j}` : j;
+	return ok ? `${e} le compró ${que} a ${o}` : `${e} quiso comprarle ${que} a ${o}`;
+}
+function filaMov(t, m) {
+	const [clase, estado] = m.tipo === "consulta" ? ["info", "👀 Solo preguntó"] : m.res === "ok" ? ["ok", "✅ Hecho"] : m.res === "no" ? ["no", "❌ Sin acuerdo"] : ["no", "✖ No se hizo"];
+	const monto = m.m ? `${m.res === "ok" ? "Por" : "Ofrecían"} ${coin(m.m)}${m.opc ? ` · opción de compra: ${coin(m.opc)}` : ""}` : "";
+	return `<div class="mo-mv ${clase}" data-testid="duo-mov">${foto(jugadorLiga(m.k, m.id))}<div class="mo-mv-texto">${vBomba(m.bomba)}<p>${fraseMov(t, m)}</p>${monto ? `<small>${monto}</small>` : ""}${m.charla ? `<details><summary>Ver la charla</summary>${vCharla(t, m)}</details>` : ""}</div><span class="mo-mv-estado">${estado}</span></div>`;
+}
+function vMovimientos(t, mio) {
+	const todos = (t.mk?.mov || t.mov || []).slice(-150).reverse();
+	const [id, , pasa] = MOV_FILTROS.find((f) => f[0] === S.movF) || MOV_FILTROS[0];
+	const mov = todos.filter((m) => pasa(m, mio));
+	const filtros = `<div class="mo-pages">${MOV_FILTROS.map(([k, n, f]) => `<button class="mo-page ${id === k ? "on" : ""}" data-act="duo-mov-f" data-id="${k}">${n} (${todos.filter((m) => f(m, mio)).length})</button>`).join("")}</div>`;
+	return `<div data-testid="duo-movimientos">${filtros}${mov.map((m, i) => `${i === 0 || mov[i - 1].d !== m.d ? `<h4 class="mo-dia">DÍA ${m.d} DEL MERCADO</h4>` : ""}${filaMov(t, m)}`).join("") || `<p class="mo-dim">No hay movimientos de este tipo.</p>`}</div>`;
 }
 // Los 5 contra 5 en dos tiras, sin bajar: foto, orden y tier. `toca`: tocar uno propio lo saca.
 function tira(lista, toca) {
@@ -1991,6 +2010,7 @@ const accionesDuo = (id) => ({
 	"duo-mc-tier": () => { S.mcTier = id; S.mcN = 0; render(); },
 	"duo-mc-alcanza": () => { S.mcAlcanza = !S.mcAlcanza; S.mcN = 0; render(); },
 	"duo-mc-venta": () => { S.mcVenta = !S.mcVenta; S.mcN = 0; render(); },
+	"duo-mov-f": () => { S.movF = id; render(); },
 	"duo-mc-mas": () => { S.mcN = (S.mcN || MC_PAGINA) + MC_PAGINA; render(); },
 	"duo-investigar": () => jugadaDuo((s, rol) => DUO.investigar(s, rol, id, S.roster.chars)),
 	"duo-precio": () => { const monto = valorPase("pr" + id), queda = +valorPase("qu" + id) || 0; jugadaDuo((s, rol) => DUO.jugada(s, rol, "precio", { k: id, monto, queda }, `ofrecer ${monto} 🪙 por ${nombreDe(s, id)}`, S.roster.chars)); },
