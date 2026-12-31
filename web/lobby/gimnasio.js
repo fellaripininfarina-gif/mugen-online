@@ -89,23 +89,41 @@ async function despierta() {
 }
 document.addEventListener("visibilitychange", despierta);
 
+// Pelear en segundo plano (pedido del usuario): con la pestaña oculta el navegador frena los temporizadores y no da
+// fotogramas. Los de un Worker no se frenan: el recuadro del motor usa esos.
+const reloj = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => setTimeout(() => postMessage(e.data.id), e.data.ms);"], { type: "text/javascript" })));
+const pendiente = new Map();
+let turno = 0;
+reloj.onmessage = (e) => { const f = pendiente.get(e.data); pendiente.delete(e.data); f?.(); };
+const enWorker = (f, ms) => { const id = ++turno + 1e9; pendiente.set(id, f); reloj.postMessage({ id, ms: ms || 0 }); return id; };
+function sinFrenos(w) {
+	const raf = w.requestAnimationFrame.bind(w), caf = w.cancelAnimationFrame.bind(w), ct = w.clearTimeout.bind(w);
+	w.setTimeout = (f, ms, ...a) => enWorker(() => f(...a), ms);
+	w.clearTimeout = (id) => { if (!pendiente.delete(id)) ct(id); };
+	w.requestAnimationFrame = (f) => (w.document.hidden ? enWorker(() => f(w.performance.now()), 4) : raf(f));
+	w.cancelAnimationFrame = (id) => { if (!pendiente.delete(id)) caf(id); };
+}
+
 // Una pelea en un recuadro nuevo (el motor no se puede reiniciar sin recargar). Devuelve 1, 2, 0 o null.
 let cortar = null;
 function pelear(x) {
 	return new Promise((listo) => {
 		const f = document.createElement("iframe");
-		let reloj = 0, espera = 0;
-		const fin = (g) => { clearTimeout(reloj); clearInterval(espera); cortar = null; f.remove(); listo(g); };
-		cortar = () => fin(null);
-		reloj = setTimeout(() => fin(null), TOPE_PELEA);
+		let tope = 0;
+		const fin = (g) => { clearTimeout(tope); cortar = null; f.remove(); listo(g); };
+		const mio = () => fin(null);
+		cortar = mio;
+		tope = setTimeout(() => fin(null), TOPE_PELEA);
 		f.onload = () => {
-			espera = setInterval(() => {
+			const mirar = () => {
+				if (cortar !== mio) return;
 				const w = f.contentWindow;
-				if (!w?.__mugenStartEngine) return;
-				clearInterval(espera);
-				w.__mugenOnEngineExit = () => { const r = w.__mugenMatchResult; const g = r ? r.winner : null; setTimeout(() => fin(g === 0 ? 1 : g === 1 ? 2 : g === null ? null : 0), 0); };
+				if (!w?.__mugenStartEngine) return enWorker(mirar, 500);
+				sinFrenos(w);
+				w.__mugenOnEngineExit = () => { const r = w.__mugenMatchResult; const g = r ? r.winner : null; enWorker(() => fin(g === 0 ? 1 : g === 1 ? 2 : g === null ? null : 0), 0); };
 				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta, "-tier2", x.tb, "-speedtest", "8", "-nosound"]);
-			}, 500);
+			};
+			enWorker(mirar, 500);
 		};
 		f.src = "./?motor=1";
 		$("ring").replaceChildren(f);
