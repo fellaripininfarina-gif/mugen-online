@@ -9,9 +9,9 @@ const [{ initializeApp }, A, D] = await Promise.all([import(`${SDK}/firebase-app
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PRUEBA = new URLSearchParams(location.search).has("nosubir"); // pruebas automáticas: no guarda nada
-const KEY = "mugen-gimnasio", CADA_RECARGA = 20, TOPE_PELEA = 900000;
+const KEY = "mugen-gimnasio";
 const leer = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const anotar = () => { try { localStorage.setItem(KEY, JSON.stringify({ sel: [...elegidos], sigue: corriendo })); } catch { /* */ } };
+const anotar = () => { try { localStorage.setItem(KEY, JSON.stringify({ sel: [...elegidos] })); } catch { /* */ } };
 
 const app = initializeApp(firebaseConfig);
 const auth = A.getAuth(app);
@@ -49,8 +49,8 @@ const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="
 const avance = (k) => {
 	const x = estado.p?.[k];
 	// si la tanda anterior le cambió el tier, se dice: si no, parece que ya tendría que haber salido
-	const otra = x?.v ? `${x.d > 0 ? "⬆ Subió" : x.d < 0 ? "⬇ Bajó" : "Cambió"}, ${x.v + 1}ª prueba: ` : "";
-	return `${otra}${x?.n || 0} de ${EN.TANDA}${x?.pj ? ` · ganó ${x.g}/${x.pj}` : ""}`;
+	const otra = x?.v ? `${x.d > 0 ? "⬆ Subió" : x.d < 0 ? "⬇ Bajó" : "Cambió"} · ${x.v + 1}ª prueba\n` : "";
+	return `${otra}${x?.n || 0} de ${EN.TANDA} peleas${x?.pj ? `\nganó ${x.g} de ${x.pj}` : ""}`;
 };
 
 // Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
@@ -94,47 +94,33 @@ async function despierta() {
 }
 document.addEventListener("visibilitychange", despierta);
 
-// Pelear en segundo plano (pedido del usuario): con la pestaña oculta el navegador frena los temporizadores y no da
-// fotogramas. Los de un Worker no se frenan: el recuadro del motor usa esos.
-const reloj = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => setTimeout(() => postMessage(e.data.id), e.data.ms);"], { type: "text/javascript" })));
-const pendiente = new Map();
-let turno = 0;
-reloj.onmessage = (e) => { const x = pendiente.get(e.data); pendiente.delete(e.data); x?.f(); };
-const enWorker = (f, ms, de) => { const id = ++turno + 1e9; pendiente.set(id, { f, de }); reloj.postMessage({ id, ms: ms || 0 }); return id; };
-function sinFrenos(w) {
-	const raf = w.requestAnimationFrame.bind(w), caf = w.cancelAnimationFrame.bind(w), ct = w.clearTimeout.bind(w);
-	w.setTimeout = (f, ms, ...a) => enWorker(() => f(...a), ms, w);
-	w.clearTimeout = (id) => { if (!pendiente.delete(id)) ct(id); };
-	w.requestAnimationFrame = (f) => (w.document.hidden ? enWorker(() => f(w.performance.now()), 4, w) : raf(f));
-	w.cancelAnimationFrame = (id) => { if (!pendiente.delete(id)) caf(id); };
-}
+// La pelea va en una ventana aparte (pedido del usuario: se le trababa la página). El motor carga los personajes de
+// golpe y ocupa varios segundos todo su proceso; con `noopener` la ventana tiene el suyo. Se hablan por un canal.
+const canal = new BroadcastChannel("mugen-gimnasio");
+let espera = null, visto = 0; // pelea en curso y último aviso de la ventana
+const mandar = () => { if (espera) canal.postMessage({ t: "pelea", id: espera.id, x: espera.x }); };
+canal.onmessage = (e) => {
+	const m = e.data;
+	visto = Date.now();
+	if (m.t === "listo") mandar();
+	else if (m.t === "fin" && espera?.id === m.id) espera.listo(m.g);
+	else if (m.t === "cerrada" && corriendo) { $("estado").textContent = "Se cerró la ventana de la pelea. Tocá Entrenar para seguir."; parar(); }
+};
+const abrir = () => window.open("gimnasio-motor.html", "_blank", "noopener,popup,width=760,height=460");
 
-// al sacar un recuadro, sus temporizadores se tiran (si no, despiertan un motor que ya salió y ocupan memoria)
-const olvidar = (w) => { for (const [id, x] of pendiente) if (x.de === w) pendiente.delete(id); };
-
-// Una pelea en un recuadro nuevo (el motor no se puede reiniciar sin recargar). Devuelve 1, 2, 0 o null.
 let cortar = null;
 function pelear(x) {
 	return new Promise((listo) => {
-		const f = document.createElement("iframe");
-		let tope = 0;
-		const fin = (g) => { clearTimeout(tope); cortar = null; olvidar(f.contentWindow); f.remove(); listo(g); };
-		const mio = () => fin(null);
-		cortar = mio;
-		tope = setTimeout(() => fin(null), TOPE_PELEA);
-		f.onload = () => {
-			const mirar = () => {
-				if (cortar !== mio) return;
-				const w = f.contentWindow;
-				if (!w?.__mugenStartEngine) return enWorker(mirar, 500);
-				sinFrenos(w);
-				w.__mugenOnEngineExit = () => { const r = w.__mugenMatchResult; const g = r ? r.winner : null; enWorker(() => fin(g === 0 ? 1 : g === 1 ? 2 : g === null ? null : 0), 0); };
-				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta, "-tier2", x.tb, "-speedtest", "8", "-nosound"]);
-			};
-			enWorker(mirar, 500);
-		};
-		f.src = "./?motor=1";
-		$("ring").replaceChildren(f);
+		const fin = (g) => { clearInterval(vigia); cortar = null; espera = null; listo(g); };
+		visto = Date.now();
+		const vigia = setInterval(() => {
+			if (Date.now() - visto < 90000) return;
+			$("estado").textContent = "No responde la ventana de la pelea. Permití las ventanas emergentes y tocá Entrenar.";
+			parar();
+		}, 5000);
+		cortar = () => fin(null);
+		espera = { id: `${Date.now()}-${Math.random()}`, x, listo: fin };
+		mandar();
 	});
 }
 
@@ -148,7 +134,7 @@ function registrar(texto) {
 
 async function entrenar() {
 	corriendo = true; anotar(); pintar(); despierta();
-	let hechas = 0, fallidas = 0;
+	let fallidas = 0;
 	while (corriendo) {
 		cargar.tiers();
 		const [x] = EN.cruces(chars, RK.clave, estado, 1, Math.random, new Set(pendientes()));
@@ -170,21 +156,21 @@ async function entrenar() {
 			registrar(g ? `${nombre(g === 1 ? x.a : x.b)} le ganó a ${nombre(g === 1 ? x.b : x.a)}` : `${nombre(x.a)} y ${nombre(x.b)} empataron`);
 		}
 		pintar();
-		// recargar cada tanto para soltar memoria; sigue solo
-		if (++hechas >= CADA_RECARGA) { location.reload(); return; }
 	}
 	parar();
 }
 function parar() {
 	corriendo = false; anotar();
 	cortar?.();
-	$("ring").replaceChildren();
+	canal.postMessage({ t: "cerrar" });
 	enfrente(null);
 	candado?.release().catch(() => {});
 	pintar();
 }
 
-$("entrenar").onclick = () => entrenar();
+// la ventana solo se puede abrir desde el toque; antes se cierra cualquiera que haya quedado de otra vez
+$("entrenar").onclick = () => { canal.postMessage({ t: "cerrar" }); abrir(); entrenar(); };
+addEventListener("pagehide", () => canal.postMessage({ t: "cerrar" }));
 $("parar").onclick = () => { $("estado").textContent = "Parado. Lo que ya peleó quedó guardado."; parar(); };
 $("buscar").oninput = grilla;
 for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
@@ -206,6 +192,5 @@ try {
 		$("elegir").hidden = false;
 		$("estado").textContent = "Elegí personajes abajo y tocá Entrenar.";
 		grilla();
-		if (leer().sigue && pendientes().length) entrenar();
 	}
 } catch (e) { console.error(e); $("estado").textContent = "No se pudo cargar. Revisá la conexión y recargá la página."; }
