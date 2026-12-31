@@ -1,6 +1,6 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE } from "./niveles.js";
+import { ajustar, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
@@ -36,7 +36,15 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 }
 
 // Suma los resultados (`g`: 1 ganó a, 2 ganó b, 0 empate, null no terminó).
-export function juntar(estado, resultados) {
+// El tier de cada versión sin contar el gimnasio: contra eso se lee en qué tier peleó cada vez.
+export function referencias(chars, clave, niveles, clasicos) {
+	const copia = chars.map((c) => ({ ...c }));
+	ajustar(copia, clave, niveles, clasicos);
+	return new Map(copia.map((c) => [c.id, String(c.tier)]));
+}
+const corrido = (tier, d) => ORDEN[Math.max(0, Math.min(ORDEN.length - 1, ORDEN.indexOf(tier) - d))];
+
+export function juntar(estado, resultados, ref = null) {
 	const p = { ...(estado.p || {}) }, fallas = { ...(estado.fallas || {}) };
 	let total = estado.total || 0;
 	for (const r of resultados) {
@@ -44,8 +52,16 @@ export function juntar(estado, resultados) {
 		delete fallas[r.a]; delete fallas[r.b];
 		if (r.g !== 1 && r.g !== 2) continue;
 		total += 1;
-		for (const [k, mio, suyo, gano] of [[r.ka, r.ta, r.tb, r.g === 1], [r.kb, r.tb, r.ta, r.g === 2]]) {
-			const antes = p[k];
+		for (const [id, k, mio, suyo, gano] of [[r.a, r.ka, r.ta, r.tb, r.g === 1], [r.b, r.kb, r.tb, r.ta, r.g === 2]]) {
+			let antes = p[k];
+			// El tier en el que de verdad peleó en el gimnasio manda (el usuario vio que no quedaba el tier calculado):
+			// si no es el que sale de las cuentas, se toma ese y la prueba empieza ahí. Así cada tanda es de un solo tier.
+			const t0 = !r.r && ref?.get(id);
+			if (t0 && ORDEN.includes(t0) && ORDEN.includes(mio) && corrido(t0, antes?.d || 0) !== mio) {
+				antes = { ...antes, d: ORDEN.indexOf(t0) - ORDEN.indexOf(mio), n: 0, s: 0, gt: 0, v: Math.min(antes?.v || 1, VUELTAS - 1) };
+				delete antes.listo;
+				p[k] = antes;
+			}
 			if (antes?.listo) continue; // confirmado: su tier queda fijo para siempre (pedido del usuario)
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			// gt: ganadas de la tanda en curso (para mostrarla)
@@ -75,10 +91,10 @@ export function juntar(estado, resultados) {
 
 // Las peleas de la compu (modo gimnasio) se guardan sueltas en gimpc/<push>; acá se suman las que todavía no
 // entraron. Las claves de push van en orden de tiempo, así que alcanza con recordar la última sumada (`pc`).
-export function conPC(estado, peleas) {
+export function conPC(estado, peleas, ref = null) {
 	const nuevas = Object.keys(peleas || {}).filter((k) => !estado.pc || k > estado.pc).sort();
 	if (!nuevas.length) return estado;
-	return { ...juntar(estado, nuevas.map((k) => peleas[k])), pc: nuevas[nuevas.length - 1] };
+	return { ...juntar(estado, nuevas.map((k) => peleas[k]), ref), pc: nuevas[nuevas.length - 1] };
 }
 
 // Modo compu «probar también los que no elegí» (pedido del usuario): pelea uno de los elegidos contra uno que no

@@ -33,3 +33,11 @@ test("lo jugado antes entra una sola vez y con sus ganadas", () => {
 	// lo que ya está anotado como pelea real no se vuelve a sumar
 	assert.equal(semilla({}, chars, clave, cl, { x: par(1, { r: 1 }) }).p.a.n, 3);
 });
+test("el tier en el que peleó manda: no vuelve atrás al recalcular", () => {
+	const ref = new Map([["a", "5"], ["b", "5"]]);
+	const peleas = [par(1, { ta: "5", tb: "5" }), ...Array.from({ length: TANDA }, (_, i) => par(i < 6 ? 1 : 2, { ta: "1", tb: "1" }))];
+	const x = juntar({}, peleas, ref);
+	assert.equal(x.p.a.d, 4);
+	assert.ok(x.p.a.listo);
+	assert.deepEqual(x.p.a.ult, { g: 6, n: TANDA });
+});

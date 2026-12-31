@@ -34,7 +34,7 @@ async function cargar() {
 	const get = async (n) => (await D.get(D.ref(db, n))).val();
 	const [niveles, clasicos, pc] = await Promise.all([get("niveles"), get("clasicos"), get("gimpc").catch(() => null)]);
 	try { estado = await (await fetch(EN.URL_ENTRENO, { cache: "no-store", signal: AbortSignal.timeout(8000) })).json(); } catch { estado = {}; }
-	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, clasicos, pc), pc);
+	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, clasicos, pc), pc, EN.referencias(chars, RK.clave, niveles, clasicos));
 	cargar.tiers = () => NV.ajustar(chars, RK.clave, niveles, clasicos, estado.p);
 	cargar.tiers();
 	for (const c of chars) { const k = RK.clave(c); (porClave.get(k) || porClave.set(k, []).get(k)).push(c); }

@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { ajustar } from "../../web/lobby/niveles.js";
 import { clave } from "../../web/lobby/ranking.js";
-import { conPC, cruces, juntar, semilla } from "../../web/lobby/entreno.js";
+import { conPC, cruces, juntar, referencias, semilla } from "../../web/lobby/entreno.js";
 import { firebaseConfig } from "../../web/lobby/firebase-config.js";
 
 const BASE = process.env.BASE_URL || "https://mugen-online.pages.dev";
@@ -26,7 +26,7 @@ if (modo === "plan") {
 	let estado = leer(estadoF, {});
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
 	const { niveles, clasicos, gimpc } = await delJuego();
-	estado = conPC(semilla(estado, chars, clave, clasicos, gimpc), gimpc);
+	estado = conPC(semilla(estado, chars, clave, clasicos, gimpc), gimpc, referencias(chars, clave, niveles, clasicos));
 	ajustar(chars, clave, niveles, clasicos, estado.p);
 	const plan = cruces(chars, clave, estado, 1500);
 	writeFileSync(planF, JSON.stringify(plan));
@@ -36,11 +36,12 @@ if (modo === "plan") {
 	const [estadoF, dir] = args;
 	const res = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).flatMap((f) => leer(`${dir}/${f}`, []));
 	const antes = leer(estadoF, {});
-	const { gimpc, clasicos } = await delJuego().catch(() => ({}));
+	const { gimpc, clasicos, niveles } = await delJuego().catch(() => ({}));
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
 	// sin datos del juego no se siembra: se hace en la próxima
 	const previo = clasicos === undefined ? antes : semilla(antes, chars, clave, clasicos, gimpc);
-	const nuevo = { ...juntar(conPC(previo, gimpc), res), ult: new Date().toISOString() };
+	const ref = referencias(chars, clave, niveles, clasicos);
+	const nuevo = { ...juntar(conPC(previo, gimpc, ref), res, ref), ult: new Date().toISOString() };
 	writeFileSync(estadoF, JSON.stringify(nuevo));
 	const cambiados = Object.entries(nuevo.p).filter(([k, x]) => x.d !== (antes.p?.[k]?.d || 0)).map(([k, x]) => `${k} ${x.d > 0 ? "+" : ""}${x.d}`);
 	console.log(`${res.length} peleas (${res.filter((r) => r.g === null).length} sin terminar), ${nuevo.total} en total. Cambiaron de tier: ${cambiados.join(", ") || "ninguno"}`);
