@@ -4,45 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gimnasio - Shonen Rivals</title>
+<link rel="stylesheet" href="lobby/lobby.css">
 <style>
-	body { margin: 0; background: #0d0d14; color: #eee; font: 15px/1.4 system-ui, sans-serif; }
-	main { max-width: 900px; margin: 0 auto; padding: 16px; }
-	a { color: #9cf; }
-	h1 { margin: 8px 0; }
-	button, input { font: inherit; border-radius: 8px; border: 1px solid #444; background: #1c1c28; color: #eee; padding: 8px 12px; }
-	button { cursor: pointer; }
-	button.go { background: #c62f2f; border-color: #c62f2f; font-weight: 700; }
-	.fila { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
-	input { flex: 1; min-width: 200px; }
-	#lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; }
-	#lista button { text-align: left; }
-	#lista button.on { background: #2b5c34; border-color: #6c6; }
-	#lista button small { display: block; color: #aaa; }
-	#ring iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
-	#registro { color: #bbb; padding-left: 18px; }
+	body { margin: 0; background: #070a14; }
+	.gim { max-width: 1100px; margin: 0 auto; padding: 18px; }
+	.gim .mo-panel { margin-bottom: 14px; }
+	.gim h2 { margin: 0 0 6px; }
+	.gim-fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+	.gim-fila .mo-btn { margin: 0; }
+	.gim-fila .mo-buscar { flex: 1; min-width: 220px; margin: 0; }
+	.gim .mo-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+	.gim .mo-serie { grid-column: 1 / -1; }
+	#lobby-root .gim .mo-char.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(255, 200, 87, .35); }
+	.gim .mo-char.on::after { content: "✔"; position: absolute; top: 6px; left: 8px; z-index: 3; width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: #111; font-weight: 900; text-align: center; line-height: 22px; }
+	.gim .mo-char.listo { border-color: var(--cyan); }
+	.gim .mo-char small { position: relative; z-index: 2; font-size: 11px; color: var(--dim); white-space: nowrap; }
+	.gim-vs { display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 12px; }
+	.gim-vs figure { margin: 0; text-align: center; width: 140px; }
+	.gim-vs img { width: 110px; height: 110px; object-fit: contain; image-rendering: pixelated; }
+	.gim-vs strong { font-size: 28px; color: var(--accent); }
+	#ring iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; border-radius: var(--r); margin-top: 12px; }
+	#registro { color: var(--dim); padding-left: 18px; margin: 8px 0 0; }
 </style>
 </head>
 <body>
-<main>
-	<a href="./">← Volver al juego</a>
-	<h1>🏋️ Gimnasio</h1>
-	<p>Elegí personajes y dejalos peleando. Dejá esta ventana a la vista (no la minimices). Cada pelea que termina queda guardada.</p>
-	<p id="estado">Cargando…</p>
-	<div id="ring"></div>
-	<div class="fila">
-		<button id="entrenar" class="go" hidden>Entrenar</button>
-		<button id="parar" hidden>Parar</button>
-	</div>
-	<ul id="registro"></ul>
-	<div id="elegir" hidden>
-		<div class="fila">
-			<input id="buscar" placeholder="Buscar personaje o serie">
-			<button id="todos">Elegir los que muestra</button>
-			<button id="nada">Quitar todos</button>
-		</div>
-		<div id="lista"></div>
-	</div>
-</main>
+<div id="lobby-root">
+	<div class="mo-bg"></div>
+	<header class="mo-top"><a class="mo-logo" href="./" style="text-decoration:none;color:inherit">SHONEN<b>RIVALS</b></a><nav></nav><a class="mo-btn small" href="./" style="text-decoration:none;color:inherit">← Volver al juego</a></header>
+	<main class="gim">
+		<section class="mo-panel">
+			<h2>🏋️ Gimnasio</h2>
+			<p class="mo-dim">Elegí personajes y dejalos peleando con la ventana a la vista. Solo entrenan: no suman puntos para el ranking ni quedan en el historial.</p>
+			<p id="estado">Cargando…</p>
+			<div class="gim-fila">
+				<button id="entrenar" class="mo-btn primary big" hidden>Entrenar</button>
+				<button id="parar" class="mo-btn big" hidden>Parar</button>
+			</div>
+			<div id="vs"></div>
+			<div id="ring"></div>
+			<ul id="registro"></ul>
+		</section>
+		<section class="mo-panel" id="elegir" hidden>
+			<div class="gim-fila">
+				<input type="search" id="buscar" class="mo-buscar" placeholder="Buscar personaje o serie…" autocomplete="off">
+				<button class="mo-btn small primary" data-ver="todos">Todos</button>
+				<button class="mo-btn small" data-ver="elegidos">Elegidos</button>
+				<button class="mo-btn small" data-ver="faltan">Sin confirmar</button>
+				<button id="todos" class="mo-btn small ghost">Elegir los que muestra</button>
+				<button id="nada" class="mo-btn small ghost">Quitar todos</button>
+			</div>
+			<div class="mo-roster" id="lista" style="margin-top:12px"></div>
+		</section>
+	</main>
+</div>
 <script type="module" src="lobby/gimnasio.js"></script>
 </body>
 </html>

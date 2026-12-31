@@ -41,18 +41,43 @@ async function cargar() {
 
 const pendientes = () => [...elegidos].filter((k) => porClave.has(k) && !estado.p?.[k]?.listo);
 
-function pintar() {
+let ver = "todos";
+const nombreDe = (k) => porClave.get(k)[0].grupo || porClave.get(k)[0].name;
+const serieDe = (k) => porClave.get(k)[0].serie || "";
+const insignia = (c) => (c.tier ? `<span class="mo-tier sm t-${esc(c.z ? "Z" : c.tier)}">${c.z ? "Z" : c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>` : "");
+const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
+const avance = (k) => { const x = estado.p?.[k]; return x?.listo ? "✅ confirmado" : `${x?.n || 0} de 10${x?.pj ? ` · ganó ${x.g}/${x.pj}` : ""}`; };
+
+// Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
+function grilla() {
 	const q = $("buscar").value.trim().toLowerCase();
-	const filas = [...porClave].map(([k, v]) => ({ k, c: v[0] })).filter(({ c }) => !q || `${c.name} ${c.series || c.serie || ""}`.toLowerCase().includes(q))
-		.sort((a, b) => (elegidos.has(b.k) - elegidos.has(a.k)) || a.c.name.localeCompare(b.c.name, "es"));
-	$("lista").innerHTML = filas.map(({ k, c }) => {
-		const x = estado.p?.[k];
-		return `<button data-k="${esc(k)}" class="${elegidos.has(k) ? "on" : ""}">${esc(c.name)}<small>Tier ${esc(c.tier)} · ${x?.listo ? "✅ confirmado" : `${x?.n || 0} de 10`}${x?.pj ? ` · ganó ${x.g} de ${x.pj}` : ""}</small></button>`;
-	}).join("");
+	const claves = [...porClave.keys()].filter((k) => (ver !== "elegidos" || elegidos.has(k)) && (ver !== "faltan" || !estado.p?.[k]?.listo)
+		&& (!q || `${nombreDe(k)} ${porClave.get(k).map((c) => c.name).join(" ")} ${serieDe(k)}`.toLowerCase().includes(q)))
+		.sort((a, b) => (serieDe(a) || "~").localeCompare(serieDe(b) || "~", "es") || nombreDe(a).localeCompare(nombreDe(b), "es"));
+	let antes = null;
+	$("lista").innerHTML = claves.map((k) => {
+		const sr = serieDe(k) || "Otros", titulo = sr !== antes ? `<div class="mo-serie"><small>SERIE</small><b>${esc(sr)}</b></div>` : "";
+		antes = sr;
+		const c = porClave.get(k)[0];
+		return `${titulo}<button class="mo-char" data-k="${esc(k)}" title="${esc(nombreDe(k))}">${foto(c)}${insignia(c)}<b>${esc(nombreDe(k))}</b><small></small></button>`;
+	}).join("") || '<p class="mo-dim">No hay personajes para mostrar.</p>';
+	pintar();
+}
+function pintar() {
+	for (const b of $("lista").querySelectorAll("button[data-k]")) {
+		const k = b.dataset.k;
+		b.classList.toggle("on", elegidos.has(k));
+		b.classList.toggle("listo", !!estado.p?.[k]?.listo);
+		b.querySelector("small").textContent = avance(k);
+	}
 	$("entrenar").hidden = corriendo;
 	$("entrenar").textContent = `Entrenar (${pendientes().length})`;
 	$("entrenar").disabled = !pendientes().length;
 	$("parar").hidden = !corriendo;
+}
+function enfrente(x) {
+	const lado = (id, k) => { const c = chars.find((y) => y.id === id); return `<figure>${foto(c)}<figcaption>${insignia(c)} ${esc(c?.name || id)}<br><small class="mo-dim">${avance(k)}</small></figcaption></figure>`; };
+	$("vs").innerHTML = x ? `<div class="gim-vs">${lado(x.a, x.ka)}<strong>VS</strong>${lado(x.b, x.kb)}</div>` : "";
 }
 
 async function despierta() {
@@ -99,6 +124,7 @@ async function entrenar() {
 		const [x] = EN.cruces(chars, RK.clave, estado, 1, Math.random, new Set(pendientes()));
 		if (!x) { $("estado").textContent = "Listo: los elegidos ya tienen su tier confirmado."; break; }
 		$("estado").textContent = `Peleando: ${nombre(x.a)} contra ${nombre(x.b)}. Faltan confirmar ${pendientes().length} elegidos.`;
+		enfrente(x);
 		const g = await pelear(x);
 		if (!corriendo) break;
 		estado = EN.juntar(estado, [{ ...x, g }]);
@@ -123,27 +149,33 @@ function parar() {
 	corriendo = false; anotar();
 	cortar?.();
 	$("ring").replaceChildren();
+	enfrente(null);
 	candado?.release().catch(() => {});
 	pintar();
 }
 
 $("entrenar").onclick = () => entrenar();
 $("parar").onclick = () => { $("estado").textContent = "Parado. Lo que ya peleó quedó guardado."; parar(); };
-$("buscar").oninput = pintar;
+$("buscar").oninput = grilla;
+for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
+	ver = b.dataset.ver;
+	for (const x of document.querySelectorAll("[data-ver]")) x.classList.toggle("primary", x === b);
+	grilla();
+};
 $("lista").onclick = (e) => {
 	const k = e.target.closest("button")?.dataset.k;
 	if (!k) return;
 	elegidos.has(k) ? elegidos.delete(k) : elegidos.add(k);
 	anotar(); pintar();
 };
-$("todos").onclick = () => { for (const b of $("lista").children) elegidos.add(b.dataset.k); anotar(); pintar(); };
-$("nada").onclick = () => { elegidos.clear(); anotar(); pintar(); };
+$("todos").onclick = () => { for (const b of $("lista").querySelectorAll("button[data-k]")) elegidos.add(b.dataset.k); anotar(); pintar(); };
+$("nada").onclick = () => { elegidos.clear(); anotar(); ver === "elegidos" ? grilla() : pintar(); };
 
 try {
 	if (await cargar()) {
 		$("elegir").hidden = false;
 		$("estado").textContent = "Elegí personajes abajo y tocá Entrenar.";
-		pintar();
+		grilla();
 		if (leer().sigue && pendientes().length) entrenar();
 	}
 } catch (e) { console.error(e); $("estado").textContent = "No se pudo cargar. Revisá la conexión y recargá la página."; }
