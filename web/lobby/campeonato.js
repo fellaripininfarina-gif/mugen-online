@@ -581,7 +581,7 @@ function participante(chars, j, pena, ocupados, rng) {
 }
 // Los suplentes que pueden entrar con el botón CAMBIO (lado "a" o "b" del partido): los 4 mejores que no
 // están entre los 5, ni lesionados, ni al límite de partidos seguidos. Siempre da lo mismo para el mismo partido.
-export const SUPLENTES = 4;
+export const SUPLENTES = 1; // el motor no admite más de 12 en la lista (-p11 y -p12)
 export function bancoDe(t, i, lado, chars) {
 	const g = t.partidos[i].g, filas = t.partidos.filter((p) => p.g === g);
 	const e = t.eq[filas[0][lado === "a" ? "ea" : "eb"]], st = estadoFecha(t);
