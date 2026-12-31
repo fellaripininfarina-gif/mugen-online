@@ -5,7 +5,7 @@ import { esperado, revisar } from "./niveles.js";
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
 // Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
-export const TANDA = 20; // peleas (al mejor de 3 rounds) para decidir
+export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
 export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
