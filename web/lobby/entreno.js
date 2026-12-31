@@ -24,9 +24,13 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
 		while (libres.length && out.length < cuantos) {
 			const a = version(libres.shift());
-			let i = libres.findIndex((k) => cerca(a, k)), kb = i < 0 ? null : libres.splice(i, 1)[0];
+			const veces = vecesDe(estado, clave(a));
+			const posibles = libres.filter((k) => cerca(a, k)).sort((x, y) => veces(x) - veces(y));
+			let kb = posibles.length && !veces(posibles[0]) ? libres.splice(libres.indexOf(posibles[0]), 1)[0] : null;
 			// sin otro pendiente de su nivel, hace de rival uno ya confirmado (a él no le cuenta)
-			if (kb === null) { const otros = vivos.filter((k) => k !== clave(a) && cerca(a, k)); kb = otros[Math.floor(azar() * otros.length)] ?? libres.shift() ?? vivos.find((k) => k !== clave(a)); }
+			if (kb === null) { const otros = vivos.filter((k) => k !== clave(a) && cerca(a, k));
+				const menos = Math.min(...otros.map(veces)), nuevos = otros.filter((k) => veces(k) === menos);
+				kb = nuevos[Math.floor(azar() * nuevos.length)] ?? libres.shift() ?? vivos.find((k) => k !== clave(a)); }
 			if (kb === undefined) return out;
 			const b = version(kb);
 			for (const k of [clave(a), clave(b)]) if (faltan.has(k)) { if (faltan.get(k) <= 1) faltan.delete(k); else faltan.set(k, faltan.get(k) - 1); }
@@ -83,6 +87,7 @@ export function juntar(estado, resultados, ref = null) {
 			const gt = (antes?.gt ?? (antes?.v ? 0 : antes?.g || 0)) + (gano ? 1 : 0);
 			const x = { ...nuevo, ...(antes?.salio ? { salio: antes.salio } : {}), pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
 			if (antes?.ult) x.ult = antes.ult;
+			x.riv = [...(antes?.riv || []), id === r.a ? r.kb : r.ka].slice(-TANDA); // últimos rivales, para rotarlos
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
 				// se decide solo por las ganadas (pedido del usuario): 7 o más sube, 4 o menos baja, 5 y 6 se queda
@@ -113,6 +118,9 @@ export function conPC(estado, peleas, ref = null) {
 	return { ...juntar(estado, nuevas.map((k) => peleas[k]), ref), pc: nuevas[nuevas.length - 1] };
 }
 
+// cuántas veces le tocó `k` como rival a `ka` en sus últimas peleas
+const vecesDe = (estado, ka) => (k) => (estado.p?.[ka]?.riv || []).reduce((t, x) => t + (x === k), 0);
+
 // Modo compu «probar también los que no elegí» (pedido del usuario): pelea uno de los elegidos contra uno que no
 // eligió, así avanzan los dos. De los demás va primero el que más peleas lleva, para que vayan terminando. Sin
 // elegidos pendientes, siguen todos.
@@ -129,8 +137,11 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const a = version(ka);
 	const cerca = (k) => k !== ka && Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
-	const kb = primero(faltan.filter((k) => cerca(k) && !elegidos.has(k)), n) ?? primero(faltan.filter(cerca), n)
-		?? primero(vivos.filter(cerca), () => 0) ?? primero(vivos.filter((k) => k !== ka), () => 0);
+	// Rota los rivales (pedido del usuario: eran siempre los mismos): primero los que menos veces le tocaron; entre
+	// esos, uno que también esté en prueba, mejor si no lo eligió.
+	const veces = vecesDe(estado, ka);
+	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + (elegidos.has(k) ? 0 : 100) + n(k));
+	const kb = primero(vivos.filter(cerca), peso) ?? primero(vivos.filter((k) => k !== ka), peso);
 	if (kb === undefined) return null;
 	const b = version(kb);
 	return { a: a.id, b: b.id, ka, kb, ta: tierReal(a), tb: tierReal(b) };

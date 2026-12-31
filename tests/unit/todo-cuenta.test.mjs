@@ -1,7 +1,7 @@
 import { ajustar, tierDe } from "../../web/lobby/niveles.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { juntar, peleasJuego, semilla, TANDA } from "../../web/lobby/entreno.js";
+import { cruceAbierto, juntar, peleasJuego, semilla, TANDA } from "../../web/lobby/entreno.js";
 
 const par = (g, extra) => ({ a: "a", b: "b", ka: "a", kb: "b", ta: "3", tb: "3", g, ...extra });
 const chars = [{ id: "a", tier: 3 }, { id: "b", tier: 3 }], clave = (c) => c.id;
@@ -77,4 +77,15 @@ test("desde S con 7 se llega a Z (números de S) y desde T5 con 3 a T6", () => {
 	assert.deepEqual([tierDe(chars[1]), chars[1].ataque], ["6", 95]);
 	ajustar(chars, (c) => c.id, null, null, {});
 	assert.ok(!chars[0].z && !chars[0].zg);
+});
+test("el gimnasio rota los rivales", () => {
+	const lista = ["a", "b", "c", "d"].map((id) => ({ id, tier: "3" }));
+	let e = {};
+	const rivales = [];
+	for (let i = 0; i < 3; i++) {
+		const x = cruceAbierto(lista, clave, e, new Set(["a"]), () => 0.5);
+		rivales.push(x.kb);
+		e = juntar(e, [{ ...x, g: 1 }]);
+	}
+	assert.deepEqual([...rivales].sort(), ["b", "c", "d"]);
 });
