@@ -1,6 +1,6 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { esperado, revisar } from "./niveles.js";
+import { esperado, estadoDe, revisar, tiersBase, ORDEN } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
@@ -46,10 +46,13 @@ export function juntar(estado, resultados) {
 		total += 1;
 		for (const [k, mio, suyo, gano] of [[r.ka, r.ta, r.tb, r.g === 1], [r.kb, r.tb, r.ta, r.g === 2]]) {
 			const antes = p[k];
-			if (antes?.listo) continue; // confirmado: esta pelea era para probar al otro
+			// confirmado: en el gimnasio esta pelea era para probar al otro; las de torneos y ligas (`r`) siguen contando
+			if (antes?.listo && !r.r) continue;
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			// gt: ganadas de la tanda en curso (para mostrarla)
 			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt: (antes?.gt || 0) + (gano ? 1 : 0) };
+			if (antes?.listo) x.listo = true;
+			if (antes?.sin) x.sin = true;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const cambio = nuevo.d - (antes?.d || 0);
 				x.v += 1;
@@ -57,7 +60,9 @@ export function juntar(estado, resultados) {
 				// ya no hay más arriba (o más abajo): queda ahí
 				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
 				if (tope) x.d = antes?.d || 0;
-				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
+				delete x.sin;
+				if (antes?.listo) { if (cambio && !tope) { delete x.listo; x.v = 1; } }
+				else if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
 			}
 			p[k] = x;
 		}
@@ -94,4 +99,29 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	if (kb === undefined) return null;
 	const b = version(kb);
 	return { a: a.id, b: b.id, ka, kb, ta: String(a.tier), tb: String(b.tier) };
+}
+
+// Pedido del usuario: los torneos y ligas cuentan en la misma tanda que el gimnasio. Cada pelea real se guarda como
+// las de la compu, con `r`. `cl` = { clave: { rival: {v, d} } }: se anota una por cada victoria.
+export function peleasJuego(cl, tierDe, idDe, u) {
+	const out = [];
+	for (const [ka, rivales] of Object.entries(cl || {}))
+		for (const [kb, x] of Object.entries(rivales)) {
+			const ta = String(tierDe(ka)), tb = String(tierDe(kb));
+			if (!ORDEN.includes(ta) || !ORDEN.includes(tb)) continue;
+			for (let i = 0; i < (x.v || 0); i++) out.push({ a: idDe(ka), b: idDe(kb), ka, kb, ta, tb, g: 1, u, r: 1 });
+		}
+	return out;
+}
+// Una sola vez: lo que ya se había peleado en torneos y ligas sin llegar a revisarse entra en la tanda. `sin`: de
+// esas no se sabe cuántas se ganaron, así que la tarjeta no muestra el marcador hasta la tanda siguiente.
+export function semilla(estado, chars, clave, niveles, clasicos) {
+	if (estado.sem) return estado;
+	const base = tiersBase(chars, clave), p = { ...(estado.p || {}) };
+	for (const k of new Set([...Object.keys(niveles || {}), ...Object.keys(clasicos || {})])) {
+		const j = estadoDe(k, niveles, clasicos, base), antes = p[k];
+		if (!j.n || antes?.listo) continue;
+		p[k] = { d: antes?.d || 0, v: antes?.v || 0, g: antes?.g || 0, n: (antes?.n || 0) + j.n, s: (antes?.s || 0) + j.s, pj: (antes?.pj || 0) + j.n, sin: true };
+	}
+	return { ...estado, p, sem: true };
 }

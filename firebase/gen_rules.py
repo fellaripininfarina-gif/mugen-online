@@ -296,6 +296,7 @@ def gimpc_rules():
             "kb": {".validate": f"newData.val().matches({CLAVE})"},
             "g": {".validate": "newData.val() === 1 || newData.val() === 2"},
             "u": {".validate": f"newData.val() === {ME}"},
+            "r": {".validate": "newData.val() === 1"},
             "$other": {".validate": False},
         },
     }

@@ -44,6 +44,8 @@ Peleas reales 1 contra 1 al mejor de 3 rounds (`-rounds 2`) que corren solas en 
 
 **Modo gimnasio en la compu** (pedido del usuario): `web/gimnasio.html` + `web/lobby/gimnasio.js` (menú GIMNASIO): elige personajes y pelean en una ventana aparte (`gimnasio-motor.html` con `noopener`, para que la carga del motor no trabe la página; se hablan por `BroadcastChannel`; `/?motor=1`, el lobby no arranca). Con «Probar también los que no elegí» (marcado de entrada) cada elegido pelea contra uno no elegido (`cruceAbierto`). Cada resultado va a `gimpc/<push>` (Firebase, se escribe una vez); `entreno.js` `conPC` lo suma al estado y el trabajo nocturno lo junta (`pc` = última sumada).
 
+**Todo cuenta** (pedido del usuario, 31/12): las peleas de torneos y ligas jugadas en el motor van a `gimpc/` con `r: 1` (`peleasJuego`) y suman en la misma tanda de 10 que el gimnasio; `niveles/` queda fijo con lo anterior (lo pendiente entra una vez con `semilla`). Un calificado puede perder la marca si en torneos rinde distinto.
+
 ## Daño parejo por tier (siempre que entra un personaje con tier)
 
 Revisar que el daño base de sus golpes sea parecido al de la mayoría: `python3 build/dano_tier.py` (informe) y, si se pasa mucho, `python3 build/dano_tier.py --aplicar <Carpeta>` (baja, nunca sube; ver `docs/TIERS.md`). Anotarlo en el `CAMBIOS.md` del personaje y en novedades.

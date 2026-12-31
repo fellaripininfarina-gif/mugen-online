@@ -227,22 +227,24 @@ async function cargarNiveles() {
 			const estado = await (await fetch(EN.URL_ENTRENO, { signal: AbortSignal.timeout(4000) })).json();
 			// lo peleado en la compu que todavía no juntó el servidor
 			const pc = await get(estado.pc ? query(ref(db, "gimpc"), D.orderByKey(), D.startAfter(estado.pc)) : ref(db, "gimpc")).then((x) => x.val()).catch(() => null);
-			S.gimnasio = EN.conPC(estado, pc).p;
+			S.gimnasio = EN.conPC(EN.semilla(estado, S.roster.chars, RK.clave, n.val(), c.val()), pc).p;
 		} catch { /* sin datos */ }
 		NV.ajustar(S.roster.chars, RK.clave, n.val(), c.val(), S.gimnasio);
 		ponerAlDia(S.t);
 	} catch (e) { console.error(e); }
 }
-// Anota cómo rindieron en este torneo. `antes` = el historial sin estas peleas.
+// Anota cómo rindieron en este torneo: cada pelea va a la misma cuenta que las del gimnasio (pedido del usuario).
+// `antes` = el historial sin estas peleas.
 async function subirNiveles(t, cl, antes) {
-	const base = NV.tiersBase(S.roster.chars, RK.clave), hoy = new Map();
-	for (const c of S.roster.chars) if (!hoy.has(RK.clave(c))) hoy.set(RK.clave(c), String(c.tier));
-	for (const [k, rivales] of Object.entries(cl)) {
-		const peleo = t.part?.find((p) => p.clave === k);
-		const nuevo = NV.rendimiento(String(peleo?.tier ?? hoy.get(k)), rivales, (r) => hoy.get(r));
-		if (!nuevo.n) continue;
+	const base = NV.tiersBase(S.roster.chars, RK.clave), hoy = new Map(), ids = new Map();
+	for (const c of S.roster.chars) if (!hoy.has(RK.clave(c))) { hoy.set(RK.clave(c), String(c.tier)); ids.set(RK.clave(c), c.id); }
+	// lo que venía de antes queda fijo en niveles/ (si no, el historial que sigue creciendo se contaría dos veces)
+	for (const k of Object.keys(cl)) {
 		const partida = NV.estadoDe(k, null, antes, base);
-		try { await runTransaction(ref(db, `niveles/${k}`), (x) => (x?.ult === t.id ? undefined : { ...NV.revisar(x || partida, nuevo), ult: t.id })); } catch (e) { console.error(e); }
+		try { await runTransaction(ref(db, `niveles/${k}`), (x) => (x ? undefined : { ...partida, ult: t.id })); } catch (e) { console.error(e); }
+	}
+	for (const x of EN.peleasJuego(cl, (k) => hoy.get(k), (k) => ids.get(k) || k, auth.currentUser.uid)) {
+		try { await D.set(D.push(ref(db, "gimpc")), x); } catch (e) { console.error(e); break; }
 	}
 }
 
@@ -1055,7 +1057,7 @@ function charCard(c) {
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
-	${S.gimnasio?.[RK.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ En el gimnasio: ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.${S.gimnasio[RK.clave(c)].listo ? " ✅ Tier de pelea confirmado." : ""}</p>` : ""}
+	${S.gimnasio?.[RK.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ Prueba de tier (gimnasio, torneos y ligas): ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.${S.gimnasio[RK.clave(c)].listo ? " ✅ Tier de pelea confirmado." : ""}</p>` : ""}
 	${c.ajuste ? `<p data-testid="char-ajuste">${c.ajuste > 0 ? "⬆️ Subió" : "⬇️ Bajó"} por su rendimiento (antes era tier ${esc(c.base.tier)}).</p>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div>
 	${c.sprite ? `<div class="mo-cc-sprite" data-testid="char-sprite"><img src="${esc(c.sprite)}" alt="Sprite de ${esc(c.name)}"></div>` : ""}</aside>`;

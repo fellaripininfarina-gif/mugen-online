@@ -34,7 +34,7 @@ async function cargar() {
 	const get = async (n) => (await D.get(D.ref(db, n))).val();
 	const [niveles, clasicos, pc] = await Promise.all([get("niveles"), get("clasicos"), get("gimpc").catch(() => null)]);
 	try { estado = await (await fetch(EN.URL_ENTRENO, { cache: "no-store", signal: AbortSignal.timeout(8000) })).json(); } catch { estado = {}; }
-	estado = EN.conPC(estado, pc);
+	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, niveles, clasicos), pc);
 	cargar.tiers = () => NV.ajustar(chars, RK.clave, niveles, clasicos, estado.p);
 	cargar.tiers();
 	for (const c of chars) { const k = RK.clave(c); (porClave.get(k) || porClave.set(k, []).get(k)).push(c); }
@@ -51,10 +51,10 @@ const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="
 // Pocos datos y distintos a la vista (pedido del usuario): si cambió de tier, la barra de la prueba y ganadas/perdidas.
 const avance = (k) => {
 	const x = estado.p?.[k], n = x?.n || 0;
-	const ganadas = x?.v ? x.gt : x?.g; // de la prueba en curso, no de todas
+	const ganadas = x?.sin ? undefined : x?.v ? x.gt : x?.g; // de la prueba en curso, no de todas
 	const cambio = !x?.v ? "" : x.d > 0 ? '<span class="gim-cambio sube">⬆ SUBIÓ</span>' : x.d < 0 ? '<span class="gim-cambio baja">⬇ BAJÓ</span>' : '<span class="gim-cambio">DE NUEVO</span>';
 	const marcador = ganadas === undefined && n ? "" : `<span class="gim-marca"><i class="si">✔ ${ganadas || 0}</i><i class="no">✖ ${n - (ganadas || 0)}</i></span>`;
-	return `${cambio}<span class="gim-barra"><em style="width:${(100 * n) / EN.TANDA}%"></em><u>${n} de ${EN.TANDA}</u></span>${marcador}`;
+	return `${cambio}<span class="gim-barra"><em style="width:${Math.min(100, (100 * n) / EN.TANDA)}%"></em><u>${Math.min(n, EN.TANDA)} de ${EN.TANDA}</u></span>${marcador}`;
 };
 
 // Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
