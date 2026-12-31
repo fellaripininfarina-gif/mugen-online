@@ -94,15 +94,18 @@ document.addEventListener("visibilitychange", despierta);
 const reloj = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => setTimeout(() => postMessage(e.data.id), e.data.ms);"], { type: "text/javascript" })));
 const pendiente = new Map();
 let turno = 0;
-reloj.onmessage = (e) => { const f = pendiente.get(e.data); pendiente.delete(e.data); f?.(); };
-const enWorker = (f, ms) => { const id = ++turno + 1e9; pendiente.set(id, f); reloj.postMessage({ id, ms: ms || 0 }); return id; };
+reloj.onmessage = (e) => { const x = pendiente.get(e.data); pendiente.delete(e.data); x?.f(); };
+const enWorker = (f, ms, de) => { const id = ++turno + 1e9; pendiente.set(id, { f, de }); reloj.postMessage({ id, ms: ms || 0 }); return id; };
 function sinFrenos(w) {
 	const raf = w.requestAnimationFrame.bind(w), caf = w.cancelAnimationFrame.bind(w), ct = w.clearTimeout.bind(w);
-	w.setTimeout = (f, ms, ...a) => enWorker(() => f(...a), ms);
+	w.setTimeout = (f, ms, ...a) => enWorker(() => f(...a), ms, w);
 	w.clearTimeout = (id) => { if (!pendiente.delete(id)) ct(id); };
-	w.requestAnimationFrame = (f) => (w.document.hidden ? enWorker(() => f(w.performance.now()), 4) : raf(f));
+	w.requestAnimationFrame = (f) => (w.document.hidden ? enWorker(() => f(w.performance.now()), 4, w) : raf(f));
 	w.cancelAnimationFrame = (id) => { if (!pendiente.delete(id)) caf(id); };
 }
+
+// al sacar un recuadro, sus temporizadores se tiran (si no, despiertan un motor que ya salió y ocupan memoria)
+const olvidar = (w) => { for (const [id, x] of pendiente) if (x.de === w) pendiente.delete(id); };
 
 // Una pelea en un recuadro nuevo (el motor no se puede reiniciar sin recargar). Devuelve 1, 2, 0 o null.
 let cortar = null;
@@ -110,7 +113,7 @@ function pelear(x) {
 	return new Promise((listo) => {
 		const f = document.createElement("iframe");
 		let tope = 0;
-		const fin = (g) => { clearTimeout(tope); cortar = null; f.remove(); listo(g); };
+		const fin = (g) => { clearTimeout(tope); cortar = null; olvidar(f.contentWindow); f.remove(); listo(g); };
 		const mio = () => fin(null);
 		cortar = mio;
 		tope = setTimeout(() => fin(null), TOPE_PELEA);
