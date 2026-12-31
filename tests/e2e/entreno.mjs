@@ -18,14 +18,22 @@ async function delJuego() {
 	const s = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${firebaseConfig.apiKey}`, { method: "POST", headers: cab, body: '{"returnSecureToken":true}' })).json();
 	if (!s.idToken) throw new Error("no se pudo entrar: " + JSON.stringify(s).slice(0, 200));
 	const get = async (n) => { const r = await fetch(`${firebaseConfig.databaseURL}/${n}.json?auth=${s.idToken}`); if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.json(); };
-	return { niveles: await get("niveles"), clasicos: await get("clasicos"), gimpc: await get("gimpc").catch(() => null) };
+	return { niveles: await get("niveles"), clasicos: await get("clasicos"), gimpc: await get("gimpc") };
+}
+
+// Sin los tiers de hoy no se puede asignar nada bien: se reintenta y, si no hay caso, falla (los resultados quedan
+// guardados en la corrida) en vez de calcular con datos a medias.
+async function delJuegoSeguro(intentos = 5) {
+	for (let i = 1; ; i++) {
+		try { return await delJuego(); } catch (e) { if (i >= intentos) throw e; console.error(`datos del juego: ${e.message}; reintento ${i}`); await new Promise((r) => setTimeout(r, i * 15000)); }
+	}
 }
 
 if (modo === "plan") {
 	const [estadoF, planF] = args;
 	let estado = leer(estadoF, {});
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
-	const { niveles, clasicos, gimpc } = await delJuego();
+	const { niveles, clasicos, gimpc } = await delJuegoSeguro();
 	estado = conPC(semilla(estado, chars, clave, clasicos, gimpc), gimpc, referencias(chars, clave, niveles, clasicos));
 	ajustar(chars, clave, niveles, clasicos, estado.p);
 	const claves = clavesGim(chars, clave), kg = (c) => claves.get(c.id);
@@ -37,10 +45,9 @@ if (modo === "plan") {
 	const [estadoF, dir] = args;
 	const res = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).flatMap((f) => leer(`${dir}/${f}`, []));
 	const antes = leer(estadoF, {});
-	const { gimpc, clasicos, niveles } = await delJuego().catch(() => ({}));
+	const { gimpc, clasicos, niveles } = await delJuegoSeguro();
 	const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
-	// sin datos del juego no se siembra: se hace en la próxima
-	const previo = clasicos === undefined ? antes : semilla(antes, chars, clave, clasicos, gimpc);
+	const previo = semilla(antes, chars, clave, clasicos, gimpc);
 	const ref = referencias(chars, clave, niveles, clasicos);
 	const nuevo = { ...juntar(conPC(previo, gimpc, ref), res, ref), ult: new Date().toISOString() };
 	writeFileSync(estadoF, JSON.stringify(nuevo));
