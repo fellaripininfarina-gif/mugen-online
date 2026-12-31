@@ -4,3 +4,4 @@
 - Sin transformaciones: no se agrega ninguna forma ni botón D.
 - Archivos comprimidos con `build/optimize_char.py` (sprites que ninguna animación usa fuera, PNG sin pérdida, sonidos a Ogg Vorbis).
 - Daño base bajado al de su tier con `build/dano_tier.py --aplicar`.
+- Trampas quitadas (31/12): se curaba, le sacaba vida y energía al rival sin tocarlo, se volvía invencible y pegaba mucho de más.
