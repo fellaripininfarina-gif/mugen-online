@@ -72,3 +72,26 @@ export function conPC(estado, peleas) {
 	if (!nuevas.length) return estado;
 	return { ...juntar(estado, nuevas.map((k) => peleas[k])), pc: nuevas[nuevas.length - 1] };
 }
+
+// Modo compu «probar también los que no elegí» (pedido del usuario): pelea uno de los elegidos contra uno que no
+// eligió, así avanzan los dos. De los demás va primero el que más peleas lleva, para que vayan terminando. Sin
+// elegidos pendientes, siguen todos.
+export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random) {
+	const por = new Map();
+	for (const c of chars) { const k = clave(c); (por.get(k) || por.set(k, []).get(k)).push(c); }
+	const sanas = (k) => por.get(k).filter((c) => (estado.fallas?.[c.id] || 0) < FALLAS);
+	const vivos = [...por.keys()].filter((k) => sanas(k).length);
+	const n = (k) => estado.p?.[k]?.n || 0;
+	const primero = (lista, peso) => lista.map((k) => [k, peso(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0]?.[0];
+	const faltan = vivos.filter((k) => !estado.p?.[k]?.listo), mios = faltan.filter((k) => elegidos.has(k));
+	const ka = mios.length ? primero(mios, (k) => -n(k)) : primero(faltan, n);
+	if (ka === undefined) return null;
+	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
+	const a = version(ka);
+	const cerca = (k) => k !== ka && Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
+	const kb = primero(faltan.filter((k) => cerca(k) && !elegidos.has(k)), n) ?? primero(faltan.filter(cerca), n)
+		?? primero(vivos.filter(cerca), () => 0) ?? primero(vivos.filter((k) => k !== ka), () => 0);
+	if (kb === undefined) return null;
+	const b = version(kb);
+	return { a: a.id, b: b.id, ka, kb, ta: String(a.tier), tb: String(b.tier) };
+}

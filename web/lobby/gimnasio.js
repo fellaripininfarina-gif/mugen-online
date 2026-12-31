@@ -11,7 +11,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const PRUEBA = new URLSearchParams(location.search).has("nosubir"); // pruebas automáticas: no guarda nada
 const KEY = "mugen-gimnasio";
 const leer = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-const anotar = () => { try { localStorage.setItem(KEY, JSON.stringify({ sel: [...elegidos] })); } catch { /* */ } };
+const anotar = () => { try { localStorage.setItem(KEY, JSON.stringify({ sel: [...elegidos], otros })); } catch { /* */ } };
 
 const app = initializeApp(firebaseConfig);
 const auth = A.getAuth(app);
@@ -19,6 +19,8 @@ const db = D.getDatabase(app);
 let chars = [], estado = {}, corriendo = false, candado = null;
 const elegidos = new Set(leer().sel || []);
 const porClave = new Map(); // clave -> versiones
+let otros = leer().otros !== false; // probar también los que no eligió (pedido del usuario)
+const hayQue = () => pendientes().length || (otros && [...porClave.keys()].some((k) => !estado.p?.[k]?.listo));
 
 async function cargar() {
 	// se usa la misma sesión del juego, sin crear ni cambiar cuentas
@@ -82,8 +84,8 @@ function pintar() {
 		b.querySelector("small").innerHTML = avance(k);
 	}
 	$("entrenar").hidden = corriendo;
-	$("entrenar").textContent = `Entrenar (${pendientes().length})`;
-	$("entrenar").disabled = !pendientes().length;
+	$("entrenar").textContent = `Entrenar (${pendientes().length}${otros ? " elegidos + otros" : ""})`;
+	$("entrenar").disabled = !hayQue();
 	$("parar").hidden = !corriendo;
 }
 function enfrente(x) {
@@ -139,8 +141,9 @@ async function entrenar() {
 	let fallidas = 0;
 	while (corriendo) {
 		cargar.tiers();
-		const [x] = EN.cruces(chars, RK.clave, estado, 1, Math.random, new Set(pendientes()));
-		if (!x) { $("estado").textContent = "Listo: los elegidos ya quedaron calificados."; break; }
+		const mios = new Set(pendientes());
+		const x = otros ? EN.cruceAbierto(chars, RK.clave, estado, mios) : mios.size ? EN.cruces(chars, RK.clave, estado, 1, Math.random, mios)[0] : null;
+		if (!x) { $("estado").textContent = otros ? "Listo: ya quedaron todos calificados." : "Listo: los elegidos ya quedaron calificados."; break; }
 		$("estado").textContent = `Peleando: ${nombre(x.a)} contra ${nombre(x.b)}. Faltan confirmar ${pendientes().length} elegidos.`;
 		enfrente(x);
 		const g = await pelear(x);
@@ -175,6 +178,8 @@ $("entrenar").onclick = () => { canal.postMessage({ t: "cerrar" }); abrir(); ent
 addEventListener("pagehide", () => canal.postMessage({ t: "cerrar" }));
 $("parar").onclick = () => { $("estado").textContent = "Parado. Lo que ya peleó quedó guardado."; parar(); };
 $("buscar").oninput = grilla;
+$("otros").checked = otros;
+$("otros").onchange = () => { otros = $("otros").checked; anotar(); pintar(); };
 for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
 	ver = b.dataset.ver;
 	for (const x of document.querySelectorAll("[data-ver]")) x.classList.toggle("primary", x === b);
