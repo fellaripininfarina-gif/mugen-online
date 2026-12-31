@@ -7,6 +7,7 @@ export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrena
 // Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
 export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
 export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
+export const MINIMO = 3; // con estas ganadas o menos en una tanda, baja sí o sí (pedido del usuario)
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
 // lado, y como mucho hasta completar su tanda (si cambia de tier, la siguiente ya se arma con el nuevo).
@@ -63,23 +64,31 @@ export function juntar(estado, resultados, ref = null) {
 			// El tier en el que de verdad peleó en el gimnasio manda (el usuario vio que no quedaba el tier calculado):
 			// si no es el que sale de las cuentas, se toma ese y la prueba empieza ahí. Así cada tanda es de un solo tier.
 			const t0 = !r.r && ref?.get(id);
-			if (t0 && ORDEN.includes(t0) && ORDEN.includes(mio) && corrido(t0, antes?.d || 0) !== mio) {
-				antes = { ...antes, d: ORDEN.indexOf(t0) - ORDEN.indexOf(mio), n: 0, s: 0, gt: 0, v: Math.min(antes?.v || 1, VUELTAS - 1) };
-				delete antes.listo;
+			const visto = t0 && ORDEN.includes(t0) && ORDEN.includes(mio) ? ORDEN.indexOf(t0) - ORDEN.indexOf(mio) : null;
+			if (visto !== null) {
+				const distinto = corrido(t0, antes?.d || 0) !== mio;
+				// una pelea vieja en el tier de antes de que una regla nueva lo moviera: no cuenta ni lo devuelve
+				const vieja = distinto && antes?.visto === visto;
+				if (distinto && !vieja) {
+					antes = { ...antes, d: visto, n: 0, s: 0, gt: 0, v: Math.min(antes?.v || 1, VUELTAS - 1) };
+					delete antes.listo;
+				}
+				antes = { ...antes, d: antes?.d || 0, visto };
 				p[k] = antes;
+				if (vieja) continue;
 			}
 			if (antes?.listo) continue; // confirmado: su tier queda fijo para siempre (pedido del usuario)
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			// gt: ganadas de la tanda en curso (para mostrarla)
 			const gt = (antes?.gt ?? (antes?.v ? 0 : antes?.g || 0)) + (gano ? 1 : 0);
-			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
+			const x = { ...nuevo, ...(antes?.visto === undefined ? {} : { visto: antes.visto }), pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt };
 			if (antes?.ult) x.ult = antes.ult;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
 				let cambio = nuevo.d - (antes?.d || 0);
-				// sin una sola ganada baja sí o sí (y con todas ganadas sube), por fuertes que fueran los rivales
+				// con 3 ganadas o menos baja sí o sí (y con todas ganadas sube), por fuertes que fueran los rivales
 				// (pedido del usuario)
-				const forzado = gt === 0 ? -1 : gt >= jugadas ? 1 : 0;
+				const forzado = gt <= MINIMO ? -1 : gt >= jugadas ? 1 : 0;
 				if (forzado && Math.sign(cambio) !== forzado) { x.d = Math.max(-TOPE, Math.min(TOPE, (antes?.d || 0) + forzado)); cambio = x.d - (antes?.d || 0); }
 				x.v += 1;
 				x.ult = { g: gt, n: jugadas }; // cómo le fue en la prueba que se cerró

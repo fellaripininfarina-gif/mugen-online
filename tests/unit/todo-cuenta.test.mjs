@@ -47,3 +47,13 @@ test("probar de nuevo saca la marca y conserva el tier", () => {
 	assert.ok(!x.p.a.listo);
 	assert.equal(x.total, 0);
 });
+test("con 3 ganadas baja, y una pelea vieja en el tier anterior no lo devuelve", () => {
+	const ref = new Map([["a", "3"], ["b", "3"]]);
+	const tanda = Array.from({ length: TANDA }, (_, i) => par(i < 3 ? 1 : 2, { ta: "3", tb: "3" }));
+	const x = juntar({}, tanda, ref);
+	assert.equal(x.p.a.d, -1);
+	assert.ok(!x.p.a.listo);
+	const y = juntar(x, [par(1, { ta: "3", tb: "3" })], ref);
+	assert.deepEqual([y.p.a.d, y.p.a.n], [-1, 0]);
+	assert.equal(juntar(y, [par(1, { ta: "4", tb: "3" })], ref).p.a.n, 1);
+});
