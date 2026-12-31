@@ -48,6 +48,7 @@ export function noticias(peleas, { nombre, club, tier, puntero }, max = 8) {
 			}
 		}
 		if (!bajas[gan]) nota(60, "💪", `${G} le pasó por arriba a ${P}: no perdió ni un peleador.`);
+		for (const d of duelos) for (const [k, san, lado] of [[d.ka, d.sa, 0], [d.kb, d.sb, 1]]) if (san) nota(95, "🟥", `${nombre(k)} jugó sin descansar: ${clubes[lado]} lo pierde ${san} fechas por suspensión.`);
 		for (const d of duelos) for (const [k, les, lado] of [[d.ka, d.la, 0], [d.kb, d.lb, 1]]) if (les) nota(40 + les, "🚑", `${nombre(k)} se lesionó: ${clubes[lado]} lo pierde ${2 * les} fechas.`);
 	}
 	if (puntero) {

@@ -81,7 +81,11 @@ function correrSolos(s, chars, rng) {
 function ponerCinco(s, chars, rng) {
 	for (const n of clubes(s)) {
 		const c = s.cinco[n];
-		if (c) try { CA.elegirCinco(s.t, n, c, chars, rng); } catch { delete s.cinco[n]; }
+		if (!c) continue;
+		// si alguno de los de siempre ahora debe descansar o está suspendido, arma el club (no se lo arriesga sin avisar)
+		const st = CA.estadoFecha(s.t), e = s.t.eq.find((x) => x.n === n);
+		if (c.some((k) => { const j = e?.c.find((x) => x.k === k), x = st.get(k); return j && (x?.susp || LG.sinDescanso(j, x)); })) continue;
+		try { CA.elegirCinco(s.t, n, c, chars, rng); } catch { delete s.cinco[n]; }
 	}
 }
 function nuevaFecha(s, chars, rng) {

@@ -555,7 +555,7 @@ export function elegirCinco(t, n, claves, chars, rng = Math.random) {
 	const sanos = e.c.filter((j) => !st.get(j.k)?.fuera).length;
 	const elegidos = claves.map((k) => e.c.find((j) => j.k === k)).filter(Boolean);
 	if (elegidos.length !== LG.TITULARES || new Set(claves).size !== LG.TITULARES) throw new Error("Tienen que ser 5 distintos");
-	if (elegidos.filter((j) => st.get(j.k)?.fuera).length > Math.max(0, LG.TITULARES - sanos)) throw new Error("Pusiste un lesionado o uno que no entrena y tenés otros disponibles");
+	if (elegidos.filter((j) => st.get(j.k)?.fuera).length > Math.max(0, LG.TITULARES - sanos)) throw new Error("Pusiste un lesionado, suspendido o que no entrena y tenés otros disponibles");
 	(t.mias ||= {})[n] = claves; t.part = []; t.partidos = [];
 	armarLiga(t, chars, rng);
 }
@@ -586,7 +586,7 @@ export function bancoDe(t, i, lado, chars) {
 	const g = t.partidos[i].g, filas = t.partidos.filter((p) => p.g === g);
 	const e = t.eq[filas[0][lado === "a" ? "ea" : "eb"]], st = estadoFecha(t);
 	const juegan = new Set(filas.map((p) => t.part[p[lado]]).map((p) => p.lk || p.clave));
-	return e.c.filter((j) => { const x = st.get(j.k); return !juegan.has(j.k) && !x?.fuera && (x?.c || 0) < LG.MAX_SEGUIDOS; })
+	return e.c.filter((j) => { const x = st.get(j.k); return !juegan.has(j.k) && !x?.fuera && !LG.sinDescanso(j, x) && (x?.c || 0) < LG.MAX_SEGUIDOS; })
 		.map((j) => ({ j, pena: LG.penaDe(st.get(j.k)) }))
 		.sort((a, b) => LG.TIER_ORDEN.indexOf(LG.tierCon(a.j.t, a.pena)) - LG.TIER_ORDEN.indexOf(LG.tierCon(b.j.t, b.pena)) || a.j.k.localeCompare(b.j.k))
 		.slice(0, SUPLENTES)
@@ -605,6 +605,7 @@ function armarLiga(t, chars, rng) {
 	const anotar = ({ j, infiltrado }) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);
 		const i = t.part.push(participante(chars, j, LG.penaDe(st.get(j.k)) + (infiltrado ? LG.PENA_INFILTRADO : 0), lugar, rng)) - 1;
+		if (LG.sinDescanso(j, st.get(j.k))) t.part[i].lim = 1; // juega sin haber descansado: si pelea, lo suspenden
 		lugar.set(j.k, i);
 		return i;
 	};
@@ -623,7 +624,13 @@ function armarLiga(t, chars, rng) {
 	t.size = t.part.length;
 }
 // Las peleas de esta fecha (lo que se guarda en `lp`), y con las anteriores para las tablas.
-export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].lk || t.part[p.a].clave, kb: t.part[p.b].lk || t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.la ? { la: p.la } : {}), ...(p.lb ? { lb: p.lb } : {}) }));
+// Suspensión del que peleó sin descansar: 3 fechas por cada rival que volteó; va anotada en su primera pelea.
+const castigo = (t, p, i, campo) => {
+	if (!t.part[i].lim || t.partidos.find((q) => q.gan !== null && (q.a === i || q.b === i)) !== p) return {};
+	const n = t.partidos.filter((q) => q.gan === i).length * LG.FECHAS_POR_BAJA;
+	return n ? { [campo]: n } : {};
+};
+export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ ...castigo(t, p, p.a, "sa"), ...castigo(t, p, p.b, "sb"), f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].lk || t.part[p.a].clave, kb: t.part[p.b].lk || t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.la ? { la: p.la } : {}), ...(p.lb ? { lb: p.lb } : {}) }));
 
 // Mundial de Animes: una jornada. `estado` = MU.estadoMundial().
 export function crearMundial({ chars, estado, rng = Math.random }) {

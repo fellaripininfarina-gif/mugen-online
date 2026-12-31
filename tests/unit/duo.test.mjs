@@ -295,3 +295,19 @@ test("los 5 que elijo se respetan aunque vengan cansados", () => {
 	const g = s.t.eq.indexOf(e), filas = s.t.partidos.filter((p) => p.ea === g || p.eb === g);
 	assert.deepEqual(filas.map((p) => { const x = s.t.part[p.ea === g ? p.a : p.b]; return x.lk || x.clave; }), mios);
 });
+
+test("descanso: 3 fechas seguidas como mucho, 1 el tier Z, y suspensión por cada volteado", () => {
+	const fecha = (f, ka, extra = {}) => ({ f, ka, kb: "otro", wa: 1, wb: 0, ...extra });
+	const tres = LG.estadoJugadores([1, 2, 3].map((f) => fecha(f, "x")), 3).get("x");
+	assert.ok(LG.sinDescanso({ id: "x" }, tres));
+	assert.ok(!LG.sinDescanso({ id: "x" }, LG.estadoJugadores([fecha(1, "x"), fecha(2, "x")], 2).get("x")));
+	const una = LG.estadoJugadores([fecha(1, "x")], 1).get("x");
+	assert.ok(LG.sinDescanso({ id: "x", z: 1 }, una));
+	assert.ok(!LG.sinDescanso({ id: "x", z: 1 }, LG.estadoJugadores([fecha(1, "x")], 2).get("x")));
+	const s = LG.estadoJugadores([fecha(1, "x"), fecha(2, "x", { sa: 6 })], 2).get("x");
+	assert.equal(s.susp, 6);
+	assert.equal(s.fuera, 6);
+	assert.equal(LG.estadoJugadores([fecha(1, "x", { sa: 3 })], 4).get("x").susp, 0);
+	const t = { jornada: 5, part: [{ clave: "a", lim: 1 }, { clave: "b" }, { clave: "c" }], partidos: [1, 2].map((i) => ({ g: 0, ea: 0, eb: 1, a: 0, b: i, wa: 1, wb: 0, gan: 0 })) };
+	assert.deepEqual(CA.peleasLiga(t).map((p) => p.sa || 0), [6, 0]);
+});
