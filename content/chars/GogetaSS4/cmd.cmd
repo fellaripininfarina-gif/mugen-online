@@ -1152,6 +1152,19 @@ ignorehitpause = 1
 supermovetime = 999
 pausemovetime = 999
 
+;--- Refuerzo (Shonen Rivals, pedido del usuario): pegaba poco y caía enseguida.
+[state refuerzo]
+type = attackmulset
+trigger1 = 1
+value = 1.35
+ignorehitpause = 1
+
+[state refuerzo]
+type = defencemulset
+trigger1 = 1
+value = cond(numhelper(99100) > 0 && numhelper(30990) && (helper(30990), var(1)) = 4, .6, .75)
+ignorehitpause = 1
+
 [statedef 10]
 type = c
 physics = c
