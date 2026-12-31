@@ -1,0 +1,23 @@
+# Temporal: compila el motor de una rama de prueba, sin publicar nada.
+name: Compilar motor (prueba)
+on:
+  push:
+    branches: [cambios]
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: engine/go.sum
+      - run: cd engine && GOEXPERIMENT=arenas GOOS=js GOARCH=wasm go build -trimpath -o ../ikemen.wasm ./src
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motor
+          path: ikemen.wasm
+          retention-days: 1

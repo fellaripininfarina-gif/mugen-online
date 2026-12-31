@@ -1027,6 +1027,15 @@ function main.f_commandLine()
 			end
 		end
 	end
+	-- MUGEN-ONLINE (botón CAMBIO): los -p que sobran después de los titulares son el banco
+	local titulares = tonumber(flags['-titulares'])
+	if titulares ~= nil then
+		for side = 1, 2 do
+			if t_teamMode[side] == 2 and t_numChars[side] > titulares then
+				t_numChars[side] = titulares
+			end
+		end
+	end
 	--Ensure proper team modes and prepare time scaling
 	local t_framesMul = {1, 1} --Skip Options.Tag.TimeScaling here for simplicity
 	for side = 1, 2 do

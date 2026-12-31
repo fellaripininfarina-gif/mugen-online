@@ -281,7 +281,7 @@ func tierDefFor(playerNo int, def string) (string, []tierFormDef) {
 // parámetros de cada integrante van por su número de -p (1, 3, 5… y 2, 4, 6…).
 func tierSlot(c *Char) int {
 	if sys.tmode[c.playerNo&1] == TM_Turns {
-		return c.playerNo&1 + 2*c.memberNo
+		return c.playerNo&1 + 2*cambiosIntegrante(c.playerNo&1, c.memberNo)
 	}
 	return c.playerNo
 }
@@ -308,6 +308,7 @@ type tierDuel struct {
 	M1, M2 int
 	G1, G2 bool
 	V1, V2 float64
+	O1, O2 int // qué integrante era (orden de sus -p): cambia del puesto si hubo cambios
 }
 
 var tierDuels []tierDuel
@@ -318,7 +319,8 @@ func tierDuelLog(gana [2]bool) {
 	}
 	a, b := sys.chars[0][0], sys.chars[1][0]
 	vida := func(c *Char) float64 { return float64(Max(0, c.life)) / float64(Max(1, c.lifeMax)) }
-	tierDuels = append(tierDuels, tierDuel{a.memberNo, b.memberNo, gana[0], gana[1], vida(a), vida(b)})
+	tierDuels = append(tierDuels, tierDuel{a.memberNo, b.memberNo, gana[0], gana[1], vida(a), vida(b),
+		cambiosIntegrante(0, a.memberNo), cambiosIntegrante(1, b.memberNo)})
 }
 
 // applyTierStats fija vida, ataque y defensa base según el tier base y compila las
