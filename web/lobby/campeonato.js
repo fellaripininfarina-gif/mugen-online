@@ -292,7 +292,7 @@ export const peleasRegional = (t) => t.partidos.filter((p) => p.gan !== null).ma
 // ¿El participante `i` pelea este combate como capitán? (solo Liga Regional y Liga Shonen, y no en desempates)
 function capitanEn(t, p, i) {
 	if (p.des || (t.tipo !== "regional" && t.tipo !== "liga") || t.jornada === "oro") return false;
-	const e = t.eq?.[t.tipo === "liga" ? (p.a === i ? p.ea : p.eb) : (p.a === i ? p.ta : p.tb)], k = t.part[i].clave;
+	const e = t.eq?.[t.tipo === "liga" ? (p.a === i ? p.ea : p.eb) : (p.a === i ? p.ta : p.tb)], k = t.part[i].lk || t.part[i].clave;
 	return e?.cap === k && (t.tipo === "liga" || cuentaCapitan(e.c, k, t.jornada));
 }
 const marcaCapitan = (t, p) => {
@@ -521,8 +521,9 @@ export function sinClubPropio(t) {
 	return t;
 }
 export function proponerLiga(t, chars, rng = Math.random) {
-	const nombres = new Map(chars.map((c) => [clave(c), c.grupo || c.name]));
-	t.mk.nombres = (k) => nombres.get(k) || k;
+	const nombres = new Map(chars.map((c) => [clave(c), c.grupo || c.name])), porId = new Map(chars.map((c) => [c.id, c.name]));
+	const ids = new Map(t.mk.eq.flatMap((e) => e.c.map((j) => [j.k, j.id])));
+	t.mk.nombres = (k) => porId.get(ids.get(k)) || nombres.get(k) || porId.get(chars.find((c) => String(c.id).toLowerCase() === k.split("--")[1])?.id) || k;
 	return LG.proponer(t.mk, libresLiga(t, chars), rng);
 }
 // El dueño autoriza o rechaza la operación pendiente; si no queda ninguna, se cierra el mercado.
@@ -532,8 +533,13 @@ export function resolverLiga(t, aprobar, chars, rng = Math.random) {
 	if (!proponerLiga(t, chars, rng) && !t.mk.porDias) cerrarMercado(t, chars, rng);
 }
 export function pasarDiaLiga(t, chars, rng = Math.random) { LG.pasarDia(t.mk); proponerLiga(t, chars, rng); }
-// Los jugadores que se pueden fichar (mientras el mercado está abierto). Siempre la misma versión y precio.
-export const libresLiga = (t, chars) => [...LG.fichas(chars, clave, t.stats, () => 0, t.estrellas).values()];
+// Los jugadores que se pueden fichar (mientras el mercado está abierto): todas las versiones, cada una con su clave.
+export function libresLiga(t, chars) {
+	const fijas = new Map();
+	for (const e of t.mk?.eq || t.eq || []) for (const j of e.c) fijas.set(j.id, j.k);
+	for (const n of Object.values(t.mk?.neg || {})) if (!fijas.has(n.id)) fijas.set(n.id, n.k);
+	return LG.fichasVersiones(chars, clave, t.stats, t.estrellas, fijas);
+}
 export function cerrarLiga(t, chars, rng = Math.random) { if (t.mk && !t.mk.pend) cerrarMercado(t, chars, rng); }
 // Los 5 de un club manejado por una persona (número de club), en el orden en que los eligió. Antes de la primera pelea.
 // Cómo llega cada uno a la fecha. En los clubes con persona, el que no cobró cuenta como que no está.
@@ -555,6 +561,7 @@ export function elegirCinco(t, n, claves, chars, rng = Math.random) {
 }
 function cerrarMercado(t, chars, rng) {
 	LG.venderExcedentes(t.mk, t.humanos || []);
+	LG.completarPlanteles(t.mk, libresLiga(t, chars), rng);
 	LG.ordenarPlanteles(t.mk.eq);
 	// a mitad de temporada: lo que queda en caja es después de los sueldos ya pagados
 	if (t.mk.mitad) for (const e of t.mk.eq) e.din += LG.pagosHechos(t.mk.mitad) * LG.masaSalarial(e);
@@ -568,9 +575,11 @@ function armarLiga(t, chars, rng) {
 	const lugar = new Map(), st = estadoFecha(t);
 	const anotar = ({ j, infiltrado }) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);
-		let c = chars.find((x) => x.id === j.id && clave(x) === j.k) || chars.find((x) => clave(x) === j.k);
+		let c = chars.find((x) => x.id === j.id && clave(x) === LG.baseClave(j.k)) || chars.find((x) => clave(x) === LG.baseClave(j.k));
 		if (!c) { const otros = chars.filter((x) => !lugar.has(clave(x)) && x.serie === j.s); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
 		const i = t.part.push({ ...cansar(datos(c), LG.penaDe(st.get(j.k)) + (infiltrado ? LG.PENA_INFILTRADO : 0)), sorteo: rng() }) - 1;
+		// `lk` = la clave en la Liga cuando es otra versión; `clave` sigue siendo la del ranking
+		if (j.k !== t.part[i].clave && LG.baseClave(j.k) === t.part[i].clave) t.part[i].lk = j.k;
 		lugar.set(j.k, i);
 		return i;
 	};
@@ -589,7 +598,7 @@ function armarLiga(t, chars, rng) {
 	t.size = t.part.length;
 }
 // Las peleas de esta fecha (lo que se guarda en `lp`), y con las anteriores para las tablas.
-export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].clave, kb: t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.la ? { la: p.la } : {}), ...(p.lb ? { lb: p.lb } : {}) }));
+export const peleasLiga = (t) => t.partidos.filter((p) => p.gan !== null).map((p) => ({ f: t.jornada, g: p.g, ea: p.ea, eb: p.eb, ka: t.part[p.a].lk || t.part[p.a].clave, kb: t.part[p.b].lk || t.part[p.b].clave, wa: p.wa, wb: p.wb, ...marcaCapitan(t, p), ...(p.la ? { la: p.la } : {}), ...(p.lb ? { lb: p.lb } : {}) }));
 
 // Mundial de Animes: una jornada. `estado` = MU.estadoMundial().
 export function crearMundial({ chars, estado, rng = Math.random }) {
@@ -815,12 +824,13 @@ function notas(t, i) {
 export function deltasRanking(t) {
 	const r = resumenFinal(t);
 	const out = {};
-	for (const f of r.filas) out[f.clave] = { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: ["poder", "arcade", "super", "regional", "liga", "mundial"].includes(t.tipo) ? 0 : 1, cua: f.cua, semi: f.semi,
+	const sumar = (k, x) => { const o = out[k]; if (!o) out[k] = x; else for (const [c, v] of Object.entries(x)) o[c] = (o[c] || 0) + v; };
+	for (const f of r.filas) sumar(f.clave, { pts: f.pts + f.premio, pj: f.pj, v: f.v, d: f.d, rg: f.rg, rp: f.rp, fin: f.fin, cam: f.cam, sub: f.sub, camo: f.camo, subo: f.subo, tor: ["poder", "arcade", "super", "regional", "liga", "mundial"].includes(t.tipo) ? 0 : 1, cua: f.cua, semi: f.semi,
 		arv: t.tipo === "arcade" ? f.v : 0, arc1: 0, arc2: 0, arc3: 0,
 		// en el Súper Torneo perder no resta: 2-1 queda en +2 y 2-0 en +1 (la derrota ya cuenta -1)
 		spd: ["super", "regional", "liga", "mundial"].includes(t.tipo) && f.d ? perdidas(t, f.i) : 0, supc: t.tipo === "super" && t.sig?.length === 1 && f.i === t.campeon ? 1 : 0,
 		regv: t.tipo === "regional" && t.jornada === "oro" ? f.v : 0, regc: t.tipo === "regional" && t.jornada === "oro" && f.i === t.campeon ? 1 : 0,
-		...notas(t, f.i) };
+		...notas(t, f.i) });
 	for (const f of r.filas) {
 		const c = comoCapitan(t, f.i), o = out[f.clave];
 		o.capv = c.capv; o.pts += c.pts; o.spd += c.spd;

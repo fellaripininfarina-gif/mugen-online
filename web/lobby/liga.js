@@ -84,7 +84,9 @@ export const sueldo = (p) => Math.max(1, Math.round(p / 20));
 export const SUELDO_MAX = 15, SUELDO_MIN_Z = 11, SUELDO_MAX_Z = 20, TOPE_SALARIOS = 60;
 const Z = new Set(); // claves de los tier Z del juego (las registra el lobby al cargar los personajes)
 export const registrarZ = (claves) => { Z.clear(); for (const k of claves) Z.add(k); };
-export const esZ = (j) => !!(j?.z || Z.has(j?.k));
+export const esZ = (j) => !!(j?.z || Z.has(j?.id)); // por versión: cada una es un jugador aparte
+// La clave de un jugador de la Liga puede traer la versión (`goku--gokussj`); la del ranking es la del personaje.
+export const baseClave = (k) => String(k).split("--")[0];
 export const topeSueldo = (j, n) => (esZ(j) ? Math.min(SUELDO_MAX_Z, Math.max(SUELDO_MIN_Z, n)) : Math.min(SUELDO_MAX, n));
 export const salarioDe = (j) => topeSueldo(j, j?.sal ?? sueldo(j?.p || 0));
 export const MARGEN_SALARIOS = 10; // al abrir el mercado los clubes del juego dejan lugar para comprar
@@ -233,7 +235,7 @@ export function galardones(todas, hasta, tierDe = () => null) {
 // Lo que los premios de todas las temporadas suman al ranking: { clave: { lfecha, lmes, beast, lrounds, lpart } }.
 export function premiosRanking(torneos, tierDe = () => null) {
 	const out = {};
-	const dar = (s, campo) => { if (!s) return; const o = (out[s.k] ||= {}); o[campo] = (o[campo] || 0) + 1; };
+	const dar = (s, campo) => { if (!s) return; const o = (out[baseClave(s.k)] ||= {}); o[campo] = (o[campo] || 0) + 1; };
 	for (let e = 1; torneos?.[`liga${e}f1`]; e++) {
 		let hasta = 0;
 		while (hasta < FECHAS && torneos[`liga${e}f${hasta + 1}`]) hasta++;
@@ -255,6 +257,19 @@ export function fichas(chars, clave, stats = {}, rng = Math.random, estrellas = 
 		const c = uno(vs, () => rng(k)), st = stats[k] || {}, b = estrellas[k], nota = notaDe(st.grados), p = Math.max(10, Math.round((precio(c.tier, st.indice, st.pos, c.z) + plusNota(nota)) * factorPuesto(st.pos, total) * (b ? 1 + PLUS_BOMBA : 1)));
 		return [k, { k, id: c.id, t: String(c.tier ?? "3"), p, sal: topeSueldo(c, sueldo(p)), ...(c.z ? { z: 1 } : {}), r: Math.max(0, st.indice || 0), s: c.serie || "", ...(nota == null ? {} : { n: nota }), ...(st.pos && total >= 20 && st.pos / total > 0.75 ? { cola: 1 } : {}), ...(b ? { b } : {}) }];
 	}));
+}
+// Cada versión es un jugador aparte (pedido del usuario: que en el mercado aparezcan todos). La primera usa la clave del
+// personaje y las demás le agregan la versión. `fijas` = Map id → clave de los que ya tienen una (contratados o en trato).
+export function fichasVersiones(chars, clave, stats = {}, estrellas = {}, fijas = new Map()) {
+	const usadas = new Set(fijas.values()), primera = new Set(), out = [];
+	for (const c of chars) {
+		const base = clave(c), ya = fijas.get(c.id);
+		const k = ya || (!primera.has(base) && !usadas.has(base) ? base : `${base}--${String(c.id).toLowerCase()}`);
+		primera.add(base);
+		const f = fichas([c], clave, stats, () => 0, estrellas).get(base);
+		out.push({ ...f, k });
+	}
+	return out;
 }
 const perfilDe = (e) => PERFILES[CLUBES[e.n][3]];
 const porNumero = (eq, n) => eq.findIndex((e) => e.n === n);
@@ -302,6 +317,9 @@ const volver = (eq, e, j) => { // fin del préstamo: vuelve a su club (si no hay
 // Abre el mercado. `previo` = planteles con los que terminó la temporada anterior (null en la primera).
 export function abrirMercado({ chars, clave, stats = {}, previo = null, premios = {}, triunfos = {}, flojos = [], bajos = [], edicion = 1, estrellas = {}, mitad = 0, mios = null, dias = DIAS, sube = null, rng = Math.random }) {
 	const todas = fichas(chars, clave, stats, rng, estrellas);
+	// los ya contratados se actualizan por SU versión
+	const porId = new Map(chars.map((c) => [c.id, fichas([c], clave, stats, () => 0, estrellas).get(clave(c))]));
+	const fichaDe = (j) => porId.get(j.id) || todas.get(baseClave(j.k));
 	let eq;
 	const cola = [];
 	// Hay segunda división si alcanzan los personajes. Sus planteles salen al azar entre los que no son tier S, 1 ni Z.
@@ -333,12 +351,12 @@ export function abrirMercado({ chars, clave, stats = {}, previo = null, premios 
 		eq = orden.map((e) => ({
 			n: e.n,
 			// cada temporada se actualizan el precio y el sueldo según lo que rindió
-			c: e.c.map((j) => { const f = todas.get(j.k); return { ...j, b: f?.b, z: f ? f.z : j.z, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
+			c: e.c.map((j) => { const f = fichaDe(j); return { ...j, b: f?.b, z: f ? f.z : j.z, ...(f ? { id: f.id === j.id ? f.id : j.id, p: f.p, sal: f.sal, r: f.r, n: f.n, cola: f.cola, t: f.t, s: f.s } : {}) }; }),
 			din: saldo(e, mitad || FECHAS), pre: mitad ? e.pre : premios[e.n] || 0, ...(mitad ? { ini: e.ini } : {}), idolos: [...(e.idolos || [])],
 		}));
 		// la liga que no tenía segunda división la estrena en la temporada nueva
 		if (!mitad && eq.length === EQUIPOS && hayB) {
-			const usados = new Set(eq.flatMap((e) => e.c.map((j) => j.k)));
+			const usados = new Set(eq.flatMap((e) => e.c.map((j) => baseClave(j.k))));
 			const nueva = fundarB([...todas.values()].filter((j) => !usados.has(j.k)));
 			if (nueva.every((e) => e.c.length >= MINIMO)) eq.push(...nueva.map((e) => ({ ...e, din: 0, pre: 0, idolos: [] })));
 		}
@@ -416,17 +434,20 @@ export function negociar({ e, o, nombre, precio: valor, minimo, maximo, rng }) {
 	return { trato, monto: oferta, charla };
 }
 
-// La tienda del mercado (pedido del usuario): cada día aparecen 30 libres al azar, sin repetir mientras alcancen;
+// La tienda del mercado (pedido del usuario): cada día aparecen 20 libres al azar, sin repetir mientras alcancen;
 // los libres solo se pueden fichar el día que están.
-export const TIENDA = 30, TIENDA_DUO = 15; // con amigos se muestran 15 por día (pedido del usuario)
+export const TIENDA = 20, TIENDA_DUO = 20; // pedido del usuario: 20 libres por día
 export function tiendaDe(mk, libres, rng = Math.random) {
 	mk.dia ||= mk.mov.at(-1)?.d || 1;
 	const porDia = mk.mios ? TIENDA_DUO : TIENDA;
 	const repartir = (pozo) => Array.from({ length: mk.dias || DIAS }, (_, d) => Array.from({ length: Math.min(porDia, pozo.length) }, (_, i) => pozo[(d * porDia + i) % pozo.length]));
-	if (!mk.tienda) {
-		const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k)));
-		mk.tienda = repartir(azar(libres.map((j) => j.k).filter((k) => !con.has(k)), rng));
-	} else if (mk.tienda[0]?.length > porDia) mk.tienda = repartir([...new Set(mk.tienda.flat())]); // un mercado empezado con 30 por día
+	if (!mk.tienda || mk.tv !== 2) {
+		const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k))), pozo = libres.map((j) => j.k).filter((k) => !con.has(k));
+		// un mercado que ya estaba abierto se rearma sin azar: tiene que dar igual en todos los celulares
+		const orden = mk.tienda ? [...pozo].sort((a, b) => azarFijo(a + "|t|" + mk.edicion) - azarFijo(b + "|t|" + mk.edicion)) : azar(pozo, rng);
+		mk.tienda = repartir(orden);
+		mk.tv = 2;
+	}
 	return mk.tienda;
 }
 // Jugando a mano (`porDias`) los días pasan con el botón, así se ve la tienda de cada uno.
@@ -758,6 +779,21 @@ export const ordenarPlanteles = (eq) => { for (const e of eq) e.c.sort((a, b) =>
 
 // Al cerrar el mercado, los clubes del juego que se pasan del tope venden al mercado libre (cobran la mitad de lo que
 // vale). Primero salen los que no son ídolos ni de sus 3 mejores, empezando por el que más cobra.
+// Ningún club puede salir a jugar sin equipo (por préstamos que vuelven puede quedar corto): se completa con libres
+// al azar, sin costo, hasta PLANTEL_B.
+export function completarPlanteles(mk, libres, rng = Math.random) {
+	if (mk.eq.every((e) => e.c.length >= MINIMO)) return;
+	const con = new Set(mk.eq.flatMap((e) => e.c.map((j) => j.k)));
+	const pozo = azar(libres.filter((j) => !con.has(j.k)), rng).sort((a, b) => ["S", "1"].includes(a.t) - ["S", "1"].includes(b.t) || !!a.z - !!b.z);
+	mk.eq.forEach((e, i) => {
+		if (e.c.length >= MINIMO) return;
+		while (e.c.length < PLANTEL_B && pozo.length) {
+			const j = pozo.shift();
+			e.c.push({ ...j });
+			mk.mov.push({ d: mk.dia || 1, tipo: "libre", e: i, o: null, k: j.k, id: j.id, m: 0, res: "ok" });
+		}
+	});
+}
 export function venderExcedentes(mk, humanos = [], tope = TOPE_SALARIOS) {
 	mk.eq.forEach((e, i) => {
 		if (humanos.includes(e.n)) return;
@@ -907,7 +943,7 @@ export function enAlza(torneos) {
 	while (torneos?.[`liga${e + 1}f1`]) e++;
 	if (!e) return [];
 	const peleas = Array.from({ length: FECHAS }, (_, i) => leer(torneos[`liga${e}f${i + 1}`]?.lp, [])).flat();
-	return [...estadoJugadores(peleas, FECHAS)].filter(([, s]) => s.bien).map(([k]) => k);
+	return [...new Set([...estadoJugadores(peleas, FECHAS)].filter(([, s]) => s.bien).map(([k]) => baseClave(k)))];
 }
 export function estadoLiga(torneos) {
 	const todos = torneos || {};

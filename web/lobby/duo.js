@@ -24,23 +24,29 @@ function sortearClub(jug, rng) {
 	const tomados = new Set(Object.values(jug).map((j) => j.club)), libres = LG.CLUBES.map((_, n) => n).filter((n) => LG.divisionDe(n) === 0 && !tomados.has(n));
 	return libres[Math.floor(rng() * libres.length)];
 }
-export function crearSala({ codigo, uid, nombre, stats = {}, rng = Math.random }) {
-	const club = sortearClub({}, rng);
-	return { v: 1, codigo, jug: { h: { uid, nombre, club, sorteado: club } }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, prop: [], stats, aviso: "" };
+export function crearSala({ codigo, uid, nombre, stats = {}, rng = Math.random, solo = false, club: elegido = null }) {
+	// solo (pedido del usuario): se juega con un club propio, elegido por uno
+	const club = solo && elegido != null ? elegido : sortearClub({}, rng);
+	return { v: 1, codigo, ...(solo ? { solo: true } : {}), jug: { h: { uid, nombre, club, sorteado: club } }, fase: "sala", t: null, hist: {}, listo: {}, cinco: {}, prop: [], stats, aviso: "" };
 }
-// Con la liga ya empezada también se puede entrar (pedido del usuario): ahí el que llega elige un club de Primera.
+// Con la liga ya empezada también se puede entrar (pedido del usuario). Nadie elige club: sale sorteado entre los de Primera.
 export function clubesParaEntrar(s) {
 	const eq = s.t?.mk?.eq || s.t?.eq;
 	const primera = eq ? eq.filter((_, i) => LG.divisionDe(i) === 0).map((e) => e.n) : LG.CLUBES.map((_, n) => n).filter((n) => LG.divisionDe(n) === 0);
 	return primera.filter((n) => enSala(s).filter((r) => s.jug[r].club === n).length < MAX_POR_CLUB);
 }
-export function unirse(s, uid, nombre, rng = Math.random, elegido = null) {
+export function unirse(s, uid, nombre, rng = Math.random) {
 	if (rolDe(s, uid)) return true;
 	const libre = ROLES.find((r) => !s.jug[r]);
 	if (!libre) return false;
 	const empezada = s.fase !== "sala";
-	if (empezada && !clubesParaEntrar(s).includes(elegido)) return false;
-	const club = empezada ? elegido : sortearClub(s.jug, rng);
+	let club;
+	if (empezada) {
+		const hay = clubesParaEntrar(s), solos = hay.filter((n) => !enSala(s).some((r) => s.jug[r].club === n));
+		const pozo = solos.length ? solos : hay;
+		if (!pozo.length) return false;
+		club = pozo[Math.floor(rng() * pozo.length)];
+	} else club = sortearClub(s.jug, rng);
 	s.jug[libre] = { uid, nombre, club, sorteado: club };
 	s.listo = {};
 	if (empezada) tomarClub(s, club);
@@ -129,7 +135,7 @@ function cerrarFecha(s, chars, rng) {
 }
 // Por qué todavía no se puede avanzar (o "" si se puede).
 export function traba(s) {
-	if (enSala(s).length < 2) return "Falta que entre al menos un amigo.";
+	if (!s.solo && enSala(s).length < 2) return "Falta que entre al menos un amigo.";
 	if (enSala(s).some((r) => s.jug[r].club == null)) return "Todos tienen que elegir club.";
 	if (s.fase === "pelea") return `Falta jugar: ${pendientes(s).map((g) => { const p = s.t.partidos.find((x) => x.g === g); return `${LG.CLUBES[s.t.eq[p.ea].n][0]} vs ${LG.CLUBES[s.t.eq[p.eb].n][0]}`; }).join(", ")}.`;
 	const p = s.t?.mk?.pend;
@@ -166,7 +172,7 @@ function avanzar(s, chars, rng) {
 // Se puede apretar "listo" si nada traba, o si lo que traba depende solo de otros que todavía no apretaron.
 export function puedeApretar(s, rol, chars, rng = () => 0.5) {
 	if (!traba(s)) return true;
-	if (s.fase !== "mercado" || enSala(s).length < 2) return false;
+	if (s.fase !== "mercado" || (!s.solo && enSala(s).length < 2)) return false;
 	const c = JSON.parse(JSON.stringify(s));
 	const sin = enSala(s).filter((r) => r !== rol && !s.listo[r]);
 	// Si hay un pedido esperando a uno que no apretó, se puede apretar aunque detrás venga otro: recién aparece al saltearlo.

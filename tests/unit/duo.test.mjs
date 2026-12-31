@@ -71,7 +71,7 @@ function mercado(codigo, seed, a = 0, b = 3) {
 }
 
 test("pases: investigar, al día el informe, a los dos días el precio, negociar y contrato", () => {
-	const { s, rng, dia } = mercado("abc124", 11);
+	const { s, rng, dia } = mercado("abc124", 12);
 	assert.equal(s.t.mk.dias, DUO.DIAS_DUO);
 	const h = DUO.indiceClub(s, "h"), g = DUO.indiceClub(s, "g");
 	for (const x of s.t.mk.eq[h].c) x.sal = 1; // lejos del tope de salarios
@@ -246,9 +246,9 @@ test("el club sorteado es siempre de Primera", () => {
 
 test("con la liga empezada se puede entrar eligiendo un club de Primera", () => {
 	const { s, rng, dia } = mercado("abc555", 11);
-	assert.ok(!DUO.unirse(s, "u9", "Nuevo", rng), "sin elegir club no entra");
-	const n = DUO.clubesParaEntrar(s).find((c) => !Object.values(s.jug).some((j) => j.club === c));
-	assert.ok(DUO.unirse(s, "u9", "Nuevo", rng, n));
+		assert.ok(DUO.unirse(s, "u9", "Nuevo", rng), "entra sin elegir: el club sale sorteado");
+	const n = s.jug[DUO.rolDe(s, "u9")].club;
+	assert.ok(n < 20);
 	const i = DUO.indiceClub(s, DUO.rolDe(s, "u9"));
 	assert.ok(s.t.mk.mios.includes(i) && s.t.humanos.includes(n));
 	for (const r of DUO.enSala(s)) while (s.t.mk?.pend && s.t.mk.pend.para === DUO.indiceClub(s, r)) DUO.jugada(s, r, "responder", { si: false }, "", chars, rng);

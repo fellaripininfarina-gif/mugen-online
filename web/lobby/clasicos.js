@@ -44,6 +44,7 @@ export function deltasClasicos(t) {
 	for (const m of [...t.partidos.filter((p) => !p.des), ...t.llave.flat()]) {
 		if (m.gan === null || m.gan === undefined) continue;
 		const g = t.part[m.gan].clave, p = t.part[m.gan === m.a ? m.b : m.a].clave;
+		if (g === p) continue; // dos versiones del mismo personaje
 		sumar(g, p, "v");
 		sumar(p, g, "d");
 	}
