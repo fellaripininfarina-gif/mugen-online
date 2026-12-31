@@ -46,11 +46,13 @@ const nombreDe = (k) => porClave.get(k)[0].grupo || porClave.get(k)[0].name;
 const serieDe = (k) => porClave.get(k)[0].serie || "";
 const insignia = (c) => (c.tier ? `<span class="mo-tier sm t-${esc(c.z ? "Z" : c.tier)}">${c.z ? "Z" : c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>` : "");
 const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
+// Pocos datos y distintos a la vista (pedido del usuario): si cambió de tier, la barra de la prueba y ganadas/perdidas.
 const avance = (k) => {
-	const x = estado.p?.[k];
-	// si la tanda anterior le cambió el tier, se dice: si no, parece que ya tendría que haber salido
-	const otra = x?.v ? `${x.d > 0 ? "⬆ Subió" : x.d < 0 ? "⬇ Bajó" : "Cambió"} · ${x.v + 1}ª prueba\n` : "";
-	return `${otra}${x?.n || 0} de ${EN.TANDA} peleas${x?.pj ? `\nganó ${x.g} de ${x.pj}` : ""}`;
+	const x = estado.p?.[k], n = x?.n || 0;
+	const ganadas = x?.v ? x.gt : x?.g; // de la prueba en curso, no de todas
+	const cambio = !x?.v ? "" : x.d > 0 ? '<span class="gim-cambio sube">⬆ SUBIÓ</span>' : x.d < 0 ? '<span class="gim-cambio baja">⬇ BAJÓ</span>' : '<span class="gim-cambio">DE NUEVO</span>';
+	const marcador = ganadas === undefined && n ? "" : `<span class="gim-marca"><i class="si">✔ ${ganadas || 0}</i><i class="no">✖ ${n - (ganadas || 0)}</i></span>`;
+	return `${cambio}<span class="gim-barra"><em style="width:${(100 * n) / EN.TANDA}%"></em><u>${n} de ${EN.TANDA}</u></span>${marcador}`;
 };
 
 // Arma la grilla (al entrar, buscar o cambiar de filtro); tocar una tarjeta solo la marca, sin redibujar todo.
@@ -77,7 +79,7 @@ function pintar() {
 		const k = b.dataset.k;
 		b.classList.toggle("on", elegidos.has(k));
 		if (estado.p?.[k]?.listo) { b.remove(); continue; }
-		b.querySelector("small").textContent = avance(k);
+		b.querySelector("small").innerHTML = avance(k);
 	}
 	$("entrenar").hidden = corriendo;
 	$("entrenar").textContent = `Entrenar (${pendientes().length})`;

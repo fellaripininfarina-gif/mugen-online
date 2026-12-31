@@ -48,10 +48,12 @@ export function juntar(estado, resultados) {
 			const antes = p[k];
 			if (antes?.listo) continue; // confirmado: esta pelea era para probar al otro
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
-			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0 };
+			// gt: ganadas de la tanda en curso (para mostrarla)
+			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt: (antes?.gt || 0) + (gano ? 1 : 0) };
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const cambio = nuevo.d - (antes?.d || 0);
 				x.v += 1;
+				x.gt = 0;
 				// ya no hay más arriba (o más abajo): queda ahí
 				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
 				if (tope) x.d = antes?.d || 0;
