@@ -7,7 +7,7 @@ export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrena
 // Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
 export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
 export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
-export const SUBE = 7, MINIMO = 3; // ganadas de una tanda: desde SUBE sube, hasta MINIMO baja (pedido del usuario)
+export const SUBE = 7, MINIMO = 4; // ganadas de una tanda: desde SUBE sube, hasta MINIMO baja (pedido del usuario)
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
 // lado, y como mucho hasta completar su tanda (si cambia de tier, la siguiente ya se arma con el nuevo).
@@ -85,7 +85,7 @@ export function juntar(estado, resultados, ref = null) {
 			if (antes?.ult) x.ult = antes.ult;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
-				// se decide solo por las ganadas (pedido del usuario): 7 o más sube, 3 o menos baja, 4 a 6 se queda
+				// se decide solo por las ganadas (pedido del usuario): 7 o más sube, 4 o menos baja, 5 y 6 se queda
 				let cambio = gt >= SUBE ? 1 : gt <= MINIMO ? -1 : 0;
 				x.d = Math.max(-TOPE, Math.min(TOPE, (antes?.d || 0) + cambio));
 				cambio = x.d - (antes?.d || 0);

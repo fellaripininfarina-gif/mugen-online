@@ -64,11 +64,11 @@ test("después de bajar, peleas viejas alternadas no lo devuelven al tier que de
 	const y = juntar(x, [par(2, { ta: "4", tb: "3" }), par(2, { ta: "3", tb: "3" })], ref);
 	assert.deepEqual([y.p.a.d, y.p.a.n], [-1, 1]);
 });
-test("7 ganadas sube y 4 a 6 se queda, sin mirar el tier del rival", () => {
+test("7 ganadas sube, 5 y 6 se queda y 4 baja, sin mirar el tier del rival", () => {
 	const tanda = (g) => juntar({}, Array.from({ length: TANDA }, (_, i) => par(i < g ? 1 : 2, { ta: "3", tb: "1" }))).p.a;
 	assert.equal(tanda(7).d, 1);
-	for (const g of [4, 6]) assert.deepEqual([tanda(g).d, tanda(g).listo], [0, true]);
-	assert.equal(tanda(3).d, -1);
+	for (const g of [5, 6]) assert.deepEqual([tanda(g).d, tanda(g).listo], [0, true]);
+	assert.equal(tanda(4).d, -1);
 });
 test("desde S con 7 se llega a Z (números de S) y desde T5 con 3 a T6", () => {
 	const chars = [{ id: "s", tier: "S", ataque: 125, defensa: 125 }, { id: "c", tier: "5", ataque: 100, defensa: 100 }];
