@@ -1786,7 +1786,8 @@ function vNegociacion(t, n, est) {
 	const mk = t.mk, inf = LG.informe(mk, n), e = mk.eq[n.yo], c = jugadorLiga(n.k, n.id);
 	const ficha = n.ficha || mk.eq[n.o]?.c.find((x) => x.k === n.k);
 	const de = n.o == null ? "Jugador libre" : `${escudo(mk.eq[n.o].n)} ${esc(club(t, n.o).nombre)}`;
-	const datos = [...(est.c === "espera" && inf.dias < 1 ? [] : inf.lineas), ...(inf.dias < 1 || inf.fuera ? [] : rendimiento(t, n.k)), ...(c?.formas?.length ? [transforma(c)] : [])];
+	// cómo le fue se ve siempre, también mientras se negocia o se espera el informe (pedido del usuario)
+	const datos = [...(est.c === "espera" && inf.dias < 1 ? [] : inf.lineas), ...(inf.fuera ? [] : rendimiento(t, n.k)), ...(c?.formas?.length ? [transforma(c)] : [])];
 	if (n.palabra) datos.unshift(`🤝 Te dio su palabra: ${n.palabra.sueldo} 🪙 de contrato`);
 	const oferta = (id, valor, accion, texto, clase = "primary", testid = accion) => `<div class="mo-neg-ofe"><input class="mo-input" type="number" inputmode="numeric" aria-label="Tu oferta" placeholder="Tu oferta" ${campo(id + n.k, valor)}><button class="mo-btn ${clase}" data-act="${accion}" data-id="${esc(n.k)}" data-testid="${testid}">${texto}</button></div>`;
 	const opcionCompra = (sugerida) => `<label class="mo-dim">Opción de compra que ofrecés (para quedártelo al terminar)<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-opcion" ${campo("oc" + n.k, sugerida)}></label>`;

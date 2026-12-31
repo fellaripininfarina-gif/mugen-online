@@ -302,14 +302,14 @@ test("los 5 que elijo se respetan aunque vengan cansados", () => {
 	assert.deepEqual(filas.map((p) => { const x = s.t.part[p.ea === g ? p.a : p.b]; return x.lk || x.clave; }), mios);
 });
 
-test("descanso: 3 fechas seguidas como mucho, 1 el tier Z, y suspensión por cada volteado", () => {
+test("descanso: 3 fechas seguidas como mucho, 2 el tier Z, y suspensión por cada volteado", () => {
 	const fecha = (f, ka, extra = {}) => ({ f, ka, kb: "otro", wa: 1, wb: 0, ...extra });
 	const tres = LG.estadoJugadores([1, 2, 3].map((f) => fecha(f, "x")), 3).get("x");
 	assert.ok(LG.sinDescanso({ id: "x" }, tres));
 	assert.ok(!LG.sinDescanso({ id: "x" }, LG.estadoJugadores([fecha(1, "x"), fecha(2, "x")], 2).get("x")));
-	const una = LG.estadoJugadores([fecha(1, "x")], 1).get("x");
-	assert.ok(LG.sinDescanso({ id: "x", z: 1 }, una));
-	assert.ok(!LG.sinDescanso({ id: "x", z: 1 }, LG.estadoJugadores([fecha(1, "x")], 2).get("x")));
+	const dosZ = LG.estadoJugadores([fecha(1, "x"), fecha(2, "x")], 2).get("x");
+	assert.ok(LG.sinDescanso({ id: "x", z: 1 }, dosZ));
+	assert.ok(!LG.sinDescanso({ id: "x", z: 1 }, LG.estadoJugadores([fecha(1, "x")], 1).get("x")));
 	const s = LG.estadoJugadores([fecha(1, "x"), fecha(2, "x", { sa: 6 })], 2).get("x");
 	assert.equal(s.susp, 6);
 	assert.equal(s.fuera, 6);

@@ -650,7 +650,9 @@ function armarLiga(t, chars, rng) {
 // Las peleas de esta fecha (lo que se guarda en `lp`), y con las anteriores para las tablas.
 // Suspensión del que peleó sin descansar: 3 fechas por cada rival que volteó; va anotada en su primera pelea.
 const castigo = (t, p, i, campo) => {
-	if (!t.part[i].lim || t.partidos.find((q) => q.gan !== null && (q.a === i || q.b === i)) !== p) return {};
+	// `lim` se marcó al armar la fecha; se vuelve a mirar con la regla vigente (los tier Z pasaron de 1 a 2 seguidas)
+	const p0 = t.part[i];
+	if (!p0.lim || (t.previas && !LG.sinDescanso(p0, estadoFecha(t).get(p0.lk || p0.clave))) || t.partidos.find((q) => q.gan !== null && (q.a === i || q.b === i)) !== p) return {};
 	const n = t.partidos.filter((q) => q.gan === i).length * LG.FECHAS_POR_BAJA;
 	return n ? { [campo]: n } : {};
 };

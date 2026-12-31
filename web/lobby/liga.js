@@ -876,9 +876,9 @@ export function gravedad(rng = Math.random) {
 }
 export const fechasFuera = (g) => 2 * g;
 
-// Descanso obligatorio (pedido del usuario): como mucho 3 fechas seguidas (tier Z: 1, nunca dos pegadas). El que juega
+// Descanso obligatorio (pedido del usuario): como mucho 3 fechas seguidas (tier Z: 2, nunca 3). El que juega
 // igual queda suspendido 3 fechas por cada rival que haya volteado en esa pelea. Cuenta solo si llegó a entrar.
-export const SEGUIDAS = 3, SEGUIDAS_Z = 1, FECHAS_POR_BAJA = 3;
+export const SEGUIDAS = 3, SEGUIDAS_Z = 2, FECHAS_POR_BAJA = 3;
 export const sinDescanso = (j, s) => (s?.racha || 0) >= (esZ(j) ? SEGUIDAS_Z : SEGUIDAS);
 // Cómo llega cada uno después de las primeras `hasta` fechas: Map k → { c, pj, pg, mal, muyMal, fuera, g }.
 export function estadoJugadores(peleas, hasta) {
