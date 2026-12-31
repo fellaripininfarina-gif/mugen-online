@@ -38,17 +38,22 @@ export const CLUBES = [
 	["Almirante Brown", "⛵", "#ffe066", "negociante"], ["Deportivo Morón", "🐓", "#ff9a9a", "cantera"], ["Deportivo Madryn", "🐋", "#f7d354", "ahorrador"], ["Independiente Rivadavia", "🔵", "#5b8cff", "galactico"],
 	["Estudiantes de Río Cuarto", "🦌", "#7fdcff", "negociante"], ["Gimnasia y Esgrima de Mendoza", "🤺", "#e0e0e0", "analista"], ["Barracas Central", "🛢️", "#ff6a6a", "galactico"], ["Aldosivi", "🦈", "#4fe0a0", "hincha"],
 ];
-// Clásicos de la segunda división (por número de club).
-const CLASICOS_B = [[27, 28], [29, 30], [32, 33], [26, 37]];
-export const clasicoDe = (n) => (n < 18 ? n ^ 1 : CLASICOS_B.find((c) => c.includes(n))?.find((x) => x !== n) ?? null);
-export const esClasicoClub = (a, b) => clasicoDe(a) === b;
+// Clásicos fuera de las parejas de Primera (0-1, 2-3 … 16-17), por número de club. Un club puede tener más de uno.
+const OTROS_CLASICOS = [
+	[27, 28], [29, 30], [32, 33], [35, 37], // All Boys-Chicago, Temperley-Los Andes, Brown-Morón, el mendocino
+	[18, 23], [19, 24], [2, 30], [26, 35], [12, 20], [13, 20], // Vélez-Ferro, Tigre-Chacarita, Banfield-Los Andes, Godoy Cruz-Indep. Rivadavia, Instituto con Talleres y Belgrano
+];
+export const rivalesClub = (n) => [...(n < 18 ? [n ^ 1] : []), ...OTROS_CLASICOS.filter((c) => c.includes(n)).map((c) => c.find((x) => x !== n))];
+export const esClasicoClub = (a, b) => rivalesClub(a).includes(b);
 // Al clásico casi no se le vende (pedido del usuario): los clubes del juego ni escuchan 9 de cada 10 veces, piden 2,5
 // veces lo que pedirían a otro y no le prestan.
 export const RECARGO_CLASICO = 2.5, CIERRA_CLASICO = 0.9;
 
 export const PRESIDENTES = ["Gonzalo Belloso", "Ignacio Boero", "Matías Mariotto", "Nicolás Russo", "Juan Román Riquelme", "Stefano Di Carlo", "José Alonso", "Luis Spahn",
 	"Cristian Malaspina", "Gastón Arcieri", "Luciano Nakis", "Diego Milito", "Andrés Fassi", "Luis Fabián Artime", "Marcelo Culotta", "Abel Poza", "Juan Sebastián Verón", "Carlos Anacleto", "Nelson Pugliese", "Martín Suárez"];
-for (let n = PRESIDENTES.length; n < CLUBES.length; n++) PRESIDENTES.push(`Presidente de ${CLUBES[n][0]}`);
+// los de la B (20 a 39)
+PRESIDENTES.push("Juan Manuel Cavagliatto", "Mateo Magadán", "Francisco Paravano", "Daniel Pandolfi", "Néstor Di Pierro", "Rubén Moisello", "Alejandro Chapini", "Nicolás Cambiasso",
+	"Juan Ángel Guerra", "Alberto Lecchi", "Omar Plaini", "Héctor Gómez", "Maximiliano Levy", "Gabriel Mansilla", "Ricardo Sastre", "Daniel Vila", "Alicio Dagatti", "Fernando Porretta", "Matías Tapia", "José Moscuzza");
 // ---- divisiones (pedido del usuario) ----
 // Las posiciones 0 a 19 del plantel de la liga son de Primera y las 20 a 39 de la B (el número de club no cambia al
 // ascender o descender). La B tiene planteles más chicos, la mitad de presupuesto y de premios, y cobra menos por partido.

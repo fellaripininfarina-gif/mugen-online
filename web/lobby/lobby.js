@@ -414,7 +414,7 @@ const equiposLiga = (t) => t.mk?.eq || t.eq;
 const club = (t, i) => { const n = equiposLiga(t)[i].n, [nombre, icono, color, perfil] = LG.CLUBES[n]; return { nombre, icono: ESCUDOS.has(n) ? escudo(n) : icono, color, perfil: LG.PERFILES[perfil], presi: LG.PRESIDENTES[n] }; };
 const jugadorLiga = (k, id) => S.roster.chars.find((c) => c.id === id) || porClave(k);
 // Escudos que pasó el usuario (web/escudos/<número de club>.png); los demás clubes usan su ícono.
-const ESCUDOS = new Set(Array.from({ length: 20 }, (_, n) => n));
+const ESCUDOS = new Set(Array.from({ length: 40 }, (_, n) => n));
 const escudo = (n) => (ESCUDOS.has(n) ? `<img class="mo-escudo" src="escudos/${n}.png" alt="">` : LG.CLUBES[n][1]);
 // en la liga con amigos se marca de quién es cada club (pedido del usuario)
 const duenos = (n) => { const s = S.screen === "duo" ? S.sala : null; return s ? DUO.enSala(s).filter((r) => s.jug[r].club === n) : []; };
