@@ -23,7 +23,7 @@ async function pelea(g, rival, fotos) {
 	console.log("RES", r); out.push(r);
 	await ctx.close();
 }
-for (const rival of ["beerus", "champa", "gogetassj", "sukunaheianjonhny"]) await Promise.all(["gogetass4", "gogetassj4nm"].map((g) => pelea(g, rival, false).catch((e) => console.log("ERR", g, rival, e.message))));
-await pelea("gogetass4", "sukunaheianjonhny", true).catch((e) => console.log("ERR", e.message));
+const rivales = ["beerus", "champa", "gogetassj", "sukunaheianjonhny", "jiren", "beerus", "champa", "sukunaheianjonhny"];
+for (let i = 0; i < rivales.length; i += 2) await Promise.all(rivales.slice(i, i + 2).map((r) => pelea("gogetass4", r, false).catch((e) => console.log("ERR", r, e.message))));
 fs.writeFileSync("caps/res.txt", out.join("\n"));
 await b.close();
