@@ -25,19 +25,8 @@ jobs:
             /content/chars/Yogiri/
             /content/chars/Coby/
             /content/stages/stage0-720.*
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.24"
-          cache-dependency-path: engine/go.sum
-      - run: python3 -m pip install --quiet pillow numpy blake3 || pip3 install --quiet --break-system-packages pillow numpy blake3
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Compilar y armar
-        run: |
-          (cd engine && GOEXPERIMENT=arenas GOOS=js GOARCH=wasm go build -trimpath -o ../web/ikemen.wasm ./src)
-          MUGEN_NO_OPTIMIZE=1 bash build/wasm.sh --shell-only
-      - name: Pelear
-        run: |
-          node web/dev-server.mjs 8080 &
-          cd tests/e2e && npm install && npx playwright install --with-deps chromium && node ia3.e2e.mjs
+      - name: Pelear en el sitio publicado
+        run: cd tests/e2e && npm install && npx playwright install --with-deps chromium && node ia3.e2e.mjs

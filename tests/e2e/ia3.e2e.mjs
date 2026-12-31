@@ -1,6 +1,6 @@
 // Temporal: pelea real de los personajes corregidos.
 import { chromium } from "playwright";
-const BASE = "http://127.0.0.1:8080";
+const BASE = "https://mugen-online.pages.dev";
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 let mal = 0;
 for (const [a, b] of [["MadaraEdo", "Coby"], ["ItadoriModulo", "Yogiri"], ["ItadoriModuloV2", "MadaraEdo"], ["Yogiri", "Coby"]]) {
