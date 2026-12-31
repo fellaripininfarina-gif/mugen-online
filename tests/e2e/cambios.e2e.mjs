@@ -3,10 +3,10 @@ import { chromium } from "playwright";
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8080";
 const ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 // lado A: titulares 0..4 y un suplente (-p11); lado B: cinco flojos
-const A = ["SaitamaV2", "ThorIW", "Saitama", "SonicBlack", "Yuta", "Tiamat"], B = ["Coby", "Coby", "Coby", "Coby", "Coby"];
+const A = ["Coby", "Coby", "Coby", "Coby", "Coby", "Tiamat"], B = ["SaitamaV2", "ThorIW", "Saitama", "SonicBlack", "Yuta"];
 const argv = ["-tmode1", "2", "-tmode2", "2", "-titulares", "5"];
-A.forEach((c, m) => argv.push(`-p${2 * m + 1}`, c, `-p${2 * m + 1}.ai`, "8", `-tier${2 * m + 1}`, "S"));
-B.forEach((c, m) => argv.push(`-p${2 * m + 2}`, c, `-p${2 * m + 2}.ai`, "8", `-tier${2 * m + 2}`, "10"));
+A.forEach((c, m) => argv.push(`-p${2 * m + 1}`, c, `-p${2 * m + 1}.ai`, "8", `-tier${2 * m + 1}`, m === 5 ? "S" : "10"));
+B.forEach((c, m) => argv.push(`-p${2 * m + 2}`, c, `-p${2 * m + 2}.ai`, "8", `-tier${2 * m + 2}`, "S"));
 argv.push("-s", "stages/stage0-720.def", "-time", "30", "-seed", "1234", "-nosound", "-speedtest", "16");
 const browser = await chromium.launch({ args: ARGS });
 async function pelea(nombre, extra, cambio) {
@@ -38,8 +38,9 @@ const rep = await pelea("REPETIDA", ["-cambios", con.r?.cambios || ""], null);
 const fallas = [];
 const quien = (f, m1) => f.r.duels.find((d) => d.m1 === m1)?.o1;
 if (!con.r?.cambios) fallas.push("no se aplicó el cambio");
-if (quien(con, 1) !== undefined && quien(con, 1) !== 5) fallas.push("en el segundo puesto no entró el suplente: " + quien(con, 1));
+if (quien(con, 1) !== 5) fallas.push("en el segundo puesto no entró el suplente: " + quien(con, 1));
 if (JSON.stringify(rep.r?.duels) !== JSON.stringify(con.r?.duels)) fallas.push("la repetición no da igual");
+if (!con.vistos.some((v) => v.id === "tiamat")) fallas.push("el suplente nunca se vio en la cancha");
 console.log(fallas.length ? "FALLAS: " + fallas.join("; ") : "OK cambios");
 await browser.close();
 process.exit(fallas.length ? 1 : 0);
