@@ -46,12 +46,10 @@ export function juntar(estado, resultados) {
 		total += 1;
 		for (const [k, mio, suyo, gano] of [[r.ka, r.ta, r.tb, r.g === 1], [r.kb, r.tb, r.ta, r.g === 2]]) {
 			const antes = p[k];
-			// confirmado: en el gimnasio esta pelea era para probar al otro; las de torneos y ligas (`r`) siguen contando
-			if (antes?.listo && !r.r) continue;
+			if (antes?.listo) continue; // confirmado: su tier queda fijo para siempre (pedido del usuario)
 			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) }, TANDA);
 			// gt: ganadas de la tanda en curso (para mostrarla)
 			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0, gt: (antes?.gt || 0) + (gano ? 1 : 0) };
-			if (antes?.listo) x.listo = true;
 			if (antes?.sin) x.sin = true;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const cambio = nuevo.d - (antes?.d || 0);
@@ -61,8 +59,7 @@ export function juntar(estado, resultados) {
 				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
 				if (tope) x.d = antes?.d || 0;
 				delete x.sin;
-				if (antes?.listo) { if (cambio && !tope) { delete x.listo; x.v = 1; } }
-				else if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
+				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
 			}
 			p[k] = x;
 		}

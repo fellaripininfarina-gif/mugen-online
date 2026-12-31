@@ -10,12 +10,11 @@ test("una pelea por cada victoria, sin las de personajes sin tier", () => {
 	assert.deepEqual(out.map((x) => x.ka), ["a", "a", "b"]);
 	assert.ok(out.every((x) => x.g === 1 && x.r === 1));
 });
-test("un calificado pierde la marca si en torneos rinde muy distinto", () => {
+test("el tier confirmado queda fijo, también para torneos y ligas", () => {
 	const e = { p: { a: { d: 0, n: 0, s: 0, listo: true, v: 1 }, b: { d: 0, n: 0, s: 0, listo: true, v: 1 } } };
-	assert.equal(juntar(e, [par(1)]).p.a.n, 0); // gimnasio: no le cuenta
 	const x = juntar(e, Array.from({ length: TANDA }, () => par(1, { r: 1 })));
-	assert.equal(x.p.a.d, 1);
-	assert.ok(!x.p.a.listo);
+	assert.equal(x.p.a.d, 0);
+	assert.ok(x.p.a.listo);
 });
 test("lo jugado antes entra una sola vez", () => {
 	const chars = [{ id: "a", tier: 3 }, { id: "b", tier: 3 }], clave = (c) => c.id;
