@@ -29,7 +29,7 @@ jobs:
           node-version: "22"
       - name: Armar los cruces
         run: |
-          git fetch -q --depth 1 origin datos && git show origin/datos:entreno.json > estado.json || echo '{}' > estado.json
+          git fetch -q --depth 1 origin datos && git show FETCH_HEAD:entreno.json > estado.json || echo '{}' > estado.json
           node tests/e2e/entreno.mjs plan estado.json plan.json
       - uses: actions/upload-artifact@v4
         with:
@@ -91,10 +91,14 @@ jobs:
           pattern: resultados-*
           path: resultados
       - name: Guardar en la rama datos
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git fetch -q --depth 1 origin datos; then git worktree add -q ../datos origin/datos
-          else git worktree add -q --detach ../datos && git -C ../datos checkout -q --orphan datos && git -C ../datos rm -rqf . ; fi
-          node tests/e2e/entreno.mjs juntar ../datos/entreno.json resultados
-          cd ../datos
+          # carpeta aparte y vacía: así no baja el juego entero (pesa varios GB)
+          git init -q ../datos && cd ../datos
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"
+          if git fetch -q --depth 1 origin datos; then git checkout -q FETCH_HEAD; fi
+          [ -f entreno.json ] || echo '{}' > entreno.json
+          (cd "$GITHUB_WORKSPACE" && node tests/e2e/entreno.mjs juntar ../datos/entreno.json resultados)
           git config user.name "gimnasio" && git config user.email "actions@users.noreply.github.com"
           git add entreno.json && git commit -qm "Gimnasio: resultados del día" && git push -q origin HEAD:refs/heads/datos

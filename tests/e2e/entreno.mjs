@@ -60,7 +60,8 @@ if (modo === "plan") {
 			await page.evaluate((argv) => { window.__mugenOnEngineExit = () => { const r = window.__mugenMatchResult; window.__fin = { g: r ? r.winner : null }; }; window.__mugenStartEngine(argv); }, argv);
 			await page.waitForFunction(() => window.__fin, null, { timeout: 420000, polling: 1000 });
 			const w = await page.evaluate(() => window.__fin.g);
-			g = w === null ? null : w === 1 || w === 2 ? w : 0;
+			// el motor da 0 si ganó el primero, 1 si ganó el segundo y -1 si nadie
+			g = w === null ? null : w === 0 ? 1 : w === 1 ? 2 : 0;
 		} catch (e) { console.error(`sin terminar ${x.a} vs ${x.b}: ${e.message.split("\n")[0]}`); }
 		await page.close().catch(() => {});
 		res.push({ ...x, g });
