@@ -25,7 +25,7 @@ export function insignias({ tor = 0, cam = 0, camo = 0, sub = 0, subo = 0, cua =
 
 // Último corte alcanzado con esa cantidad de torneos (0 si todavía no hay ninguno).
 export const corte = (torneos) => (torneos < PRIMER_CORTE ? 0 : PRIMER_CORTE + Math.floor((torneos - PRIMER_CORTE) / CADA) * CADA);
-export const contarTorneos = (torneos) => Object.values(torneos || {}).filter((t) => t && t.tipo !== "poder" && t.tipo !== "arcade" && t.tipo !== "super" && t.tipo !== "regional" && t.tipo !== "liga" && t.tipo !== "duo" && t.tipo !== "mundial").length;
+export const contarTorneos = (torneos) => Object.values(torneos || {}).filter((t) => t && t.tipo && t.tipo !== "poder" && t.tipo !== "arcade" && t.tipo !== "super" && t.tipo !== "regional" && t.tipo !== "liga" && t.tipo !== "duo" && t.tipo !== "mundial").length;
 
 export const CAMBIOS = { limpio: "✨ Limpió la imagen", mejora: "⬆️ Mejoró", empeora: "⬇️ Empeoró", igual: "➡️ Sigue igual" };
 const VALOR = { aura: 4, duro: 3, "": 2, paseo: 1, frio: 0 };

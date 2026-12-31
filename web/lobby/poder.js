@@ -15,7 +15,9 @@ export const puntajeTorneo = (delta) => indice(delta);
 
 // serieDe: (clave) => nombre de la serie (o "" si no tiene).
 export function calcularPremios(torneos, serieDe = () => "") {
-	const lista = Object.entries(torneos || {}).filter(([, t]) => t && t.res && t.tipo !== "poder").sort((a, b) => a[1].fecha - b[1].fecha || a[0].localeCompare(b[0]));
+	const lista = Object.entries(torneos || {}).filter(([, t]) => t && t.res && t.tipo !== "poder"
+		// registros viejos de las partidas online también traen `res`, con otra forma: no son torneos
+		&& Object.values(t.res).every((x) => typeof x === "number")).sort((a, b) => a[1].fecha - b[1].fecha || a[0].localeCompare(b[0]));
 	const tandas = [], porClave = {}, pendientes = [];
 	const dar = (k, campo) => { (porClave[k] ||= { poder: 0, pser: 0, maxv: 0, maxp: 0, corona: 0 }); porClave[k][campo] = (porClave[k][campo] || 0) + 1; };
 	for (let i = 0; i + TORNEOS_POR_PREMIO <= lista.length; i += TORNEOS_POR_PREMIO) {
