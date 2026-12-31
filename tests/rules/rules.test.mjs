@@ -282,7 +282,7 @@ test("respaldo: solo su dueño lo lee y lo escribe", async () => {
 });
 
 test("niveles: de a un escalón y solo con un torneo propio donde peleó", async () => {
-  await assertSucceeds(update(ref(db("u1")), subida("u1", "tn1", { goku: fila(), vegeta: fila() })));
+  await seed("torneos/tn1", { por: "u1", part: { goku: true, vegeta: true } });
   await assertFails(set(ref(db("u1"), "niveles/naruto"), { d: 1, n: 0, s: 0, ult: "tn1" }));
   await assertFails(set(ref(db("u2"), "niveles/goku"), { d: 1, n: 0, s: 0, ult: "tn1" }));
   await assertSucceeds(set(ref(db("u1"), "niveles/goku"), { d: 1, n: 3, s: 0.5, ult: "tn1" }));
