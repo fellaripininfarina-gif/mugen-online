@@ -3054,15 +3054,19 @@ func systemScriptInit(l *lua.LState) {
 				}
 
 				// Build Turns teammate portraits after loading, when Lua order selection is complete.
-				if sys.round == 1 {
+				if sys.round == 1 || cambiosCaras[0] || cambiosCaras[1] {
 					for side, tm := range sys.tmode {
-						if tm != TM_Turns {
+						if tm != TM_Turns || (sys.round > 1 && !cambiosCaras[side]) {
 							continue
 						}
 						sys.selMutex.RLock()
 						teamSel := make([][2]int, len(sys.sel.selected[side]))
 						copy(teamSel, sys.sel.selected[side])
 						sys.selMutex.RUnlock()
+						// MUGEN-ONLINE: el banco no se muestra entre los que vienen
+						if n := int(sys.numTurns[side]); n > 0 && n < len(teamSel) {
+							teamSel = teamSel[:n]
+						}
 						if len(teamSel) == 0 ||
 							side >= len(sys.fightScreen.faces[TM_Turns]) ||
 							sys.fightScreen.faces[TM_Turns][side] == nil ||
@@ -3073,8 +3077,13 @@ func systemScriptInit(l *lua.LState) {
 						for i := range teamSel {
 							teamChars[i] = teamSel[i][0]
 						}
-						sys.loader.prepareTurnsFaces(side, sys.fightScreen.faces[TM_Turns][side],
-							sys.fightScreen.names[TM_Turns][side], teamChars, teamSel)
+						fa, nm := sys.fightScreen.faces[TM_Turns][side], sys.fightScreen.names[TM_Turns][side]
+						faKO, nmKO := fa.numko, nm.numko
+						sys.loader.prepareTurnsFaces(side, fa, nm, teamChars, teamSel)
+						if sys.round > 1 {
+							fa.numko, nm.numko = faKO, nmKO
+							cambiosCaras[side] = false
+						}
 					}
 				}
 

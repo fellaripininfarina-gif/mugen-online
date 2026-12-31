@@ -337,9 +337,12 @@ func matchResultNotify() {
 		e.Set("g2", d.G2)
 		e.Set("v1", d.V1)
 		e.Set("v2", d.V2)
+		e.Set("o1", d.O1)
+		e.Set("o2", d.O2)
 		duels.Call("push", e)
 	}
 	o.Set("duels", duels)
+	o.Set("cambios", strings.Join(cambiosLog, ";"))
 	js.Global().Set("__mugenMatchResult", o)
 }
 

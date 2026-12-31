@@ -1544,7 +1544,6 @@ async function sumarDuo() {
 const mioYRival = (t, i) => { const filas = t.partidos.filter((p) => p.ea === i || p.eb === i); return { filas, lado: filas[0]?.ea === i ? "a" : "b" }; };
 // La pelea de un partido en el motor: igual que en los otros modos, "ver" (normal) o "simular" (máxima, sin sonido).
 // Si el partido todavía no tiene resultado, la que termine primero lo anota; si ya lo tiene, es la repetición.
-const CON_CAMBIO = false; // se prende cuando se publique el motor con el cambio
 function peleaDuo(g, rapido) {
 	const s = S.sala, t = s.t, hecho = s.res?.[g];
 	const pc = hecho ? repeticion(t, hecho.argv) : DUO.combateDe(t, g);
@@ -1552,7 +1551,7 @@ function peleaDuo(g, rapido) {
 	// Botón CAMBIO: solo mirando la pelea de tu club, la primera vez. Los suplentes van como -p11, -p13…
 	const mio = DUO.indiceClub(s, DUO.rolDe(s, S.uid)), lado = t.partidos[pc.i ?? -1]?.ea === mio ? 0 : t.partidos[pc.i ?? -1]?.eb === mio ? 1 : -1;
 	const banco = [[], []];
-	if (CON_CAMBIO && !hecho && !rapido && lado >= 0) banco[lado] = CA.bancoDe(t, pc.i, lado ? "b" : "a", S.roster.chars);
+	if (!hecho && !rapido && lado >= 0) banco[lado] = CA.bancoDe(t, pc.i, lado ? "b" : "a", S.roster.chars);
 	let base = pc;
 	let conBanco = t;
 	if (lado >= 0 && banco[lado].length) {

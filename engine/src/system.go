@@ -4122,6 +4122,7 @@ func (s *System) runNextRound() bool {
 			// If match isn't over, presumably this is turns mode,
 			// so break to restart fight for the next character
 			if !s.matchOver() {
+				aplicarCambios(s, s.round) // MUGEN-ONLINE: botón CAMBIO (cambios.go)
 				s.round++
 				for i := range s.roundsExisted {
 					s.roundsExisted[i]++

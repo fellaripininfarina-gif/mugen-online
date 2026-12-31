@@ -108,6 +108,8 @@ Aparte de la Liga Regional (pedido del usuario). 20 clubes argentinos elegidos p
 
 **Ofertas disputadas** (pedido del usuario, `liga.js` `mk.pujas`/`resolverPujas`): con 2 o más personas el contrato no se firma en el acto, queda ofrecido hasta que pase el día; los demás lo ven, pueden negociar en el momento y lo ganan si pase + sueldo suman más.
 
+**Botón CAMBIO** (pedido del usuario; `web/lobby/cambios.js`, motor `engine/src/cambios.go`): en el 5 contra 5 de la liga con amigos, mirando tu partido la primera vez, se puede cambiar el orden de los que faltan y meter 1 de hasta 4 suplentes (van como `-p11…` con `-titulares 5`); se aplica al terminar el duelo en curso. No está en «Simular» ni en repeticiones; los clubes del juego no lo usan. La repetición se reproduce con `-cambios`.
+
 **Los 5** se guardan solos al completar la selección (pedido del usuario: que no juegue uno que no eligió).
 
 **Acuerdos de palabra** (pedido del usuario, `duo.js` `contactar`, `liga.js` `abrirPalabra`): fuera del mercado se apalabra hasta 3 jugadores (`s.acuerdos`); al abrir el mercado quedan reservados (`mk.reservados`) y como negocio adelantado.
