@@ -1,0 +1,27 @@
+name: Ver Gogeta
+on:
+  push:
+    branches: [vergg]
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Pelear
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node vergg.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: tests/e2e/caps
+          retention-days: 2
