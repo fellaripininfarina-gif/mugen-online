@@ -54,7 +54,8 @@
 				chips.set(p.p, el);
 			}
 			let quien = (window.__mugenPeleadores || {})[p.p];
-			if (Array.isArray(quien)) quien = quien[p.m || 0]; // pelea de equipos: el que está peleando
+			// pelea de equipos: el que está peleando (con el botón CAMBIO el puesto puede ser de otro)
+			if (Array.isArray(quien)) quien = quien[window.__mugenTurnos?.orden?.[(p.p - 1) % 2]?.[p.m || 0] ?? p.m ?? 0];
 			const prev = el.dataset.tier;
 			el.dataset.tier = p.tier;
 			el.className = el.className.replace(/\bt-\S+/g, "").trim() + " t-" + (quien?.z ? "Z" : p.tier);

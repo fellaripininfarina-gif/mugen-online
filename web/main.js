@@ -151,7 +151,7 @@ window.__ikemenBootLog = [];
 		const a = argv || [], chars = [];
 		let stage = null;
 		for (let i = 0; i < a.length - 1; i++) {
-			if (/^-p[1-8]$/.test(a[i])) chars.push(a[i + 1]);
+			if (/^-p\d+$/.test(a[i])) chars.push(a[i + 1]);
 			if (a[i] === "-s") stage = a[i + 1];
 		}
 		setStatus("Fetching content index…");

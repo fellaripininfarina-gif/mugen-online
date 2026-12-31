@@ -16,6 +16,7 @@ import { dialogo, mezcla } from "./dialogos.js";
 import * as PD from "./poder.js";
 import "./actualizacion.js";
 import * as ET from "./etiquetas.js";
+import { mostrarCambios } from "./cambios.js";
 import { animarSorteo } from "./sorteo.js";
 import { animarCombate, animarEquipos } from "./combate.js";
 import * as DUO from "./duo.js";
@@ -690,14 +691,15 @@ function verCombate(rapido = false) {
 const argvVelocidad = (rapido) => (rapido ? ["-speedtest", String(VELOCIDAD_SIMULAR), "-nosound"] : ["-speed", "0"]);
 
 // Arranca el motor. Al terminar deja el resultado en `marca` (guardada en `key`) y recarga la página.
-function lanzarMotor(t, pc, argv, rapido, key, marca) {
+function lanzarMotor(t, pc, argv, rapido, key, marca, banco = [[], []]) {
 	const uno = !pc.equipos, stage = argv[argv.indexOf("-s") + 1];
 	try { localStorage.setItem(key, JSON.stringify(marca)); } catch { /* */ }
 	const enPelea = uno ? [t.part[pc.a], t.part[pc.b]] : [...pc.equipos.a, ...pc.equipos.b].map((i) => t.part[i]);
-	if (window.__mugenPreload) window.__mugenPreload({ chars: enPelea.map((p) => p.id), stage });
+	const suplentes = argv.filter((_, i) => /^-p\d+$/.test(argv[i - 1]) && +argv[i - 1].slice(2) > 2 * LG.TITULARES);
+	if (window.__mugenPreload) window.__mugenPreload({ chars: [...enPelea.map((p) => p.id), ...suplentes], stage });
 	window.__mugenOnEngineExit = () => {
 		const r = window.__mugenMatchResult;
-		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2, gr: [r.grades1 || [], r.grades2 || []], duelos: uno ? null : Array.from(r.duels || [], (d) => ({ m1: d.m1, m2: d.m2, g1: !!d.g1, g2: !!d.g2, v1: d.v1, v2: d.v2 })) } : null;
+		marca.res = r ? { winner: r.winner, w1: r.wins1, w2: r.wins2, l1: r.life1, l2: r.life2, gr: [r.grades1 || [], r.grades2 || []], duelos: uno ? null : Array.from(r.duels || [], (d) => ({ m1: d.m1, m2: d.m2, g1: !!d.g1, g2: !!d.g2, v1: d.v1, v2: d.v2, o1: d.o1 ?? d.m1, o2: d.o2 ?? d.m2 })), cambios: r.cambios || "" } : null;
 		try { localStorage.setItem(key, JSON.stringify(marca)); } catch { /* */ }
 		location.reload();
 	};
@@ -708,7 +710,7 @@ function lanzarMotor(t, pc, argv, rapido, key, marca) {
 	// en la liga con amigos, el apodo que le puso su dueño va al lado del nombre (pedido del usuario)
 	const apodo = (p) => (key === KEY_PELEA_DUO && apodoDe(p.clave) ? ` (${apodoDe(p.clave)})` : "");
 	const ficha = (p) => ({ nombre: p.nombre + apodo(p), serie: p.serie, z: p.z });
-	window.__mugenPeleadores = uno ? { 1: ficha(enPelea[0]), 2: ficha(enPelea[1]) } : { 1: pc.equipos.a.map((i) => ficha(t.part[i])), 2: pc.equipos.b.map((i) => ficha(t.part[i])) };
+	window.__mugenPeleadores = uno ? { 1: ficha(enPelea[0]), 2: ficha(enPelea[1]) } : { 1: [...pc.equipos.a.map((i) => t.part[i]), ...banco[0]].map(ficha), 2: [...pc.equipos.b.map((i) => t.part[i]), ...banco[1]].map(ficha) };
 	const campo = (S.roster.stageInfo || {})[stage];
 	window.__mugenCampo = campo ? { nombre: campo.name, serie: campo.serie || null } : null;
 	window.__mugenStartEngine(argv);
@@ -947,7 +949,7 @@ function vMenu() {
 	${tarjeta("cer-ver", "menu-premios", "🏅 ENTREGA DE PREMIOS", S.premios?.tandas.length ? "Ver la ceremonia de los últimos 10 torneos" : S.premios ? `Faltan ${PD.TORNEOS_POR_PREMIO - S.premios.jugados} torneos normales` : "Cada 10 torneos", !!S.premios?.tandas.length)}
 	${vInvitaciones()}
 	<button class="mo-card" data-go="amigos" data-testid="menu-amigos"><b>🤝 AMIGOS</b><span>${S.amigos && Object.keys(S.amigos).length ? `${Object.keys(S.amigos).length} en tu lista` : "Agregalos para invitarlos a tu liga"}</span></button>
-	<button class="mo-card" data-go="duo" data-testid="menu-duo"><b>👥 LIGA CON AMIGOS</b><span>${S.salaCode ? "Seguir la liga con amigos" : "De 2 a 6 jugadores en la misma Liga Shonen"}</span></button>
+	<button class="mo-card" data-go="duo" data-testid="menu-duo"><b>👥 LIGA CON AMIGOS</b><span>${S.salaCode ? "Seguir la liga con amigos" : "De 2 a 8 jugadores en la misma Liga Shonen"}</span></button>
 	<button class="mo-card" data-go="personajes" data-testid="menu-personajes"><b>PERSONAJES</b><span>Los ${S.roster.chars.length} personajes, por serie y tier</span></button>
 	<button class="mo-card" data-go="ranking" data-testid="menu-ranking"><b>RANKING</b><span>Los mejores personajes de todos los torneos</span></button>
 	<button class="mo-card" data-go="novedades" data-testid="menu-novedades"><b>NOVEDADES</b><span>Qué se actualizó y cuándo</span></button>
@@ -1542,22 +1544,38 @@ async function sumarDuo() {
 const mioYRival = (t, i) => { const filas = t.partidos.filter((p) => p.ea === i || p.eb === i); return { filas, lado: filas[0]?.ea === i ? "a" : "b" }; };
 // La pelea de un partido en el motor: igual que en los otros modos, "ver" (normal) o "simular" (máxima, sin sonido).
 // Si el partido todavía no tiene resultado, la que termine primero lo anota; si ya lo tiene, es la repetición.
+const CON_CAMBIO = false; // se prende cuando se publique el motor con el cambio
 function peleaDuo(g, rapido) {
 	const s = S.sala, t = s.t, hecho = s.res?.[g];
 	const pc = hecho ? repeticion(t, hecho.argv) : DUO.combateDe(t, g);
 	if (!pc) return;
-	const argv = hecho ? hecho.argv : [...argvEquipos(t, pc), "-s", escenarioDe(t, pc), "-time", String(TIEMPO_ROUND), "-seed", String(s.semilla + g)];
+	// Botón CAMBIO: solo mirando la pelea de tu club, la primera vez. Los suplentes van como -p11, -p13…
+	const mio = DUO.indiceClub(s, DUO.rolDe(s, S.uid)), lado = t.partidos[pc.i ?? -1]?.ea === mio ? 0 : t.partidos[pc.i ?? -1]?.eb === mio ? 1 : -1;
+	const banco = [[], []];
+	if (CON_CAMBIO && !hecho && !rapido && lado >= 0) banco[lado] = CA.bancoDe(t, pc.i, lado ? "b" : "a", S.roster.chars);
+	let base = pc;
+	let conBanco = t;
+	if (lado >= 0 && banco[lado].length) {
+		const desde = t.part.length, lista = lado ? "b" : "a";
+		conBanco = { ...t, part: [...t.part, ...banco[lado]] };
+		base = { ...pc, equipos: { ...pc.equipos, [lista]: [...pc.equipos[lista], ...banco[lado].map((_, k) => desde + k)] } };
+	}
+	const argv = hecho ? hecho.argv : [...argvEquipos(conBanco, base), ...(base !== pc ? ["-titulares", String(LG.TITULARES)] : []), "-s", escenarioDe(t, pc), "-time", String(TIEMPO_ROUND), "-seed", String(s.semilla + g)];
 	if (SIN_MOTOR) {
 		window.__mugenTorneoArgv = [...argv, ...argvVelocidad(rapido)];
 		if (!hecho) { const duelos = CA.simularEquipos(t, pc); jugadaDuo((x) => DUO.resultado(x, g, duelos, argv, S.roster.chars)); }
 		return;
 	}
-	lanzarMotor(t, pc, [...argv, ...argvVelocidad(rapido)], rapido, KEY_PELEA_DUO, { code: s.codigo, g, argv, semilla: s.semilla, grabar: !hecho, res: null });
+	lanzarMotor(t, pc, [...argv, ...argvVelocidad(rapido)], rapido, KEY_PELEA_DUO, { code: s.codigo, g, argv, semilla: s.semilla, grabar: !hecho, res: null }, banco);
+	if (base !== pc) {
+		const lista = lado ? base.equipos.b : base.equipos.a;
+		mostrarCambios({ lado, jugadores: lista.map((i) => { const p = conBanco.part[i]; return { nombre: apodoDe(p.lk || p.clave) || p.nombre, tier: letraTier(p), foto: porClave(p.clave) && jugadorLiga(p.lk || p.clave, p.id)?.retrato }; }) });
+	}
 }
 // Los dos equipos de una pelea ya jugada, sacados de sus argumentos (-p1 -p3… y -p2 -p4…).
 function repeticion(t, argv) {
 	const equipos = { a: [], b: [] };
-	for (let n = 1; argv.includes(`-p${n}`); n++) {
+	for (let n = 1; n <= 2 * LG.TITULARES && argv.includes(`-p${n}`); n++) {
 		const id = argv[argv.indexOf(`-p${n}`) + 1], i = t.part.findIndex((p) => p.id === id);
 		if (i < 0) return null;
 		equipos[n % 2 ? "a" : "b"].push(i);
@@ -1572,7 +1590,7 @@ async function anotarPeleaDuo() {
 	const borrar = () => { try { localStorage.removeItem(KEY_PELEA_DUO); } catch { /* */ } };
 	if (!m.grabar || s.semilla !== m.semilla) return borrar();
 	if (!m.res?.duelos?.length) { borrar(); S.msg = "La pelea no terminó: no se contó."; return render(); }
-	if (await jugadaDuo((x) => DUO.resultado(x, m.g, m.res.duelos, m.argv, S.roster.chars))) return borrar();
+	if (await jugadaDuo((x) => DUO.resultado(x, m.g, m.res.duelos, m.res.cambios ? [...m.argv, "-cambios", m.res.cambios] : m.argv, S.roster.chars))) return borrar();
 	// no llegó (se cortó la conexión o falló): se reintenta solo, sin esperar a que cambie la sala
 	clearTimeout(S.reintentoDuo);
 	S.reintentoDuo = setTimeout(anotarPeleaDuo, 3000);
@@ -1663,7 +1681,7 @@ const vEntrarEmpezada = (s) => `<div class="mo-panel" data-testid="duo-entrar"><
 function vDuo() {
 	const s = S.sala, atras = `<button class="mo-btn ghost" data-go="menu">Volver</button>`;
 	const caja = (x) => `<section class="mo-lobby mo-cuadro" data-testid="duo"><h2>${s?.solo && DUO.enSala(s).length === 1 ? "👕 Mi club" : "👥 Liga con amigos"}</h2>${x}${atras}</section>`;
-	if (!S.salaCode) return caja(`<div class="mo-panel"><p>De 2 a 6 jugadores en la misma Liga Shonen, cada uno con un club sorteado. Cada paso sale cuando aprietan todos.</p><p class="mo-dim">Las fechas de esta liga suman en el ranking de todos. Lo demás queda separado: cada invitado empieza su ranking de cero.</p><button class="mo-btn primary big" data-act="duo-crear" data-testid="duo-crear">Crear liga e invitar amigos</button></div>${vMisLigas()}`);
+	if (!S.salaCode) return caja(`<div class="mo-panel"><p>De 2 a 8 jugadores en la misma Liga Shonen, cada uno con un club sorteado. Cada paso sale cuando aprietan todos.</p><p class="mo-dim">Las fechas de esta liga suman en el ranking de todos. Lo demás queda separado: cada invitado empieza su ranking de cero.</p><button class="mo-btn primary big" data-act="duo-crear" data-testid="duo-crear">Crear liga e invitar amigos</button></div>${vMisLigas()}`);
 	const salir = `<button class="mo-btn ghost" data-act="duo-salir" data-testid="duo-salir">Salir de esta liga</button>`;
 	const otra = `<button class="mo-btn" data-act="duo-lista" data-testid="duo-lista">📂 Mis ligas · crear otra</button>`;
 	if (!s) return caja(`<div class="mo-panel"><p>${esc(S.salaErr || "Conectando…")}</p>${S.salaErr ? salir : ""}</div>`);
@@ -1679,7 +1697,7 @@ function vDuo() {
 	const listos = juntos.length - faltan.length;
 	const texto = s.fase === "sala" ? "JUGAR" : s.fase === "previa" ? "▶ JUGAR LA FECHA" : s.fase === "fecha" ? "SIGUIENTE FECHA" : s.fase === "pelea" ? "⚔️ Hay peleas por jugar" : dia < dias ? `⏭ Siguiente día (${dia + 1})` : "🔒 Cerrar el mercado";
 	const uno = s.solo && juntos.length === 1;
-	const boton = `<div class="mo-panel mo-duo-barra">${s.fase === "pelea" || uno ? "" : `<p class="mo-duo-cuenta" data-testid="duo-cuenta"><b>${listos} de ${juntos.length} listos</b> · cuando estén todos, ${pasa}.</p>`}${uno ? "" : quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${!DUO.puedeApretar(s, rol, S.roster.chars) || S.busyDuo ? "disabled" : ""}>${s.listo[rol] ? "✔ Estás listo (tocá para cancelar)" : texto}</button>${vSeguirSin(s, rol)}</div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : uno ? "" : `<p class="mo-dim">${s.listo[rol] ? `Ahora se espera a <b>${esc(DUO.nombres(s, faltan))}</b>.` : "Apretá el botón para avisar que estás listo."}</p>`}</div>`;
+	const boton = `<div class="mo-panel mo-duo-barra">${s.fase === "pelea" || uno ? "" : `<p class="mo-duo-cuenta" data-testid="duo-cuenta"><b>${listos} de ${juntos.length} listos</b> · cuando estén todos, ${pasa}.</p>`}${uno ? "" : quien}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-listo" data-testid="duo-listo" ${!DUO.puedeApretar(s, rol, S.roster.chars) || S.busyDuo || (s.fase === "previa" && S.sel && S.sel.length < LG.TITULARES) ? "disabled" : ""}>${s.listo[rol] ? "✔ Estás listo (tocá para cancelar)" : texto}</button>${vSeguirSin(s, rol)}</div>${traba ? `<p class="mo-dim">${esc(traba)}</p>` : uno ? "" : `<p class="mo-dim">${s.listo[rol] ? `Ahora se espera a <b>${esc(DUO.nombres(s, faltan))}</b>.` : "Apretá el botón para avisar que estás listo."}</p>`}</div>`;
 	const msg = S.msg ? `<div class="mo-wip ok" data-testid="duo-msg">${esc(S.msg)}</div>` : "";
 	if (s.fase === "sala") {
 		const invitar = juntos.length >= DUO.ROLES.length ? "" : vPanelInvitar(s, juntos, "Mandales este link. Apretá JUGAR recién cuando estén todos.");
@@ -1741,9 +1759,13 @@ function vNegociacion(t, n, est) {
 	const oferta = (id, valor, accion, texto, clase = "primary", testid = accion) => `<div class="mo-neg-ofe"><input class="mo-input" type="number" inputmode="numeric" aria-label="Tu oferta" placeholder="Tu oferta" ${campo(id + n.k, valor)}><button class="mo-btn ${clase}" data-act="${accion}" data-id="${esc(n.k)}" data-testid="${testid}">${texto}</button></div>`;
 	const opcionCompra = (sugerida) => `<label class="mo-dim">Opción de compra que ofrecés (para quedártelo al terminar)<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-opcion" ${campo("oc" + n.k, sugerida)}></label>`;
 	let paso = "";
+	const rival = mk.pujas?.[n.k] && mk.pujas[n.k].yo !== n.yo ? mk.pujas[n.k] : null, mia = mk.pujas?.[n.k]?.yo === n.yo;
+	if (rival) datos.unshift(`⚔️ ${club(t, rival.yo).nombre} ya ofreció ${rival.precio} de pase y ${rival.sueldo} de sueldo`);
+	if (mia) datos.unshift("⚔️ Tu oferta está presentada: firma al pasar el día si nadie la supera");
+	const piden = rival ? Math.max(n.acordado || 0, rival.precio) : n.acordado;
 	if (est.txt.startsWith("✍️")) {
 		const rolSel = S.pase?.["rol" + n.k] ?? n.palabra?.rol ?? "rotacion", anios = S.pase?.["an" + n.k] ?? String(n.palabra?.anios ?? 2);
-		paso = `<p class="mo-dim">Te quedan ${LG.TOPE_SALARIOS - LG.masaSalarial(e)} 🪙 para sueldos.</p>${n.o == null ? `<p>Piden ${coin(n.acordado)} por el pase: podés ofrecer otra cifra.</p><label class="mo-dim">Tu oferta por el pase<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-pase-libre" ${campo("pa" + n.k, n.acordado)}></label>` : `<p>El pase sale ${coin(n.acordado)}</p>`}
+		paso = `<p class="mo-dim">Te quedan ${LG.TOPE_SALARIOS - LG.masaSalarial(e)} 🪙 para sueldos.</p>${n.o == null || rival ? `<p>${rival ? "Ofrecé más que el otro (pase o sueldo)." : `Piden ${coin(n.acordado)} por el pase: podés ofrecer otra cifra.`}</p><label class="mo-dim">Tu oferta por el pase<input class="mo-input" type="number" inputmode="numeric" data-testid="duo-pase-libre" ${campo("pa" + n.k, piden)}></label>` : `<p>El pase sale ${coin(n.acordado)}</p>`}
 		<div class="mo-neg-form"><label>Sueldo<input class="mo-input" type="number" inputmode="numeric" ${campo("su" + n.k, n.palabra?.sueldo ?? sueldoSugerido(n, mk))}></label>
 		<label>Lugar<select class="mo-input" data-pase="${esc("rol" + n.k)}">${Object.entries(LG.ROLES_CONTRATO).map(([k, [nom]]) => `<option value="${k}" ${k === rolSel ? "selected" : ""}>${nom}</option>`).join("")}</select></label>
 		<label>Temporadas<select class="mo-input" data-pase="${esc("an" + n.k)}">${[1, 2, 3].map((a) => `<option ${String(a) === String(anios) ? "selected" : ""}>${a}</option>`).join("")}</select></label></div>
@@ -1796,7 +1818,11 @@ function vDuoMercado(s, rol, mio) {
 		<div class="mo-mc-chips">${FILTROS_TIER.map(([k, n]) => `<button class="mo-page ${filtro === k ? "on" : ""}" data-act="duo-mc-tier" data-id="${k}">${n}</button>`).join("")}${sub === "libres" ? `<button class="mo-page ${S.mcAlcanza ? "on" : ""}" data-act="duo-mc-alcanza">💰 Me alcanza</button>` : `<button class="mo-page ${S.mcVenta ? "on" : ""}" data-act="duo-mc-venta" data-testid="duo-mc-venta">🟢 Solo en venta</button>`}</div>
 		<div data-mc>${vListaDuo(t, mio)}</div>`;
 	}
-	return `${autoriza}${pedido}${ofertas}${resumen}${barra}${cuerpo}`;
+	const pujas = Object.entries(mk.pujas || {}).map(([k, x]) => {
+		const mia = x.yo === mio, abierto = negociosDe(mk, mio).some((n) => n.k === k && n.estado !== "roto");
+		return `<div class="mo-panel mo-mov mo-pedido" data-testid="duo-puja" style="--reg:${club(t, x.yo).color}"><p>⚔️ ${mia ? "Tu oferta por" : `${chip(t, x.yo)} ofertó por`}:</p>${cara(k, x.id)}<p>${coin(x.precio)} de pase y ${coin(x.sueldo)} de sueldo</p><p class="mo-dim">${mia ? "Si nadie la supera, firma al pasar el día." : `Para quedártelo, pase + sueldo tienen que sumar más de ${x.total}.`}</p>${mia ? "" : abierto ? `<button class="mo-btn" data-act="duo-mc-sub" data-id="negs">🤝 Ir a mis negocios</button>` : `<button class="mo-btn primary" data-act="duo-investigar" data-id="${esc(k)}" data-testid="duo-superar">💰 Quiero superarla</button>`}</div>`;
+	}).join("");
+	return `${autoriza}${pedido}${pujas}${ofertas}${resumen}${barra}${cuerpo}`;
 }
 // Mi plantel en el mercado: cuánto queda para sueldos y una tarjeta por jugador, del que más cobra al que menos.
 function vMiPlantel(t, mio) {
@@ -1900,7 +1926,7 @@ function vListaDuo(t, mio) {
 	return tarjetas ? `<div class="mo-mc-grid">${tarjetas}</div>${mas}` : `<p class="mo-dim">No hay ninguno con esos filtros.</p>`;
 }
 // Todo lo que pasa en el mercado, de todos los clubes: una fila por movimiento, en palabras.
-const MOV_FILTROS = [["todo", "Todo", () => true], ["ok", "✅ Hechos", (m) => m.res === "ok"], ["no", "❌ No se hicieron", (m) => m.res === "no" || m.res === "rechazado"], ["info", "👀 Consultas", (m) => m.tipo === "consulta"], ["mio", "⭐ Los míos", (m, mio) => m.e === mio || m.o === mio]];
+const MOV_FILTROS = [["todo", "Todo", () => true], ["ok", "✅ Hechos", (m) => m.res === "ok"], ["no", "❌ No se hicieron", (m) => ["no", "rechazado", "nofue", "superado"].includes(m.res)], ["info", "👀 Consultas", (m) => m.tipo === "consulta"], ["mio", "⭐ Los míos", (m, mio) => m.e === mio || m.o === mio]];
 function fraseMov(t, m) {
 	const e = chip(t, m.e), o = m.o == null ? "" : chip(t, m.o), j = `<b class="mo-mv-jug">${nombreJ(m.k, m.id)}</b>`, ok = m.res === "ok";
 	if (m.tipo === "consulta") return `${e} preguntó por ${j}${o ? `, de ${o}` : ", que está libre"}`;
@@ -1913,7 +1939,7 @@ function fraseMov(t, m) {
 	return ok ? `${e} le compró ${que} a ${o}` : `${e} quiso comprarle ${que} a ${o}`;
 }
 function filaMov(t, m) {
-	const [clase, estado] = m.tipo === "consulta" ? ["info", "👀 Solo preguntó"] : m.res === "ok" ? ["ok", "✅ Hecho"] : m.res === "no" ? ["no", "❌ Sin acuerdo"] : ["no", "✖ No se hizo"];
+	const [clase, estado] = m.tipo === "consulta" ? ["info", "👀 Solo preguntó"] : m.res === "ok" ? ["ok", "✅ Hecho"] : m.res === "no" ? ["no", "❌ Sin acuerdo"] : m.res === "puja" ? ["info", "⚔️ Ofertó"] : m.res === "superado" ? ["no", "⬆️ Lo superaron"] : ["no", "✖ No se hizo"];
 	const monto = m.m ? `${m.res === "ok" ? "Por" : "Ofrecían"} ${coin(m.m)}${m.opc ? ` · opción de compra: ${coin(m.opc)}` : ""}` : "";
 	return `<div class="mo-mv ${clase}" data-testid="duo-mov">${foto(jugadorLiga(m.k, m.id))}<div class="mo-mv-texto">${vBomba(m.bomba)}<p>${fraseMov(t, m)}</p>${monto ? `<small>${monto}</small>` : ""}${m.charla ? `<details><summary>Ver la charla</summary>${vCharla(t, m)}</details>` : ""}</div><span class="mo-mv-estado">${estado}</span></div>`;
 }
@@ -2001,10 +2027,18 @@ function vDuoPartido(s, rol, mio) {
 	// primero los sanos y los de más tier
 	const orden = (j) => (st.get(j.k)?.fuera ? 100 : 0) + (j.t === "S" ? 0 : +j.t) + LG.penaDe(st.get(j.k));
 	const plantel = [...e.c].sort((a, b) => orden(a) - orden(b)).map((j) => cartaDuo(j, st, sel.indexOf(j.k))).join("");
-	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${tira(elegidos, true)}<div class="mo-inline"><button class="mo-btn primary" data-act="duo-cinco" data-testid="duo-cinco" ${sel.length === LG.TITULARES ? "" : "disabled"}>✔ Jugar con estos ${sel.length}/5</button></div><p class="mo-dim">Tocá un personaje para ponerlo o sacarlo. El número es el orden de entrada.</p><div class="mo-plantel">${plantel}</div></div>${vFicha(t, mio, rival, false)}`;
+	return `<div class="mo-panel mo-equipo" style="--reg:${club(t, mio).color}"><h3>Partido contra ${chip(t, rival)}</h3>${tira(elegidos, true)}<p data-testid="duo-cinco">${sel.length === LG.TITULARES ? "✔ Estos 5 juegan." : `⚠️ Elegiste ${sel.length} de ${LG.TITULARES}: completalos para que se guarden.`}</p><p class="mo-dim">Tocá un personaje para ponerlo o sacarlo. El número es el orden de entrada.</p><div class="mo-plantel">${plantel}</div></div>${vFicha(t, mio, rival, false)}`;
 }
 const nombreDe = (s, k) => (k ? jugadorLiga(k, s.t.mk.eq.flatMap((e) => e.c).find((j) => j.k === k)?.id)?.name || k : "");
 const valorPase = (id) => document.querySelector(`[data-pase="${CSS.escape(id)}"]`)?.value;
+// Si no se pudo guardar, la selección queda en pantalla con el motivo.
+async function guardarCinco(sel) {
+	while (S.busyDuo) await new Promise((r) => setTimeout(r, 200));
+	if (S.sel !== sel) return; // ya cambió: se guarda la última
+	let ok = false;
+	await jugadaDuo((x, rol) => { const r = DUO.cinco(x, rol, sel, S.roster.chars); ok = r.ok; return r; });
+	if (ok && S.sel === sel) { S.sel = null; render(); }
+}
 const accionesDuo = (id) => ({
 	...accionesAmigos(id),
 	"duo-crear": () => guard(crearDuo),
@@ -2061,11 +2095,12 @@ const accionesDuo = (id) => ({
 	"duo-autorizar": () => { const [si, n] = id.split(":"); jugadaDuo((s, rol) => DUO.autorizar(s, rol, +n, si === "si", S.roster.chars)); },
 	"duo-sel": () => {
 		const s = S.sala, { filas, lado } = mioYRival(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid)));
-		const sel = [...(S.sel || filas.map((p) => s.t.part[p[lado]].clave))], n = sel.indexOf(id);
+		const sel = [...(S.sel || filas.map((p) => s.t.part[p[lado]].lk || s.t.part[p[lado]].clave))], n = sel.indexOf(id);
 		if (n >= 0) sel.splice(n, 1); else if (sel.length < LG.TITULARES) sel.push(id);
 		S.sel = sel; render();
+		// con los 5 puestos se guarda solo: que no quede sin confirmar y juegue otro
+		if (sel.length === LG.TITULARES) guardarCinco(sel);
 	},
-	"duo-cinco": () => { const s = S.sala, { filas, lado } = mioYRival(s.t, DUO.indiceClub(s, DUO.rolDe(s, S.uid))), sel = S.sel || filas.map((p) => s.t.part[p[lado]].clave); S.sel = null; jugadaDuo((x, rol) => DUO.cinco(x, rol, sel, S.roster.chars)); },
 	"duo-pelea": () => { const [g, rapido] = id.split(":").map(Number); peleaDuo(g, !!rapido); },
 	// los botones del pedido del mercado son los mismos que jugando solo
 	...(S.screen === "duo" ? {

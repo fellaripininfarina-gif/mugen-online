@@ -1,4 +1,4 @@
-// Liga Shonen con amigos (pedido del usuario): de 2 a 6 personas en la misma liga, cada una con su club o varias juntas
+// Liga Shonen con amigos (pedido del usuario): de 2 a 8 personas en la misma liga, cada una con su club o varias juntas
 // en el mismo. Cada club decide su
 // mercado y sus 5; los demás presidentes resuelven solos. Cada paso (empezar, pasar de día, jugar la fecha)
 // sale cuando aprietan todos. Lógica pura: el estado es un objeto que se guarda como texto en salas/<código>.
@@ -7,7 +7,7 @@ import * as LG from "./liga.js";
 
 const LETRAS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const nuevoCodigo = (rng = Math.random) => Array.from({ length: 6 }, () => LETRAS[Math.floor(rng() * LETRAS.length)]).join("");
-export const ROLES = ["h", "g", "p3", "p4", "p5", "p6"]; // hasta 6 personas; h = quien invita
+export const ROLES = ["h", "g", "p3", "p4", "p5", "p6", "p7", "p8"]; // hasta 8 personas; h = quien invita
 export const DIAS_DUO = 15;
 export const enSala = (s) => ROLES.filter((r) => s.jug[r]);
 // En un club entran como mucho 2 (pedido del usuario): los dos deciden juntos y cada movimiento lo autoriza el otro.
@@ -118,8 +118,8 @@ export function combateDe(t, g) {
 export const pendientes = (s) => (s.fase === "pelea" ? Object.keys(s.pelea).map(Number).filter((g) => !s.res?.[g]) : []);
 export function resultado(s, g, duelos, argv, chars, rng = Math.random) {
 	if (s.fase !== "pelea" || !pendientes(s).includes(g)) return { ok: false, texto: "" }; // ya lo anotó otro
-	const limpios = (duelos || []).map(({ m1, m2, g1, g2, v1, v2 }) => ({ m1, m2, g1, g2, v1, v2 }));
-	try { CA.registrarEquipos(JSON.parse(JSON.stringify(s.t)), combateDe(s.t, g), limpios); } catch { return { ok: false, texto: "La pelea no terminó: no se contó." }; }
+	const limpios = (duelos || []).map(({ m1, m2, g1, g2, v1, v2, o1, o2 }) => ({ m1, m2, g1, g2, v1, v2, ...(o1 != null ? { o1, o2 } : {}) }));
+	try { CA.registrarEquipos(JSON.parse(JSON.stringify(s.t)), combateDe(s.t, g), limpios, chars); } catch { return { ok: false, texto: "La pelea no terminó: no se contó." }; }
 	s.res = { ...s.res, [g]: { duelos: limpios, argv } };
 	if (!pendientes(s).length) cerrarFecha(s, chars, rng);
 	return { ok: true, texto: "Resultado anotado." };
@@ -128,7 +128,7 @@ function cerrarFecha(s, chars, rng) {
 	const t = s.t;
 	for (let n = 0, pc; (pc = CA.proximoCombate(t)) && n < 500; n++) {
 		const r = s.res[t.partidos[pc.i].g];
-		if (r) CA.registrarEquipos(t, pc, r.duelos); else CA.simularProximo(t, rng);
+		if (r) CA.registrarEquipos(t, pc, r.duelos, chars); else CA.simularProximo(t, rng);
 	}
 	s.hist[claveFecha(t)] = { tipo: "liga", lp: JSON.stringify(CA.peleasLiga(t)), ...(LG.FECHAS_MERCADO.includes(t.jornada) ? { mer: JSON.stringify({ eq: t.eq, mov: t.mov }) } : {}) };
 	s.fase = "fecha";
@@ -166,8 +166,8 @@ function avanzar(s, chars, rng) {
 	s.listo = {};
 	if (s.fase === "sala" || s.fase === "fecha") nuevaFecha(s, chars, rng);
 	else if (s.fase === "previa") jugar(s, chars, rng);
-	else if ((s.t.mk.dia || 1) < s.t.mk.dias) { CA.pasarDiaLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
-	else { CA.cerrarLiga(s.t, chars, rng); s.fase = "previa"; ponerCinco(s, chars, rng); }
+	else if ((s.t.mk.dia || 1) < s.t.mk.dias) { LG.resolverPujas(s.t.mk); CA.pasarDiaLiga(s.t, chars, rng); correrSolos(s, chars, rng); }
+	else { LG.resolverPujas(s.t.mk); CA.cerrarLiga(s.t, chars, rng); s.fase = "previa"; ponerCinco(s, chars, rng); }
 }
 // Se puede apretar "listo" si nada traba, o si lo que traba depende solo de otros que todavía no apretaron.
 export function puedeApretar(s, rol, chars, rng = () => 0.5) {
@@ -234,7 +234,7 @@ const JUGADAS = {
 	renovar: (s, yo, { k, ...c }) => LG.renovar(s.t.mk, yo, k, c),
 	enVenta: (s, yo, { k }) => LG.marcarVenta(s.t.mk, yo, k),
 	retirar: (s, yo, { n }) => LG.retirarOferta(s.t.mk, yo, n),
-	contrato: (s, yo, { k, ...c }) => LG.contratar(s.t.mk, yo, k, c),
+	contrato: (s, yo, { k, ...c }) => ((s.t.mk.subasta = !s.solo && enSala(s).length > 1), LG.contratar(s.t.mk, yo, k, c)),
 	liberar: (s, yo, { k }) => LG.liberar(s.t.mk, yo, k),
 	precioPropio: (s, yo, { k, monto }) => LG.fijarPrecio(s.t.mk, yo, k, monto),
 	// oferta al club del amigo (rivales): la contesta él

@@ -91,7 +91,8 @@ test("pases: investigar, al día el informe, a los dos días el precio, negociar
 	assert.match(DUO.jugada(s, "h", "precio", { k, monto: inf.pide }, "", chars, rng).texto, /acepta/);
 	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 1, rol: "figura", anios: 2 }, "", chars, rng).texto, /quiero/i);
 	const antes = s.t.mk.eq[h].din;
-	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 15, rol: "figura", anios: 2 }, "", chars, rng).texto, /Fichado/);
+	assert.match(DUO.jugada(s, "h", "contrato", { k, sueldo: 15, rol: "figura", anios: 2 }, "", chars, rng).texto, /Oferta presentada/);
+	dia(); // con amigos se firma al pasar el día
 	const j = s.t.mk.eq[h].c.find((x) => x.k === k);
 	assert.equal(j.hasta, s.t.mk.edicion + 1);
 	assert.equal(s.t.mk.eq[h].din, antes - inf.pide);
@@ -128,20 +129,20 @@ test("cooperativo: el mismo club y cada movimiento lo autoriza el otro", () => {
 	assert.equal(s.fase, "previa");
 });
 
-test("hasta 6 jugadores; en un club entran 2 y la fecha sale cuando aprietan todos", () => {
+test("hasta 8 jugadores; en un club entran 2 y la fecha sale cuando aprietan todos", () => {
 	const rng = semilla(23), s = DUO.crearSala({ codigo: "abc127", uid: "u1", nombre: "A", rng });
-	for (let i = 2; i <= 6; i++) assert.ok(DUO.unirse(s, "u" + i, "J" + i, rng));
+	for (let i = 2; i <= 8; i++) assert.ok(DUO.unirse(s, "u" + i, "J" + i, rng));
 	for (const j of Object.values(s.jug)) j.club = null; // acá se eligen a mano: que el sorteo no ocupe lugares
-	assert.ok(!DUO.unirse(s, "u7", "de más"));
+	assert.ok(!DUO.unirse(s, "u9x", "de más"));
 	const roles = DUO.enSala(s);
 	assert.ok(DUO.elegirClub(s, roles[0], 0) && DUO.elegirClub(s, roles[1], 0));
 	assert.ok(!DUO.elegirClub(s, roles[2], 0), "en un club no entran 3");
 	roles.slice(2).forEach((r, i) => assert.ok(DUO.elegirClub(s, r, i + 1)));
-	for (const r of roles.slice(0, 5)) DUO.listo(s, r, chars, rng);
+	for (const r of roles.slice(0, 7)) DUO.listo(s, r, chars, rng);
 	assert.equal(s.fase, "sala");
-	DUO.listo(s, roles[5], chars, rng);
+	DUO.listo(s, roles[7], chars, rng);
 	assert.equal(s.fase, "mercado");
-	assert.equal(s.t.mk.mios.length, 5);
+	assert.equal(s.t.mk.mios.length, 7);
 	assert.ok(!DUO.unirse(s, "u9", "tarde"));
 });
 
@@ -255,4 +256,42 @@ test("con la liga empezada se puede entrar eligiendo un club de Primera", () => 
 	const antes = s.t.mk.dia;
 	dia();
 	assert.ok(s.t.mk.dia >= antes);
+});
+
+test("oferta disputada: el otro la ve, la supera y se lo queda al pasar el día", () => {
+	const { s, rng, dia } = mercado("abc131", 31);
+	const mk = s.t.mk, a = DUO.indiceClub(s, "h"), b = DUO.indiceClub(s, "g");
+	for (const i of [a, b]) { mk.eq[i].din = 100000; mk.eq[i].c = mk.eq[i].c.slice(0, 8).map((j) => ({ ...j, sal: 1 })); }
+	const libres = CA.libresLiga(s.t, chars), k = LG.tiendaDe(mk, libres)[mk.dia - 1][0];
+	assert.ok(DUO.investigar(s, "h", k, chars).ok);
+	dia();
+	const paga = (r, sueldo, pase) => DUO.jugada(s, r, "contrato", { k, sueldo, rol: "figura", anios: 2, pase }, "x", chars, rng);
+	const sa = mk.eq[a].c.length, mas = LG.pretension(s.t.mk, k, s.t.mk.neg[`${a}:${k}`]?.ficha || libres.find((x) => x.k === k), "figura", 2);
+	const rr = paga("h", mas, ""); assert.ok(rr.ok, rr.texto);
+	assert.equal(s.t.mk.eq[a].c.length, sa, "todavía no firma");
+	const p = s.t.mk.pujas[k];
+	assert.equal(p.yo, a);
+	assert.ok(DUO.investigar(s, "g", k, chars).ok, "el otro contesta en el momento");
+	assert.ok(!paga("g", mas, p.precio).ok, "igualar no alcanza");
+	assert.ok(paga("g", mas, p.precio + 1).ok);
+	assert.equal(s.t.mk.pujas[k].yo, b);
+	dia();
+	assert.ok(s.t.mk.eq[b].c.some((j) => j.k === k), "se lo queda el que más ofreció");
+	assert.ok(!s.t.mk.eq[a].c.some((j) => j.k === k));
+});
+
+test("los 5 que elijo se respetan aunque vengan cansados", () => {
+	const { s, rng, dia } = mercado("abc132", 32);
+	for (let n = 0; n < 30 && s.fase !== "previa"; n++) dia();
+	assert.equal(s.fase, "previa");
+	const n = s.jug.h.club, e = s.t.eq.find((x) => x.n === n), k = e.c[0].k;
+	// dos fechas seguidas jugadas
+	const jornada = 3;
+	s.t.jornada = jornada;
+	s.t.previas = [1, 2].map((f) => ({ f, ka: k, kb: "otro", wa: 2, wb: 0 }));
+	const mios = [k, ...e.c.filter((j) => j.k !== k).slice(-4).map((j) => j.k)];
+	const r = DUO.cinco(s, "h", mios, chars, rng);
+	assert.ok(r.ok, r.texto);
+	const g = s.t.eq.indexOf(e), filas = s.t.partidos.filter((p) => p.ea === g || p.eb === g);
+	assert.deepEqual(filas.map((p) => { const x = s.t.part[p.ea === g ? p.a : p.b]; return x.lk || x.clave; }), mios);
 });

@@ -1045,7 +1045,7 @@ export function investigar(mk, libres, yo, k) {
 	if (antes && !["roto", "hecho", "cancelado"].includes(antes.estado)) return no("Ya lo estás averiguando.");
 	if (antes?.estado === "cancelado" && antes.d === mk.dia) return no("La cancelaste hoy: probá otro día.");
 	if (antes?.estado === "roto" && antes.d === mk.dia) return no("La negociación se cayó hoy: probá otro día.");
-	const o = duenioDe(mk, k), d = mk.dia || 1;
+	const o = duenioDe(mk, k), d = mk.dia || 1, disputado = mk.pujas?.[k] && mk.pujas[k].yo !== yo ? mk.pujas[k] : null;
 	if (o === yo) return no("Ya es de tu club.");
 	if (comprometido(mk, yo, k)) return no(DIO_PALABRA);
 	if (mk.mios?.includes(o)) return no("Es del club de tu amigo: hacele una oferta.");
@@ -1056,17 +1056,32 @@ export function investigar(mk, libres, yo, k) {
 		precio = valorSecreto(mk, o, j, yo);
 	} else {
 		j = libres.find((x) => x.k === k);
-		if (!j || !tiendaDe(mk, libres)[d - 1].includes(k)) return no("Hoy no está en la tienda.");
+		if (!j || (!disputado && !tiendaDe(mk, libres)[d - 1].includes(k))) return no("Hoy no está en la tienda.");
 	}
 	(mk.neg ||= {})[id] = { yo, k, id: j.id, o: o < 0 ? null : o, d, estado: "investigando", intentos: 0, ...(o < 0 ? { ficha: j, acordado: j.p } : { precio }) };
+	// si otra persona ya ofertó, se puede contestar en el momento
+	if (disputado) Object.assign(mk.neg[id], o < 0 ? { d: d - 2, acordado: Math.max(j.p, disputado.precio) } : { d: d - 2, estado: "contrato", acordado: disputado.precio });
 	mk.mov.push({ d, tipo: "consulta", e: yo, o: o < 0 ? null : o, k, id: j.id, m: 0, res: "info" });
 	return { ok: true, texto: "Averiguando: mañana te contestan." };
 }
+// Al pasar el día, cada jugador disputado se va con la mejor oferta (la única que queda anotada).
+export function resolverPujas(mk) {
+	for (const [k, p] of Object.entries(mk.pujas || {})) {
+		delete mk.pujas[k];
+		const n = mk.neg?.[clavePase(p.yo, k)];
+		const r = n && contratar(mk, p.yo, k, { sueldo: p.sueldo, rol: p.rol, anios: p.anios, pase: p.precio }, true);
+		if (!r || n.estado !== "hecho") mk.mov.push({ d: mk.dia || 1, tipo: p.o == null ? "libre" : "compra", e: p.yo, o: p.o, k, id: p.id, m: p.precio, res: "nofue" });
+		else for (const x of Object.values(mk.neg)) if (x.k === k && x.yo !== p.yo && !["hecho", "cancelado"].includes(x.estado)) x.estado = "roto", x.d = (mk.dia || 1) + 1;
+	}
+}
+// Las ofertas de otros que se pueden superar.
+export const pujasAjenas = (mk, yo) => Object.entries(mk.pujas || {}).filter(([, p]) => p.yo !== yo).map(([k, p]) => ({ k, ...p }));
 // Bajarse de un negocio propio, sin costo. Ese jugador se puede volver a investigar otro día.
 export function cancelar(mk, yo, k) {
 	const n = mk.neg?.[clavePase(yo, k)];
 	if (!n || ["hecho", "cancelado"].includes(n.estado)) return { ok: false, texto: "No hay negociación abierta." };
 	n.estado = "cancelado"; n.d = mk.dia || 1;
+	if (mk.pujas?.[k]?.yo === yo) delete mk.pujas[k];
 	return { ok: true, texto: "Operación cancelada." };
 }
 // Retirar una oferta entre amigos en la que se está esperando al otro.
@@ -1163,7 +1178,7 @@ export function pretension(mk, k, j, rol, anios) {
 }
 // Por un libre se puede ofrecer menos de lo que sale (pedido del usuario): hay un mínimo secreto, entre 75 % y 95 %.
 export const minimoLibre = (mk, k, precio) => Math.max(1, Math.ceil(precio * (0.75 + 0.2 * azarFijo(mk.edicion + "libre" + k))));
-export function contratar(mk, yo, k, { sueldo: paga, rol, anios, pase }) {
+export function contratar(mk, yo, k, { sueldo: paga, rol, anios, pase }, cierre = false) {
 	const n = mk.neg?.[clavePase(yo, k)], no = (texto) => ({ ok: false, texto });
 	const listo = n && (n.estado === "contrato" || (n.estado === "investigando" && n.o == null && informe(mk, n).listo));
 	if (!listo) return no("Primero hay que arreglar el pase.");
@@ -1184,6 +1199,11 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios, pase }) {
 		}
 		precio = Math.min(m, n.acordado);
 	}
+	// Otra persona ya ofertó por él (pedido del usuario): para ganarlo hay que superar pase + sueldo.
+	const rival = !cierre && mk.pujas?.[k] && mk.pujas[k].yo !== yo ? mk.pujas[k] : null;
+	if (rival) precio = Math.max(precio, Math.floor(+pase || 0));
+	if (cierre) precio = Math.max(precio, Math.floor(+pase || 0));
+	if (rival && precio + s <= rival.total) return no(`${mk.eq[rival.yo].n} ya ofreció ${rival.precio} por el pase y ${rival.sueldo} de sueldo: para ganarlo, pase + sueldo tienen que sumar más de ${rival.total}.`);
 	if (e.din < precio) return no(`No alcanza: el pase es ${precio} y tenés ${e.din}.`);
 	if (s > (esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX)) return no(`El sueldo máximo es ${esZ(j) ? SUELDO_MAX_Z : SUELDO_MAX}.`);
 	if (masaSalarial(e) + topeSueldo(j, s) > TOPE_SALARIOS) return no(`Te pasás del tope de salarios (${TOPE_SALARIOS}): hoy pagás ${masaSalarial(e)}. Vendé o rescindí a uno primero.`);
@@ -1197,6 +1217,13 @@ export function contratar(mk, yo, k, { sueldo: paga, rol, anios, pase }) {
 		return { ok: true, texto: noSuplente ? "El jugador: «No voy a un club a ser suplente»." : `El jugador: «Por eso quiero ${pide} 🪙 de contrato».` };
 	}
 	const tipo = o ? "compra" : "libre";
+	// Con amigos no se firma en el acto: queda ofrecido hasta que pase el día, y otro lo puede superar.
+	if (mk.subasta && !cierre) {
+		(mk.pujas ||= {})[k] = { yo, id: n.id, o: n.o, precio, sueldo: s, total: precio + s, rol, anios: a };
+		if (rival) mk.mov.push({ d: mk.dia || 1, tipo, e: rival.yo, o: n.o, k, id: n.id, m: rival.precio, res: "superado" });
+		mk.mov.push({ d: mk.dia || 1, tipo, e: yo, o: n.o, k, id: n.id, m: precio, res: "puja" });
+		return { ok: true, texto: `Oferta presentada: ${precio} 🪙 de pase y ${s} de sueldo. Si nadie la supera, firma al pasar el día.` };
+	}
 	const queda = o ? n.pct || 0 : 0;
 	let firmado = j;
 	if (o) {

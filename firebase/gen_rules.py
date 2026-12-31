@@ -272,9 +272,9 @@ def del_invitado(nodo):
 
 
 def salas_rules():
-    # Liga con amigos (hasta 6): la leen con cuenta los que tienen el código; la cambian solo sus integrantes, y quien
+    # Liga con amigos (hasta 8): la leen con cuenta los que tienen el código; la cambian solo sus integrantes, y quien
     # entra con el link toma un lugar libre. Los lugares tomados no cambian de dueño.
-    lugares = ("h", "g", "p3", "p4", "p5", "p6")
+    lugares = ("h", "g", "p3", "p4", "p5", "p6", "p7", "p8")
     soy = " || ".join(f"data.child('{x}').val() === {ME}" for x in lugares)
     entro = " || ".join(f"(!data.child('{x}').exists() && newData.child('{x}').val() === {ME})" for x in lugares[1:])
     return {

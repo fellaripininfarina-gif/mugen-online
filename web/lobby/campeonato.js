@@ -570,16 +570,41 @@ function cerrarMercado(t, chars, rng) {
 	delete t.mk; delete t.stats; delete t.estrellas;
 	armarLiga(t, chars, rng);
 }
+// Un jugador de un club como participante de la fecha, con su cansancio ya aplicado.
+function participante(chars, j, pena, ocupados, rng) {
+	let c = chars.find((x) => x.id === j.id && clave(x) === LG.baseClave(j.k)) || chars.find((x) => clave(x) === LG.baseClave(j.k));
+	if (!c) { const otros = chars.filter((x) => !ocupados.has(clave(x)) && x.serie === j.s); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
+	const p = { ...cansar(datos(c), pena), sorteo: rng() };
+	// `lk` = la clave en la Liga cuando es otra versión; `clave` sigue siendo la del ranking
+	if (j.k !== p.clave && LG.baseClave(j.k) === p.clave) p.lk = j.k;
+	return p;
+}
+// Los suplentes que pueden entrar con el botón CAMBIO (lado "a" o "b" del partido): los 4 mejores que no
+// están entre los 5, ni lesionados, ni al límite de partidos seguidos. Siempre da lo mismo para el mismo partido.
+export const SUPLENTES = 4;
+export function bancoDe(t, i, lado, chars) {
+	const g = t.partidos[i].g, filas = t.partidos.filter((p) => p.g === g);
+	const e = t.eq[filas[0][lado === "a" ? "ea" : "eb"]], st = estadoFecha(t);
+	const juegan = new Set(filas.map((p) => t.part[p[lado]]).map((p) => p.lk || p.clave));
+	return e.c.filter((j) => { const x = st.get(j.k); return !juegan.has(j.k) && !x?.fuera && (x?.c || 0) < LG.MAX_SEGUIDOS; })
+		.map((j) => ({ j, pena: LG.penaDe(st.get(j.k)) }))
+		.sort((a, b) => LG.TIER_ORDEN.indexOf(LG.tierCon(a.j.t, a.pena)) - LG.TIER_ORDEN.indexOf(LG.tierCon(b.j.t, b.pena)) || a.j.k.localeCompare(b.j.k))
+		.slice(0, SUPLENTES)
+		.map(({ j, pena }) => {
+			// la lesión, decidida de antemano como la de los titulares
+			let h = 0;
+			for (const ch of `${t.id}|${g}|${j.k}`) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+			const azar = () => ((h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296);
+			const p = participante(chars, j, pena, juegan, azar), c = st.get(j.k)?.c || 0;
+			return { ...p, ...(azar() < LG.riesgoLesion(c) ? { la: LG.gravedad(azar) } : {}) };
+		});
+}
 function armarLiga(t, chars, rng) {
 	for (const e of t.eq) e.cap ||= LG.capitan(e);
 	const lugar = new Map(), st = estadoFecha(t);
 	const anotar = ({ j, infiltrado }) => {
 		if (lugar.has(j.k)) return lugar.get(j.k);
-		let c = chars.find((x) => x.id === j.id && clave(x) === LG.baseClave(j.k)) || chars.find((x) => clave(x) === LG.baseClave(j.k));
-		if (!c) { const otros = chars.filter((x) => !lugar.has(clave(x)) && x.serie === j.s); c = otros[Math.floor(rng() * otros.length)] || chars[Math.floor(rng() * chars.length)]; }
-		const i = t.part.push({ ...cansar(datos(c), LG.penaDe(st.get(j.k)) + (infiltrado ? LG.PENA_INFILTRADO : 0)), sorteo: rng() }) - 1;
-		// `lk` = la clave en la Liga cuando es otra versión; `clave` sigue siendo la del ranking
-		if (j.k !== t.part[i].clave && LG.baseClave(j.k) === t.part[i].clave) t.part[i].lk = j.k;
+		const i = t.part.push(participante(chars, j, LG.penaDe(st.get(j.k)) + (infiltrado ? LG.PENA_INFILTRADO : 0), lugar, rng)) - 1;
 		lugar.set(j.k, i);
 		return i;
 	};
@@ -730,7 +755,7 @@ export function simularEquipos(t, pc, rng = Math.random) {
 }
 // `duelos` = [{ m1, m2 (posición en cada equipo), g1, g2 (quién ganó), v1, v2 (vida final, 0 a 1) }], del motor o
 // simulados. Reemplaza las 5 filas del partido por las peleas que de verdad hubo.
-export function registrarEquipos(t, pc, duelos) {
+export function registrarEquipos(t, pc, duelos, chars = null) {
 	const i0 = t.partidos.findIndex((p) => p.g === t.partidos[pc.i].g), filas = t.partidos.slice(i0, i0 + LG.TITULARES);
 	const eq = equiposDe(t, pc.i);
 	if (!eq) throw new Error("Ese partido ya está jugado");
@@ -738,11 +763,30 @@ export function registrarEquipos(t, pc, duelos) {
 	for (const f of filas) { if (f.la) lesion.set(f.a, f.la); if (f.lb) lesion.set(f.b, f.lb); }
 	let m1 = 0, m2 = 0;
 	const nuevas = [];
+	// con el botón CAMBIO, `o1`/`o2` dicen quién era: del 0 al 4 los titulares y del 5 en más el banco
+	const usados = { a: new Map(), b: new Map() }, bancos = {};
+	const quien = (lado, puesto, o) => {
+		const u = usados[lado];
+		if (u.has(puesto)) return u.get(puesto).i;
+		if ([...u.values()].some((x) => x.o === o) || (o >= LG.TITULARES && [...u.values()].some((x) => x.o >= LG.TITULARES))) throw new Error("Cambio no permitido");
+		let i = eq[lado][o];
+		if (o >= LG.TITULARES) {
+			const p = chars && (bancos[lado] ||= bancoDe(t, pc.i, lado, chars))[o - LG.TITULARES];
+			if (!p) throw new Error("Ese suplente no está en el banco");
+			const { la, ...datosP } = p;
+			i = t.part.push(datosP) - 1;
+			if (la) lesion.set(i, la);
+			t.size = t.part.length;
+		}
+		if (i === undefined) throw new Error("La pelea de equipos no coincide");
+		u.set(puesto, { o, i });
+		return i;
+	};
 	for (const d of duelos) {
 		if (m1 >= eq.a.length || m2 >= eq.b.length || d.m1 !== m1 || d.m2 !== m2) throw new Error("La pelea de equipos no coincide");
 		const doble = d.g1 === d.g2; // los dos afuera a la vez
 		const gana = doble ? (eq.a.length - m1 >= eq.b.length - m2 ? 0 : 1) : d.g1 ? 0 : 1;
-		const a = eq.a[m1], b = eq.b[m2], grados = [[], []];
+		const a = quien("a", m1, d.o1 ?? m1), b = quien("b", m2, d.o2 ?? m2), grados = [[], []];
 		grados[gana].push(notaRound(Math.max(0, Math.min(1, gana === 0 ? d.v1 : d.v2))));
 		const f = { g: filas[0].g, j: nuevas.length, ea: filas[0].ea, eb: filas[0].eb, a, b, wa: gana === 0 ? 1 : 0, wb: gana === 1 ? 1 : 0, gan: gana === 0 ? a : b, gr: grados };
 		if (lesion.has(a)) { f.la = lesion.get(a); lesion.delete(a); }
