@@ -1046,7 +1046,7 @@ function charCard(c) {
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
-	${S.gimnasio?.[RK.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ En el gimnasio: ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.</p>` : ""}
+	${S.gimnasio?.[RK.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ En el gimnasio: ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.${S.gimnasio[RK.clave(c)].listo ? " ✅ Tier de pelea confirmado." : ""}</p>` : ""}
 	${c.ajuste ? `<p data-testid="char-ajuste">${c.ajuste > 0 ? "⬆️ Subió" : "⬇️ Bajó"} por su rendimiento (antes era tier ${esc(c.base.tier)}).</p>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div>
 	${c.sprite ? `<div class="mo-cc-sprite" data-testid="char-sprite"><img src="${esc(c.sprite)}" alt="Sprite de ${esc(c.name)}"></div>` : ""}</aside>`;

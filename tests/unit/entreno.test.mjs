@@ -6,9 +6,11 @@ import { ajustar } from "../../web/lobby/niveles.js";
 const clave = (c) => c.clave || c.id;
 const chars = ["a", "b", "c", "d"].map((id) => ({ id, tier: "3", ataque: 110, defensa: 110 }));
 
-test("gimnasio: pelean primero los que menos pelearon y nadie contra sí mismo", () => {
-	const x = cruces(chars, clave, { p: { a: { pj: 9 }, b: { pj: 9 } } }, 1);
+test("gimnasio: pelean solo los que faltan y nadie contra sí mismo", () => {
+	const x = cruces(chars, clave, { p: { a: { listo: true }, b: { listo: true } } }, 100);
+	assert.equal(x.length, 10); // una tanda para c y d, y nada más
 	assert.deepEqual([x[0].ka, x[0].kb].sort(), ["c", "d"]);
+	assert.equal(cruces(chars, clave, { p: Object.fromEntries(chars.map((c) => [c.id, { listo: true }])) }, 100).length, 0);
 	assert.ok(cruces(chars, clave, {}, 20).every((m) => m.ka !== m.kb));
 });
 
@@ -23,4 +25,11 @@ test("gimnasio: a las 10 peleas sube o baja, y el juego lo aplica", () => {
 	ajustar(hoy, clave, null, null, e.p);
 	assert.equal(hoy[0].tier, "2");
 	assert.equal(hoy[1].tier, "4");
+});
+
+test("gimnasio: con el tier confirmado no suma más", () => {
+	const par = (g) => ({ a: "a", b: "b", ka: "a", kb: "b", ta: "3", tb: "3", g });
+	const e = juntar({}, Array.from({ length: 10 }, (_, i) => par(i % 2 ? 1 : 2)));
+	assert.ok(e.p.a.listo && e.p.b.listo && e.p.a.d === 0);
+	assert.equal(juntar(e, [par(1)]).p.a.pj, 10);
 });

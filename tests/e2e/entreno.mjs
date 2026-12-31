@@ -29,7 +29,8 @@ if (modo === "plan") {
 	ajustar(chars, clave, niveles, clasicos, estado.p);
 	const plan = cruces(chars, clave, estado, 1500);
 	writeFileSync(planF, JSON.stringify(plan));
-	console.log(`${plan.length} cruces preparados, ${chars.length} versiones, ${estado.total || 0} peleas hechas antes`);
+	const listos = Object.values(estado.p || {}).filter((x) => x.listo).length, total = new Set(chars.map(clave)).size;
+	console.log(`${plan.length} cruces preparados; ${listos} de ${total} personajes ya tienen su tier confirmado; ${estado.total || 0} peleas hechas antes`);
 } else if (modo === "juntar") {
 	const [estadoF, dir] = args;
 	const res = readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".json")).flatMap((f) => leer(`${dir}/${f}`, []));

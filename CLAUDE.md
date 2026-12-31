@@ -40,7 +40,7 @@ Permanente y para todo el juego (`web/lobby/niveles.js`): cada 10 peleas un pers
 
 ## Gimnasio (pedido del usuario, 31/12)
 
-Peleas reales 1 contra 1 a un round que corren solas en GitHub Actions (`.github/workflows/entrenamiento.yml`, de madrugada o a mano; `tests/e2e/entreno.mjs`, lógica en `web/lobby/entreno.js`). No tocan torneos, ligas ni Firebase: guardan en la rama `datos` (`entreno.json`) y el juego la lee y la suma a `niveles/` para subir o bajar tiers. No correrlo sin parar (es para medir el balance, con un tope diario).
+Peleas reales 1 contra 1 a un round que corren solas en GitHub Actions (`.github/workflows/entrenamiento.yml`, de madrugada o a mano; `tests/e2e/entreno.mjs`, lógica en `web/lobby/entreno.js`). No tocan torneos, ligas ni Firebase: guardan en la rama `datos` (`entreno.json`) y el juego la lee y la suma a `niveles/` para subir o bajar tiers. No correrlo sin parar (es para medir el balance, con un tope diario). **Es una prueba con final** (pedido del usuario): cuando una tanda de 10 confirma el tier de un personaje (`listo`), no pelea más; si cambia, se prueba de nuevo en el tier nuevo (máx. 5 tandas). Solo vuelve a haber peleas cuando entran personajes nuevos.
 
 ## Daño parejo por tier (siempre que entra un personaje con tier)
 

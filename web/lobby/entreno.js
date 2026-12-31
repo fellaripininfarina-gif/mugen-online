@@ -1,27 +1,33 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { esperado, revisar } from "./niveles.js";
+import { CADA, esperado, revisar } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
+// Es una prueba, no una rutina (pedido del usuario): cuando una tanda de 10 confirma su tier, no pelea más.
+export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
 
-// Los cruces del día: primero los que menos pelearon, contra uno de su mismo tier o el de al lado.
+// Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
+// lado, y como mucho hasta completar su tanda de 10 (si cambia de tier, la siguiente ya se arma con el nuevo).
 export function cruces(chars, clave, estado, cuantos, azar = Math.random) {
 	const por = new Map();
 	for (const c of chars) { const k = clave(c); (por.get(k) || por.set(k, []).get(k)).push(c); }
-	const jugadas = (k) => estado.p?.[k]?.pj || 0;
-	const vivos = [...por.keys()].filter((k) => por.get(k).some((c) => (estado.fallas?.[c.id] || 0) < FALLAS));
-	const version = (k) => { const v = por.get(k).filter((c) => (estado.fallas?.[c.id] || 0) < FALLAS); return v[Math.floor(azar() * v.length)]; };
-	const out = [], extra = {};
-	const orden = () => vivos.map((k) => [k, jugadas(k) + (extra[k] || 0), azar()]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
-	while (out.length < cuantos && vivos.length > 1) {
-		const libres = orden();
-		while (libres.length > 1 && out.length < cuantos) {
+	const sanas = (k) => por.get(k).filter((c) => (estado.fallas?.[c.id] || 0) < FALLAS);
+	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
+	const vivos = [...por.keys()].filter((k) => sanas(k).length);
+	const faltan = new Map(vivos.filter((k) => !estado.p?.[k]?.listo).map((k) => [k, CADA - (estado.p?.[k]?.n || 0)]));
+	const cerca = (a, k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
+	const out = [];
+	while (out.length < cuantos && faltan.size) {
+		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]);
+		while (libres.length && out.length < cuantos) {
 			const a = version(libres.shift());
-			// entre los que siguen en la fila, el primero que esté a un tier o menos
-			let i = libres.findIndex((k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15);
-			const b = version(libres.splice(i < 0 ? 0 : i, 1)[0]);
-			extra[clave(a)] = (extra[clave(a)] || 0) + 1; extra[clave(b)] = (extra[clave(b)] || 0) + 1;
+			let i = libres.findIndex((k) => cerca(a, k)), kb = i < 0 ? null : libres.splice(i, 1)[0];
+			// sin otro pendiente de su nivel, hace de rival uno ya confirmado (a él no le cuenta)
+			if (kb === null) { const otros = vivos.filter((k) => k !== clave(a) && cerca(a, k)); kb = otros[Math.floor(azar() * otros.length)] ?? libres.shift() ?? vivos.find((k) => k !== clave(a)); }
+			if (kb === undefined) return out;
+			const b = version(kb);
+			for (const k of [clave(a), clave(b)]) if (faltan.has(k)) { if (faltan.get(k) <= 1) faltan.delete(k); else faltan.set(k, faltan.get(k) - 1); }
 			out.push({ a: a.id, b: b.id, ka: clave(a), kb: clave(b), ta: String(a.tier), tb: String(b.tier) });
 		}
 	}
@@ -38,8 +44,19 @@ export function juntar(estado, resultados) {
 		if (r.g !== 1 && r.g !== 2) continue;
 		total += 1;
 		for (const [k, mio, suyo, gano] of [[r.ka, r.ta, r.tb, r.g === 1], [r.kb, r.tb, r.ta, r.g === 2]]) {
-			const antes = p[k], nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) });
-			p[k] = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0) };
+			const antes = p[k];
+			if (antes?.listo) continue; // confirmado: esta pelea era para probar al otro
+			const nuevo = revisar(antes, { n: 1, s: (gano ? 1 : 0) - esperado(mio, suyo) });
+			const x = { ...nuevo, pj: (antes?.pj || 0) + 1, g: (antes?.g || 0) + (gano ? 1 : 0), v: antes?.v || 0 };
+			if ((antes?.n || 0) + 1 >= CADA) { // se cerró una tanda
+				const cambio = nuevo.d - (antes?.d || 0);
+				x.v += 1;
+				// ya no hay más arriba (o más abajo): queda ahí
+				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
+				if (tope) x.d = antes?.d || 0;
+				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
+			}
+			p[k] = x;
 		}
 	}
 	return { total, p, fallas };
