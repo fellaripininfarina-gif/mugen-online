@@ -221,14 +221,14 @@ async function cargarNiveles() {
 		const [n, c] = await Promise.all([get(ref(db, "niveles")), get(ref(db, "clasicos"))]);
 		// el gimnasio es un extra: si no se puede leer, el juego sigue igual
 		try { S.gimnasio = (await (await fetch(EN.URL_ENTRENO, { signal: AbortSignal.timeout(4000) })).json()).p; } catch { /* sin datos */ }
-		NV.ajustar(S.roster.chars, CA.clave, n.val(), c.val(), S.gimnasio);
+		NV.ajustar(S.roster.chars, RK.clave, n.val(), c.val(), S.gimnasio);
 		ponerAlDia(S.t);
 	} catch (e) { console.error(e); }
 }
 // Anota cómo rindieron en este torneo. `antes` = el historial sin estas peleas.
 async function subirNiveles(t, cl, antes) {
-	const base = NV.tiersBase(S.roster.chars, CA.clave), hoy = new Map();
-	for (const c of S.roster.chars) if (!hoy.has(CA.clave(c))) hoy.set(CA.clave(c), String(c.tier));
+	const base = NV.tiersBase(S.roster.chars, RK.clave), hoy = new Map();
+	for (const c of S.roster.chars) if (!hoy.has(RK.clave(c))) hoy.set(RK.clave(c), String(c.tier));
 	for (const [k, rivales] of Object.entries(cl)) {
 		const peleo = t.part?.find((p) => p.clave === k);
 		const nuevo = NV.rendimiento(String(peleo?.tier ?? hoy.get(k)), rivales, (r) => hoy.get(r));
@@ -1046,7 +1046,7 @@ function charCard(c) {
 	<dt>Ataque</dt><dd data-testid="stat-ataque"><b>${c.ataque}</b><span class="mo-statbar">${bar(c.ataque, 200)}</span></dd>
 	<dt>Defensa</dt><dd data-testid="stat-defensa"><b>${c.defensa}</b><span class="mo-statbar">${bar(c.defensa, 200)}</span></dd></dl>
 	${(c.formas || []).length ? `<div class="mo-cc-forms" data-testid="char-forms">Transformaciones: ${c.formas.map((f) => `${esc(f.nombre)} ${tierBadge({ id: c.id + "-" + f.tier, tier: f.tier }, true)}`).join(" → ")}</div>` : ""}
-	${S.gimnasio?.[CA.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ En el gimnasio: ${S.gimnasio[CA.clave(c)].pj} peleas, ${S.gimnasio[CA.clave(c)].g} ganadas.</p>` : ""}
+	${S.gimnasio?.[RK.clave(c)]?.pj ? `<p data-testid="char-gimnasio">🏋️ En el gimnasio: ${S.gimnasio[RK.clave(c)].pj} peleas, ${S.gimnasio[RK.clave(c)].g} ganadas.</p>` : ""}
 	${c.ajuste ? `<p data-testid="char-ajuste">${c.ajuste > 0 ? "⬆️ Subió" : "⬇️ Bajó"} por su rendimiento (antes era tier ${esc(c.base.tier)}).</p>` : ""}
 	${c.tier ? "" : `<p class="mo-dim">Sin tier asignado: usa los valores de su archivo MUGEN original.</p>`}</div>
 	${c.sprite ? `<div class="mo-cc-sprite" data-testid="char-sprite"><img src="${esc(c.sprite)}" alt="Sprite de ${esc(c.name)}"></div>` : ""}</aside>`;
