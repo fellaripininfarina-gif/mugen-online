@@ -21,7 +21,7 @@ export const PROTAGONISTAS = {
 	"The Seven Deadly Sins": ["meliodas", "escanor"], "ThunderCats": ["leon"], "Tokyo Ghoul": ["kaneki", "ayato-kirishima"], "Touhou": ["reiseninaba"], "Tsukihime": ["tohno"], "Undead Unluck": ["andy"],
 	"Under Night In-Birth": ["hyde"], "Undertale": ["sans"], "Vocaloid": ["miku"], "Xenosaga": ["kosmos"], "Yu Yu Hakusho": ["yusuke", "kurama"], "Yu-Gi-Oh!": ["yugi", "kaiba"],
 };
-const ORDEN = ["S", "1", "2", "3", "4", "5"];
+const ORDEN = ["S", "1", "2", "3", "4", "5", "6"];
 const nivel = (chars, clave, k) => Math.min(...chars.filter((c) => clave(c) === k).map((c) => { const i = ORDEN.indexOf(String(c.tier)); return i < 0 ? 3 : i; }), 9);
 
 // Con 1 o 2 personajes el capitán pelea muchas veces: su regla vale una sola vez por vuelta (5 fechas).

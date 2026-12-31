@@ -194,7 +194,7 @@ for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
 async function repetir(k) {
 	if (!confirm(`¿Probar de nuevo a ${nombreDe(k)}? Pierde la marca de calificado hasta terminar otras ${EN.TANDA} peleas.`)) return;
 	const c = porClave.get(k)[0];
-	const x = { a: c.id, b: c.id, ka: k, kb: k, ta: String(c.tier), tb: String(c.tier), g: 1, o: 1 };
+	const x = { a: c.id, b: c.id, ka: k, kb: k, ta: NV.tierDe(c), tb: NV.tierDe(c), g: 1, o: 1 };
 	if (!PRUEBA) {
 		try { await D.set(D.push(D.ref(db, "gimpc")), { ...x, u: auth.currentUser.uid }); }
 		catch (e) { console.error(e); $("estado").textContent = "No se pudo guardar. Revisá la conexión y probá de nuevo."; return; }

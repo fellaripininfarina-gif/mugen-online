@@ -1,3 +1,4 @@
+import { ajustar, tierDe } from "../../web/lobby/niveles.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { juntar, peleasJuego, semilla, TANDA } from "../../web/lobby/entreno.js";
@@ -18,7 +19,7 @@ test("el tier confirmado queda fijo, también para torneos y ligas", () => {
 	assert.ok(x.p.a.listo);
 });
 test("sin ninguna ganada baja aunque los rivales sean mucho más fuertes", () => {
-	const x = juntar({}, Array.from({ length: TANDA }, () => par(2, { ta: "5", tb: "S" })));
+	const x = juntar({}, Array.from({ length: TANDA }, () => par(2, { ta: "6", tb: "S" })));
 	assert.equal(x.p.a.d, 0); // ya está abajo de todo: queda ahí
 	const y = juntar({}, Array.from({ length: TANDA }, () => par(2, { ta: "3", tb: "S" })));
 	assert.equal(y.p.a.d, -1);
@@ -62,4 +63,18 @@ test("después de bajar, peleas viejas alternadas no lo devuelven al tier que de
 	const x = juntar({}, Array.from({ length: TANDA }, (_, i) => par(i < 3 ? 1 : 2, { ta: "3", tb: "3" })), ref);
 	const y = juntar(x, [par(2, { ta: "4", tb: "3" }), par(2, { ta: "3", tb: "3" })], ref);
 	assert.deepEqual([y.p.a.d, y.p.a.n], [-1, 1]);
+});
+test("7 ganadas sube y 4 a 6 se queda, sin mirar el tier del rival", () => {
+	const tanda = (g) => juntar({}, Array.from({ length: TANDA }, (_, i) => par(i < g ? 1 : 2, { ta: "3", tb: "1" }))).p.a;
+	assert.equal(tanda(7).d, 1);
+	for (const g of [4, 6]) assert.deepEqual([tanda(g).d, tanda(g).listo], [0, true]);
+	assert.equal(tanda(3).d, -1);
+});
+test("desde S con 7 se llega a Z (números de S) y desde T5 con 3 a T6", () => {
+	const chars = [{ id: "s", tier: "S", ataque: 125, defensa: 125 }, { id: "c", tier: "5", ataque: 100, defensa: 100 }];
+	ajustar(chars, (c) => c.id, null, null, { s: { d: 1 }, c: { d: -1 } });
+	assert.deepEqual([tierDe(chars[0]), chars[0].tier, chars[0].z, chars[0].ataque], ["Z", "S", true, 125]);
+	assert.deepEqual([tierDe(chars[1]), chars[1].ataque], ["6", 95]);
+	ajustar(chars, (c) => c.id, null, null, {});
+	assert.ok(!chars[0].z && !chars[0].zg);
 });

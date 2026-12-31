@@ -230,6 +230,7 @@ async function cargarNiveles() {
 			S.gimnasio = EN.conPC(EN.semilla(estado, S.roster.chars, RK.clave, c.val(), pc), pc, EN.referencias(S.roster.chars, RK.clave, n.val(), c.val())).p;
 		} catch { /* sin datos */ }
 		NV.ajustar(S.roster.chars, RK.clave, n.val(), c.val(), S.gimnasio);
+		LG.registrarZ(S.roster.chars.filter((c) => c.z).map((c) => c.id));
 		ponerAlDia(S.t);
 	} catch (e) { console.error(e); }
 }
@@ -237,7 +238,7 @@ async function cargarNiveles() {
 // `antes` = el historial sin estas peleas.
 async function subirNiveles(t, cl, antes) {
 	const base = NV.tiersBase(S.roster.chars, RK.clave), hoy = new Map(), ids = new Map();
-	for (const c of S.roster.chars) if (!hoy.has(RK.clave(c))) { hoy.set(RK.clave(c), String(c.tier)); ids.set(RK.clave(c), c.id); }
+	for (const c of S.roster.chars) if (!hoy.has(RK.clave(c))) { hoy.set(RK.clave(c), NV.tierDe(c)); ids.set(RK.clave(c), c.id); }
 	// lo que venía de antes queda fijo en niveles/ (si no, el historial que sigue creciendo se contaría dos veces)
 	for (const k of Object.keys(cl)) {
 		const partida = NV.estadoDe(k, null, antes, base);

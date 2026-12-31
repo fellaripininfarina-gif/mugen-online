@@ -41,7 +41,7 @@ function pelear(x) {
 				if (!w?.__mugenStartEngine) return enWorker(mirar, 500);
 				sinFrenos(w);
 				w.__mugenOnEngineExit = () => { const r = w.__mugenMatchResult; const g = r ? r.winner : null; enWorker(() => fin(g === 0 ? 1 : g === 1 ? 2 : g === null ? null : 0), 0); };
-				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta, "-tier2", x.tb, "-speedtest", "8", "-nosound"]);
+				w.__mugenStartEngine(["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta === "Z" ? "S" : x.ta, "-tier2", x.tb === "Z" ? "S" : x.tb, "-speedtest", "8", "-nosound"]);
 			};
 			enWorker(mirar, 500);
 		};

@@ -2,8 +2,13 @@
 // revisa al personaje contra lo que se esperaba por el tier de cada rival: muy por encima sube uno, muy por debajo baja
 // uno. Lógica pura; lo guardado está en niveles/<clave> = {d (tiers que subió, negativo = bajó), n, s (peleas sin
 // revisar y cuánto rindió de más o de menos), ult}. Sin entrada, vale la revisión del historial de clasicos/.
-export const ORDEN = ["S", "1", "2", "3", "4", "5"];
-export const CADA = 10, MARGEN = 0.25, TOPE = 5;
+// Z arriba de S y T6 abajo de T5 (pedido del usuario): solo se llega a ellos peleando en la prueba de tier.
+export const ORDEN = ["Z", "S", "1", "2", "3", "4", "5", "6"];
+export const CADA = 10, MARGEN = 0.25, TOPE = 7;
+// El tier de un personaje en esta escalera: el Z ganado juega con los números de S y lleva la etiqueta.
+export const tierDe = (c) => (c.zg ? "Z" : String(c.tier));
+const entre = (tier, a, b) => { const i = ORDEN.indexOf(tier); return i < 0 ? tier : ORDEN[Math.max(ORDEN.indexOf(a), Math.min(ORDEN.indexOf(b), i))]; };
+const sinZ = (tier) => (tier === "Z" ? "S" : tier);
 // Lo que se espera que gane: 50 % entre iguales y 15 puntos más (o menos) por cada tier de diferencia.
 export const esperado = (mio, rival) => Math.max(0.1, Math.min(0.9, 0.5 + 0.15 * (ORDEN.indexOf(rival) - ORDEN.indexOf(mio))));
 // `rivales` = { clave: {v, d} }. Devuelve cuántas peleas fueron y cuánto rindió respecto de lo esperado.
@@ -42,11 +47,14 @@ export const estadoDe = (k, guardados, clasicos, base) => guardados?.[k] || revi
 export function ajustar(chars, clave, guardados, clasicos, gimnasio) {
 	const base = tiersBase(chars, clave);
 	for (const c of chars) {
-		c.base ||= { tier: c.tier, ataque: c.ataque, defensa: c.defensa, formas: c.formas };
+		c.base ||= { tier: c.tier, ataque: c.ataque, defensa: c.defensa, formas: c.formas, z: c.z };
 		const b = c.base, i = ORDEN.indexOf(String(b.tier));
-		const d = i < 0 ? 0 : Math.max(-TOPE, Math.min(TOPE, estadoDe(clave(c), guardados, clasicos, base).d + (gimnasio?.[clave(c)]?.d || 0)));
-		const tier = mover(b.tier, d), subio = i < 0 ? 0 : i - ORDEN.indexOf(String(tier));
-		Object.assign(c, { tier, ajuste: subio, ataque: b.ataque + 5 * subio, defensa: b.defensa + 5 * subio });
-		if (b.formas) c.formas = b.formas.map((f) => ({ ...f, tier: mover(f.tier, subio) }));
+		// lo medido en el juego se mueve entre S y T5; la prueba de tier puede llegar a Z o a T6
+		const medido = i < 0 ? b.tier : entre(mover(b.tier, estadoDe(clave(c), guardados, clasicos, base).d), "S", "5");
+		const final = mover(medido, gimnasio?.[clave(c)]?.d || 0), tier = sinZ(final);
+		const subio = i < 0 ? 0 : i - ORDEN.indexOf(String(tier)), zg = final === "Z";
+		Object.assign(c, { tier, ajuste: subio, ataque: b.ataque + 5 * subio, defensa: b.defensa + 5 * subio, zg });
+		if (zg || b.z) c.z = true; else delete c.z;
+		if (b.formas) c.formas = b.formas.map((f) => ({ ...f, tier: sinZ(mover(f.tier, subio)) }));
 	}
 }

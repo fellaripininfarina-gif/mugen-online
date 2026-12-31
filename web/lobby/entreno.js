@@ -1,13 +1,13 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { ajustar, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE } from "./niveles.js";
+import { ajustar, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE, tierDe as tierReal } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
 // Es una prueba, no una rutina (pedido del usuario): cuando una tanda confirma su tier, no pelea más.
 export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
 export const VUELTAS = 5; // si sube y baja sin parar, a la quinta tanda se deja como está
-export const MINIMO = 3; // con estas ganadas o menos en una tanda, baja sí o sí (pedido del usuario)
+export const SUBE = 7, MINIMO = 3; // ganadas de una tanda: desde SUBE sube, hasta MINIMO baja (pedido del usuario)
 
 // Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
 // lado, y como mucho hasta completar su tanda (si cambia de tier, la siguiente ya se arma con el nuevo).
@@ -30,7 +30,7 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 			if (kb === undefined) return out;
 			const b = version(kb);
 			for (const k of [clave(a), clave(b)]) if (faltan.has(k)) { if (faltan.get(k) <= 1) faltan.delete(k); else faltan.set(k, faltan.get(k) - 1); }
-			out.push({ a: a.id, b: b.id, ka: clave(a), kb: clave(b), ta: String(a.tier), tb: String(b.tier) });
+			out.push({ a: a.id, b: b.id, ka: clave(a), kb: clave(b), ta: tierReal(a), tb: tierReal(b) });
 		}
 	}
 	return out;
@@ -41,7 +41,7 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 export function referencias(chars, clave, niveles, clasicos) {
 	const copia = chars.map((c) => ({ ...c }));
 	ajustar(copia, clave, niveles, clasicos);
-	return new Map(copia.map((c) => [c.id, String(c.tier)]));
+	return new Map(copia.map((c) => [c.id, tierReal(c)]));
 }
 const corrido = (tier, d) => ORDEN[Math.max(0, Math.min(ORDEN.length - 1, ORDEN.indexOf(tier) - d))];
 
@@ -85,16 +85,15 @@ export function juntar(estado, resultados, ref = null) {
 			if (antes?.ult) x.ult = antes.ult;
 			if ((antes?.n || 0) + 1 >= TANDA) { // se cerró una tanda
 				const jugadas = (antes?.n || 0) + 1;
-				let cambio = nuevo.d - (antes?.d || 0);
-				// con 3 ganadas o menos baja sí o sí (y con todas ganadas sube), por fuertes que fueran los rivales
-				// (pedido del usuario)
-				const forzado = gt <= MINIMO ? -1 : gt >= jugadas ? 1 : 0;
-				if (forzado && Math.sign(cambio) !== forzado) { x.d = Math.max(-TOPE, Math.min(TOPE, (antes?.d || 0) + forzado)); cambio = x.d - (antes?.d || 0); }
+				// se decide solo por las ganadas (pedido del usuario): 7 o más sube, 3 o menos baja, 4 a 6 se queda
+				let cambio = gt >= SUBE ? 1 : gt <= MINIMO ? -1 : 0;
+				x.d = Math.max(-TOPE, Math.min(TOPE, (antes?.d || 0) + cambio));
+				cambio = x.d - (antes?.d || 0);
 				x.v += 1;
 				x.ult = { g: gt, n: jugadas }; // cómo le fue en la prueba que se cerró
 				x.gt = 0;
 				// ya no hay más arriba (o más abajo): queda ahí
-				const tope = (cambio > 0 && mio === "S") || (cambio < 0 && mio === "5");
+				const tope = (cambio > 0 && mio === "Z") || (cambio < 0 && mio === "6");
 				if (tope) x.d = antes?.d || 0;
 				if (!cambio || tope || x.v >= VUELTAS) x.listo = true;
 				// el tier que deja: las peleas viejas anotadas ahí ya no lo devuelven
@@ -134,7 +133,7 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 		?? primero(vivos.filter(cerca), () => 0) ?? primero(vivos.filter((k) => k !== ka), () => 0);
 	if (kb === undefined) return null;
 	const b = version(kb);
-	return { a: a.id, b: b.id, ka, kb, ta: String(a.tier), tb: String(b.tier) };
+	return { a: a.id, b: b.id, ka, kb, ta: tierReal(a), tb: tierReal(b) };
 }
 
 // Pedido del usuario: los torneos y ligas cuentan en la misma tanda que el gimnasio. Cada pelea real se guarda como

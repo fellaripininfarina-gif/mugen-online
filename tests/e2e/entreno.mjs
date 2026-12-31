@@ -63,7 +63,7 @@ if (modo === "plan") {
 		try {
 			await page.goto(`${BASE}/?perf=1&nosubir=1&libre=1&invitado=1`);
 			await page.getByTestId("profile-name").waitFor({ timeout: 90000 });
-			const argv = ["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta, "-tier2", x.tb, "-speedtest", "8", "-nosound"];
+			const argv = ["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta === "Z" ? "S" : x.ta, "-tier2", x.tb === "Z" ? "S" : x.tb, "-speedtest", "8", "-nosound"];
 			await page.evaluate((argv) => { window.__mugenOnEngineExit = () => { const r = window.__mugenMatchResult; window.__fin = { g: r ? r.winner : null }; }; window.__mugenStartEngine(argv); }, argv);
 			await page.waitForFunction(() => window.__fin, null, { timeout: 900000, polling: 1000 });
 			const w = await page.evaluate(() => window.__fin.g);
