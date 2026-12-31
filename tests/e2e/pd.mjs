@@ -1,0 +1,14 @@
+import { firebaseConfig } from "../../web/lobby/firebase-config.js";
+import { calcularPremios } from "../../web/lobby/poder.js";
+import { sinQuitados } from "../../web/lobby/quitados.js";
+import { clave } from "../../web/lobby/ranking.js";
+const BASE = "https://mugen-online.pages.dev", cab = { "Content-Type": "application/json", Referer: BASE + "/" };
+const s = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${firebaseConfig.apiKey}`, { method: "POST", headers: cab, body: '{"returnSecureToken":true}' })).json();
+const t = await (await fetch(`${firebaseConfig.databaseURL}/torneos.json?auth=${s.idToken}`)).json();
+const { chars } = await (await fetch(`${BASE}/roster.json?${Date.now()}`)).json();
+const serie = (k) => (chars.find((c) => c.serie && clave(c) === k) || {}).serie || "";
+const P = calcularPremios(sinQuitados(t, chars), serie);
+for (const p of P.pendientes) console.log("PEND", p.premio, p.bloque, p.empatados.length);
+console.log("JUGADOS", P.tandas.length, P.jugados);
+const lista = Object.entries(t).filter(([, x]) => x && x.res && x.tipo !== "poder").sort((a, b) => a[1].fecha - b[1].fecha);
+lista.forEach(([id, x], i) => console.log("DOC", i, x.tipo, id.slice(0, 14), Object.keys(x.res).length, "malos:", JSON.stringify(Object.entries(x.res).filter(([, v]) => typeof v !== "number").slice(0, 3))));
