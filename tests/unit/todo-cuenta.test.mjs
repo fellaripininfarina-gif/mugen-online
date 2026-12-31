@@ -41,3 +41,9 @@ test("el tier en el que peleó manda: no vuelve atrás al recalcular", () => {
 	assert.ok(x.p.a.listo);
 	assert.deepEqual(x.p.a.ult, { g: 6, n: TANDA });
 });
+test("probar de nuevo saca la marca y conserva el tier", () => {
+	const x = juntar({ p: { a: { d: 2, n: 0, s: 0, listo: true, v: 1 } } }, [par(1, { b: "a", kb: "a", o: 1 })]);
+	assert.equal(x.p.a.d, 2);
+	assert.ok(!x.p.a.listo);
+	assert.equal(x.total, 0);
+});

@@ -48,6 +48,12 @@ export function juntar(estado, resultados, ref = null) {
 	const p = { ...(estado.p || {}) }, fallas = { ...(estado.fallas || {}) };
 	let total = estado.total || 0;
 	for (const r of resultados) {
+		// «probar de nuevo» (pedido del usuario): no es una pelea; saca la marca y arranca otra tanda en el mismo tier
+		if (r.o) {
+			const a = p[r.ka];
+			if (a?.listo) { p[r.ka] = { ...a, n: 0, s: 0, gt: 0, v: 1 }; delete p[r.ka].listo; }
+			continue;
+		}
 		if (r.g === null) { for (const id of [r.a, r.b]) fallas[id] = (fallas[id] || 0) + 1; continue; }
 		delete fallas[r.a]; delete fallas[r.b];
 		if (r.g !== 1 && r.g !== 2) continue;

@@ -297,6 +297,7 @@ def gimpc_rules():
             "g": {".validate": "newData.val() === 1 || newData.val() === 2"},
             "u": {".validate": f"newData.val() === {ME}"},
             "r": {".validate": "newData.val() === 1"},
+            "o": {".validate": "newData.val() === 1"},
             "$other": {".validate": False},
         },
     }

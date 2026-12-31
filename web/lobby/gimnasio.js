@@ -78,10 +78,10 @@ function grilla() {
 	pintar();
 }
 function pintar() {
-	// los calificados se ven en verde y no se pueden elegir (pedido del usuario)
+	// los calificados se ven en verde; tocándolos se pueden volver a probar (pedido del usuario)
 	const listos = [...porClave.keys()].filter((k) => estado.p?.[k]?.listo);
 	for (const k of listos) elegidos.delete(k);
-	$("listos").textContent = listos.length ? `✅ ${listos.length} ya calificados (en verde; no vuelven a entrenar).` : "";
+	$("listos").textContent = listos.length ? `✅ ${listos.length} ya calificados (en verde; tocá uno si querés probarlo de nuevo).` : "";
 	for (const b of $("lista").querySelectorAll("button[data-k]")) {
 		const k = b.dataset.k;
 		b.classList.toggle("on", elegidos.has(k));
@@ -190,13 +190,26 @@ for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
 	for (const x of document.querySelectorAll("[data-ver]")) x.classList.toggle("primary", x === b);
 	grilla();
 };
+// Volver a probar un calificado (pedido del usuario, por si ve un resultado raro). Queda anotado en gimpc/.
+async function repetir(k) {
+	if (!confirm(`¿Probar de nuevo a ${nombreDe(k)}? Pierde la marca de calificado hasta terminar otras ${EN.TANDA} peleas.`)) return;
+	const c = porClave.get(k)[0];
+	const x = { a: c.id, b: c.id, ka: k, kb: k, ta: String(c.tier), tb: String(c.tier), g: 1, o: 1 };
+	if (!PRUEBA) {
+		try { await D.set(D.push(D.ref(db, "gimpc")), { ...x, u: auth.currentUser.uid }); }
+		catch (e) { console.error(e); $("estado").textContent = "No se pudo guardar. Revisá la conexión y probá de nuevo."; return; }
+	}
+	estado = EN.juntar(estado, [x]);
+	elegidos.add(k); anotar(); grilla();
+}
 $("lista").onclick = (e) => {
 	const k = e.target.closest("button")?.dataset.k;
-	if (!k || estado.p?.[k]?.listo) return;
+	if (!k) return;
+	if (estado.p?.[k]?.listo) return void repetir(k);
 	elegidos.has(k) ? elegidos.delete(k) : elegidos.add(k);
 	anotar(); pintar();
 };
-$("todos").onclick = () => { for (const b of $("lista").querySelectorAll("button[data-k]")) elegidos.add(b.dataset.k); anotar(); pintar(); };
+$("todos").onclick = () => { for (const b of $("lista").querySelectorAll("button[data-k]:not(.calif)")) elegidos.add(b.dataset.k); anotar(); pintar(); };
 $("nada").onclick = () => { elegidos.clear(); anotar(); ver === "elegidos" ? grilla() : pintar(); };
 
 try {

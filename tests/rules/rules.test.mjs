@@ -294,6 +294,7 @@ test("gimpc: cada pelea se anota una vez y a nombre propio", async () => {
   const x = { a: "goku", b: "vegeta", ka: "goku", kb: "vegeta", ta: "3", tb: "3", g: 1, u: "u1" };
   await assertSucceeds(set(ref(db("u1"), "gimpc/p1"), x));
   await assertSucceeds(set(ref(db("u1"), "gimpc/p4"), { ...x, r: 1 })); // pelea de torneo o liga
+  await assertSucceeds(set(ref(db("u1"), "gimpc/p5"), { ...x, o: 1 })); // probar de nuevo
   await assertFails(set(ref(db("u1"), "gimpc/p1"), { ...x, g: 2 }));
   await assertFails(set(ref(db("u2"), "gimpc/p2"), x));
   await assertFails(set(ref(db("u1"), "gimpc/p3"), { ...x, g: 3 }));
