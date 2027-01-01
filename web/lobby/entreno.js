@@ -9,8 +9,9 @@ export const TANDA = 10; // peleas (al mejor de 3 rounds) para decidir
 export const VUELTAS = 5; // si desde la quinta tanda sube y baja (cambia de sentido), se deja como está
 export const SUBE = 7, MINIMO = 4; // ganadas de una tanda: desde SUBE sube, hasta MINIMO baja (pedido del usuario)
 
-// Los cruces del día: solo los que todavía no tienen su tier confirmado, contra uno de su mismo tier o el de al
-// lado, y como mucho hasta completar su tanda (si cambia de tier, la siguiente ya se arma con el nuevo).
+// Los cruces del día: solo los que todavía no tienen su tier confirmado, y de a uno (pedido del usuario): todas las
+// peleas que le faltan a uno van seguidas y recién después las del siguiente, así cada noche termina varios en vez de
+// darle una pelea a cada uno.
 export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo = null) {
 	const por = new Map();
 	for (const c of chars) { const k = clave(c); (por.get(k) || por.set(k, []).get(k)).push(c); }
@@ -18,27 +19,34 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const vivos = [...por.keys()].filter((k) => sanas(k).length);
 	const faltan = new Map(vivos.filter((k) => !estado.p?.[k]?.listo && (!solo || solo.has(k))).map((k) => [k, TANDA - (estado.p?.[k]?.n || 0)]));
-	const cerca = (a, k) => Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
+	// primero los que van por otra tanda y los que están por terminar
+	const orden = [...faltan.keys()].map((k) => [k, estado.p?.[k]?.v || 0, faltan.get(k), azar()])
+		.sort((a, b) => b[1] - a[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[0]);
+	const tocaron = new Map(); // rivales ya puestos en este plan
 	const out = [];
-	while (out.length < cuantos && faltan.size) {
-		// primero los que están por terminar (pedido del usuario: estaban todos en 9 de 10)
-		const libres = [...faltan.keys()].map((k) => [k, faltan.get(k), azar()]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
-		while (libres.length && out.length < cuantos) {
-			const a = version(libres.shift());
-			const veces = vecesDe(estado, clave(a));
-			const posibles = libres.filter((k) => cerca(a, k)).sort((x, y) => veces(x) - veces(y));
-			let kb = posibles.length && !veces(posibles[0]) ? libres.splice(libres.indexOf(posibles[0]), 1)[0] : null;
-			// sin otro pendiente de su nivel, hace de rival uno ya confirmado (a él no le cuenta)
-			if (kb === null) { const otros = vivos.filter((k) => k !== clave(a) && cerca(a, k));
-				const menos = Math.min(...otros.map(veces)), nuevos = otros.filter((k) => veces(k) === menos);
-				kb = nuevos[Math.floor(azar() * nuevos.length)] ?? libres.shift() ?? vivos.find((k) => k !== clave(a)); }
+	for (const ka of orden) {
+		const veces = vecesDe(estado, ka);
+		while (faltan.get(ka) > 0 && out.length < cuantos) {
+			const a = version(ka), ya = tocaron.get(ka) || tocaron.set(ka, new Map()).get(ka);
+			// mejor un rival que también esté en prueba (la pelea le sirve a los dos), variando
+			const kb = rivales(por, vivos, ka, a).map((k) => [k, faltan.get(k) > 0 ? 0 : 1, veces(k) + (ya.get(k) || 0), azar()])
+				.sort((x, y) => x[1] - y[1] || x[2] - y[2] || x[3] - y[3])[0]?.[0];
 			if (kb === undefined) return out;
+			ya.set(kb, (ya.get(kb) || 0) + 1);
 			const b = version(kb);
-			for (const k of [clave(a), clave(b)]) if (faltan.has(k)) { if (faltan.get(k) <= 1) faltan.delete(k); else faltan.set(k, faltan.get(k) - 1); }
-			out.push({ a: a.id, b: b.id, ka: clave(a), kb: clave(b), ta: tierReal(a), tb: tierReal(b) });
+			for (const k of [ka, kb]) if (faltan.has(k)) faltan.set(k, faltan.get(k) - 1);
+			out.push({ a: a.id, b: b.id, ka, kb, ta: tierReal(a), tb: tierReal(b) });
 		}
+		if (out.length >= cuantos) break;
 	}
 	return out;
+}
+// Rivales de su mismo tier (se decide solo por las ganadas, así la prueba es pareja); si en su tier hay menos de
+// cinco, también los de al lado.
+function rivales(por, vivos, ka, a) {
+	const otros = vivos.filter((k) => k !== ka);
+	const aDistancia = (d) => otros.filter((k) => Math.abs(ORDEN.indexOf(tierReal(por.get(k)[0])) - ORDEN.indexOf(tierReal(a))) <= d);
+	return aDistancia(0).length >= 5 ? aDistancia(0) : aDistancia(1).length ? aDistancia(1) : otros;
 }
 
 // Suma los resultados (`g`: 1 ganó a, 2 ganó b, 0 empate, null no terminó).
@@ -150,12 +158,9 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	if (ka === undefined) return null;
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const a = version(ka);
-	// Rivales de su mismo tier (se decide solo por las ganadas, así la prueba es pareja); si en su tier hay menos de
-	// cinco, también los de al lado. Variados (pedido del usuario): primero los que menos veces le tocaron y entre esos
-	// al azar, con preferencia por los no marcados que siguen en prueba (avanzan sin sacarle el foco a los marcados).
-	const otrosVivos = vivos.filter((k) => k !== ka);
-	const aDistancia = (d) => otrosVivos.filter((k) => Math.abs(ORDEN.indexOf(tierReal(por.get(k)[0])) - ORDEN.indexOf(tierReal(a))) <= d);
-	const posibles = aDistancia(0).length >= 5 ? aDistancia(0) : aDistancia(1).length ? aDistancia(1) : otrosVivos;
+	// Variados (pedido del usuario): primero los que menos veces le tocaron y entre esos al azar, con preferencia por
+	// los no marcados que siguen en prueba (avanzan sin sacarle el foco a los marcados).
+	const posibles = rivales(por, vivos, ka, a);
 	const veces = vecesDe(estado, ka);
 	const peso = (k) => -veces(k) * 10 + (!elegidos.has(k) && !estado.p?.[k]?.listo ? 5 : 0);
 	const kb = posibles.map((k) => [k, peso(k), azar()]).sort((x, y) => y[1] - x[1] || x[2] - y[2])[0]?.[0];
