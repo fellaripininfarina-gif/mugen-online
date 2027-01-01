@@ -1,6 +1,6 @@
 // El gimnasio (pedido del usuario): peleas de verdad que corren solas en un servidor para medir mejor a los
 // personajes. No son de ningún torneo ni liga: solo cuentan para subir o bajar de tier. Lógica pura.
-import { ajustar, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE, tierDe as tierReal } from "./niveles.js";
+import { ajustar, clavesGim, esperado, rendimiento, revisar, tiersBase, ORDEN, TOPE, tierDe as tierReal } from "./niveles.js";
 
 export const URL_ENTRENO = "https://raw.githubusercontent.com/fellaripininfarina-gif/mugen-online/datos/entreno.json";
 export const FALLAS = 3; // con tantas peleas que no terminaron, deja de entrenar
@@ -46,14 +46,18 @@ export function cruces(chars, clave, estado, cuantos, azar = Math.random, solo =
 export function referencias(chars, clave, niveles, clasicos) {
 	const copia = chars.map((c) => ({ ...c }));
 	ajustar(copia, clave, niveles, clasicos);
-	return new Map(copia.map((c) => [c.id, tierReal(c)]));
+	const out = new Map(copia.map((c) => [c.id, tierReal(c)]));
+	out.k = clavesGim(chars, clave); // para saber qué versión peleó
+	return out;
 }
 const corrido = (tier, d) => ORDEN[Math.max(0, Math.min(ORDEN.length - 1, ORDEN.indexOf(tier) - d))];
 
 export function juntar(estado, resultados, ref = null) {
 	const p = { ...(estado.p || {}) }, fallas = { ...(estado.fallas || {}) };
 	let total = estado.total || 0;
-	for (const r of resultados) {
+	for (let r of resultados) {
+		// se cuenta por versión: la que peleó se sabe por su id (lo guardado trae la clave de la tarjeta)
+		if (ref?.k) r = { ...r, ka: ref.k.get(r.a) ?? r.ka, kb: ref.k.get(r.b) ?? r.kb };
 		// «probar de nuevo» (pedido del usuario): no es una pelea; saca la marca y arranca otra tanda en el mismo tier
 		if (r.o) {
 			const a = p[r.ka];
@@ -122,6 +126,12 @@ export function conPC(estado, peleas, ref = null) {
 	return { ...juntar(estado, nuevas.map((k) => peleas[k]), ref), pc: nuevas[nuevas.length - 1] };
 }
 
+// En cuál concentrarse: el que está en otra tanda (cambió de tier) o más avanzado; a igualdad, por orden fijo.
+export function enfocar(claves, estado) {
+	const peso = (k) => (estado.p?.[k]?.v || 0) * 100 + (estado.p?.[k]?.n || 0);
+	return [...claves].sort((a, b) => peso(b) - peso(a) || (a < b ? -1 : 1))[0];
+}
+
 // cuántas veces le tocó `k` como rival a `ka` en sus últimas peleas
 const vecesDe = (estado, ka) => (k) => (estado.p?.[ka]?.riv || []).reduce((t, x) => t + (x === k), 0);
 
@@ -133,20 +143,22 @@ export function cruceAbierto(chars, clave, estado, elegidos, azar = Math.random)
 	for (const c of chars) { const k = clave(c); (por.get(k) || por.set(k, []).get(k)).push(c); }
 	const sanas = (k) => por.get(k).filter((c) => (estado.fallas?.[c.id] || 0) < FALLAS);
 	const vivos = [...por.keys()].filter((k) => sanas(k).length);
-	const n = (k) => estado.p?.[k]?.n || 0;
-	const primero = (lista, peso) => lista.map((k) => [k, peso(k), azar()]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0]?.[0];
 	const faltan = vivos.filter((k) => !estado.p?.[k]?.listo), mios = faltan.filter((k) => elegidos.has(k));
-	// pedido del usuario: primero los que marcó, y de esos el que está más cerca de terminar
-	const ka = primero(mios.length ? mios : faltan, n);
+	// Pedido del usuario: se enfoca en uno hasta terminarlo y recién ahí pasa a otro. Primero los que marcó; de esos
+	// el que ya va por otra tanda y, si no, el que más peleas lleva (a igualdad, siempre el mismo).
+	const ka = enfocar(mios.length ? mios : faltan, estado);
 	if (ka === undefined) return null;
 	const version = (k) => { const v = sanas(k); return v[Math.floor(azar() * v.length)]; };
 	const a = version(ka);
-	const cerca = (k) => k !== ka && Math.abs(esperado(a.tier, por.get(k)[0].tier) - 0.5) <= 0.15;
-	// Rota los rivales (pedido del usuario: eran siempre los mismos): primero los que menos veces le tocaron; entre
-	// esos, cualquiera que también esté en prueba, marcado o no (pedido del usuario).
+	// Rivales de su mismo tier (se decide solo por las ganadas, así la prueba es pareja); si en su tier hay menos de
+	// cinco, también los de al lado. Variados (pedido del usuario): primero los que menos veces le tocaron y entre esos
+	// al azar, con preferencia por los no marcados que siguen en prueba (avanzan sin sacarle el foco a los marcados).
+	const otrosVivos = vivos.filter((k) => k !== ka);
+	const aDistancia = (d) => otrosVivos.filter((k) => Math.abs(ORDEN.indexOf(tierReal(por.get(k)[0])) - ORDEN.indexOf(tierReal(a))) <= d);
+	const posibles = aDistancia(0).length >= 5 ? aDistancia(0) : aDistancia(1).length ? aDistancia(1) : otrosVivos;
 	const veces = vecesDe(estado, ka);
-	const peso = (k) => -veces(k) * 1000 + (estado.p?.[k]?.listo ? 0 : 500 + n(k));
-	const kb = primero(vivos.filter(cerca), peso) ?? primero(vivos.filter((k) => k !== ka), peso);
+	const peso = (k) => -veces(k) * 10 + (!elegidos.has(k) && !estado.p?.[k]?.listo ? 5 : 0);
+	const kb = posibles.map((k) => [k, peso(k), azar()]).sort((x, y) => y[1] - x[1] || x[2] - y[2])[0]?.[0];
 	if (kb === undefined) return null;
 	const b = version(kb);
 	return { a: a.id, b: b.id, ka, kb, ta: tierReal(a), tb: tierReal(b) };
@@ -162,6 +174,18 @@ export function peleasJuego(cl, tierDe, idDe, u) {
 			if (!ORDEN.includes(ta) || !ORDEN.includes(tb)) continue;
 			for (let i = 0; i < (x.v || 0); i++) out.push({ a: idDe(ka), b: idDe(kb), ka, kb, ta, tb, g: 1, u, r: 1 });
 		}
+	return out;
+}
+// Lo mismo, pelea por pelea de un torneo, así se sabe qué versión peleó.
+export function peleasPartidos(t, tierDe, u) {
+	const out = [];
+	for (const m of [...t.partidos.filter((p) => !p.des && !p.sim), ...t.llave.flat()]) {
+		if (m.gan === null || m.gan === undefined) continue;
+		const g = t.part[m.gan], p = t.part[m.gan === m.a ? m.b : m.a];
+		const ta = String(tierDe(g.id)), tb = String(tierDe(p.id));
+		if (g.id === p.id || !ORDEN.includes(ta) || !ORDEN.includes(tb)) continue;
+		out.push({ a: g.id, b: p.id, ka: g.clave, kb: p.clave, ta, tb, g: 1, u, r: 1 });
+	}
 	return out;
 }
 // Una sola vez: lo que se había peleado en torneos y ligas sin llegar a revisarse (menos de una tanda) entra en la

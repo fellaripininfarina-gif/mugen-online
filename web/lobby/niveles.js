@@ -31,6 +31,13 @@ export function revisar(antes, nuevo, cada = CADA) {
 	}
 	return { d, n, s: Math.round(s * 100) / 100 };
 }
+// La prueba de tier va versión por versión (pedido del usuario): id -> clave de la prueba. El que tiene una sola
+// versión usa su clave de siempre; en las tarjetas con varias, cada una lleva la suya.
+export function clavesGim(chars, clave) {
+	const n = new Map();
+	for (const c of chars) n.set(clave(c), (n.get(clave(c)) || 0) + 1);
+	return new Map(chars.map((c) => [c.id, n.get(clave(c)) > 1 ? `${clave(c)}--${String(c.id).toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : clave(c)]));
+}
 // El tier de siempre de cada personaje (el de su mejor versión).
 export function tiersBase(chars, clave) {
 	const out = new Map();
@@ -45,13 +52,13 @@ export const estadoDe = (k, guardados, clasicos, base) => guardados?.[k] || revi
 // Deja cada personaje del juego con su tier de hoy (se puede volver a llamar: parte siempre del original).
 // `gimnasio` = lo medido por las peleas del servidor (entreno.js): se suma a lo del juego.
 export function ajustar(chars, clave, guardados, clasicos, gimnasio) {
-	const base = tiersBase(chars, clave);
+	const base = tiersBase(chars, clave), kg = clavesGim(chars, clave);
 	for (const c of chars) {
 		c.base ||= { tier: c.tier, ataque: c.ataque, defensa: c.defensa, formas: c.formas, z: c.z };
 		const b = c.base, i = ORDEN.indexOf(String(b.tier));
 		// lo medido en el juego se mueve entre S y T5; la prueba de tier puede llegar a Z o a T6
 		const medido = i < 0 ? b.tier : entre(mover(b.tier, estadoDe(clave(c), guardados, clasicos, base).d), "S", "5");
-		const final = mover(medido, gimnasio?.[clave(c)]?.d || 0), tier = sinZ(final);
+		const final = mover(medido, gimnasio?.[kg.get(c.id)]?.d || 0), tier = sinZ(final);
 		const subio = i < 0 ? 0 : i - ORDEN.indexOf(String(tier)), zg = final === "Z";
 		Object.assign(c, { tier, ajuste: subio, ataque: b.ataque + 5 * subio, defensa: b.defensa + 5 * subio, zg });
 		if (zg || b.z) c.z = true; else delete c.z;

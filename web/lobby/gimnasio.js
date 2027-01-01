@@ -55,9 +55,10 @@ function escuchar() {
 }
 // Arma el próximo cruce sin los que está calificando otro.
 function planear(base) {
-	const no = ocupados(), libres = chars.filter((c) => !no.has(RK.clave(c)));
+	const no = ocupados(), libres = chars.filter((c) => !no.has(kg(c)));
 	const mios = new Set([...elegidos].filter((k) => porClave.has(k) && !base.p?.[k]?.listo && !no.has(k)));
-	return otros ? EN.cruceAbierto(libres, RK.clave, base, mios) : mios.size ? EN.cruces(libres, RK.clave, base, 1, Math.random, mios)[0] || null : null;
+	// de a uno hasta terminarlo (pedido del usuario), pruebe o no a los que no marcó
+	return otros ? EN.cruceAbierto(libres, kg, base, mios) : mios.size ? EN.cruces(libres, kg, base, 1, Math.random, new Set([EN.enfocar(mios, base)]))[0] || null : null;
 }
 // el cruce que se adelantó sirve si nada cambió mientras tanto
 function sirve(y) {
@@ -67,7 +68,9 @@ function sirve(y) {
 		&& (elegidos.has(y.ka) || !pendientes().some((k) => !no.has(k)));
 }
 const elegidos = new Set(leer().sel || []);
-const porClave = new Map(); // clave -> versiones
+const porClave = new Map(); // clave de la prueba (una por versión) -> [personaje]
+let claves = new Map();
+const kg = (c) => claves.get(c.id);
 let otros = leer().otros !== false; // probar también los que no eligió (pedido del usuario)
 const hayQue = () => pendientes().length || (otros && [...porClave.keys()].some((k) => !estado.p?.[k]?.listo));
 
@@ -83,11 +86,14 @@ async function cargar() {
 	const get = async (n) => (await D.get(D.ref(db, n))).val();
 	const [niveles, clasicos, pc] = await Promise.all([get("niveles"), get("clasicos"), get("gimpc").catch(() => null)]);
 	try { estado = await (await fetch(EN.URL_ENTRENO, { cache: "no-store", signal: AbortSignal.timeout(8000) })).json(); } catch { estado = {}; }
+	claves = NV.clavesGim(chars, RK.clave);
 	referencia = EN.referencias(chars, RK.clave, niveles, clasicos);
 	estado = EN.conPC(EN.semilla(estado, chars, RK.clave, clasicos, pc), pc, referencia);
+	// lo marcado antes por tarjeta pasa a todas sus versiones
+	for (const c of chars) if (elegidos.has(RK.clave(c)) && kg(c) !== RK.clave(c)) elegidos.add(kg(c));
 	cargar.tiers = () => NV.ajustar(chars, RK.clave, niveles, clasicos, estado.p);
 	cargar.tiers();
-	for (const c of chars) { const k = RK.clave(c); (porClave.get(k) || porClave.set(k, []).get(k)).push(c); }
+	for (const c of chars) { const k = kg(c); (porClave.get(k) || porClave.set(k, []).get(k)).push(c); }
 	if (!PRUEBA) escuchar();
 	return true;
 }
@@ -95,7 +101,13 @@ async function cargar() {
 const pendientes = () => [...elegidos].filter((k) => porClave.has(k) && !estado.p?.[k]?.listo);
 
 let ver = "todos";
-const nombreDe = (k) => porClave.get(k)[0].grupo || porClave.get(k)[0].name;
+const nombreDe = (k) => {
+	const c = porClave.get(k)[0];
+	if (!k.includes("--")) return c.grupo || c.name;
+	// versiones con el mismo nombre: se numeran
+	const igual = chars.filter((y) => RK.clave(y) === RK.clave(c) && y.name === c.name);
+	return igual.length > 1 ? `${c.name} ${igual.indexOf(c) + 1}` : c.name;
+};
 const serieDe = (k) => porClave.get(k)[0].serie || "";
 const insignia = (c) => (c.tier ? `<span class="mo-tier sm t-${esc(c.z ? "Z" : c.tier)}">${c.z ? "Z" : c.tier === "S" ? "S" : "T" + esc(c.tier)}</span>` : "");
 const foto = (c) => (c?.retrato ? `<img src="${esc(c.retrato)}" alt="" loading="lazy">` : "");
@@ -121,7 +133,7 @@ const progreso = (k) => {
 function grilla() {
 	const q = $("buscar").value.trim().toLowerCase();
 	const claves = [...porClave.keys()].filter((k) => (ver !== "elegidos" || elegidos.has(k))
-		&& (!q || `${nombreDe(k)} ${porClave.get(k).map((c) => c.name).join(" ")} ${serieDe(k)}`.toLowerCase().includes(q)))
+		&& (!q || `${nombreDe(k)} ${porClave.get(k).map((c) => `${c.name} ${c.grupo || ""}`).join(" ")} ${serieDe(k)}`.toLowerCase().includes(q)))
 		.sort((a, b) => (serieDe(a) || "~").localeCompare(serieDe(b) || "~", "es") || nombreDe(a).localeCompare(nombreDe(b), "es"));
 	let antes = null;
 	$("lista").innerHTML = claves.map((k) => {
@@ -223,7 +235,8 @@ async function entrenar() {
 			if (g && !PRUEBA) {
 				const nuevo = D.push(D.ref(db, "gimpc"));
 				misEnvios.add(nuevo.key);
-				try { await D.set(nuevo, { a: x.a, b: x.b, ka: x.ka, kb: x.kb, ta: x.ta, tb: x.tb, g, u: auth.currentUser.uid }); }
+				const tarjeta = (id) => RK.clave(chars.find((c) => c.id === id));
+				try { await D.set(nuevo, { a: x.a, b: x.b, ka: tarjeta(x.a), kb: tarjeta(x.b), ta: x.ta, tb: x.tb, g, u: auth.currentUser.uid }); }
 				catch (e) { console.error(e); $("estado").textContent = "No se pudo guardar la pelea. Revisá la conexión y probá de nuevo."; break; }
 			}
 			registrar(g ? `${nombre(g === 1 ? x.a : x.b)} le ganó a ${nombre(g === 1 ? x.b : x.a)}` : `${nombre(x.a)} y ${nombre(x.b)} empataron`);
@@ -258,14 +271,14 @@ for (const b of document.querySelectorAll("[data-ver]")) b.onclick = () => {
 async function repetir(k) {
 	if (!confirm(`¿Probar de nuevo a ${nombreDe(k)}? Pierde la marca de calificado hasta terminar otras ${EN.TANDA} peleas.`)) return;
 	const c = porClave.get(k)[0];
-	const x = { a: c.id, b: c.id, ka: k, kb: k, ta: NV.tierDe(c), tb: NV.tierDe(c), g: 1, o: 1 };
+	const x = { a: c.id, b: c.id, ka: RK.clave(c), kb: RK.clave(c), ta: NV.tierDe(c), tb: NV.tierDe(c), g: 1, o: 1 };
 	if (!PRUEBA) {
 		const nuevo = D.push(D.ref(db, "gimpc"));
 		misEnvios.add(nuevo.key);
 		try { await D.set(nuevo, { ...x, u: auth.currentUser.uid }); }
 		catch (e) { console.error(e); $("estado").textContent = "No se pudo guardar. Revisá la conexión y probá de nuevo."; return; }
 	}
-	estado = EN.juntar(estado, [x]);
+	estado = EN.juntar(estado, [{ ...x, ka: k, kb: k }]);
 	elegidos.add(k); anotar(); grilla();
 }
 $("lista").onclick = (e) => {

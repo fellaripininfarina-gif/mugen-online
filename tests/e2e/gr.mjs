@@ -31,3 +31,9 @@ const K = Object.keys(fin.p).find((k) => /accel/.test(k));
 console.log("GR ACC estado " + K + " " + JSON.stringify(fin.p[K]) + " guardado " + JSON.stringify(estado.p?.[K]) + " niveles " + JSON.stringify(niveles?.[K]));
 for (const key of Object.keys(pc).sort()) { const x = pc[key]; if (x.ka !== K && x.kb !== K) continue; const a = x.ka === K; console.log(`GR ACC pelea ${x.r ? "juego" : "gim"} ${x.o ? "REPETIR" : ""} tier ${a ? x.ta : x.tb} vs ${a ? x.kb : x.ka}(${a ? x.tb : x.ta}) ${x.g === null ? "nula" : (x.g === (a ? 1 : 2) ? "GANA" : "pierde")}`); }
 console.log("GR fin-v2");
+const T6 = chars.filter((c) => NV.tierDe(c) === "6").map((c) => `${c.id}(${c.name})`);
+console.log("GR lista-T6 " + T6.join(" "));
+const base = NV.tiersBase(chars, clave);
+console.log("GR sin-fijar " + Object.keys(clasicos).filter((k) => !niveles?.[k] && NV.rendimiento(base.get(k), clasicos[k], (r) => base.get(r)).n >= 10).join(" "));
+const motor = {}; for (const x of Object.values(pc)) if (!x.o) motor[x.r ? "torneo" : "gim"] = (motor[x.r ? "torneo" : "gim"] || 0) + 1;
+console.log("GR origen " + JSON.stringify(motor) + " sem " + estado.sem + " total " + estado.total);
