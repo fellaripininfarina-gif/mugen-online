@@ -3,7 +3,7 @@ import fs from "node:fs";
 fs.mkdirSync("caps", { recursive: true });
 const { chars } = await (await fetch("https://mugen-online.pages.dev/roster.json?" + Date.now())).json();
 const yuta = chars.find((c) => /yuta/i.test(c.id) && /body/i.test(c.name)) || chars.find((c) => /yuta/i.test(c.id));
-const quienes = ["GilgameshKing", "Gilgamesh", "GilgameshV2"];
+const quienes = ["GilgameshKing"];
 console.log("RIVAL", yuta.id, yuta.name);
 const b = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
 await Promise.all(quienes.map(async (gil, n) => {
