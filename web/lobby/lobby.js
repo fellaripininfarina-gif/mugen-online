@@ -440,6 +440,8 @@ async function nuevaLiga() {
 	S.screen = "torneo";
 	render();
 }
+// En la tienda se avisa quién todavía no terminó su prueba (pedido del usuario). Sin los datos del gimnasio no se dice nada.
+const avisoNoCalif = (c) => (c && S.gimnasio && !S.gimnasio[claveGim(c)]?.listo ? `<small class="mo-nocalif" data-testid="no-calificado">⚠️ No calificado, puede no estar en su tier.</small>` : "");
 // La tienda del día: los 30 libres a la venta y lo que contesta cada presidente por cada uno.
 function vTienda(t, mio = null) {
 	const libres = CA.libresLiga(t, S.roster.chars), hoy = new Set(LG.tiendaDe(t.mk, libres)[t.mk.dia - 1]);
@@ -448,7 +450,7 @@ function vTienda(t, mio = null) {
 	const dice = (o) => `<p class="mo-dim">${o.si ? "👍" : "👎"} ${chip(t, o.i)} · ${esc(club(t, o.i).presi)}: «${o.si ? "Sí" : "No"}. ${esc(o.texto)}»</p>`;
 	return `<div class="mo-panel" data-testid="mer-tienda"><h3>🛒 Tienda · día ${t.mk.dia} de ${LG.DIAS}</h3><p class="mo-dim">${mio != null ? LG.TIENDA_DUO : LG.TIENDA} libres al azar; mañana cambian. Tocá uno para ver qué contesta cada presidente.</p>${lista.map((j) => {
 		const op = LG.opiniones(t.mk, j).sort((a, b) => b.si - a.si), si = op.filter((o) => o.si).length;
-		return `<details data-testid="tienda-jugador"><summary class="mo-row">${cara(j.k, j.id)}<span>${tierJug(j, jugadorLiga(j.k, j.id))}<br>${coin(j.p)}<br><small>${si ? `👍 le conviene a ${si} club${si > 1 ? "es" : ""}` : "👎 no le conviene a nadie"}</small></span></summary>${mio != null ? `<div class="mo-inline"><button class="mo-btn primary" data-act="duo-fichar" data-id="libre:${esc(j.k)}" data-testid="duo-fichar">Fichar por ${j.p} 🪙</button></div>` : ""}${op.map(dice).join("")}</details>`;
+		return `<details data-testid="tienda-jugador"><summary class="mo-row">${cara(j.k, j.id)}<span>${tierJug(j, jugadorLiga(j.k, j.id))}<br>${coin(j.p)}<br><small>${si ? `👍 le conviene a ${si} club${si > 1 ? "es" : ""}` : "👎 no le conviene a nadie"}</small>${avisoNoCalif(jugadorLiga(j.k, j.id))}</span></summary>${mio != null ? `<div class="mo-inline"><button class="mo-btn primary" data-act="duo-fichar" data-id="libre:${esc(j.k)}" data-testid="duo-fichar">Fichar por ${j.p} 🪙</button></div>` : ""}${op.map(dice).join("")}</details>`;
 	}).join("")}</div>`;
 }
 // Pasar de día o, el último, cerrar el mercado.
@@ -1995,7 +1997,7 @@ function vListaDuo(t, mio) {
 	};
 	const tarjetas = lista.slice(0, S.mcN || MC_PAGINA).map((x) => {
 		const { j, o } = x, c = jugadorLiga(j.k, j.id), pide = o == null ? 0 : LG.precioFijado(mk, o, j.k);
-		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${o == null ? "" : `<small class="mo-venta ${LG.enVenta(mk, o, j.k) ? "si" : ""}">${LG.enVenta(mk, o, j.k) ? "🟢 En venta" : !mk.mios.includes(o) && LG.esIdolo(mk.eq[o], j.k) ? "⭐ Ídolo: solo por una fortuna" : "🔒 No está en venta"}</small>`}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
+		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${o == null ? avisoNoCalif(c) : ""}${o == null ? "" : `<small class="mo-venta ${LG.enVenta(mk, o, j.k) ? "si" : ""}">${LG.enVenta(mk, o, j.k) ? "🟢 En venta" : !mk.mios.includes(o) && LG.esIdolo(mk.eq[o], j.k) ? "⭐ Ídolo: solo por una fortuna" : "🔒 No está en venta"}</small>`}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
 	}).join("");
 	const mas = lista.length > (S.mcN || MC_PAGINA) ? `<button class="mo-btn mo-mc-mas" data-act="duo-mc-mas">Ver más (${lista.length - (S.mcN || MC_PAGINA)})</button>` : "";
 	return tarjetas ? `<div class="mo-mc-grid">${tarjetas}</div>${mas}` : `<p class="mo-dim">No hay ninguno con esos filtros.</p>`;
