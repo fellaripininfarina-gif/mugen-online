@@ -440,7 +440,7 @@ async function nuevaLiga() {
 	S.screen = "torneo";
 	render();
 }
-// En la tienda se avisa quién todavía no terminó su prueba (pedido del usuario). Sin los datos del gimnasio no se dice nada.
+// En la tienda, los planteles y los otros clubes se avisa quién todavía no terminó su prueba (pedido del usuario). Sin los datos del gimnasio no se dice nada.
 const avisoNoCalif = (c) => (c && S.gimnasio && !S.gimnasio[claveGim(c)]?.listo ? `<small class="mo-nocalif" data-testid="no-calificado">⚠️ No calificado, puede no estar en su tier.</small>` : "");
 // La tienda del día: los 30 libres a la venta y lo que contesta cada presidente por cada uno.
 function vTienda(t, mio = null) {
@@ -610,7 +610,7 @@ function vEquipos(t, mio = 0) {
 		const k = j.k, s = st.get(k), pena = LG.penaDe(s), p = jugadorLiga(k, j.id), juega = LG.tierCon(j.t, pena);
 		const estado = s?.susp ? ["mal", `🟥 Suspendido: afuera ${s.susp} fecha${s.susp > 1 ? "s" : ""}`] : LG.sinDescanso(j, s) ? ["mal", "⚠️ Tiene que descansar"] : s?.fuera ? ["mal", `🚑 Lesionado: afuera ${s.fuera} fecha${s.fuera > 1 ? "s" : ""}`] : s?.c ? ["ojo", `😮‍💨 Cansado: ${s.c} partido${s.c > 1 ? "s" : ""} seguido${s.c > 1 ? "s" : ""}`] : ["bien", "💪 Descansado"];
 		const marcas = [e.cap === k ? "Ⓒ Capitán" : "", LG.esIdolo(e, k) ? "⭐ Intransferible" : "", s?.bien ? "📈 En alza" : "", s?.mal ? "📉 Mal momento" : "", j.prest ? `🔁 A préstamo de ${esc(LG.CLUBES[j.prest.de][0])}` : "", j.pct ? `${j.pct.v}% es de ${esc(LG.CLUBES[j.pct.n][0])}` : "", ...(j.b || []).map((x) => "💣 " + esc(x))].filter(Boolean);
-		return `<div class="mo-mc-carta mo-eq-carta" data-testid="eq-jugador">${tierBadge({ tier: j.t, z: p?.z }, true)}<div class="mo-mc-foto">${foto(p)}</div><b class="mo-mc-nombre">${esc(p?.name || k)}</b><small class="mo-mc-serie">${esc(j.s || p?.serie || "")}</small>
+		return `<div class="mo-mc-carta mo-eq-carta" data-testid="eq-jugador">${tierBadge({ tier: j.t, z: p?.z }, true)}<div class="mo-mc-foto">${foto(p)}</div><b class="mo-mc-nombre">${esc(p?.name || k)}</b><small class="mo-mc-serie">${esc(j.s || p?.serie || "")}</small>${avisoNoCalif(p)}
 			<span class="mo-eq-estado ${estado[0]}">${estado[1]}</span>${juega !== j.t ? `<small class="mo-eq-juega">Hoy pelea como ${tierBadge({ tier: juega }, true)}</small>` : ""}
 			<small>${s?.pj ? `Ganó <b>${s.pg}</b> de ${s.pj} peleas` : "Todavía no peleó"}${vNota(j.n)}</small>
 			${marcas.length ? `<small class="mo-eq-marcas">${marcas.map((m) => `<i>${m}</i>`).join("")}</small>` : ""}
@@ -1922,7 +1922,7 @@ function vMiPlantel(t, mio) {
 		const fisico = x?.susp ? `🟥 suspendido ${x.susp} fecha${x.susp > 1 ? "s" : ""}` : LG.sinDescanso(j, x) ? "⚠️ tiene que descansar" : x?.fuera ? `🚑 afuera ${x.fuera} fecha${x.fuera > 1 ? "s" : ""}` : x?.c ? `😮‍💨 ${x.c} partido${x.c > 1 ? "s" : ""} encima${x.c >= LG.MAX_SEGUIDOS ? " · ⚠️ si juega se lesiona" : ""}` : "💪 descansado";
 		const datos = [fisico, ...(x?.pj ? [`Ganó ${x.pg} de ${x.pj}`] : []), ...(LG.ROLES_CONTRATO[j.rol] ? [LG.ROLES_CONTRATO[j.rol][0]] : []), ...(quedan > 1 ? [`${quedan} temporadas de contrato`] : quedan === 1 ? ["⏰ Última temporada de contrato"] : [])];
 		return `<div class="mo-panel mo-neg"><div class="mo-neg-cab">${foto(c)}<span class="mo-neg-quien"><b>${esc(apodoDe(j.k) || c?.name || j.k)}</b> ${tierJug(j, c, LG.penaDe(x))}<small>${apodoDe(j.k) ? esc(c?.name || j.k) : ""}</small></span><span class="mo-sueldo"><b>${LG.salarioDe(j)} 🪙</b><small>sueldo</small></span></div>
-			<p class="mo-neg-datos">${datos.map(esc).join(" · ")}</p>${c?.formas?.length ? `<p class="mo-neg-datos">${transforma(c)}</p>` : ""}
+			<p class="mo-neg-datos">${datos.map(esc).join(" · ")}</p>${avisoNoCalif(c)}${c?.formas?.length ? `<p class="mo-neg-datos">${transforma(c)}</p>` : ""}
 			${LG.porVencer(mk, j) ? vRenovar(j) : ""}
 			${j.prest ? "" : `<button class="mo-btn mo-neg-ancho ${LG.enVenta(mk, mio, j.k) ? "mo-enventa" : ""}" data-act="duo-en-venta" data-id="${esc(j.k)}" data-testid="duo-en-venta">${LG.enVenta(mk, mio, j.k) ? "🟢 En venta · tocá para sacarlo" : "Poner en venta"}</button>`}
 			${LG.recienLlegado(mk, j.k) ? `<p class="mo-neg-datos">🔒 Llegó en este mercado: no se transfiere hasta el próximo.</p>` : j.prest ? "" : vPrecioPropio(mk, mio, j)}
@@ -1997,7 +1997,7 @@ function vListaDuo(t, mio) {
 	};
 	const tarjetas = lista.slice(0, S.mcN || MC_PAGINA).map((x) => {
 		const { j, o } = x, c = jugadorLiga(j.k, j.id), pide = o == null ? 0 : LG.precioFijado(mk, o, j.k);
-		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${o == null ? avisoNoCalif(c) : ""}${o == null ? "" : `<small class="mo-venta ${LG.enVenta(mk, o, j.k) ? "si" : ""}">${LG.enVenta(mk, o, j.k) ? "🟢 En venta" : !mk.mios.includes(o) && LG.esIdolo(mk.eq[o], j.k) ? "⭐ Ídolo: solo por una fortuna" : "🔒 No está en venta"}</small>`}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
+		return `<div class="mo-mc-carta" data-testid="duo-carta">${tierJug(j, c)}<div class="mo-mc-foto">${foto(c)}</div><b class="mo-mc-nombre">${esc(nombre(x))}</b><small class="mo-mc-serie">${esc(j.s || c?.serie || "")}</small>${transforma(c)}${avisoNoCalif(c)}${o == null ? "" : `<small class="mo-venta ${LG.enVenta(mk, o, j.k) ? "si" : ""}">${LG.enVenta(mk, o, j.k) ? "🟢 En venta" : !mk.mios.includes(o) && LG.esIdolo(mk.eq[o], j.k) ? "⭐ Ídolo: solo por una fortuna" : "🔒 No está en venta"}</small>`}${o == null ? `<span class="${j.p > caja ? "mo-mc-caro" : ""}">${coin(j.p)}</span>` : `<small>${chip(t, o)}</small>${pide ? `<small>Pide ${coin(pide)}</small>` : ""}`}${boton(x)}</div>`;
 	}).join("");
 	const mas = lista.length > (S.mcN || MC_PAGINA) ? `<button class="mo-btn mo-mc-mas" data-act="duo-mc-mas">Ver más (${lista.length - (S.mcN || MC_PAGINA)})</button>` : "";
 	return tarjetas ? `<div class="mo-mc-grid">${tarjetas}</div>${mas}` : `<p class="mo-dim">No hay ninguno con esos filtros.</p>`;
