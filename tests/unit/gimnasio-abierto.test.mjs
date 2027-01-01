@@ -4,8 +4,8 @@ import { cruceAbierto } from "../../web/lobby/entreno.js";
 
 const chars = ["a", "b", "c", "d"].map((id) => ({ id, tier: 3 })), clave = (c) => c.id;
 
-test("el elegido pelea contra uno no elegido, el más avanzado", () => {
-	const x = cruceAbierto(chars, clave, { p: { c: { n: 4 } } }, new Set(["a"]));
+test("el elegido pelea contra uno no elegido, que no le haya tocado", () => {
+	const x = cruceAbierto(chars, clave, { p: { a: { n: 2, riv: ["b", "d"] } } }, new Set(["a"]));
 	assert.equal(x.ka, "a");
 	assert.equal(x.kb, "c");
 });

@@ -73,7 +73,7 @@ if (modo === "plan") {
 			await page.getByTestId("profile-name").waitFor({ timeout: 90000 });
 			const argv = ["-p1", x.a, "-p1.ai", "8", "-p2", x.b, "-p2.ai", "8", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "2", "-tier1", x.ta === "Z" ? "S" : x.ta, "-tier2", x.tb === "Z" ? "S" : x.tb, "-speedtest", "8", "-nosound"];
 			await page.evaluate((argv) => { window.__mugenOnEngineExit = () => { const r = window.__mugenMatchResult; window.__fin = { g: r ? r.winner : null }; }; window.__mugenStartEngine(argv); }, argv);
-			await page.waitForFunction(() => window.__fin, null, { timeout: 900000, polling: 1000 });
+			await page.waitForFunction(() => window.__fin, null, { timeout: 420000, polling: 1000 });
 			const w = await page.evaluate(() => window.__fin.g);
 			// el motor da 0 si ganó el primero, 1 si ganó el segundo y -1 si nadie
 			g = w === null ? null : w === 0 ? 1 : w === 1 ? 2 : 0;

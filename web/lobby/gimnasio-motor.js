@@ -1,7 +1,7 @@
 // La ventana de pelea del gimnasio: recibe una pelea por el canal, la corre con el motor (/?motor=1) y devuelve
 // quién ganó (1, 2, 0 empate o null si no terminó).
 const $ = (id) => document.getElementById(id);
-const CADA_RECARGA = 20, TOPE_PELEA = 900000;
+const CADA_RECARGA = 20, TOPE_PELEA = 360000 /* una pelea normal dura 1 o 2 min: pasado esto está trabada y se sigue */;
 let candado = null;
 const despierta = async () => { try { if (!document.hidden) candado = await navigator.wakeLock.request("screen"); } catch { /* */ } };
 document.addEventListener("visibilitychange", despierta);

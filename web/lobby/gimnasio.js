@@ -57,7 +57,8 @@ function escuchar() {
 function planear(base) {
 	const no = ocupados(), libres = chars.filter((c) => !no.has(kg(c)));
 	const mios = new Set([...elegidos].filter((k) => porClave.has(k) && !base.p?.[k]?.listo && !no.has(k)));
-	return otros ? EN.cruceAbierto(libres, kg, base, mios) : mios.size ? EN.cruces(libres, kg, base, 1, Math.random, mios)[0] || null : null;
+	// de a uno hasta terminarlo (pedido del usuario), pruebe o no a los que no marcó
+	return otros ? EN.cruceAbierto(libres, kg, base, mios) : mios.size ? EN.cruces(libres, kg, base, 1, Math.random, new Set([EN.enfocar(mios, base)]))[0] || null : null;
 }
 // el cruce que se adelantó sirve si nada cambió mientras tanto
 function sirve(y) {
