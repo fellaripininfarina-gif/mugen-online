@@ -1,0 +1,30 @@
+name: Ver Asta
+on:
+  push:
+    branches: [verasta]
+permissions:
+  contents: write
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Pelear
+        timeout-minutes: 11
+        working-directory: tests/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node verasta.mjs
+      - name: Guardar capturas
+        if: always()
+        run: |
+          cd tests/e2e/caps
+          git init -q && git add . && git -c user.name=ci -c user.email=ci@local commit -qm capturas
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/verasta-caps
