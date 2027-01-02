@@ -380,6 +380,7 @@ triggerall =  command = "x"
 trigger1 = (statetype != A) && ctrl
 [State -1, 剑]
 type = changestate
+triggerall = 0 ; SHONEN RIVALS: apagado
 value = 30000
 Triggerall = power >= 3000
 trigger1 = var(2) = 1
