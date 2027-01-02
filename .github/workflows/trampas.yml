@@ -1,0 +1,22 @@
+name: Buscar trampas
+on:
+  push:
+    branches: [trampas]
+jobs:
+  buscar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            content/chars/**/*.cns
+            content/chars/**/*.cmd
+            content/chars/**/*.st
+            content/chars/**/*.CNS
+            content/chars/**/*.CMD
+          sparse-checkout-cone-mode: false
+      - run: |
+          grep -rIiE '^[^;]*(const\(data\.(attack|defence|life|power)\) *!=|const\(velocity[^)]*\) *!=)' content/chars | awk -F: '{print $1}' | sort | uniq -c | sed 's/^/TRAMPA /' || true
+          grep -rIiE '^[^;]*enemy[^;]*authorname *!=' content/chars | awk -F: '{print $1}' | sort | uniq -c | sed 's/^/AUTOR /' || true
