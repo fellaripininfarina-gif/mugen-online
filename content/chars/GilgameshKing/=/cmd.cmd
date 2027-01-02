@@ -457,7 +457,7 @@ triggerall = (helper(30990), fvar(8) = 1)
 triggerall = enemy, numhelper(80015) = 0
 triggerall = ((movetype = h) || (numhelper(98001) = 1))
 trigger1 = ((!ailevel) && (command = "s"))
-trigger2 = ((ailevel) && (p2bodydist x = [-5, 45]) && (random < (ailevel * 3)))
+trigger2 = ((ailevel) && (p2bodydist x = [-5, 45]) && (random < 3))
 attr = sca, na, np, nt
 stateno = 99685
 time = 10
@@ -469,7 +469,7 @@ triggerall = (helper(30990), fvar(8) = 1)
 triggerall = enemy, numhelper(80015) = 0
 triggerall = (((helper(30990), const(size.height)) = 4) && (numhelper(98001) = 1))
 trigger1 = ((!ailevel) && (command = "s"))
-trigger2 = ((ailevel) && (p2bodydist x = [-5, 45]) && (random < (ailevel * 3)))
+trigger2 = ((ailevel) && (p2bodydist x = [-5, 45]) && (random < 3))
 value = 99685
 persistent = 0
 ignorehitpause = 1
@@ -10322,6 +10322,7 @@ persistent = 0
 [state 0]
 type = changestate
 trigger1 = ((root, stateno = 0) || (root, stateno = 50) || (root, stateno = 190190)) || (root, movetype = h)
+trigger2 = time >= 180 ; SHONEN RIVALS: que no quede para siempre
 value = 98511
 
 [statedef 98511]
@@ -12640,7 +12641,7 @@ ignorehitpause = 1
 [state 0]
 type = poweradd
 trigger1 = !time
-value = 1000
+value = 200
 [state 0]
 type = helper
 trigger1 = !time
