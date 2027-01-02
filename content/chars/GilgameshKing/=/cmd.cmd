@@ -10387,6 +10387,10 @@ trigger1 = time >= 10
 type = u
 anim = 6
 
+[state 98520, SHONEN RIVALS: apagada]
+type = destroyself
+trigger1 = 1
+
 [state 0]
 type = assertspecial
 trigger1 = 1
