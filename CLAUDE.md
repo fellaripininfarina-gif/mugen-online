@@ -167,3 +167,7 @@ A los 16 torneos y cada 20 (36, 56…) `web/lobby/etiquetas.js` le pone a cada s
 ## Menú
 
 TORNEO (continuar, y la pantalla "Nuevo torneo" con todos: cada uno habilitado solo cuando toca y nunca con otro en curso; el NORMAL va último: bloqueado mientras haya otro listo para jugar, pedido del usuario, `otrosPendientes`), ENTREGA DE PREMIOS (siempre visible; apagada hasta que toque), PERSONAJES (galería), RANKING, NOVEDADES y CONFIGURACIÓN.
+
+## Personajes sin trampas (pedido del usuario, 02/01/2027)
+
+Lo único que pide de los personajes es que no tengan trampas; si ganan o pierden da igual (no debilitar a uno solo porque gana mucho). Al agregar o revisar un personaje, buscar y apagar: no poder morir (`noko`), muerte instantánea, invencibilidad o teletransporte permanentes de la IA, curación o daño extra escondidos, golpes imposibles de bloquear y trampas del autor que se activan al cambiar sus estadísticas (`const(data.*) != ...`).
