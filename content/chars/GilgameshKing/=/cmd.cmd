@@ -572,17 +572,6 @@ source = 3, 0
 dest = 3, (var(53))
 
 [state 0]
-type = attackmulset
-trigger1 = enemy, authorname != "inseph" && enemy, authorname != "packmanmugen" && enemy, authorname != "damaylormugen" && enemy, authorname != "ivantherysavy"
-value = 1 * 1.3
-ignorehitpause = 1
-[state 0]
-type = defencemulset
-trigger1 = enemy, authorname != "inseph" && enemy, authorname != "packmanmugen" && enemy, authorname != "damaylormugen" && enemy, authorname != "ivantherysavy"
-value = 1 * .6
-ignorehitpause = 1
-
-[state 0]
 type = pause
 triggerall = numhelper(30990)
 triggerall = ((helper(30990), const(size.height)) = 2)
@@ -885,155 +874,6 @@ stateno = 31000
 id = 31000
 pos = 0, 0
 postype = p1
-ignorehitpause = 1
-supermovetime = 999
-pausemovetime = 999
-
-[state 0]
-type = assertspecial
-triggerall = enemy, authorname != "burako"
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-flag = nobardisplay
-flag2 = nobg
-flag3 = nomusic
-ignorehitpause = 1
-[state 0]
-type = playerpush
-triggerall = enemy, authorname != "burako"
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-value = 0
-ignorehitpause = 1
-[state 0]
-type = nothitby
-triggerall = enemy, authorname != "burako"
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-value = sca, na, np, nt, sa, sp, st, ha, hp, ht
-ignorehitpause = 1
-[state 0]
-type = posset
-triggerall = enemy, authorname != "burako"
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-y = 0
-[state 0]
-type = veladd
-triggerall = enemy, authorname != "burako"
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-x = 999999
-y = cond(random % 2 = 0, -2, 2)
-[state 0]
-type = attackmulset
-triggerall = enemy, authorname != "burako"
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-value = 999999
-ignorehitpause = 1
-[state 0]
-type = playsnd
-triggerall = enemy, authorname != "burako"
-triggerall = time % 6 = 0
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-value = s9840, 0 + (random % 4)
-[state 0]
-type = explod
-triggerall = enemy, authorname != "burako"
-triggerall = time % 6 = 0
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-anim = 30852 + (random % 9)
-id = 30859
-pos = const(size.mid.pos.x), const(size.mid.pos.y)
-postype = p1
-facing = 1
-bindtime = -1
-removetime = -2
-sprpriority = 9999
-scale = .5, .5
-angle = 0
-ownpal = 1
-remappal = 3, (var(53)) - (random % 15)
-removeongethit = 1
-ignorehitpause = 1
-supermovetime = 999
-pausemovetime = 999
-[state 0]
-type = explod
-triggerall = enemy, authorname != "burako"
-triggerall = time % 6 = 0
-trigger1 = const(data.life) != 1000
-trigger2 = const(data.power) != 6000
-trigger3 = const(data.attack) != 100
-trigger4 = const(data.defence) != 100
-trigger5 = const(velocity.walk.fwd.x) != 1.6
-trigger6 = const(velocity.walk.back.x) != -1.6
-trigger7 = const(velocity.run.fwd.x) != 3.3
-trigger8 = const(velocity.run.back.x) != -3.3
-anim = 30810 + (random % 5)
-id = 30859
-pos = (screenwidth / 2), (screenheight / 2)
-postype = back
-facing = 1
-bindtime = -1
-removetime = -2
-sprpriority = 9999
-scale = (screenwidth / 320), (screenheight / 235)
-angle = 0
-ownpal = 1
-remappal = 3, (var(53)) - (random % 15)
-removeongethit = 1
 ignorehitpause = 1
 supermovetime = 999
 pausemovetime = 999
@@ -4841,14 +4681,6 @@ physics = n
 velset = 0, 0
 ctrl = 0
 sprpriority = -3
-
-[state 0]
-type = changestate
-triggerall = !numhelper(99091)
-triggerall = !matchover && teammode != turns && roundstate = 4
-triggerall = (life = 0) && (pos y = 0)
-trigger1 = time = floor(const(data.liedown.time) * 1.5)
-value = 5120
 
 [state 0]
 type = angledraw
