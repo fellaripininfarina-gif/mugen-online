@@ -12,7 +12,7 @@ await Promise.all(quienes.map(async (gil, n) => {
 	await p.waitForFunction(() => !!window.__mugenStartEngine, null, { timeout: 120000 });
 	await p.evaluate(([a, c]) => {
 		window.__fin = null; window.__mugenOnEngineExit = () => { window.__fin = window.__mugenMatchResult || {}; };
-		window.__mugenStartEngine(["-p1", a, "-p1.ai", "8", "-p2", "Eve", "-p2.ai", "8", "-tier1", "4", "-tier2", "3", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "1", "-speedtest", "2", "-nosound"]);
+		window.__mugenStartEngine(["-p1", a, "-p1.ai", "8", "-p2", "GilgameshKing", "-p2.ai", "8", "-tier1", "4", "-tier2", "4", "-s", "stages/stage0-720.def", "-time", "180", "-rounds", "1", "-speedtest", "2", "-nosound"]);
 	}, [gil, yuta.id]);
 	for (let i = 0; i < 150; i++) {
 		if (await p.evaluate(() => window.__fin !== null)) break;
