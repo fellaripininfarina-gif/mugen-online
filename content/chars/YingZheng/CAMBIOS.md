@@ -7,3 +7,4 @@
 - Sacado el dano extra oculto en los ataques especiales (3000-3003).
 - El desplazamiento (estado 60) ya no es invencible: la IA lo repetia sin parar.
 - Sacado el Haki escondido (golpe imbloqueable de 0 de dano que dejaba al rival trabado hasta morir), el estado intocable 1198 de sus golpes y los estados que le imponia al rival (150000+).
+- El Haki vuelve como golpe normal: onda bloqueable con 80 de dano y aturdimiento corto, cuesta 1000 de poder (sin el contraataque que trababa).
